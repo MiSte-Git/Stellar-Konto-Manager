@@ -5,15 +5,15 @@
   "donate": "Donations",
   "feedback": "Feedback",
   "xlmByMemo": "Search Transactions",
-  "muxed": "Manage Subaddresses",
+  "muxed": "Manage M-Addresses",
   "glossary": "Glossary",
   "createAccount": "Create a New Account",
   "multisigEdit": "Manage Multisig",
   "multisigJobs": "Open Multisig Transactions",
-  "listAll": "My Token Permissions",
-  "compareTrustlines": "Compare Token Authorizations",
+  "listAll": "My Trustlines",
+  "compareTrustlines": "Compare Trustlines",
   "settings": "Settings",
-  "tokenPurchases": "Token purchases",
+  "tokenPurchases": "Memo-Deposits",
   "swap": "Find and Trade Tokens",
   "learn": "Stellar Quiz for Beginners",
   "unknown": "Unknown menu selection",
@@ -26,9 +26,10 @@
     "account": "Account",
     "trade": "Trade",
     "reports": "Reports",
-    "trustlines": "Token-Approvals",
+    "trustlines": "Trustlines",
     "advanced": "Advanced",
     "learn": "Learning"
   },
-  "receive": "Receive"
+  "receive": "Receive",
+  "groupfund": "Groupfund Deposits"
 }

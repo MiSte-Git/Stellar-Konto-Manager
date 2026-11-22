@@ -60,11 +60,36 @@
         "invalidConfig": "De geplande configuratie van signers en thresholds kan niet worden ondertekend. Controleer de gewichten en thresholds.",
         "trustlines": {
           "invalidInput": "Controleer de code asset, de uitgever en de limiet. Ten minste één van de velden is ongeldig."
-        }
+        },
+        "lowReserve": "Niet opgeslagen: Er is onvoldoende XLM beschikbaar op de rekening. Elke extra Signer legt 0,5 XLM in reserve vast. Vul de rekening aan en sla het opnieuw op (op_low_reserve)."
       },
       "trustlines": {
         "invalidInput": "Ongeldige invoer"
-      }
+      },
+      "loadTimeout": "Er is niets verzonden: Horizon reageerde niet op tijd tijdens het laden. Probeer het nog eens.",
+      "destinationUnreachable": "Er is niets verzonden: de bestemmingsrekening kon niet worden geladen; Horizon reageerde niet. Het is daarom onduidelijk of deze is geactiveerd. Probeer het nog eens.",
+      "memoCheck": {
+        "unreachable": "Er is niets verzonden: De ontvanger kon niet worden gecontroleerd op de vereiste Memo (SEP-29) omdat Horizon geen reactie gaf. Probeer het nog eens."
+      },
+      "liquidity": {
+        "invalidInput": "De gegevens voor de pooltransactie zijn onvolledig of ongeldig.",
+        "removeTrustPartial": "De Trustline-pool kan alleen worden verwijderd als alle aandelen in de pool zijn ingetrokken.",
+        "alreadySent": "Deze transactie is in dit proces al verzonden; een tweede verzending is voorkomen.",
+        "op_underfunded": "Er zijn onvoldoende middelen beschikbaar voor de exploitatie van dit zwembad (op_underfunded).",
+        "op_bad_price": "De poolprijs lag op het moment van uitvoering buiten de bevestigde prijsgrenzen (op_bad_price).",
+        "op_line_full": "Een Trustline biedt onvoldoende ruimte voor het bedrag (op_line_full).",
+        "op_no_trust": "Een vereiste Trustline ontbreekt (op_no_trust).",
+        "op_not_authorized": "Een Trustline is niet geautoriseerd door de uitgever (op_not_authorized).",
+        "op_low_reserve": "Het XLM-saldo is onvoldoende om aan de aanvullende reserveverplichting (op_low_reserve) te voldoen.",
+        "op_cannot_delete": "De Trustline kan niet worden verwijderd zolang deze nog in gebruik is of een resterende looptijd heeft (CHANGE_TRUST_CANNOT_DELETE).",
+        "op_under_minimum": "De uitbetaling zou lager zijn dan de bevestigde minimumbedragen (op_under_minimum).",
+        "op_pool_full": "Het pool heeft onvoldoende capaciteit voor dit bedrag (op_pool_full).",
+        "op_malformed": "De configuratie van het zwembad is onjuist (op_malformed).",
+        "op_trust_line_missing": "Voor de pool Trustline ontbreekt de Trustline van een van de twee Assets (op_trust_line_missing).",
+        "op_not_aut_maintain_liabilities": "Een Asset-Trustline beschikt niet over voldoende bevoegdheid om de pool Trustline aan te maken (op_not_aut_maintain_liabilities).",
+        "op_trustline_frozen": "Een Trustline die nodig is voor deze poolbewerking is bevroren (op_trustline_frozen)."
+      },
+      "sessionLocked": "De sessie is vergrendeld nadat je de handeling hebt bevestigd. Er is niets verzonden. Probeer de handeling nogmaals."
     }
   },
   "sync": {
@@ -91,5 +116,7 @@
   },
   "backendConnectError": "Verbinding met backend mislukt: {{url}}",
   "rateLimited": "Horizon snelheidslimiet overschreden. Wacht een paar seconden en probeer het opnieuw.",
-  "unknown": "Onbekende fout"
+  "unknown": "Onbekende fout",
+  "accountOnlyOnTestnet": "Volgens uw rekeningoverzicht bestaat deze rekening alleen in Testnet.",
+  "switchToTestnet": "Ga naar Testnet"
 }

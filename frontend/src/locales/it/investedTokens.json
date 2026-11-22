@@ -54,5 +54,6 @@
   "history": {
     "availableFrom": "Server (Horizon) – Storia da",
     "hintFullHistory": "Nota: la cronologia del registro proveniente dal server Horizon risale solo fino a {{available}}. Vengono visualizzati solo i dati fino a quel momento. La data \"Da\" selezionata è quindi limitata. Per i dati più vecchi è necessario ricorrere a un servizio di cronologia completa (di solito a pagamento) (magari in futuro!)."
-  }
+  },
+  "hintNoTrustline": "Trova i depositi anche senza Trustline: il registro cerca il nome token in Memo, non nel tuo Trustlines."
 }

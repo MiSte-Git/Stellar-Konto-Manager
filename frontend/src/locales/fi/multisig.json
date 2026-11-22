@@ -85,7 +85,16 @@
           "submit": "Kun riittävä määrä allekirjoituksia on kerätty, yksi Signers-käyttäjistä lähettää tehtävän verkkoon SKM:n kautta (”Job ID” -valikosta)."
         },
         "copyJobId": "Kopioi työn tunnus",
-        "copiedJobId": "Kopioitu"
+        "copiedJobId": "Kopioitu",
+        "signedTitle": "Jo allekirjoitettu",
+        "signedItem": "{{signer}} (paino {{weight}}) ✓",
+        "allCollected": "Kaikki tarvittavat allekirjoitukset on kerätty. Tehtävä voidaan nyt lähettää (\"Avaa tehtävä\").",
+        "noNewSignature": "Tämä secret key on jo allekirjoittanut työn. Toisen signer:n allekirjoitus puuttuu vielä.",
+        "activeSigned": "Tämä tili ({{signer}}) on jo allekirjoittanut. Toinen signers allekirjoittaa joko ”Avaa työ” -toiminnon kautta tai omassa SKM-järjestelmässään käyttämällä työn tunnusta.",
+        "progress": "Allekirjoituksen paino: kerätty {{collected}}:stä {{required}}:sta.",
+        "missingTitle": "Signer puuttuu edelleen",
+        "missingItem": "{{signer}} (paino {{weight}})",
+        "openJob": "Tietoa työpaikasta"
       },
       "sent": {
         "title": "Tapahtuma lähetetty",
@@ -100,7 +109,9 @@
         "noJob": "Multisig-työtä ei luotu.",
         "hashLabel": "Tapahtuma-hajautus",
         "hint": "Välitä XDR-tiedosto muihin Signer-laitteisiin tai -työkaluihin (esim. laitteistopohjaisiin Wallet-laitteisiin, offline-tietokoneisiin). Lähettämiseksi tuo XDR (tarvittaessa allekirjoitettuna) myöhemmin takaisin SKM:ään (esim. vaihtoehto 3) ja lähetä se verkkoon."
-      }
+      },
+      "deadline": "Asiakirja on allekirjoitettava kokonaan ja toimitettava viimeistään {{date}}.",
+      "deadlineUnbounded": "Voimassa toistaiseksi."
     },
     "testModeTitle": "Kaikki allekirjoitukset paikallisia",
     "testModeDescription": "Nykyinen toimintatapa: Syötä Secret Key, kerää kaikki tarvittavat allekirjoitukset ja lähetä ne suoraan Horizonille.",
@@ -114,7 +125,11 @@
     "accountMismatch": "Tapahtuman lähdetili ei vastaa työn tiliä. Allekirjoitusta ei lisätty.",
     "mismatchedHash": "Allekirjoitettu XDR ei kuulu tähän tapahtumaan.",
     "signersUnavailable": "Tilin signers-luetteloa ei ole tällä hetkellä käytettävissä Horizonissa. Allekirjoitusta ei voitu lisätä. Yritä uudelleen muutaman sekunnin kuluttua.",
-    "timeboundTooLong": "Aikaväli on liian pitkä. Pienennä multisig-aikakatkaisuasetusta enintään {{maxDays}} päivään."
+    "timeboundTooLong": "Aikaväli on liian pitkä. Pienennä multisig-aikakatkaisuasetusta enintään {{maxDays}} päivään.",
+    "accountNotFound": "Tiliä ei tunnisteta Stellar-verkossa (ei aktivoitu). Tehtävää ei luotu.",
+    "createHorizonUnavailable": "Stellar-verkko (Horizon) ei ole tällä hetkellä käytettävissä; tilin Signer-tunnusta ei voida vahvistaa. Tehtävää ei luotu. Yritä myöhemmin uudelleen.",
+    "feeBump": "Maksun korotusta sisältäviä tapahtumia ei tueta Multisig-tehtävinä, ja ne hylätään. Luo tapahtuma uudelleen ilman maksun korotusta.",
+    "txNotViable": "Tapahtumaa ei voida enää suorittaa: tilin järjestysnumero on jo käytetty loppuun tai aikaraja on umpeutunut. Tehtävää ei luotu. Luo tapahtuma uudelleen."
   },
   "prepare": {
     "title": "Tapahtuma on valmisteltu ajaksi multisig",
@@ -166,7 +181,8 @@
       "signed": "allekirjoitettu",
       "missing": "puuttuu",
       "noSessionSecret": "Selaimeen ei ole tallennettu secret key-tunnusta. Syötä salainen avain tai tuo allekirjoitettu XDR-tiedosto.",
-      "signedLocalStatus": "Allekirjoitus tallennettu. Nykyinen tila: {{status}}"
+      "signedLocalStatus": "Allekirjoitus tallennettu. Nykyinen tila: {{status}}",
+      "declined": "hylätty"
     },
     "changes": {
       "title": "Suunnitellut muutokset",
@@ -194,7 +210,8 @@
       "networkUnknown": "Tämän työn verkko on tuntematon: {{network}}",
       "missingJobData": "Tästä työstä puuttuu hash tai tili.",
       "undecodable": "Tapahtumaa ei voitu dekoodata, joten allekirjoitettavaa sisältöä ei voi näyttää eikä tarkistaa.",
-      "revokeHint": "Peruuttaminen on edelleen mahdollista. Se koskee tapahtuman lähdetiliä ja vaatii sen signers."
+      "revokeHint": "Peruuttaminen on edelleen mahdollista. Se koskee tapahtuman lähdetiliä ja vaatii sen signers.",
+      "feeBump": "Tämä tapahtuma on palkkionkorotus. Palkkionkorotustapahtumia ei ole tarkoitettu käsiteltäviksi töinä: allekirjoitus valtuuttaisi ainoastaan ulomman kerroksen maksutilin, ei lueteltuja toimintoja."
     },
     "signedXdr": {
       "blockedIntegrityHint": "Tuonti on estetty, koska tapahtuma ei läpäissyt yllä olevaa tarkistusta.",
@@ -205,7 +222,9 @@
       "success": {
         "title": "Allekirjoitukset päivitetty",
         "body": "Allekirjoitukset on yhdistetty onnistuneesti tähän multisig-tehtävään. Nykyinen tila: {{status}}."
-      }
+      },
+      "blockedHint": "Varmista ensin yllä mainitut varoitukset (tapahtumat ja toimet).",
+      "blockedOwnAccountHint": "Tuonti on estetty, koska nykyiseltä tililtäsi suoritetaan parhaillaan toimintoa."
     },
     "secretPrompt": {
       "title": "Anna salaisuus allekirjoitusta varten",
@@ -243,7 +262,87 @@
       "warnUnknown": "Tämä tapahtuma sisältää toimintoja, joita SKM ei voi näyttää selväkielisenä: {{types}}. Allekirjoita vain, jos tiedät tarkalleen, mitä ne tekevät.",
       "confirmUnknown": "Olen tarkastellut kauppaa erikseen ja haluaisin silti allekirjoittaa sen.",
       "liquidityPoolDeposit": "Talletetaan likviditeettiä pooliin {{pool}}: enintään {{maxAmountA}} Asset A ja {{maxAmountB}} Asset B, A/B-hinta välillä {{minPrice}} ja {{maxPrice}}",
-      "liquidityPoolWithdraw": "Nosta likviditeettiä {{pool}}-poolista: {{amount}}-poolin osuuksia vastineeksi vähintään {{minAmountA}} Asset A:ta ja {{minAmountB}} Asset B:tä"
+      "liquidityPoolWithdraw": "Nosta likviditeettiä {{pool}}-poolista: {{amount}}-poolin osuuksia vastineeksi vähintään {{minAmountA}} Asset A:ta ja {{minAmountB}} Asset B:tä",
+      "liquidityPoolDepositAssets": "Siirrä likviditeettiä pooliin {{assetA}}/{{assetB}} ({{pool}}): enintään {{maxAmountA}} {{assetA}} ja {{maxAmountB}} {{assetB}}, hinta {{assetA}}/{{assetB}} välillä {{minPrice}} ja {{maxPrice}}",
+      "liquidityPoolWithdrawAssets": "Nosta likviditeettiä poolista {{assetA}}/{{assetB}} ({{pool}}): {{amount}} Poolin osuuksia vastineeksi vähintään {{minAmountA}} {{assetA}} ja {{minAmountB}} {{assetB}}",
+      "liquidityPoolAssetsUnknown": "(Pool-Assets:ta ei voitu ladata)",
+      "titles": {
+        "payment": "Maksu",
+        "createAccount": "Luo tili",
+        "setOptions": "Muuta tilin asetuksia",
+        "changeTrust": "Aseta Trustline arvoksi {{asset}}",
+        "claimClaimableBalance": "Lunasta Claimable Balance",
+        "pathPaymentStrictSend": "Vaihto",
+        "pathPaymentStrictReceive": "Pörssi",
+        "bumpSequence": "Lisää tilin sequence number",
+        "liquidityPoolDeposit": "Talletetaan likviditeettiä {{pool}}-pooliin",
+        "liquidityPoolDepositAssets": "Talletetaan likviditeettiä {{assetA}}/{{assetB}}-pooliin ({{pool}})",
+        "liquidityPoolWithdraw": "Nosta likviditeettiä poolista {{pool}}",
+        "liquidityPoolWithdrawAssets": "Nosta likviditeettiä {{assetA}}/{{assetB}}-poolista ({{pool}})",
+        "accountMerge": "Yhdistä tilit"
+      },
+      "labels": {
+        "source": "Lähdetili",
+        "baseAccount": "Perustili",
+        "amount": "Määrä",
+        "destination": "Vastaanottaja",
+        "newAccount": "Uusi tili",
+        "startingBalance": "Alkusaldo",
+        "issuer": "Liikkeeseenlaskija {{code}}",
+        "asset": "Asset",
+        "limit": "Raja",
+        "masterWeight": "Pääpaino",
+        "signer": "Signer",
+        "signerWeight": "Painoarvo Signer:lle",
+        "signerRemove": "Poista Signer",
+        "lowThreshold": "Threshold alhainen",
+        "medThreshold": "Threshold keskitasoinen",
+        "highThreshold": "Threshold korkea",
+        "homeDomain": "Etusivu Verkkotunnus",
+        "setFlags": "Aseta liput",
+        "clearFlags": "Poista liput",
+        "inflationDest": "Inflaation suunta",
+        "note": "Huomautus",
+        "balanceId": "Tilinumero",
+        "sendExact": "Lähettää tarkasti",
+        "receiveMin": "Vähintään",
+        "sendMax": "Lähettää enintään",
+        "receiveExact": "Antaa täsmälleen",
+        "path": "Polku",
+        "bumpTo": "Uusi jakso",
+        "poolId": "Alueen tunnus",
+        "poolShares": "Uima-allasosuudet",
+        "maxAmountA": "Enimmäismäärä Asset A",
+        "maxAmountB": "Enimmäismäärä Asset B",
+        "minPrice": "Vähimmäishinta {{pair}}",
+        "maxPrice": "Enimmäishinta {{pair}}",
+        "minAmountA": "Vähimmäissumma Asset A",
+        "minAmountB": "Vähimmäissumma Asset B",
+        "mergeDestination": "Vastaanottajatili",
+        "type": "Tyyppi",
+        "issuerRole": "Liikkeeseenlaskija {{code}} ({{role}})",
+        "roleSend": "lähetykset",
+        "roleReceive": "vastaanottaa",
+        "rolePath": "Polku {{index}}",
+        "roleAssetA": "Asset A",
+        "roleAssetB": "Asset B"
+      },
+      "limitUnlimited": "rajoittamaton",
+      "homeDomainCleared": "poistetaan",
+      "noFieldsSet": "Tämä toiminto ei aseta mitään kenttiä.",
+      "warnOpSource": "Tätä toimintoa suorittaa toinen tili.",
+      "warnUnknownOperation": "SKM ei voi näyttää tätä toimintoa selväkielisenä.",
+      "warnForeignSources": "Huomautus: Ainakin yhdessä tapahtumassa lähdetili eroaa transaktion tilistä. Näissä toiminnoissa sovelletaan kyseisen tilin Signer- ja Thresholds-arvoja, ei pelkästään työtilin arvoja; näytetyssä allekirjoitusten lukumäärässä tätä ei ole otettu huomioon. Jos jokin avaimistasi kuuluu tähän tiliin, allekirjoituksesi valtuuttaa myös tämän toiminnon. Tarkista osoitteet ennen allekirjoittamista:",
+      "confirmForeignSources": "Olen käynyt läpi ulkoisten lähteiden tilit ja haluaisin silti allekirjoittaa.",
+      "warnUnknownSigner": "Signer -tyyppiä ei tunnistettu.",
+      "ownAccountMarker": "Käyttötilisi",
+      "ownAccountAsSource": "Pois käytöstä: Toiminto suoritetaan nykyisellä tililläsi {{account}}, ei työtilillä. Allekirjoituksellasi valtuuttaisit toiminnon tilisi puolesta – esimerkiksi maksun suorittamisen saldostasi. SKM ei koskaan luo tällaisia töitä itse, minkä vuoksi allekirjoittaminen ja tuominen on tässä poistettu käytöstä.",
+      "keyIsOpSource": "Allekirjoittamaton: Syöttämäsi avain kuuluu tilille {{account}}, joka suorittaa toimintoa tässä tehtävässä. Allekirjoituksesi valtuuttaisi tämän toiminnon kyseiselle tilille.",
+      "warnAccountMerge": "Kaikki XLM-varat siirretään kohdetilille, minkä jälkeen tili poistetaan. Tätä toimintoa ei voi peruuttaa.",
+      "warnMasterWeightZero": "Pääavain menettää merkityksensä. Sen jälkeen vain muut Signer-avaimet voivat allekirjoittaa.",
+      "warnLockout": "Jos jäljellä olevan Signer:n painoarvo ei enää riitä seuraavan Thresholds:n täyttämiseen, tili lukitaan pysyvästi. Tarkista Signer ja Thresholds tämän muutoksen jälkeen.",
+      "warnAccountMergeJob": "Varoitus: Tämä toiminto yhdistää tilit. Koko XLM-saldo siirretään kohdetilille, minkä jälkeen tili poistetaan. Tätä toimintoa ei voi peruuttaa.",
+      "confirmAccountMerge": "Olen tarkistanut vastaanottajan tilin ja tiedän, että tili poistetaan myöhemmin."
     },
     "validUntil": {
       "label": "Voimassa asti",
@@ -276,7 +375,132 @@
       "hashMismatch": "Työskentelytapahtuma ei vastaa tallennettua hajautusarvoa. Peruuttaminen on poistettu käytöstä turvallisuussyistä.",
       "networkMismatch": "Horizon-palvelin ei kuulu tämän työn verkkoon. Mitään ei allekirjoitettu eikä lähetetty.",
       "noThresholds": "Tilin Thresholds -arvoa ei voitu lukea; peruuttaminen ei ole mahdollista.",
-      "missingJobData": "Tästä tehtävästä puuttuu hash-arvo tai tili. Peruuttaminen on poistettu käytöstä turvallisuussyistä."
+      "missingJobData": "Tästä tehtävästä puuttuu hash-arvo tai tili. Peruuttaminen on poistettu käytöstä turvallisuussyistä.",
+      "rejectedExpired": "Tämän hylätyn toimeksiannon kauppa on vanhentunut tai se on jo toteutettu, eikä sitä voida enää toteuttaa. Peruuttamista ei tarvita; se kuluttaisi vain tilin seuraavan sequence number-jakson.",
+      "unclearConsumed": "Tilin käsittely on jo edennyt. Siksi tämän toimeksiannon tapahtuma on todennäköisesti jo toteutettu. SKM selvittää tilanteen Horizonin kautta. Älä luo uutta tilausta tai lähetä sitä muualle."
+    },
+    "dead": {
+      "obsolete_seq": "Tätä tehtävää ei voi enää allekirjoittaa tai lähettää: tili on lähettänyt toisen tapahtuman sen luomisen jälkeen, joten sequence number ei enää täsmää. Stellar-tapahtuma on voimassa täsmälleen yhden sequence number ajan. Luo tehtävä tarvittaessa uudelleen.",
+      "expired": "Tätä työtä ei voi enää allekirjoittaa tai lähettää: sen voimassaoloaika on päättynyt. Luo työ tarvittaessa uudelleen.",
+      "skipUnlock": "Tätä varten sinun ei tarvitse syöttää arvoa secret key.",
+      "showAnyway": "Näytä tiedot silti (vaaditaan secret key)",
+      "ledgerCheckPending": "Tämän työn sarjanumero on jo käytetty. SKM tarkistaa edelleen Horizonin kautta, onko juuri tämä tapahtuma jo kirjanpidossa – esimerkiksi siksi, että se on lähetetty SKM:n ulkopuolelle. Älä luo uutta tilausta ennen kuin tarkistus on valmis; muuten maksu saatetaan käsitellä kahdesti. Ongelma ratkeaa, kun luettelo tai tämä työ ladataan seuraavan kerran."
+    },
+    "submitUnclear": {
+      "title": "Ei ole selvää, toteutettiinko kauppa",
+      "body": "Stellar-verkosta ei saatu lopullista vastausta tapahtuman aikana. Tapahtuma on saattanut silti toteutua. SKM selvittää asian heti, kun tilin järjestysnumero on käytetty loppuun tai aikaraja on umpeutunut. Siihen asti älä luo tätä toimeksiantoa uudelleen tai lähetä sitä muualle. Jos haluat peruuttaa sen varmasti, voit peruuttaa toimeksiannon.",
+      "reason": "Vastaus lähetettäessä: {{reason}}"
+    },
+    "liquidityState": {
+      "title": "Uima-altaan nykytilanne Horizon-järjestelmän mukaan (vain esittelytarkoituksessa)",
+      "loading": "Uima-altaan tietoja ladataan …",
+      "depositInside": "Pool {{pair}}: nykyinen hinta {{pair}} {{price}}. Tällä tasolla talletus mahtuu tämän operaation hintarajoihin.",
+      "depositOutside": "Pool {{pair}}: nykyinen hinta {{pair}} {{price}}. Nykyinen hinta on tämän toiminnon rajojen ulkopuolella. Kauppa epäonnistuisi tällä hetkellä.",
+      "withdrawOk": "Pool {{pair}}: Tällä hetkellä odotetaan olevan {{amountA}}, {{assetA}}, {{amountB}} ja {{assetB}}. Tämän operaation vähimmäismäärät täyttyvät.",
+      "withdrawBelow": "Pool {{pair}}: Tällä hetkellä odotetaan olevan {{amountA}}, {{assetA}}, {{amountB}} ja {{assetB}}. Tämän toiminnon vähimmäismääriä ei ole saavutettu. Tapahtuma epäonnistuisi tällä hetkellä.",
+      "unavailable": "Pool {{pool}}: Nykyistä poolin tilaa ei voitu ladata."
+    },
+    "tx": {
+      "title": "Tapahtuma",
+      "labels": {
+        "source": "Lähdetili",
+        "sourceBase": "Perustili",
+        "sequence": "Järjestys",
+        "memoType": "Memo Tyyppi",
+        "memo": "Memo",
+        "memoHex": "Memo (heksadesimaali)",
+        "fee": "Enimmäismaksu",
+        "feePerOp": "Menettelykohtainen enimmäismaksu",
+        "feeBumpSource": "Fee-Bump: Maksullinen tili",
+        "feeBumpFee": "Maksun korotus: Enimmäismaksu",
+        "validFrom": "Voimassa alkaen",
+        "minLedger": "Varhaisin tilikirja",
+        "maxLedger": "Pääkirja",
+        "minAccountSequence": "Tilinumeroiden vähimmäisjärjestys",
+        "minAccountSequenceAge": "Sekvenssin vähimmäisikä",
+        "minAccountSequenceLedgerGap": "Pääkirjan vähimmäispoikkeama sekvenssistä",
+        "extraSigner": "Lisä Signer {{n}}",
+        "extraSignerAccount": "Lisätietoja Signer {{n}}: Tili",
+        "extraSignerPayload": "Lisä Signer {{n}}: Hyötykuorma (heksadesimaali)"
+      },
+      "memoTypes": {
+        "none": "Ei Memo",
+        "text": "Teksti",
+        "id": "ID",
+        "hash": "Hash",
+        "return": "Palaa"
+      },
+      "validFromNow": "heti",
+      "unbounded": "rajoittamaton",
+      "seconds": "{{value}} sekuntia",
+      "unreadable": "lukukelvoton",
+      "feeHint": "”Maksu” tarkoittaa korkeinta tarjousta. Jos verkkoon ei kohdistu kuormitusta, veloitetaan vain perusmaksu; jos verkkoon kohdistuu kuormitusta, maksu on enintään tämän summan suuruinen.",
+      "warnMemoNotUtf8": "Teksti Memo ei ole kelvollista UTF-8-merkistöä, joten se näytetään heksadesimaalimerkkeinä.",
+      "warnMemoInvisible": "Memo sisältää näkymättömiä tai helposti sekoitettavia merkkejä (esim. ohjausmerkit, nollaleveydet merkit, kaksisuuntaiset merkit tai erikoisvälilyönnit). Ne on merkitty muodossa \\u…. Tarkista Memo huolellisesti.",
+      "warnMemoWhitespace": "Memo alkaa tai päättyy välilyönnillä.",
+      "warnHighFee": "Maksu ylittää SKM:n itse tarjoaman hinnan (enintään {{max}} per operaatio). Kyseessä on enimmäistarjous: verkon kuormituksesta riippuen hinta voi nousta jopa tähän summaan.",
+      "warnPreconditions": "Tässä transaktiossa on ehtoja, joita SKM itse ei koskaan aseta: {{list}}. Nämä ehdot määrittävät, milloin tai missä olosuhteissa transaktio on pätevä; lisäksi ehto Signer edellyttää toisen avaimen allekirjoitusta. Tarkista keltaisella korostetut rivit ennen allekirjoittamista.",
+      "confirmPreconditions": "Olen tutustunut lisäehtoihin ja haluaisin silti allekirjoittaa sopimuksen.",
+      "preconditionNames": {
+        "ledgerBounds": "Tilinpitorajat",
+        "minAccountSequence": "Tilinumeroiden vähimmäisjärjestys",
+        "minAccountSequenceAge": "Sekvenssin vähimmäisikä",
+        "minAccountSequenceLedgerGap": "Pääkirjan vähimmäisväli",
+        "extraSigners": "Lisäys Signer"
+      },
+      "warnSequenceJump": "”Min. Account Sequence” -asetuksen avulla tapahtuma on pätevä, vaikka tilin järjestysnumero olisi selvästi alle sen oman ({{sequence}}). Jos tapahtuma toteutetaan, tili siirtyy kyseiseen järjestysnumeroon. Jos järjestysnumero on erittäin suuri, tili ei voi enää lähettää uusia tapahtumia sen jälkeen, ja muut valmistellut tapahtumat sekä peruutus mitätöityvät."
+    },
+    "unlock": {
+      "title": "Kirjoita Secret Key avataksesi työn",
+      "hint": "Tämän tehtävän käyttöoikeutta ei tallenneta tähän selaimeen (esim. sivun uudelleenlataamisen jälkeen tai eri laitteella). Syötä Secret Key-arvo kentästä {{account}}. SKM käyttää tätä allekirjoittaakseen kertaluonteisen pyynnön paikallisesti; palvelin tarkistaa sitten, onko tili Signer kyseisen tehtävän osalta. Avain ei koskaan poistu selaimesta. Sen jälkeen näet tapahtuman ja allekirjoitat sen yhdellä napsautuksella; avainta ei pyydetä uudelleen.",
+      "label": "Secret Key",
+      "remember": "Muista tässä istunnossa (salattu, poistettu lukituksen jälkeen, kun istunto on päättynyt tai sivusto ladataan uudelleen)",
+      "submit": "Avaa ja tarkista työtehtävä",
+      "invalid": "Secret Key ei ole kelvollinen.",
+      "wrongKey": "Tämä Secret Key ei kuulu ladattuun tiliin {{account}}.",
+      "keyReady": "Syötetty avain otetaan käyttöön; lisäkyselyä ei näytetä.",
+      "rememberFailed": "Avainta ei voitu tallentaa istuntoon. Se säilyy vain tässä näkymässä."
+    },
+    "access": {
+      "notFound": "Tätä työpaikkaa ei ole enää tarjolla. Päätetyt työpaikat poistetaan 30 päivän kuluttua.",
+      "challengeExpired": "Työpaikkailmoituksen voimassaoloaika on päättynyt tai se on jo käytetty. Yritä uudelleen.",
+      "invalidChallenge": "Palvelin lähetti työhön virheellisen kirjautumistiedon. Mitään ei allekirjoitettu. Yritä myöhemmin uudelleen.",
+      "invalidSignature": "Sovelluksen allekirjoitus hylättiin. Yritä uudelleen.",
+      "timeout": "Palvelin ei vastaa. Yritä myöhemmin uudelleen.",
+      "horizonUnavailable": "Stellar-verkko (Horizon) ei ole tällä hetkellä käytettävissä. Emme voi tällä hetkellä varmistaa, onko tämä tili Signer. Yritä myöhemmin uudelleen.",
+      "failed": "Työtä ei voitu ladata ({{code}}). Tarkista yhteytesi ja yritä uudelleen.",
+      "tokenRejected": "Pääsy evättiin. Syötä Secret Key uudelleen.",
+      "finalState": "Tehtävä on jo suoritettu ({{status}}).",
+      "submitUnclear": "Kun tämä tehtävä lähetettiin, Stellar-verkosta ei saatu selkeää vastausta. Ennen kuin tämä ongelma on ratkaistu, verkko ei hyväksy allekirjoituksia eikä hylkää pyyntöjä.",
+      "tooManyRequests": "Palvelin ilmoittaa, että pyyntöjä on liikaa. Odota hetki ja yritä uudelleen.",
+      "tooManyRequestsWait": "Palvelin ilmoittaa, että pyyntöjä on liikaa. Yritä uudelleen {{seconds}} sekunnin kuluttua."
+    },
+    "decline": {
+      "prompt": "Älä allekirjoita tätä työsopimusta?",
+      "button": "Lasku",
+      "title": "Kieltäydy työstä",
+      "hint": "Muut Signer-jäsenet näkevät hylkäyksesi. Jos painoarvo ei enää riitä ilman sinua, tehtävä hylätään eikä siihen enää hyväksytä allekirjoituksia. Tämä ei mitätöi tapahtumaa verkossa: kuka tahansa, joka on jo allekirjoittanut sen muualla, voi edelleen lähettää sen, jos allekirjoituksia on tarpeeksi. Vain peruutus (katso alla) voi lopullisesti pysäyttää sen.",
+      "keyLabel": "Secret Key kieltäytyä",
+      "confirm": "Kieltäydy työstä",
+      "done": "Hylätty. Toinen Signer näkee hylkäyksesi.",
+      "doneRejected": "Hylätty. Ilman sinua allekirjoitusten määrä ei riitä; aloite on hylätty, eikä siihen enää oteta vastaan allekirjoituksia.",
+      "declinedByMe": "Kieltäydyit tästä työpaikasta. Jos kuitenkin päätät allekirjoittaa sopimuksen, hylkäysperuste poistetaan.",
+      "alreadySigned": "Olet jo allekirjoittanut, etkä voi enää kieltäytyä."
+    },
+    "foreignSources": {
+      "notAutoSubmitted": "Työtilille on kerätty riittävä määrä allekirjoituksia. SKM ei kuitenkaan lähetä tätä pyyntöä automaattisesti, koska toiminnoilla on eri lähdetilit: {{accounts}}. SKM ei tarkista, täyttyvätkö niiden Signer- ja Thresholds-ehdot.",
+      "exportHint": "Tilauksen luonut henkilö voi kopioida XDR-tiedoston, allekirjoittaa sen SKM:n ulkopuolella ja lähettää sen. SKM tallentaa näiden tilien allekirjoitukset Signers vain, jos ne ovat myös työtilin Signer.",
+      "weightNotChecked": "SKM ei tarkista näiden tilien painoarvoa ja Signer-arvoa. Näytetyt allekirjoitukset koskevat ainoastaan työtiliä.",
+      "declineHint": "Vain työtilin Signer voi hylätä sen.",
+      "noAutoSubmit": "SKM ei lähetä tätä työtä automaattisesti, vaikka työtilin painoraja olisi saavutettu.",
+      "ownAccountWarning": "SKM ei lähetä tätä tilausta. Kyseessä on tilillesi kohdistuva tapahtuma. Älä allekirjoita sitä missään – et edes toisella välineellä – ellet ole itse tehnyt tilausta.",
+      "declineNoEffect": "Työtili on jo saavuttanut painorajansa. Työn hylkääminen ei muuta sen tilaa. Vain peruuttaminen voi pysäyttää työn.",
+      "finalInfo": "Ainakin yhdessä toiminnossa on eri lähdetili kuin tapahtumassa:"
+    },
+    "submittedExternally": {
+      "success": "Löytyi tilikirjasta; ei lähetetty tämän toimeksiannon kautta. Tapahtuma suoritettiin onnistuneesti.",
+      "failed": "Löytyi tilikirjasta; ei lähetetty tämän toimeksiannon kautta. Tapahtuma epäonnistui tilikirjassa.",
+      "ledger": "Horizonin mukaan: Ledger {{ledger}}, {{time}}"
     }
   },
   "secretModal": {
@@ -315,7 +539,8 @@
     "signer": {
       "signed": "✓",
       "missing": "puuttuu",
-      "unknown": "Signer"
+      "unknown": "Signer",
+      "declined": "hylätty"
     },
     "status": {
       "pending_signatures": "Odotetaan allekirjoituksia",
@@ -323,12 +548,42 @@
       "submitted_success": "Lähetetty",
       "submitted_failed": "Lähetys epäonnistui",
       "expired": "Vanhentunut",
-      "obsolete_seq": "Vanhentunut sekvenssi"
+      "obsolete_seq": "Vanhentunut sekvenssi",
+      "submit_unclear": "Lähetystila epäselvä",
+      "rejected": "Hylätty"
     },
     "deleteTestnet": "Poista testnet-tehtävät",
     "deleteTestnetTitle": "Poista kaikki testnet-työt.",
     "deleteTestnetHint": "Tämä poistaa kaikki multisig-työt testiverkosta. Vahvista kirjoittamalla \"DELETE TESTNET JOBS\".",
-    "deleteTestnetConfirm": "Poista testnet-työtehtävät"
+    "deleteTestnetConfirm": "Poista testnet-työtehtävät",
+    "loadFailed": "Työpaikkoja ei voitu ladata.",
+    "loadFailedNetwork": "Yhteyttä SKM-palvelimeen ei ole. Tarkista internetyhteytesi ja päivitä sivu. Jos mainos- tai seurannanesto on käytössä, poista se käytöstä tällä sivustolla.",
+    "errorDetail": "Yksityiskohta: {{detail}}",
+    "detailsOnly": "Tiedot",
+    "deadHint": "Ei voi enää allekirjoittaa",
+    "select": "Valitse työ {{id}}",
+    "selectAllFinal": "Valitse kaikki valmiit kohteet",
+    "notDeletable": "Vain valmiit työt voidaan poistaa. Hylkää tai peruuta keskeneräiset työt.",
+    "deleteSelected": "Tyhjennä valinta ({{n}})",
+    "deleteTitle": "{{n}} Poista valmiit työt",
+    "deleteHint": "Tehtävät poistetaan Signer:n kuluttua. Tämä on sallittua vain valmiiden tehtävien osalta (lähetetyt, epäonnistuneet, vanhentuneet, tarpeettomat, hylätyt). Jokaisen tehtävän osalta SKM kirjautuu sisään käyttämällä {{account}}:stä peräisin olevaa Secret Key:ta; avain ei poistu selaimesta.",
+    "deleteKeyLabel": "Secret Key poistetaan",
+    "deleteConfirm": "Poista",
+    "deleteDone": "{{n}} työtä poistettu.",
+    "deleteFailed": "Ei poistettu: {{list}}",
+    "deleteNotSigner": "ei Signer",
+    "deleteHorizonUnavailable": "Horizon ei ole käytettävissä",
+    "deleteNotFinal": "ei ole valmis",
+    "deleteInvalidChallenge": "Palvelimelta saatu kirjautumistunnus on virheellinen; mitään ei ole allekirjoitettu",
+    "hide": "Piilota",
+    "unhide": "Näytä",
+    "showHidden": "Näytä piilotetut kohteet ({{n}})",
+    "deleteRateLimited": "Palvelin ilmoitti, että pyyntöjä oli liikaa. {{n}}-tehtäviä ei yritetty uudelleen; yritä poistaa ne uudelleen muutaman minuutin kuluttua.",
+    "foreignSources": "Ulkoisten lähteiden tilitietoja ei lähetetä automaattisesti",
+    "submittedExternally": "Löytyi kirjanpidosta; ei lähetetty tämän toimeksiannon kautta",
+    "submittedExternallyFailed": "Löytyi kirjanpidosta, ei lähetetty tämän työn kautta, epäonnistui",
+    "ledgerCheckPending": "Ei ole vielä selvää, onko tapahtuma jo kirjattu tilikirjaan. Älä luo uutta.",
+    "deleteLedgerCheckPending": "Ei vielä vahvistettu tilikirjassa; lataa luettelo uudelleen myöhemmin ja poista se sitten"
   },
   "actions": {
     "createMultisigJob": "Multisig Luo työtehtävä"
@@ -360,7 +615,10 @@
       "submitted_failed": "Lähettämisen aikana tapahtui virhe.",
       "expired": "Sopimus on vanhentunut.",
       "obsolete_seq": "Sekvenssi on vanhentunut.",
-      "unknown": "Tila tuntematon."
+      "unknown": "Tila tuntematon.",
+      "submit_unclear": "Lähetyksen aikana ei saatu selkeää vastausta. SKM tarkistaa seuraavan lataamisen yhteydessä, onko tapahtuma suoritettu. Siihen asti tilaus ei hyväksy allekirjoituksia.",
+      "rejected": "Pyyntö hylättiin: Ilman hylkäävää Signer-merkintää painoarvo ei enää riitä. Se ei enää hyväksy allekirjoituksia. Tapahtuma pysyy voimassa verkossa, kunnes sen voimassaolo päättyy (Valid Until); ennen sitä vain peruutus voi mitätöidä sen.",
+      "ready_to_submit_foreign": "Työtilille on kerätty riittävä määrä allekirjoituksia. Kolmannen osapuolen lähdetilien vuoksi SKM ei lähetä viestiä automaattisesti."
     }
   }
 }

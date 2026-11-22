@@ -5,15 +5,15 @@
   "donate": "Lahjoitukset",
   "feedback": "Palaute",
   "xlmByMemo": "Hae tapahtumia",
-  "muxed": "Aliosoitteiden hallinta",
+  "muxed": "Hallitse M-osoitteita",
   "glossary": "Sanasto",
   "createAccount": "Luo uusi tili",
   "multisigEdit": "Hallinnoi Multisig",
   "multisigJobs": "Avaa Multisig-tapahtumat",
-  "listAll": "Omat Token-oikeudet",
-  "compareTrustlines": "Vertaa Token-valtuuksia",
+  "listAll": "Minun Trustlines",
+  "compareTrustlines": "Vertaa Trustlines",
   "settings": "Asetukset",
-  "tokenPurchases": "Token-ostot",
+  "tokenPurchases": "Memo-Talletukset",
   "learn": "Aloittelijoiden tähtivisa",
   "unknown": "Tuntematon valikkovalinta",
   "swap": "Etsi ja vaihda Tokens",
@@ -26,9 +26,10 @@
     "account": "Tili",
     "trade": "Kauppa",
     "reports": "Raportit",
-    "trustlines": "Token-Hyväksynnät",
+    "trustlines": "Trustlines",
     "advanced": "Edistynyt",
     "learn": "Oppiminen"
   },
-  "receive": "Vastaanota"
+  "receive": "Vastaanota",
+  "groupfund": "Groupfund-talletukset"
 }

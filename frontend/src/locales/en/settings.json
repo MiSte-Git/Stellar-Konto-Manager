@@ -141,7 +141,7 @@
     "importSuccess": "Import successful",
     "replaceHint": "Replace the file at src/locales/{{lang}}/{{file}} and redeploy the app.",
     "requiredFields": "Required fields missing: {{fields}}",
-    "invalidFile": "Invalid file format. Please use .xlsx or .csv.",
+    "invalidFile": "Invalid file format. Please use an .xlsx file.",
     "noData": "No data found.",
     "row": "Row {{row}}",
     "lessonOverview": "Lesson Overview (Maintenance)",

@@ -150,8 +150,8 @@
       "send": "You send",
       "receive": "Estimated receive",
       "minimum": "Guaranteed minimum",
-      "source": "Source",
-      "destination": "Destination",
+      "source": "Sent Asset (with issuer)",
+      "destination": "Received Asset (with issuer)",
       "routeRefresh": "The route is checked again directly before signing. If the refreshed quote is below the confirmed minimum shown here, signing will not continue.",
       "continue": "Continue to signature"
     },
@@ -340,7 +340,10 @@
         "toml": "Asset is listed in this issuer's stellar.toml"
       },
       "duplicateCodeWarning": "Warning: {{codes}} has multiple results from different issuers. The code alone says nothing about authenticity - only the issuer address does. Compare it carefully before adding a trustline or swapping.",
-      "duplicateCodeBadge": "{{count}} different issuers use this asset code."
+      "duplicateCodeBadge": "{{count}} different exhibitors use this Asset code (case-insensitive).",
+      "codeVariantWarning": "Note: The {{codes}} codes differ only in terms of uppercase and lowercase letters. The Asset code is case-sensitive; there are different Assets codes.",
+      "codeVariantBadge": "Alternative spelling: The same code also appears here with different capitalization. The Asset code is case-sensitive; there are different versions of Assets.",
+      "codeVariantBadgeText": "Aa"
     },
     "invalidInput": {
       "codeMissing": "Please enter an asset code.",
@@ -367,6 +370,89 @@
       "failed": "The order book could not be loaded.",
       "quoteAge": "Rate age",
       "disclaimer": "This is only a price reference; it is not a quote. For larger amounts, the actual price may vary (Slippage)."
+    },
+    "multisig": {
+      "action": "Promotion",
+      "actions": {
+        "trustline": "Add Trustline: {{asset}}, limit {{limit}}",
+        "swap": "Swap: {{amount}} {{source}} for at least {{min}} {{destination}}",
+        "trustlineSwap": "Add Trustline and swap: {{amount}} {{source}} for at least {{min}} {{destination}}",
+        "offer": "Limit Order: Sell {{amount}} {{selling}} for {{buying}} at a price of {{price}}",
+        "cancelOffer": "Delete Limit Order {{offerId}}"
+      },
+      "swapJobDisabled": "Swaps are intentionally not supported as a Multisig job: The price changes right up until the last signature, and the job then fails. Use “Enter all signatures locally” or “Export XDR.”",
+      "contextChanged": "The network or account has changed since you confirmed the action. No job or XDR was created, and nothing was signed. Please restart the action.",
+      "assetWithIssuer": "{{code}}, Issuer {{issuer}}",
+      "noteLabel": "Note",
+      "swapXdrNote": "A swap can fail at the exchange rate right up until it is sent: If the available amount is then less than the minimum amount (destMin), the network rejects the transaction.",
+      "summary": {
+        "asset": "Asset",
+        "limit": "Limit",
+        "sendAsset": "Source",
+        "sendAmount": "Amount",
+        "destAsset": "Objective",
+        "destMin": "Minimum Quantity (destMin)",
+        "selling": "Sales",
+        "buying": "Purchase",
+        "amount": "Quantity",
+        "price": "Price",
+        "offerId": "Offer ID"
+      },
+      "busy": "A transmission is currently in progress. Please wait until it is complete."
     }
+  },
+  "assetPicker": {
+    "results_one": "{{count}} Token found",
+    "results_other": "{{count}} Tokens found",
+    "resultsWithCode_one": "{{count}} Token found with the code {{code}}",
+    "resultsWithCode_other": "{{count}} Tokens found with the code {{code}}",
+    "sameCodeHint": "The same code does not mean the same Token. A Token is uniquely identified only by its code and issuer. Check the issuer before making your selection.",
+    "caseVariantHint": "Some codes differ only in uppercase and lowercase letters ({{codes}}). The Asset code is case-sensitive, so Assets is a different code.",
+    "clickToSelect": "Click on a result to select a Token.",
+    "issuer": "Issuer",
+    "homeDomain": "Home Domain",
+    "copyIssuer": "Copy Issuer",
+    "copied": "Copied",
+    "trustlineCount_one": "{{formatted}} Trustline",
+    "trustlineCount_other": "{{formatted}} Trustlines",
+    "trustlineCountUnknown": "Trustlines: —",
+    "trustlineCountTitle": "Number of accounts with Trustline for this Asset",
+    "selectedMark": "elected"
+  },
+  "accountTokens": {
+    "modeLabel": "Where to search",
+    "modeAccount": "In the account",
+    "modeBlockchain": "On the blockchain",
+    "noAccount": "No account loaded. Load an account at the top or search the blockchain.",
+    "loading": "Token for the account are being loaded …",
+    "filterPlaceholder": "Filter Token in the account: Code, Issuer, or CODE:ISSUER",
+    "filterLabel": "Filter Token in the account",
+    "hide": {
+      "scam": "With a warning tag on StellarExpert (malicious or unsafe)",
+      "zero": "Balance 0",
+      "noMarket": "No path to XLM (no market price)",
+      "pending": "Still checking {{count}} entries …",
+      "note": "Items are hidden only if the results are confirmed. Token that cannot be verified remain visible. The StellarExpert entry is a note from a third-party provider; it is not proof of authenticity.",
+      "modeLabel": "Filter",
+      "modeAll": "Show all",
+      "modeHide": "Hide",
+      "modeOnly": "Show only these",
+      "noteOnly": "Only Token entries with verified results are displayed. Token entries that cannot be verified are not included here. The StellarExpert entry is a third-party reference and does not constitute proof of authenticity."
+    },
+    "count": "{{shown}} of {{total}} Token",
+    "countHidden": "{{shown}} of {{total}} Token, {{hidden}} hidden",
+    "none": "This account does not yet have a Token. Search the blockchain to find one.",
+    "noMatch": "No Token matches the filter.",
+    "badge": {
+      "scam": "Warning Day at StellarExpert",
+      "noMarket": "No path to XLM"
+    },
+    "details": "Details",
+    "detailsAria": "Details about {{code}}",
+    "trade": "Trade",
+    "tradeAria": "Trade {{code}}",
+    "countOnly": "{{shown}} of {{total}} Token match the filter",
+    "notFound": "This account does not exist on this network. Search the blockchain or select a different account.",
+    "loadError": "Token for the account could not be loaded."
   }
 }

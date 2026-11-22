@@ -1,0 +1,133 @@
+{
+  "page": {
+    "title": "Groupfund-talletukset",
+    "intro": "Kierroksen osallistumiset M-osoitteen tai Memo:n kautta, lähettäjäkohtaisesti, sekä Asset. Vain katselu ja vienti; SKM ei maksa varoja.",
+    "network": "Verkko"
+  },
+  "identifier": {
+    "label": "Ominaisuudet",
+    "muxed": "Muxed-tunnus",
+    "memo": "Memo",
+    "id": "Muxed-tunnus {{id}}",
+    "memoLabel": "talletusten Memo",
+    "noMuxed": "Lataa M-osoite Muxed-tunnuksen tiliksi."
+  },
+  "scan": {
+    "start": "Lataa kierros",
+    "refresh": "Lataa uudelleen",
+    "cancel": "Peruuta",
+    "aborted": "Skannaus peruutettu. Näytössä näkyy vain se alue, joka on ladattu tähän mennessä.",
+    "failed": "Horizon-tietoja ei voitu ladata: {{detail}}",
+    "scannedAt": "Päivämäärä: {{time}}",
+    "continue": "Jatka skannausta"
+  },
+  "summary": {
+    "titleMuxed": "Tämän M-osoitteen kautta lähetetyt viestit",
+    "titleMemo": "Tämän Memo:n sisältävät merkinnät",
+    "counts_one": "{{count}} Maksu, {{senders}} Lähettäjä",
+    "counts_other": "{{count}} Maksut, {{senders}} Lähettäjä",
+    "empty": "Tässä kierroksessa ei ole yhtään merkintää, jolla olisi tämä tunniste.",
+    "noIdentifier": "Syötä Memo.",
+    "notBalance": "Tämä summa perustuu aiempiin tapahtumiin; se ei ole saldo.",
+    "pickRange": "Valitse ajanjakso.",
+    "atLeast": "vähintään {{amount}}"
+  },
+  "balance": {
+    "label": "G-tilin saldo",
+    "hint": "Käytettävissä olevat varat ovat G-tilillä."
+  },
+  "rounds": {
+    "label": "Pyöreä",
+    "current": "Nykyinen kierros, alkaen {{from}}",
+    "past": "{{from}} – {{to}}",
+    "historyStart": "Historian alku",
+    "range": "Määritelty ajanjakso",
+    "from": "Lähettäjä:",
+    "to": "Enintään (valinnainen)",
+    "applyRange": "Latausaika",
+    "loadMore": "Lataa edellinen kierros"
+  },
+  "corrections": {
+    "title": "Oikeat kierroksen rajat",
+    "buffer": "Puskuri XLM:ssä",
+    "bufferHint": "Nollaus tapahtuu, kun jokin tapahtuma tyhjentää G-tilin lähes kokonaan ja G-tilin saldo on sen jälkeen enintään vähimmäisvaraus ja puskuri yhteensä. Jos tili tyhjennetään useiden tapahtumien kuluessa, jokainen tapahtuma lasketaan erikseen; tällöin raja saattaa olla tarpeen asettaa manuaalisesti.",
+    "bufferInvalid": "Puskurin virhe. Käytetään oletusarvoa.",
+    "boundaries": "Rajat",
+    "noBoundaries": "Lastausalueella ei ole rajoituksia.",
+    "discard": "Hylkää",
+    "dismissed": "Hylätyt rajat",
+    "restore": "Palauta",
+    "candidates": "Menevät maksut",
+    "setBoundary": "Aseta rajaksi",
+    "manualCount_one": "{{count}} Manuaalinen raja-arvo tallennettu.",
+    "manualCount_other": "{{count}} Manuaaliset raja-arvot on tallennettu.",
+    "outflow": "Ulosvirtaus {{amount}}",
+    "balanceAfter": "G-tilin saldo sen jälkeen {{amount}}",
+    "source": {
+      "detected": "tunnustettu",
+      "manual": "käsin"
+    },
+    "unknown": "tuntematon",
+    "hasIncoming": "Tämä tapahtuma sisältää syötteitä. Ne eivät kuulu mihinkään kierrokseen."
+  },
+  "senders": {
+    "gross": "Bruttotulot",
+    "refunds": "Takaisinmaksut",
+    "net": "Netto",
+    "unmarkedOut": "Tulostukset ilman nimikkeitä",
+    "count": "Luku",
+    "first": "Ensimmäinen maksu",
+    "last": "Viimeisin maksu",
+    "txHashes_one": "{{count}} Tapahtuma",
+    "txHashes_other": "{{count}} Tapahtumat",
+    "unmarkedHint": "Merkitsemättömät lähtevät tapahtumat ovat G-tililtä tälle lähettäjälle suoritettuja maksuja, joissa ei ole Muxed-tunnusta tai Memo-merkintää. Niitä ei vähennetä, eikä niitä sisällytetä nettosummaan.",
+    "exchangeHint": "StellarExpert-hakemistossa tämä osoite on merkitty tunnisteella {{tag}}.",
+    "directoryName": "Nimi hakemistossa: {{name}}.",
+    "amountUnknown": "Sisältää account_merge-tietueen, jonka summa on tuntematon. Brutto- ja nettosummat ovat liian pienet.",
+    "atLeast": "vähintään {{amount}}",
+    "netIncomplete": "{{amount}} (keskeneräinen)"
+  },
+  "directory": {
+    "check": "Tarkista pörssipäivät",
+    "busy": "Tunnisteita tarkistetaan …",
+    "progress": "{{done}}:n tarkistavat {{total}}:n lähettäjät",
+    "testnet": "Osakemarkkinatunnisteet ovat käytettävissä vain julkisessa verkossa.",
+    "rateLimited": "Kyselyraja on todennäköisesti saavutettu, tai StellarExpert ei vastannut kyselyihin. Yritä myöhemmin uudelleen.",
+    "unavailable": "Kyselyä ei ole tällä hetkellä käytettävissä. Yritä myöhemmin uudelleen."
+  },
+  "notes": {
+    "unsureEffects": "Ladattu osio sisältää XLM:ää koskevia kauppoja tai likviditeettipoolin tapahtumia. Nämä tapahtumat vaikuttavat G-tilin saldoon, mutta niitä ei oteta huomioon rekonstruoinnissa. Tarkista pyöristysrajat ja korjaa ne tarvittaessa manuaalisesti.",
+    "historyEnd": "Nollauspistettä ei löytynyt. Kierros ulottuu käytettävissä olevan historian alkuun asti.",
+    "incomplete": "Tämän kierroksen lataaminen ei ole vielä päättynyt. Vienti on mahdollista vasta, kun lataaminen on päättynyt.",
+    "accountCreated": "Tili luotiin tässä kierroksessa. Alkusaldo (create_account) ei lasketa talletukseksi.",
+    "memoJoinMissing_one": "Maksun {{count}} osalta Horizonin vastauksesta puuttuu Memo. Sille ei ole määritetty arvoa.",
+    "memoJoinMissing_other": "{{count}}-maksujen osalta Horizonin vastauksesta puuttuu Memo. Niitä ei ole määritetty.",
+    "roundGone": "Valittua kierrosta ei enää ole olemassa. Näytössä näkyy nykyinen kierros.",
+    "amountUnknown_one": "Summa puuttuu kohdasta {{count}} account_merge. Sitä ei ole laskettu mukaan kokonaissummaan.",
+    "amountUnknown_other": "Summa puuttuu kohdasta {{count}} account_merge. Sitä ei ole laskettu mukaan kokonaissummaan."
+  },
+  "export": {
+    "csv": "Vie CSV-tiedostoon",
+    "json": "Vie JSON",
+    "hint": "JSON on suositeltavin muoto jatkokäsittelyä varten. CSV-tiedostoissa Excel saattaa lyhentää pitkiä Muxed-tunnisteita."
+  },
+  "header": {
+    "incoming": "Tämän kierroksen osallistujat",
+    "balance": "Luottosaldo",
+    "loading": "Ladataan …",
+    "unavailable": "ei saatavilla",
+    "more": "+{{count}} lisää"
+  },
+  "card": {
+    "since": "{{time}}:sta lähtien",
+    "sinceHistory": "ladatun historian alusta lähtien",
+    "unmarkedHint": "Ei hyvitetä: G-tililtä näille lähettäjille suoritetut maksut, joissa ei ole Muxed-tunnusta.",
+    "limited": "Kierroksen lataaminen ei ole vielä päättynyt. Voit jatkaa selailua Groupfund-sivulla.",
+    "failed": "Syötteitä ei voitu ladata.",
+    "details": "Tiedot",
+    "baseTitle": "Perustilin saldo",
+    "baseShared": "yhdessä tämän tilin kaikkien M-osoitteiden osalta",
+    "baseTotal": "Yhteensä"
+  },
+  "notFoundInNetwork": "Tätä tiliä ei ole olemassa {{net}}:ssa. Tarkista, onko oikea verkko valittuna."
+}

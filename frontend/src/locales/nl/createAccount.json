@@ -69,5 +69,12 @@
   "muxedInfo": "Een M-adres (M...) wordt aangemaakt met behulp van de Muxed ID. Het verwijst naar hetzelfde account als het gewone adres (G...).",
   "muxedIdInvalid": "De Muxed-ID moet een geheel getal zijn tussen 0 en 18.446.744.073.709.551.615.",
   "muxedAddress": "Gemuxed adres",
-  "muxedActivationInfo": "Gedeelde adressen zijn aliasadressen. Ze hoeven niet apart te worden geactiveerd."
+  "muxedActivationInfo": "Gedeelde adressen zijn aliasadressen. Ze hoeven niet apart te worden geactiveerd.",
+  "networkChanged": {
+    "reset": "Netwerk gewijzigd: De gegenereerde sleutels en je invoer zijn verwijderd. Genereer nieuwe sleutels voor dit netwerk.",
+    "funderAborted": "Afgebroken: Het netwerk is veranderd sinds je het proces hebt gestart. Er is niets verzonden.",
+    "stoppedAfterPartial": "Afgebroken: Er is van netwerk gewisseld. Transacties die al waren verzonden, blijven intact; er zijn geen verdere transacties verzonden.",
+    "keptActivated": "Netwerk gewijzigd: Er is al een activeringsverzoek verzonden naar {{network}} voor het aangemaakte account. De sleutel en het adres blijven hetzelfde. Sla Secret Key nu op.",
+    "keptKeys": "Netwerk gewijzigd: De gegenereerde sleutels behoren tot {{network}} en blijven behouden. Het activeren en instellen van Multisig is uitgeschakeld zolang {{current}} is geselecteerd. Schakel terug naar {{network}} of verwijder de sleutels."
+  }
 }

@@ -141,7 +141,7 @@
     "importSuccess": "Tuonti onnistui",
     "replaceHint": "Korvaa tiedosto src/locales/{{lang}}/{{file}} ja ota sovellus uudelleen käyttöön.",
     "requiredFields": "Pakolliset kentät puuttuvat: {{fields}}",
-    "invalidFile": "Virheellinen tiedostomuoto. Käytä .xlsx tai .csv.",
+    "invalidFile": "Tiedostomuoto ei ole kelvollinen. Käytä .xlsx-tiedostoa.",
     "noData": "Tietoja ei löytynyt.",
     "row": "Rivi {{row}}",
     "lessonOverview": "Oppituntien yleiskatsaus (Ylläpito)",

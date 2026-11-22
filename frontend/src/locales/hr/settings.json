@@ -141,7 +141,7 @@
     "importSuccess": "Uvoz uspješan",
     "replaceHint": "Zamijeni datoteku na src/locales/{{lang}}/{{file}} i ponovo pokreni aplikaciju.",
     "requiredFields": "Nedostaju obavezna polja: {{fields}}",
-    "invalidFile": "Nevažeći format datoteke. Koristite .xlsx ili .csv.",
+    "invalidFile": "Neispravan format datoteke. Molimo upotrijebite .xlsx datoteku.",
     "noData": "Podaci nisu pronađeni.",
     "row": "Redak {{row}}",
     "lessonOverview": "Pregled lekcija (Održavanje)",

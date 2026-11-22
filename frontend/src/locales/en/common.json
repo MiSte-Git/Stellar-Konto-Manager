@@ -1,7 +1,10 @@
 {
   "app": {
     "errorBoundary": {
-      "title": "Something went wrong."
+      "title": "Something went wrong.",
+      "keysWarning": "Note: If keys were just generated for a new account and Secret Key has not yet been saved, they may now be lost. SKM does not store Secret Keys anywhere, not even after an error. If the address already has a balance, it can no longer be accessed without a saved Secret Key.",
+      "reloadAck": "I understand that unsaved keys are permanently lost when the page is reloaded.",
+      "reload": "Reload page"
     }
   },
   "asset": {
@@ -60,7 +63,7 @@
     "paymentsHint": "You can filter inputs/outputs in the Explorer.",
     "title": "Display account information",
     "identityMode": {
-      "totalBalanceHint": "This is the total balance of the underlying G account, not just this subaddress. Subaddresses do not have their own separate balances."
+      "totalBalanceHint": "This is the total balance of the underlying G account, not just this M address. M addresses do not have their own separate balance."
     }
   },
   "buildInfo": {
@@ -251,7 +254,8 @@
     "title": "Stellar Account Manager"
   },
   "badges": {
-    "testnet": "Testnet"
+    "testnet": "Testnet",
+    "mainnet": "MAINNET"
   },
   "noIssuerTrustlinesFound": "No trustlines found for issuer {{issuer}}.",
   "option": {
@@ -311,7 +315,9 @@
       "scan_tx": "Scan transactions",
       "sync": "Syncing payments…",
       "txFetch": "Loading transaction details…",
-      "done": "Done"
+      "done": "Done",
+      "searchMemos": "Loading Memos (page {{page}})…",
+      "searchOps": "Loading operations (page {{page}})…"
     },
     "wrongMemos": {
       "failed": "Error loading payments with incorrect/empty memo."
@@ -466,7 +472,60 @@
       "ambiguousResult": {
         "title": "Status unclear – do not resend",
         "body": "The transaction could not be confirmed unambiguously by the server (timeout or server error). Please check the transaction hash in an explorer before trying again.",
-        "acknowledge": "Status checked – unlock sending again"
+        "acknowledge": "Status checked – unlock sending again",
+        "bodyBlocked": "The transaction was sent, but Horizon has not confirmed the result. It may still go through. Until Horizon shows that the transaction has been sent, sending from this account on this network is blocked, including in batch payments.",
+        "batchBody": "The status of a batch payment from this account is unclear. Until Horizon shows that the payment has been sent, sending from this account on this network is blocked.",
+        "cause": {
+          "network": "Cause: Network error; no response from Horizon (e.g., connection interrupted or a blocker).",
+          "timeout": "Cause: Timeout; Horizon did not respond in time.",
+          "server": "Cause: Server response HTTP {{status}} without a transaction result.",
+          "unknown": "Cause unknown: The transmission was interrupted (e.g., the page was reloaded) or is currently running in another tab."
+        },
+        "missing": "The saved entry is missing (e.g., website data was deleted). SKM uses the information from this tab, has restored the entry, and checks with Horizon.",
+        "sentAt": "Sent at {{time}}",
+        "payment": "Payment: {{amount}} {{asset}} to {{recipient}}",
+        "action": "Action: {{action}}",
+        "countdown": "Status unclear. SKM automatically checks again in {{time}}. Until then, sending from this account is blocked, including in batch payments.",
+        "unreadable": "The saved record of a previous transaction sent from this account is unreadable. The output is open; sending is blocked. SKM checks with Horizon to see if a transaction sent at that time can still be received.",
+        "resend": "Resend (same transaction)",
+        "resendBusy": "Resending …",
+        "resendHint": "Sends the exact same signed transaction (same hash) again. The network can execute it at most once. A new transaction is not created.",
+        "resendUnavailable": "It is not possible to resend here: The signed transaction is stored only in the memory of the tab from which it was sent (and is no longer available after reloading). Please wait for clarification via Horizon.",
+        "resendAmbiguous": "Resending the message also yielded no clear response. The status remains unclear.",
+        "resendRejected": "Resend rejected: {{detail}}. This does not provide any definitive information about the first transmission; the status remains unclear. SKM is checking with Horizon.",
+        "resolvedApplied": "According to Horizon, the transaction has been processed. The payment has been sent; do not resend it.",
+        "resolvedAppliedBatch": "According to Horizon, the bulk payment has been processed. You can now send money from this account again.",
+        "resolvedNotApplied": "According to Horizon, the transaction was not executed and can no longer be processed. Sending is possible again.",
+        "resolvedNotAppliedBatch": "According to Horizon, the bulk payment was not processed and can no longer be received. Sending payments from this account is possible again.",
+        "resolvedPinned": "The next payment from this account will use the sequence of the old transaction, regardless of whether it is made via “Send Payment” or a batch payment. In that case, the network can execute at most one of the two.",
+        "resolvedUnreadable": "According to Horizon, any transaction sent at that time can no longer be received. It is unknown whether it was received: Please check your account history before resending.",
+        "browserOnlyHint": "This block applies only to this browser. SKM cannot block another device, browser, or Wallet associated with the same account. If the result is unclear, do not resend there until Horizon has displayed the result: Otherwise, the same action may be performed twice.",
+        "waitingForLock": "Wait for another transaction to be processed in another tab (bulk payment or send payment) …",
+        "blockedReason": {
+          "blocked": "Not sent: There is an open transaction with an unclear status from this account. The block applies only to this browser: If the result is unclear, do not resend from another device or from another Wallet until Horizon has been verified.",
+          "pinConsumed": "Not sent: The sequence of a previous, unexecuted transaction for this account no longer matches (either the sequence has been used or the account's sequence is lower). Its status will be rechecked via Horizon; until then, sending is blocked.",
+          "badSeq": "Not sent: The network rejected the sequence; the previous transaction was likely executed after all. Its status will be checked again via Horizon; until then, sending is blocked.",
+          "storageUnavailable": "Not sent: The browser's local storage is not writable. Without it, protection against double payments is missing.",
+          "concurrent": "Not sent: Another tab is currently sending from this account.",
+          "lockCancelled": "Waiting canceled. Not sent.",
+          "validityTooLong": "Not sent: The transaction's validity period exceeds the limit set by the send protection."
+        },
+        "unsignedBlockedReason": {
+          "blocked": "Not created: There is an open transaction from this account with an unclear status. As long as Horizon does not show the output, neither a job nor an XDR will be generated. The lock applies only to this browser: If the result is unclear, do not resend from another device or from another Wallet before Horizon has been checked.",
+          "pinConsumed": "Not created: The sequence of a previous, unexecuted transaction for this account no longer matches (the sequence has been used or the account's sequence is lower). Its status will be rechecked via Horizon; until then, neither a job nor an XDR will be generated.",
+          "storageUnavailable": "Not created: The browser's local storage is not writable. Without it, protection against double payments is missing.",
+          "concurrent": "Not created: Another tab is currently sending from this account. Please try again later.",
+          "lockCancelled": "Waiting canceled. Not created."
+        },
+        "bodyMaybe": "The transaction may have been sent (the send process was interrupted or is running in another tab). Until Horizon shows the transaction as sent, sending from this account on this network is blocked, even in batch payments.",
+        "bodyRecheck": {
+          "pinConsumed": "According to Horizon, a previous transaction from this account was not executed. Its sequence no longer matches the account (either it has been spent or the account's sequence has been updated), so SKM is re-verifying it thoroughly via Horizon. Until then, sending from this account on this network is blocked, including in batch payments.",
+          "badSeq": "The network has rejected the sequence of a previous transaction from this account that was recorded as not executed; it is likely that the transaction was executed after all. SKM is rechecking it via Horizon. Until then, sending funds from this account on this network is blocked, including in batch payments."
+        },
+        "batchUnreadableBody": "An entry in the batch payment transmission log is illegible. It cannot be assigned to any account, so transmission on this network is blocked for all accounts until SKM can resolve the issue via Horizon.",
+        "unreadableBatch": "Unreadable batch payment entry: The status is open. SKM is checking with Horizon to see if a transaction sent at that time can still be received.",
+        "resolvedUnreadableFailed": "According to Horizon, the transaction sent at that time failed in the ledger: the fee was paid, but the payment was not processed. Sending is possible again.",
+        "resolvedUnreadableBatch": "According to Horizon, no transaction from the bulk payment sent at that time can be received anymore. It is unknown whether it was received: Please check the sender's account history before resending."
       },
       "muxedActivationCaptureXdr": "This transaction involves two operations (account activation + muxed allocation) and therefore incurs two transaction fees.",
       "muxedActivationCaptureJob": "This job involves two operations (account activation + muxed assignment) and therefore incurs two operation fees.",
@@ -476,7 +535,15 @@
         "hint": "This recipient account requires a Memo (SEP-29). Without a Memo, the recipient—such as an exchange—cannot match the payment.",
         "error": "The recipient's account requires a Memo (SEP-29). Please enter the Memo provided by the recipient and resend."
       },
-      "insufficientFeeHint": "The network is currently busy, and the fee was too low. Set the fee to \"Fast\" in the settings and try sending it again."
+      "insufficientFeeHint": "The network is currently busy, and the fee was too low. Set the fee to \"Fast\" in the settings and try sending it again.",
+      "sentBefore": "This payment has already been sent from this account using the same information ({{time}}). Only resend if you intend to do so.",
+      "sentBeforeAmbiguous": "A payment with the same details from this account has an unclear status ({{time}}). Please check it in Explorer first.",
+      "networkChanged": {
+        "reset": "Network changed: The entries were for the previous network and have been cleared. Please re-enter the payment.",
+        "aborted": "Aborted: The network was switched since the payment was prepared. Nothing was sent.",
+        "jobOtherNetwork": "This Multisig job belongs to a network other than the currently selected one. Signing is disabled here; please sign in the appropriate network using the job list."
+      },
+      "feeBumpHash": "Fee-Bump Hash (another party paid the fee for this transaction): {{hash}}"
     }
   },
   "activation": {
@@ -499,23 +566,23 @@
   },
   "muxed": {
     "seo": {
-      "title": "Create/Manage Subaddresses",
+      "title": "Create/Manage M-Addresses",
       "description": "Create and manage muxed account aliases (M...) for a Stellar account. Generate IDs, add labels/notes, export/import CSV."
     },
-    "title": "Create/Manage Subaddresses",
+    "title": "Create/Manage M-Addresses",
     "explainer": "Create alias addresses (M...) with a unique muxed ID for an existing account. The alias address will always point to the same account.",
     "infoButtonLabel": "Information",
     "info": {
-      "title": "What is a subaddress?",
-      "intro1": "A subaddress combines a normal account address (G-address) with an additional 64-bit muxed ID.",
+      "title": "What is an M-address (Muxed Account)?",
+      "intro1": "An M-address combines a standard account address (G-address) with an additional 64-bit muxed ID.",
       "intro2": "Technically, it is an alias that always points to the same base account, but can be uniquely identified by its ID.",
       "purposeTitle": "Purpose and Benefits",
-      "purposeText": "Subaddresses are used to uniquely identify multiple payment flows under a single Stellar address—ideal when many deposits and withdrawals go through a shared main account, but each transaction must be assigned to a specific person, department, or project.",
-      "examplesTitle": "Examples – What Are Subaddresses Used For?",
+      "purposeText": "M-addresses are used to uniquely identify multiple payment flows under a single Stellar address—ideal when many deposits and withdrawals go through a shared main account, but each transaction must be assigned to a specific person, department, or project.",
+      "examplesTitle": "Examples – What are M-addresses used for?",
       "examples": {
         "ex1": "Company payments: Every employee gets their own Muxed ID so salary payments can be uniquely assigned.",
         "ex2": "Exchanges or platforms: Each user gets their own Muxed ID so deposits via a shared wallet are booked correctly automatically.",
-        "ex3": "Projects or subaccounts: An organization can allocate budgets or revenue to individual projects.",
+        "ex3": "Projects or Cost Centers: An organization can allocate budgets or revenue to individual projects.",
         "ex4": "Customer assignment: One M-address per customer; the ID matches the customer ID – payments can be clearly assigned, even without a memo.",
         "ex5": "Services without memos: Differentiate deposits when the service does not support memos.",
         "ex6": "Payouts/payroll runs: One M-address per employee/partner for internal accounting and reports.",
@@ -524,18 +591,18 @@
         "ex9": "Multi-tenant services: Every tenant gets their own M-address under the same base account."
       },
       "pageTitle": "What this page does in the SKM",
-      "pageDesc": "This page is used to manage the subaddresses of your currently selected Stellar account:",
-      "createTitle": "Create new subaddresses",
+      "pageDesc": "This page is used to manage the M-addresses for your currently selected Stellar account:",
+      "createTitle": "Create New M Addresses",
       "createItems": {
         "i1": "Creates new Muxed addresses (M...) from your base address (G...).",
         "i2": "Optionally with a label (Name) and a note (e.g., project or purpose)."
       },
       "importTitle": "Import from CSV files",
       "importItems": {
-        "i1": "Bulk creation of subaddresses, e.g., from an employee list.",
+        "i1": "Bulk import of M-addresses, e.g., from an employee list.",
         "i2": "Read columns muxedId, label, note."
       },
-      "exportTitle": "Export Existing Subaddresses",
+      "exportTitle": "Export Existing M-Addresses",
       "exportItems": {
         "i1": "Export all saved entries as CSV.",
         "i2": "Fields: basePublicKey, muxedId, muxedAddress, label, note, createdAt."
@@ -551,16 +618,16 @@
         "i2": "Selection, deletion, and label/note management directly possible."
       },
       "shortTitle": "In short",
-      "shortText": "Subaddresses make your Stellar account highly granular and bookable—ideal for organizations that process many payments through a central account but still want to uniquely identify each transaction."
+      "shortText": "M-addresses make your Stellar account highly granular and bookable—ideal for organizations that process many payments through a central account but still want to uniquely identify each transaction."
     },
     "selectBaseAccount": "Basic Account (G-Address)",
     "selectPlaceholder": "Please select an account",
     "baseAccountInfo": "This account technically remains the owner. The muxed address (M...) merely points to this account.",
-    "generateButton": "Create a subaddress",
+    "generateButton": "Create an M-Address",
     "exportButton": "Export",
     "importButton": "Import",
-    "listTitle": "Existing subaddresses",
-    "none": "No subaddresses saved.",
+    "listTitle": "Existing M-addresses",
+    "none": "No M addresses saved.",
     "columns": {
       "id": "Muxed ID",
       "address": "Muxed address",
@@ -592,8 +659,8 @@
     },
     "export": {
       "filename": "muxed_accounts.csv",
-      "success": "Subaddresses exported successfully.",
-      "failed": "Error exporting subaddresses."
+      "success": "M-addresses successfully exported.",
+      "failed": "Error exporting M addresses."
     },
     "import": {
       "success": "Imported: {{imported}} • Skipped: {{skipped}} • Errors: {{errors}}.",
@@ -611,7 +678,7 @@
         "tab": "Tab"
       }
     },
-    "nav": "Subaddresses",
+    "nav": "M-Addresses",
     "error": {
       "noBaseAccount": "Please select an existing account.",
       "noId": "Please provide a Muxed-ID.",
@@ -818,7 +885,9 @@
       "noRedundancy": "If a single key is lost, the high threshold can no longer be met and the account can no longer be managed (e.g., changing Signer). Recommendation: Choose weights/Signer so that the loss of a single key is manageable.",
       "acknowledge": "I understand the risk and would still like to save."
     },
-    "saveIntro": "To save the data, a SetOptions transaction is created, which must be signed with the Secret Keys of the Signer. Choose how to sign it:"
+    "saveIntro": "To save the data, a SetOptions transaction is created, which must be signed with the Secret Keys of the Signer. Choose how to sign it:",
+    "networkHint": "You change the network in the Wallet header (Testnet-Checkbox).",
+    "networkChanged": "Network changed: Your entries have been discarded, and the account from the new network has been loaded."
   },
   "navigation": {
     "back": "Back",
@@ -912,10 +981,10 @@
       "desc": "A federation address looks like an email. Example: name*domain.com. This short address points to a regular G address. It is easier to remember."
     },
     "addressMuxed": {
-      "title": "Subaddress",
+      "title": "M-Address",
       "original": "Muxed Account",
       "short": "M-address with an additional ID – shares a base account.",
-      "desc": "A sub-address (M-address, officially a “Muxed Account”) points to an existing Stellar account but also has its own number (ID). This allows you, for example, to distinguish between multiple people or departments under the same G-address. Technically, the funds still belong to the main account."
+      "desc": "An M-address (officially “Muxed Account”) points to an existing Stellar account but also has its own number (ID). This allows you, for example, to distinguish between multiple people or departments under the same G-address. Technically, the funds still belong to the main account."
     },
     "multisig": {
       "title": "Multisig",
@@ -1288,5 +1357,15 @@
   },
   "accountGate": {
     "noAccount": "No account has been loaded. Please enter a Stellar address above."
+  },
+  "addressKind": {
+    "contractTag": "Contract",
+    "contractHint": "Contract address (C or W): Belongs to a smart contract, not to a regular Stellar account."
+  },
+  "multisig": {
+    "jobs": {
+      "create_failed": "The Multisig job could not be created.",
+      "save_failed_after_submit": "The transaction may have been sent, but the result could not be saved. The job status is \"Send status unclear\"; SKM will determine the outcome the next time it is loaded. Do not resend the transaction or recreate the job."
+    }
   }
 }

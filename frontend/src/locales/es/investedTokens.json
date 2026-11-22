@@ -54,5 +54,6 @@
   "history": {
     "availableFrom": "Servidor (Horizon) – Historia desde",
     "hintFullHistory": "Nota: El historial del libro mayor del servidor Horizon solo se remonta hasta {{available}}. Solo se muestran los datos hasta ese momento. Por lo tanto, la fecha «Desde» seleccionada está limitada. Para acceder a datos más antiguos, se necesita un proveedor de historial completo (normalmente de pago) (¡quizás en el futuro!)."
-  }
+  },
+  "hintNoTrustline": "Encuentra depósitos incluso sin Trustline: el libro mayor busca el nombre token en Memo, no en tu Trustlines."
 }

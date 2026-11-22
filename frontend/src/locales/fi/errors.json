@@ -60,11 +60,36 @@
         "invalidConfig": "Suunniteltua signers- ja thresholds-kokoonpanoa ei voida allekirjoittaa. Tarkista painot ja thresholds.",
         "trustlines": {
           "invalidInput": "Tarkista asset-koodi, myöntäjä ja raja-arvo. Ainakin yksi kentistä on virheellinen."
-        }
+        },
+        "lowReserve": "Tallennus epäonnistui: Tilillä ei ole tarpeeksi käytettävissä olevaa XLM:ää. Jokainen ylimääräinen Signer sitoo 0,5 XLM:ää varantoon. Lisää varoja tilille ja yritä tallentaa uudelleen (op_low_reserve)."
       },
       "trustlines": {
         "invalidInput": "Virheellinen syöte"
-      }
+      },
+      "loadTimeout": "Mitään ei lähetetty: Horizon ei vastannut ajoissa latauksen aikana. Yritä uudelleen.",
+      "destinationUnreachable": "Lähetystä ei suoritettu: Kohdetiliä ei voitu ladata; Horizon ei vastannut. Siksi ei ole selvää, onko tili aktivoitu. Yritä uudelleen.",
+      "memoCheck": {
+        "unreachable": "Mitään ei lähetetty: Vastaanottajan Memo-vaatimusta (SEP-29) ei voitu tarkistaa, koska Horizon ei vastannut. Yritä uudelleen."
+      },
+      "liquidity": {
+        "invalidInput": "Uima-altaan tapahtumaa koskevat tiedot ovat puutteellisia tai virheellisiä.",
+        "removeTrustPartial": "Trustline-pooli voidaan poistaa vasta, kun kaikki poolin osuudet on nostettu.",
+        "alreadySent": "Tämä tapahtuma on jo lähetetty tässä prosessissa; toista lähetystä estettiin.",
+        "op_underfunded": "Tämän uima-altaan ylläpitoon ei ole riittävästi varoja (op_underfunded).",
+        "op_bad_price": "Poolin hinta oli toteutuksen hetkellä vahvistettujen hintarajojen ulkopuolella (op_bad_price).",
+        "op_line_full": "Trustline:ssä ei ole tarpeeksi tilaa kyseiselle määrälle (op_line_full).",
+        "op_no_trust": "Vaadittu Trustline puuttuu (op_no_trust).",
+        "op_not_authorized": "Liikkeeseenlaskija ei ole hyväksynyt Trustline:tä (op_not_authorized).",
+        "op_low_reserve": "XLM-saldosta ei riitä kattamaan lisävarantovaatimusta (op_low_reserve).",
+        "op_cannot_delete": "Trustline-merkintää ei voi poistaa niin kauan kuin se on vielä käytössä tai sen voimassaoloaika ei ole vielä päättynyt (CHANGE_TRUST_CANNOT_DELETE).",
+        "op_under_minimum": "Maksusumma olisi vahvistettuja vähimmäismääriä pienempi (op_under_minimum).",
+        "op_pool_full": "Uima-allas ei enää mahdu tätä määrää (op_pool_full).",
+        "op_malformed": "Uima-altaan toiminta on määritetty virheellisesti (op_malformed).",
+        "op_trust_line_missing": "Poolissa Trustline puuttuu toisen kahdesta Assets:sta (op_trust_line_missing) arvo Trustline.",
+        "op_not_aut_maintain_liabilities": "Käyttäjällä Asset-Trustline ei ole riittävää käyttöoikeutta luoda varantoa Trustline (op_not_aut_maintain_liabilities).",
+        "op_trustline_frozen": "Tätä pool-operaatiota varten tarvittava Trustline on jäädytetty (op_trustline_frozen)."
+      },
+      "sessionLocked": "Istunto lukittiin, kun vahvistit toiminnon. Mitään ei lähetetty. Yritä toista toimintoa."
     }
   },
   "sync": {
@@ -91,5 +116,7 @@
   },
   "backendConnectError": "Yhteys taustapalvelimeen epäonnistui: {{url}}",
   "rateLimited": "Horizon-rajoitus on ylitetty. Odota muutama sekunti ja yritä uudelleen.",
-  "unknown": "Tuntematon virhe"
+  "unknown": "Tuntematon virhe",
+  "accountOnlyOnTestnet": "Tilihistoriasi mukaan tämä tili on olemassa vain Testnet:ssä.",
+  "switchToTestnet": "Siirry kohtaan Testnet"
 }

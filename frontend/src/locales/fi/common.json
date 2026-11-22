@@ -1,7 +1,10 @@
 {
   "app": {
     "errorBoundary": {
-      "title": "Jokin meni pieleen."
+      "title": "Jokin meni pieleen.",
+      "keysWarning": "Huomautus: Jos avaimet on juuri luotu uudelle tilille eikä Secret Key ole vielä tallennettu, ne saattavat nyt kadota. SKM ei tallenna Secret Keys:ta mihinkään, ei edes virhetilanteen jälkeen. Jos osoitteella on jo saldo, siihen ei enää pääse käsiksi ilman tallennettua Secret Key:a.",
+      "reloadAck": "Ymmärrän, että tallentamattomat avaimet menetetään lopullisesti, kun sivu ladataan uudelleen.",
+      "reload": "Lataa sivu uudelleen"
     }
   },
   "asset": {
@@ -60,7 +63,7 @@
     "paymentsHint": "Voit suodattaa syötteitä/tulosteita Explorerissa.",
     "title": "Näytä tilitiedot",
     "identityMode": {
-      "totalBalanceHint": "Tämä on kyseisen G-tilin kokonaissaldo, ei pelkästään tämän aliosoitteen saldo. Aliosoitteilla ei ole omia erillisiä saldoja."
+      "totalBalanceHint": "Tämä on kyseisen G-tilin kokonaissaldo, ei pelkästään tämän M-osoitteen saldo. M-osoitteilla ei ole omaa erillistä saldoa."
     }
   },
   "buildInfo": {
@@ -251,7 +254,8 @@
     "title": "Stellar-tilinhoitaja"
   },
   "badges": {
-    "testnet": "Testnet"
+    "testnet": "Testnet",
+    "mainnet": "MAINNET"
   },
   "noIssuerTrustlinesFound": "Liikkeeseenlaskijalle {{issuer}} ei löytynyt trustlines-tietoa.",
   "option": {
@@ -311,7 +315,9 @@
       "scan_tx": "Skannaa tapahtumat",
       "sync": "Synkronoi maksut…",
       "txFetch": "Ladataan tapahtumatietoja…",
-      "done": "Valmis"
+      "done": "Valmis",
+      "searchMemos": "Ladataan Memos (sivu {{page}})…",
+      "searchOps": "Lataa toimintoja (sivu {{page}})…"
     },
     "wrongMemos": {
       "failed": "Virhe maksujen lataamisessa: memo on virheellinen tai tyhjä."
@@ -452,7 +458,60 @@
       "ambiguousResult": {
         "title": "Tila epäselvä – älä lähetä uudelleen",
         "body": "Palvelin ei pystynyt vahvistamaan tapahtumaa yksiselitteisesti (aikakatkaisu tai palvelinvirhe). Tarkista tapahtuman tiiviste selaimessa ennen kuin yrität uudelleen.",
-        "acknowledge": "Tila tarkistettu – vapauta lähetys uudelleen"
+        "acknowledge": "Tila tarkistettu – vapauta lähetys uudelleen",
+        "bodyBlocked": "Tapahtuma on lähetetty, mutta Horizon ei ole vielä vahvistanut tulosta. Se voi vielä mennä läpi. Niin kauan kuin Horizon ei ole osoittanut, että tapahtuma on lähetetty, lähettäminen tältä tililtä tässä verkossa on estetty, myös erämaksuissa.",
+        "batchBody": "Tältä tililtä lähetetyn erämaksun tila on epäselvä. Niin kauan kuin Horizon ei näytä, että maksu on lähetetty, maksujen lähettäminen tältä tililtä tässä verkossa on estetty.",
+        "cause": {
+          "network": "Syy: Verkkovirhe; Horizonista ei tule vastausta (esim. yhteys katkennut tai estäjä).",
+          "timeout": "Syy: Aikakatkaisu; Horizon ei vastannut ajoissa.",
+          "server": "Syy: Palvelimen vastaus HTTP {{status}} ilman transaktiotulosta.",
+          "unknown": "Syy tuntematon: Lähetys keskeytyi (esim. sivu ladattiin uudelleen) tai se on parhaillaan käynnissä toisessa välilehdessä."
+        },
+        "missing": "Tallennettua tietuetta ei löydy (esim. verkkosivuston tiedot on poistettu). SKM käyttää tämän välilehden tietoja, on palauttanut tietueen ja tarkistaa asian Horizonista.",
+        "sentAt": "Lähetetty klo {{time}}",
+        "payment": "Maksu: {{amount}} {{asset}} – {{recipient}}",
+        "action": "Toimenpide: {{action}}",
+        "countdown": "Tila epäselvä. SKM tarkistaa tilanteen automaattisesti uudelleen kohdassa {{time}}. Siihen asti lähettäminen tältä tililtä on estetty, myös joukkomaksuissa.",
+        "unreadable": "Tältä tililtä aiemmin lähetetyn tapahtuman tallennettu tietue on lukukelvoton. Lähtökanava on auki; lähetys on estetty. SKM tarkistaa Horizonista, voidaanko tuolloin lähetetty tapahtuma vielä vastaanottaa.",
+        "resend": "Lähetä uudelleen (sama tapahtuma)",
+        "resendBusy": "Lähetetään uudelleen …",
+        "resendHint": "Lähettää täsmälleen saman allekirjoitetun tapahtuman (sama hajautusarvo) uudelleen. Verkko voi suorittaa sen korkeintaan kerran. Uutta tapahtumaa ei luoda.",
+        "resendUnavailable": "Täältä ei voi lähettää viestiä uudelleen: Allekirjoitettu viesti tallennetaan vain sen välilehden muistiin, josta se lähetettiin (eikä se ole enää käytettävissä sivun uudelleenlataamisen jälkeen). Odota selvennystä Horizonin kautta.",
+        "resendAmbiguous": "Myöskään viestin uudelleenlähettäminen ei tuottanut selkeää vastausta. Tilanne on edelleen epäselvä.",
+        "resendRejected": "Uudelleenlähetys hylätty: {{detail}}. Tämä ei anna mitään lopullista tietoa ensimmäisestä lähetyksestä; tilanne on edelleen epäselvä. SKM selvittää asiaa Horizonin kanssa.",
+        "resolvedApplied": "Horizonin mukaan tapahtuma on käsitelty. Maksu on lähetetty; älä lähetä sitä uudelleen.",
+        "resolvedAppliedBatch": "Horizonin mukaan kertamaksu on käsitelty. Voit nyt jälleen siirtää rahaa tältä tililtä.",
+        "resolvedNotApplied": "Horizonin mukaan tapahtumaa ei toteutettu, eikä sitä voida enää käsitellä. Lähettäminen on jälleen mahdollista.",
+        "resolvedNotAppliedBatch": "Horizonin mukaan joukkomaksua ei käsitelty, eikä sitä voida enää vastaanottaa. Maksujen lähettäminen tältä tililtä on jälleen mahdollista.",
+        "resolvedPinned": "Tältä tililtä tehtävässä seuraavassa maksussa käytetään vanhan tapahtuman järjestysnumeroa riippumatta siitä, suoritetaanko maksu ”Lähetä maksu” -toiminnon kautta vai erämaksuna. Tällöin verkko voi suorittaa korkeintaan yhden näistä kahdesta.",
+        "resolvedUnreadable": "Horizonin mukaan tuolloin lähetettyä maksutapahtumaa ei voida enää vastaanottaa. Ei tiedetä, onko se vastaanotettu: tarkista tilisi tapahtumahistoria ennen kuin lähetät sen uudelleen.",
+        "browserOnlyHint": "Tämä esto koskee vain tätä selainta. SKM ei voi estää toista laitetta, selainta tai samaan tiliin liitettyä Wallet:tä. Jos tulos on epäselvä, älä lähetä viestiä uudelleen kyseiseen kohteeseen ennen kuin Horizon on näyttänyt tuloksen: muuten sama toiminto saatetaan suorittaa kahdesti.",
+        "waitingForLock": "Odota, kunnes toinen tapahtuma on käsitelty toisessa välilehdessä (joukkomaksu tai maksun lähetys) …",
+        "blockedReason": {
+          "blocked": "Ei lähetetty: Tällä tilillä on avoin tapahtuma, jonka tila on epäselvä. Rajoitus koskee vain tätä selainta: Jos tulos on epäselvä, älä lähetä viestiä uudelleen toiselta laitteelta tai toisesta Wallet:stä, ennen kuin Horizon on vahvistettu.",
+          "pinConsumed": "Ei lähetetty: Tämän tilin aiemman, toteuttamattoman tapahtuman järjestysnumero ei enää täsmää (järjestysnumero on joko jo käytetty tai tilin järjestysnumero on pienempi). Sen tila tarkistetaan uudelleen Horizonin kautta; siihen asti lähetys on estetty.",
+          "badSeq": "Ei lähetetty: Verkko hylkäsi sekvenssin; edellinen tapahtuma on todennäköisesti kuitenkin toteutunut. Sen tila tarkistetaan uudelleen Horizonin kautta; siihen asti lähetys on estetty.",
+          "storageUnavailable": "Ei lähetetty: Selaimen paikalliseen tallennustilaan ei voi kirjoittaa. Ilman sitä suojaus kaksoismaksuja vastaan puuttuu.",
+          "concurrent": "Ei lähetetty: Toinen välilehti lähettää parhaillaan viestejä tältä tililtä.",
+          "lockCancelled": "Odotus peruutettu. Ei lähetetty.",
+          "validityTooLong": "Ei lähetetty: Tapahtuman voimassaoloaika ylittää lähetyssuojan asettaman rajan."
+        },
+        "unsignedBlockedReason": {
+          "blocked": "Ei luotu: Tällä tilillä on avoin tapahtuma, jonka tila on epäselvä. Niin kauan kuin Horizon ei näytä tulosta, ei luoda työtehtävää eikä XDR-viestiä. Lukitus koskee vain tätä selainta: Jos tulos on epäselvä, älä lähetä viestiä uudelleen toiselta laitteelta tai toisesta Wallet:stä ennen kuin Horizon on tarkistettu.",
+          "pinConsumed": "Ei luotu: Tämän tilin aiemman, toteuttamattoman tapahtuman järjestysnumero ei enää täsmää (järjestysnumero on jo käytetty tai tilin järjestysnumero on pienempi). Sen tila tarkistetaan uudelleen Horizonin kautta; siihen asti ei luoda tehtävää eikä XDR-tiedostoa.",
+          "storageUnavailable": "Ei luotu: Selaimen paikalliseen tallennustilaan ei voi kirjoittaa. Ilman sitä suojaus kaksoismaksuja vastaan puuttuu.",
+          "concurrent": "Ei luotu: Toinen välilehti lähettää parhaillaan viestejä tältä tililtä. Yritä myöhemmin uudelleen.",
+          "lockCancelled": "Odotus peruutettu. Ei luotu."
+        },
+        "bodyMaybe": "Tapahtuma on mahdollisesti lähetetty (lähetysprosessi keskeytyi tai se on käynnissä toisessa välilehdessä). Niin kauan kuin Horizon ei näytä tapahtumaa lähetetyksi, lähettäminen tältä tililtä tässä verkossa on estetty, myös joukkomaksuissa.",
+        "bodyRecheck": {
+          "pinConsumed": "Horizonin mukaan tältä tililtä aiemmin tehtyä tapahtumaa ei ole toteutettu. Sen järjestysnumero ei enää täsmää tilin kanssa (joko varat on käytetty tai tilin järjestysnumero on päivitetty), joten SKM tarkistaa sen uudelleen perusteellisesti Horizonin kautta. Siihen asti lähetykset tältä tililtä tällä verkostolla ovat estettyjä, myös erämaksuissa.",
+          "badSeq": "Verkko on hylännyt tämän tilin aiemman tapahtuman, joka kirjattiin toteutumattomaksi; on todennäköistä, että tapahtuma onkin toteutunut. SKM tarkistaa asian uudelleen Horizonin kautta. Siihen asti varojen lähettäminen tältä tililtä tällä verkossa on estetty, myös erämaksuissa."
+        },
+        "batchUnreadableBody": "Erämaksujen lähetyslokissa oleva merkintä on epäselvä. Sitä ei voida kohdistaa mihinkään tiliin, joten lähetys tällä verkossa on estetty kaikille tileille, kunnes SKM pystyy ratkaisemaan ongelman Horizonin kautta.",
+        "unreadableBatch": "Lukukelvoton joukkomaksutapahtuma: Tila on avoin. SKM selvittää Horizonin kautta, voidaanko kyseisenä ajankohtana lähetetty tapahtuma vielä vastaanottaa.",
+        "resolvedUnreadableFailed": "Horizonin mukaan tuolloin lähetetty tapahtuma epäonnistui tilikirjassa: maksu suoritettiin, mutta maksua ei käsitelty. Lähettäminen on jälleen mahdollista.",
+        "resolvedUnreadableBatch": "Horizonin mukaan kyseisenä ajankohtana lähetetystä joukkomaksusta ei voida enää vastaanottaa yhtään maksutapahtumaa. Ei tiedetä, onko maksu vastaanotettu: tarkista lähettäjän tilihistoria ennen uudelleenlähetystä."
       },
       "memoFederationHint": "Memo on haettu federaatiopalvelimelta – voit muokata sitä tarvittaessa.",
       "memoMismatch": {
@@ -476,7 +535,15 @@
         "hint": "Tämä vastaanottajan tili edellyttää Memo:tä (29. syyskuuta). Ilman Memo:ta vastaanottaja – esimerkiksi pörssi – ei voi tunnistaa maksua.",
         "error": "Vastaanottajan tilille tarvitaan Memo (29. syyskuuta). Syötä vastaanottajan antama Memo ja lähetä viesti uudelleen."
       },
-      "insufficientFeeHint": "Verkko on tällä hetkellä ruuhkainen, ja maksu oli liian pieni. Aseta asetuksissa maksu tasolle ”Nopea” ja yritä lähettää viesti uudelleen."
+      "insufficientFeeHint": "Verkko on tällä hetkellä ruuhkainen, ja maksu oli liian pieni. Aseta asetuksissa maksu tasolle ”Nopea” ja yritä lähettää viesti uudelleen.",
+      "sentBefore": "Tämä maksu on jo lähetetty tältä tililtä samoilla tiedoilla ({{time}}). Lähetä se uudelleen vain, jos aiot tehdä niin.",
+      "sentBeforeAmbiguous": "Tältä tililtä tehdyn, samoilla tiedoilla varustetun maksun tila on epäselvä ({{time}}). Tarkista se ensin Explorerissa.",
+      "networkChanged": {
+        "reset": "Verkko on vaihtunut: Tiedot koskivat edellistä verkkoa, ja ne on poistettu. Syötä maksutiedot uudelleen.",
+        "aborted": "Keskeytetty: Verkko vaihtui sen jälkeen, kun maksu oli valmisteltu. Mitään ei lähetetty.",
+        "jobOtherNetwork": "Tämä Multisig-tehtävä kuuluu muuhun verkkoon kuin tällä hetkellä valittuun. Allekirjoittaminen on tässä poissa käytöstä; kirjaudu sisään oikeaan verkkoon tehtävälistan avulla."
+      },
+      "feeBumpHash": "Fee-Bump Hash (toinen osapuoli maksoi tämän tapahtuman maksun): {{hash}}"
     }
   },
   "activation": {
@@ -499,23 +566,23 @@
   },
   "muxed": {
     "seo": {
-      "title": "Alaosoitteiden luominen ja hallinta",
+      "title": "M-osoitteiden luominen ja hallinta",
       "description": "Luo ja hallinnoi \"muxed account aliases\" (M...) Stellar-tilille. Luo tunnuksia, lisää tunnisteita/huomautuksia, vie/tuo CSV-tiedostona."
     },
-    "title": "Alaosoitteiden luominen ja hallinta",
+    "title": "M-osoitteiden luominen ja hallinta",
     "explainer": "Luo alias-osoitteita (M...) olemassa olevalle tilille ainutlaatuisella multipleksitunnuksella. Alias-osoite viittaa aina samaan tiliin.",
     "infoButtonLabel": "Tiedot",
     "info": {
-      "title": "Mikä on aliosoite?",
-      "intro1": "Aliosoite koostuu tavallisesta tiliosoitteesta (G-osoitteesta) ja siitä, että siihen on liitetty ylimääräinen 64-bittinen muxed-tunniste.",
+      "title": "Mikä on M-osoite (Muxed Account)?",
+      "intro1": "M-osoite yhdistää tavallisen tiliosoitteen (G-osoitteen) ja siihen liitetyn 64-bittisen muxed-tunnisteen.",
       "intro2": "Teknisesti kyseessä on alias, joka viittaa aina samaan perustiliin, mutta joka voidaan tunnistaa yksilöllisesti sen tunnisteen avulla.",
       "purposeTitle": "Tarkoitus ja hyödyt",
-      "purposeText": "Aliosoitteita käytetään yksilöimään useita maksovirtoja yhden Stellar-osoitteen alla – tämä on ihanteellinen ratkaisu tilanteissa, joissa jaetun päätilin kautta kulkee paljon talletuksia ja nostoja, mutta jokainen tapahtuma on kohdistettava tietylle henkilölle, osastolle tai projektille.",
-      "examplesTitle": "Esimerkkejä – Mihin aliosoitteita käytetään?",
+      "purposeText": "M-osoitteita käytetään yksilöimään useita maksovirtoja yhden Stellar-osoitteen alla – tämä on ihanteellinen ratkaisu tilanteissa, joissa jaetun päätilin kautta kulkee paljon talletuksia ja nostoja, mutta jokainen tapahtuma on kohdistettava tietylle henkilölle, osastolle tai projektille.",
+      "examplesTitle": "Esimerkkejä – Mihin M-osoitteita käytetään?",
       "examples": {
         "ex1": "Yritysmaksut: Jokainen työntekijä saa oman Muxed‑ID:n, jotta palkanmaksut voidaan yksiselitteisesti kohdistaa.",
         "ex2": "Pörssit tai alustat: Jokaiselle käyttäjälle annetaan oma Muxed-tunnus, joten jaetun wallet:n kautta tehdyt talletukset kirjataan automaattisesti oikein.",
-        "ex3": "Hankkeet tai alatilit: Organisaatio voi kohdentaa budjetteja tai tuloja yksittäisille hankkeille.",
+        "ex3": "Hankkeet tai kustannuspaikat: Organisaatio voi kohdentaa budjetteja tai tuloja yksittäisiin hankkeisiin.",
         "ex4": "Asiakastiedot: Yksi M-osoite asiakasta kohti; tunniste vastaa asiakastunnusta – maksut voidaan kohdistaa selkeästi, vaikka memo puuttuisi.",
         "ex5": "Palvelut, joissa ei ole memos: Erottele talletukset toisistaan, kun palvelu ei tue memos:ta.",
         "ex6": "Maksut/palkanmaksut: yksi M-osoite työntekijää/kumppania kohden sisäistä kirjanpitoa ja raportointia varten.",
@@ -524,18 +591,18 @@
         "ex9": "Monivuokralaispalvelut: jokainen vuokralainen saa oman M-osoitteen saman perustilin alla."
       },
       "pageTitle": "Mitä tämä sivu tekee SKM:ssä?",
-      "pageDesc": "Tällä sivulla hallitaan valitsemasi Stellar-tilin aliosoitteita:",
-      "createTitle": "Luo uusia aliosoitteita",
+      "pageDesc": "Tällä sivulla hallitaan valitun Stellar-tilisi M-osoitteita:",
+      "createTitle": "Luo uusia M-osoitteita",
       "createItems": {
         "i1": "Luo uusia Muxed‑osoitteita (M...) perusosoitteestasi (G...).",
         "i2": "Haluttaessa mukana voi olla nimilappu (Nimi) ja merkintä (esim. projekti tai käyttötarkoitus)."
       },
       "importTitle": "Tuo CSV-tiedostoista",
       "importItems": {
-        "i1": "Aliosoitteiden joukkoluonti, esimerkiksi työntekijäluettelosta.",
+        "i1": "M-osoitteiden joukkotuonti, esimerkiksi työntekijäluettelosta.",
         "i2": "Lue sarakkeet muxedId, label, note."
       },
-      "exportTitle": "Vie olemassa olevat aliosoitteet",
+      "exportTitle": "Vie olemassa olevat M-osoitteet",
       "exportItems": {
         "i1": "Vie kaikki tallennetut merkinnät CSV-muodossa.",
         "i2": "Kentät: basePublicKey, muxedId, muxedAddress, label, note, createdAt."
@@ -551,16 +618,16 @@
         "i2": "Valinta, poisto sekä nimikkeen/muistiinpanon hallinta suoraan mahdollista."
       },
       "shortTitle": "Lyhyesti sanottuna",
-      "shortText": "Aliosoitteiden ansiosta Stellar-tilisi on erittäin tarkasti jaoteltu ja varattavissa – tämä on ihanteellinen ratkaisu organisaatioille, jotka käsittelevät paljon maksuja keskitililtä mutta haluavat silti tunnistaa jokaisen tapahtuman yksilöllisesti."
+      "shortText": "M-osoitteiden ansiosta Stellar-tilisi on erittäin tarkasti jaoteltu ja varattavissa – mikä sopii erinomaisesti organisaatioille, jotka käsittelevät paljon maksuja keskitilin kautta, mutta haluavat silti tunnistaa jokaisen tapahtuman yksilöllisesti."
     },
     "selectBaseAccount": "Perustili (G-osoite)",
     "selectPlaceholder": "Valitse tili",
     "baseAccountInfo": "Tämä tili pysyy teknisesti omistajana. Muksattu osoite (M...) viittaa vain tähän tiliin.",
-    "generateButton": "Luo aliosoite",
+    "generateButton": "Luo M-osoite",
     "exportButton": "Vienti",
     "importButton": "Tuoja",
-    "listTitle": "Olemassa olevat aliosoitteet",
-    "none": "Aliosoitteita ei ole tallennettu.",
+    "listTitle": "Olemassa olevat M-osoitteet",
+    "none": "M-osoitteita ei ole tallennettu.",
     "columns": {
       "id": "Muxed-ID",
       "address": "Sekoitettu osoite",
@@ -592,8 +659,8 @@
     },
     "export": {
       "filename": "muxed_accounts.csv",
-      "success": "Aliosoitteet on viety onnistuneesti.",
-      "failed": "Virhe aliosoitteiden viennissä."
+      "success": "M-osoitteet on viety onnistuneesti.",
+      "failed": "Virhe M-osoitteiden viennissä."
     },
     "import": {
       "success": "Tuotu: {{imported}} • Ohitettu: {{skipped}} • Virheet: {{errors}}.",
@@ -611,7 +678,7 @@
         "tab": "Välilehti"
       }
     },
-    "nav": "Aliosoitteet",
+    "nav": "M-osoitteet",
     "error": {
       "noBaseAccount": "Valitse olemassa oleva tili.",
       "noId": "Ole hyvä ja anna Muxed-ID.",
@@ -818,7 +885,9 @@
       "noRedundancy": "Jos yksikin avain katoaa, korkeaa threshold-arvoa ei voida enää täyttää, eikä tiliä voida enää hallinnoida (esim. muuttamalla Signer-arvoa). Suositus: Valitse painotukset/Signer siten, että yhden avaimen menetys on hallittavissa.",
       "acknowledge": "Ymmärrän riskin, mutta haluaisin silti säästää."
     },
-    "saveIntro": "Tietojen tallentamiseksi luodaan SetOptions-transaktio, joka on allekirjoitettava Secret Keys:llä ja Signer:lla. Valitse allekirjoitustapa:"
+    "saveIntro": "Tietojen tallentamiseksi luodaan SetOptions-transaktio, joka on allekirjoitettava Secret Keys:llä ja Signer:lla. Valitse allekirjoitustapa:",
+    "networkHint": "Voit vaihtaa verkkoa Wallet-otsikossa (Testnet-valintaruutu).",
+    "networkChanged": "Verkko on vaihtunut: Syöttämäsi tiedot on hylätty, ja uuden verkon tili on ladattu."
   },
   "navigation": {
     "back": "Takaisin",
@@ -912,10 +981,10 @@
       "desc": "Liitto-osoite näyttää sähköpostilta. Esimerkki: nimi*domain.com. Tämä lyhyt osoite viittaa tavalliseen G-osoitteeseen. Se on helpompi muistaa."
     },
     "addressMuxed": {
-      "title": "Aliosoite",
+      "title": "M-osoite",
       "original": "Muxed Account",
       "short": "M‑osoite lisätunnuksella – jakaa perustilin.",
-      "desc": "Aliosoite (M-osoite, virallisesti ”Muxed Account”) viittaa olemassa olevaan Stellar-tiliin, mutta sillä on myös oma numeronsa (tunnus). Tämän ansiosta voit esimerkiksi erottaa toisistaan useita henkilöitä tai osastoja, jotka kuuluvat samaan G-osoitteeseen. Teknisesti varat kuuluvat edelleen päätilille."
+      "desc": "M-osoite (virallisesti ”Muxed Account”) viittaa olemassa olevaan Stellar-tiliin, mutta sillä on myös oma numeronsa (tunnus). Tämän ansiosta voit esimerkiksi erottaa toisistaan useita henkilöitä tai osastoja, jotka kuuluvat samaan G-osoitteeseen. Teknisesti varat kuuluvat edelleen päätilille."
     },
     "multisig": {
       "title": "Multisig",
@@ -1288,5 +1357,15 @@
   },
   "accountGate": {
     "noAccount": "Tiliä ei ole ladattu. Syötä yllä oleva Stellar-osoite."
+  },
+  "addressKind": {
+    "contractTag": "Sopimus",
+    "contractHint": "Sopimuksen osoite (C tai W): Kuuluu älykkääseen sopimukseen, ei tavalliseen Stellar-tiliin."
+  },
+  "multisig": {
+    "jobs": {
+      "create_failed": "Työtä Multisig ei voitu luoda.",
+      "save_failed_after_submit": "Tapahtuma on mahdollisesti lähetetty, mutta tulosta ei voitu tallentaa. Työn tila on ”Lähetystila epäselvä”; SKM määrittää lopputuloksen seuraavan kerran, kun se ladataan. Älä lähetä tapahtumaa uudelleen tai luo työtä uudelleen."
+    }
   }
 }

@@ -2,7 +2,7 @@
   "title": "Create account + multisig",
   "menu": "Create account + Multisig",
   "menuHint": "Create a new account and optionally set up multisig",
-  "hint": "Create a new account, activate it, and optionally configure multisig.",
+  "hint": "First, choose whether you want to create just an account or an account with Multisig. Then generate a key, save the Secret Key, and activate the account. The account does not exist on the network until it is activated.",
   "generateKeys": "Generate key",
   "enableMultisig": "Enable multisig",
   "instructions": {
@@ -61,5 +61,85 @@
   "muxedInfo": "An M-address (M...) is created using the Muxed ID. It points to the same account as the regular address (G...).",
   "muxedIdInvalid": "The Muxed ID must be an integer between 0 and 18,446,744,073,709,551,615.",
   "muxedAddress": "Muxed address",
-  "muxedActivationInfo": "Muxed addresses are alias addresses. They do not need to be activated separately."
+  "muxedActivationInfo": "Muxed addresses are alias addresses. They do not need to be activated separately.",
+  "activation": {
+    "title": "Activation sent ({{network}})",
+    "statusSuccess": "The account has been activated.",
+    "statusAmbiguous": "The activation request has been sent, but the outcome is unclear. The account may already exist and have a balance. Please check in Explorer.",
+    "hash": "Transaction",
+    "backupNow": "Save the Secret Key for this account now. SKM does not store it. Without it, you will lose access to the account and your balance.",
+    "otherNetwork": "The selected network is now {{current}}; the account has been activated on {{network}}. Further steps for this account (setting Multisig) are locked. Switch back to {{network}}, and then you can complete them.",
+    "setMultisigNow": "Set Multisig now",
+    "replaceConfirm": "An activation request has already been sent for the keys shown. New keys will replace them on this page. Have you saved the Secret Key?",
+    "stillUnclear": "An activation message has already been sent for these keys, but the account is not yet visible on the network. SKM does not send a second activation message. Check the address in Explorer and try again later.",
+    "friendbotRejected": "Friendbot rejected the activation (status {{status}}). The account was not created.",
+    "friendbotUnclear": "Friendbot did not provide a clear response (status {{status}}). The account may already exist. Please check in Explorer.",
+    "leaveHint": "As long as you don't click \"Done, Key Saved,\" SKM will ask you before you leave the page.",
+    "finish": "Done, key saved",
+    "finished": "Completed. The keys have been removed from this page.",
+    "friendbotTimeout": "Friendbot has not responded after {{seconds}} seconds. The reason is unclear; the account may already exist. Please check in Explorer."
+  },
+  "backup": {
+    "confirm": "I have saved the displayed Secret Key (e.g., on paper or in a password manager). Without it, the account and balance will be lost.",
+    "required": "First, confirm that you have backed up Secret Key.",
+    "needsReveal": "Display the Secret Key first or copy it; only then can you confirm the backup."
+  },
+  "secretKey": {
+    "copy": "Copy",
+    "hide": "Hide",
+    "show": "Advertisements",
+    "copied": "Secret Key has been copied to the clipboard. Paste it into a safe location, and then clear the clipboard.",
+    "copyFailed": "Copying is not allowed. Please write down Secret Key by hand."
+  },
+  "leaveGuard": {
+    "confirm": "An activation code has been sent for the displayed account. If you leave this page, the Secret Key will no longer be visible. SKM does not save it. Without a backup, your account and balance will be lost. Do you still want to leave?",
+    "confirmKeys": "This page displays generated keys. If you leave this page, the Secret Key will no longer be visible. SKM does not save it. If the address already has a balance (e.g., from an external payment), it will be lost unless you back it up. Do you still want to leave?"
+  },
+  "keys": {
+    "network": "Generated for: {{network}}",
+    "otherNetwork": "These keys were generated for {{network}}; {{current}} is currently selected. The options to activate and set Multisig are disabled. Switch back to {{network}} to continue, or discard the keys.",
+    "discard": "Discard Key",
+    "discardConfirm": "The displayed keys will be removed from this page. SKM does not store them. If the address already has a balance, it will be lost unless Secret Key is saved. Are you sure you want to discard the keys?",
+    "discarded": "The keys have been removed from this page.",
+    "replaceConfirm": "New keys will replace the ones shown. SKM does not save them. If the address already has a balance, it will be lost unless you have backed up Secret Key. Have you backed up Secret Key?",
+    "leaveHint": "The keys are only deleted by selecting “Discard Key” or “Done, Key Saved.” Before you leave the page, SKM asks for confirmation.",
+    "finishedNotActivated": "Completed. The keys have been removed from this page. SKM has not activated the account."
+  },
+  "mode": {
+    "title": "What would you like to create?",
+    "account": "Account Only",
+    "accountHint": "New account with a key pair. Whoever has the Secret Key has sole control over the account.",
+    "multisig": "Account with Multisig",
+    "multisigHint": "New account with additional Signers and Thresholds. Transactions will require multiple signatures after that."
+  },
+  "step": {
+    "activateTitle": "Activate Account",
+    "activateMultisigTitle": "Activate the account and set Multisig",
+    "hintTestnet": "In Testnet, Friendbot activates the account with test XLM.",
+    "hintMainnet": "In Mainnet, an existing account activates the new account using \"Create Account\" and transfers the initial balance to it. To do this, SKM requests the Secret Key of the existing account.",
+    "notActivatedHint": "Without activation, the account does not exist on the network. Clicking “Done, Key Saved” removes the keys from this page without sending anything. The account can be activated later by having someone send XLM to Public Key using the “Create Account” function."
+  },
+  "multisig": {
+    "noSigners": "Enter at least one more Signer (G...) before setting Multisig.",
+    "signersInvalid": "At least one Signer is invalid, is your new Public Key, or appears twice. Correct the highlighted fields.",
+    "signerInvalid": "Invalid Stellar address (G…).",
+    "signerOwnKey": "That is the Public Key for the new account itself. Enter another Signer.",
+    "signerDuplicate": "This Signer has already been entered.",
+    "signerWeightZero": "Weight at least 1. If the weight were 0, this Signer would not be set.",
+    "weightsInvalid": "At least one Signer has a weight of 0. Assign a weight of at least 1 to each listed Signer."
+  },
+  "activateAccount": "Activate Account",
+  "activateAndMultisig": "Enable and set Multisig",
+  "finishWarn": {
+    "title": "The activation in {{network}} has not been confirmed",
+    "missing": "An activation request has been sent, but the account is not yet visible on the network. It can still be created and receive funds.",
+    "unknown": "SKM was unable to verify the account online (Horizon was unavailable). The account may exist and have a balance.",
+    "ask": "Without the Secret Key, you'll lose access. Did you make sure to save it?",
+    "confirm": "Yes, save key, discard key",
+    "cancel": "Cancel, keep the key"
+  },
+  "funder": {
+    "subtitle": "Secret Key of the account that pays for the activation (initial balance and fee). A key is required that reaches the middle threshold of this account on its own. Saved keys are not pre-populated here because the account is not known in advance.",
+    "badAuth": "The paying account has rejected the activation (tx_bad_auth): The weight of the entered key is insufficient for this account. Use a key that meets the medium threshold on its own, or use a different account."
+  }
 }

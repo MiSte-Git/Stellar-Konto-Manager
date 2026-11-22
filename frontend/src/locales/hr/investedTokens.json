@@ -54,5 +54,6 @@
   "history": {
     "availableFrom": "Server (Horizon) – Povijest od",
     "hintFullHistory": "Napomena: Povijest glavne knjige s Horizon servera seže samo do {{available}}. Prikazuju se samo podaci do tog trenutka. Stoga je odabrani datum \"Od\" ograničen. Za starije podatke potreban je (obično plaćeni) pružatelj pune povijesti (možda u budućnosti!)."
-  }
+  },
+  "hintNoTrustline": "Pronalazi depozite čak i bez Trustline: Ledger traži ime token u Memo, a ne u vašem Trustlines."
 }

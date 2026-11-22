@@ -69,5 +69,12 @@
   "muxedInfo": "Une adresse M (M...) est créée à l'aide de l'identifiant Muxed. Elle renvoie vers le même compte que l'adresse standard (G...).",
   "muxedIdInvalid": "L'ID multiplexé doit être un entier compris entre 0 et 18 446 744 073 709 551 615.",
   "muxedAddress": "Adresse multiplexée",
-  "muxedActivationInfo": "Les adresses muxed sont des adresses alias. Elles n'ont pas besoin d'être activées séparément."
+  "muxedActivationInfo": "Les adresses muxed sont des adresses alias. Elles n'ont pas besoin d'être activées séparément.",
+  "networkChanged": {
+    "reset": "Changement de réseau : les clés générées et vos entrées ont été supprimées. Générez de nouvelles clés pour ce réseau.",
+    "funderAborted": "Opération interrompue : le réseau a changé depuis que vous avez lancé le processus. Aucune donnée n'a été envoyée.",
+    "stoppedAfterPartial": "Interrompu : le réseau a été changé. Les transactions déjà envoyées restent intactes ; aucune autre transaction n'a été envoyée.",
+    "keptActivated": "Changement de réseau : une demande d'activation a déjà été envoyée à {{network}} pour le compte généré. La clé et l'adresse restent inchangées. Enregistrez Secret Key maintenant.",
+    "keptKeys": "Changement de réseau : les clés générées appartiennent à {{network}} et restent en place. L'activation et la configuration de Multisig sont désactivées tant que {{current}} est sélectionné. Revenez à {{network}} ou supprimez les clés."
+  }
 }

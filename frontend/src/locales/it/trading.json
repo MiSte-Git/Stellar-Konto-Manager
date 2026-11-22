@@ -42,7 +42,10 @@
         "toml": "L'asset è elencato nel file stellar.toml di questo emittente"
       },
       "duplicateCodeWarning": "Attenzione: per {{codes}} sono presenti più risultati con emittenti diversi. Il codice da solo non garantisce l'autenticità: conta solo l'indirizzo dell'emittente. Confrontalo attentamente prima di aggiungere una trustline o effettuare uno scambio.",
-      "duplicateCodeBadge": "{{count}} emittenti diversi utilizzano questo codice asset."
+      "duplicateCodeBadge": "{{count}} diversi espositori utilizzano questo codice Asset (senza distinzione tra maiuscole e minuscole).",
+      "codeVariantWarning": "Nota: i codici {{codes}} differiscono solo per le lettere maiuscole e minuscole. Il codice Asset distingue tra maiuscole e minuscole; esistono diversi codici Assets.",
+      "codeVariantBadge": "Ortografia alternativa: lo stesso codice compare anche qui con un diverso uso delle maiuscole. Il codice Asset distingue tra maiuscole e minuscole; esistono diverse versioni di Assets.",
+      "codeVariantBadgeText": "Aa"
     },
     "invalidInput": {
       "codeMissing": "Per favore inserisci un codice di asset.",
@@ -192,8 +195,8 @@
       "send": "Invii",
       "receive": "Ricezione stimata",
       "minimum": "Minimo garantito",
-      "source": "Fonte",
-      "destination": "Destinazione",
+      "source": "Inviato Asset (con emittente)",
+      "destination": "Ricevuto Asset (con emittente)",
       "routeRefresh": "Il percorso viene ricontrollato immediatamente prima della firma. Se il preventivo aggiornato è inferiore al minimo confermato qui indicato, la firma non verrà completata.",
       "continue": "Vai alla firma"
     },
@@ -367,6 +370,89 @@
       "failed": "Impossibile caricare il registro degli ordini.",
       "quoteAge": "Età tariffaria",
       "disclaimer": "Si tratta solo di un prezzo indicativo; non è un preventivo. Per importi più elevati, il prezzo effettivo potrebbe variare (slippage)."
+    },
+    "multisig": {
+      "action": "Promozione",
+      "actions": {
+        "trustline": "Aggiungi Trustline: {{asset}}, limite {{limit}}",
+        "swap": "Scambio: {{amount}} {{source}} con almeno {{min}} {{destination}}",
+        "trustlineSwap": "Aggiungi Trustline e scambia: {{amount}} {{source}} con almeno {{min}} {{destination}}",
+        "offer": "Ordine con limite di prezzo: Vendi {{amount}} {{selling}} per {{buying}} al prezzo di {{price}}",
+        "cancelOffer": "Elimina ordine con limite di prezzo {{offerId}}"
+      },
+      "swapJobDisabled": "Gli swap non sono supportati intenzionalmente come processo Multisig: il prezzo varia fino all'ultima firma e il processo fallisce. Utilizza \"Inserisci tutte le firme localmente\" o \"Esporta XDR\".",
+      "contextChanged": "La rete o l'account sono cambiati dopo che hai confermato l'azione. Non è stato creato alcun processo né XDR e non è stato firmato nulla. Ti preghiamo di ripetere l'azione.",
+      "assetWithIssuer": "{{code}}, Emittente {{issuer}}",
+      "noteLabel": "Nota",
+      "swapXdrNote": "Uno swap può fallire a causa del tasso di cambio fino al momento stesso dell'invio: se l'importo disponibile risulta inferiore all'importo minimo (destMin), la rete rifiuta la transazione.",
+      "summary": {
+        "asset": "Asset",
+        "limit": "Limite",
+        "sendAsset": "Fonte",
+        "sendAmount": "Importo",
+        "destAsset": "Obiettivo",
+        "destMin": "Quantità minima (destMin)",
+        "selling": "Vendite",
+        "buying": "Acquista",
+        "amount": "Quantità",
+        "price": "Prezzo",
+        "offerId": "ID offerta"
+      },
+      "busy": "È in corso una trasmissione. Attendere il completamento dell'operazione."
     }
+  },
+  "assetPicker": {
+    "results_one": "{{count}} Token trovato",
+    "results_other": "{{count}} Tokens trovato",
+    "resultsWithCode_one": "{{count}} Token trovato con il codice {{code}}",
+    "resultsWithCode_other": "{{count}} Tokens trovato con il codice {{code}}",
+    "sameCodeHint": "Lo stesso codice non corrisponde necessariamente allo stesso Token. Un Token è identificato in modo univoco solo dal proprio codice e dall'emittente. Verifica l'emittente prima di effettuare la tua scelta.",
+    "caseVariantHint": "Alcuni codici si differenziano solo per le lettere maiuscole e minuscole ({{codes}}). Il codice Asset distingue tra maiuscole e minuscole, quindi Assets è un codice diverso.",
+    "clickToSelect": "Clicca su un risultato per selezionare un Token.",
+    "issuer": "Emittente",
+    "homeDomain": "Home Dominio",
+    "copyIssuer": "Emittente della copia",
+    "copied": "Copiato",
+    "trustlineCount_one": "{{formatted}} Trustline",
+    "trustlineCount_other": "{{formatted}} Trustlines",
+    "trustlineCountUnknown": "Trustlines: —",
+    "trustlineCountTitle": "Numero di conti con Trustline per questo Asset",
+    "selectedMark": "eletto"
+  },
+  "accountTokens": {
+    "modeLabel": "Dove cercare",
+    "modeAccount": "Nel conto",
+    "modeBlockchain": "Sulla blockchain",
+    "noAccount": "Nessun account caricato. Carica un account nella parte superiore della pagina oppure effettua una ricerca nella blockchain.",
+    "loading": "Si sta caricando Token per l'account …",
+    "filterPlaceholder": "Filtra Token nell'account: Codice, Emittente o CODICE:EMITTENTE",
+    "filterLabel": "Filtra Token nell'account",
+    "hide": {
+      "scam": "Con un'etichetta di avviso su StellarExpert (malizioso o non sicuro)",
+      "zero": "Saldo 0",
+      "noMarket": "Nessun percorso verso XLM (nessun prezzo di mercato)",
+      "pending": "Sto ancora controllando le voci {{count}} …",
+      "note": "Gli elementi vengono nascosti solo se i risultati sono confermati. I Token che non possono essere verificati rimangono visibili. La voce “StellarExpert” è una nota fornita da un fornitore terzo; non costituisce prova di autenticità.",
+      "modeLabel": "Filtro",
+      "modeAll": "Mostra tutto",
+      "modeHide": "Nascondi",
+      "modeOnly": "Mostra solo questi",
+      "noteOnly": "Vengono visualizzate solo le voci Token con risultati verificati. Le voci Token che non possono essere verificate non sono incluse in questa lista. La voce StellarExpert è un riferimento di terze parti e non costituisce prova di autenticità."
+    },
+    "count": "{{shown}} di {{total}} Token",
+    "countHidden": "{{shown}} di {{total}} Token, {{hidden}} nascosto",
+    "none": "Questo account non dispone ancora di un Token. Cerca nella blockchain per trovarne uno.",
+    "noMatch": "Nessun Token corrisponde al filtro.",
+    "badge": {
+      "scam": "Giornata di allerta su StellarExpert",
+      "noMarket": "Nessun percorso verso XLM"
+    },
+    "details": "Dettagli",
+    "detailsAria": "Dettagli su {{code}}",
+    "trade": "Commercio",
+    "tradeAria": "Operazione {{code}}",
+    "countOnly": "{{shown}} di {{total}} e Token soddisfano il filtro",
+    "notFound": "Questo account non esiste su questa rete. Effettua una ricerca sulla blockchain oppure seleziona un altro account.",
+    "loadError": "Non è stato possibile caricare Token per l'account."
   }
 }

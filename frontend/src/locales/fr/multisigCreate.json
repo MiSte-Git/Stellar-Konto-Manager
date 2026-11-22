@@ -2,7 +2,7 @@
   "title": "Créer un compte + multisig",
   "menu": "Créer un compte + Multisig",
   "menuHint": "Créez un nouveau compte et, si vous le souhaitez, configurez multisig",
-  "hint": "Créez un nouveau compte, activez-le et, si vous le souhaitez, configurez multisig.",
+  "hint": "Commencez par choisir si vous souhaitez créer simplement un compte ou un compte avec Multisig. Générez ensuite une clé, enregistrez la valeur Secret Key, puis activez le compte. Le compte n'existe pas sur le réseau tant qu'il n'a pas été activé.",
   "generateKeys": "Générer une clé",
   "enableMultisig": "Activer multisig",
   "instructions": {
@@ -61,5 +61,85 @@
   "muxedInfo": "Une adresse M (M...) est créée à l'aide de l'identifiant Muxed. Elle renvoie vers le même compte que l'adresse standard (G...).",
   "muxedIdInvalid": "L'identifiant multiplexé doit être un entier compris entre 0 et 18 446 744 073 709 551 615.",
   "muxedAddress": "Adresse multiplexée",
-  "muxedActivationInfo": "Les adresses muxées sont des adresses alias. Elles n'ont pas besoin d'être activées séparément."
+  "muxedActivationInfo": "Les adresses muxées sont des adresses alias. Elles n'ont pas besoin d'être activées séparément.",
+  "activation": {
+    "title": "Activation envoyée ({{network}})",
+    "statusSuccess": "Le compte a été activé.",
+    "statusAmbiguous": "La demande d'activation a été envoyée, mais le résultat n'est pas clair. Il se peut que le compte existe déjà et qu'il présente un solde. Veuillez vérifier dans Explorer.",
+    "hash": "Transaction",
+    "backupNow": "Enregistrez dès maintenant la valeur Secret Key de ce compte. SKM ne la conserve pas. Sans elle, vous perdrez l'accès à ce compte et à votre solde.",
+    "otherNetwork": "Le réseau sélectionné est désormais {{current}} ; le compte a été activé sur {{network}}. Les étapes suivantes pour ce compte (configuration de Multisig) sont verrouillées. Revenez à {{network}} pour pouvoir les mener à bien.",
+    "setMultisigNow": "Définissez Multisig dès maintenant",
+    "replaceConfirm": "Une demande d'activation a déjà été envoyée pour les clés indiquées. De nouvelles clés viendront les remplacer sur cette page. Avez-vous enregistré le Secret Key ?",
+    "stillUnclear": "Un message d'activation a déjà été envoyé pour ces clés, mais le compte n'apparaît pas encore sur le réseau. SKM n'envoie pas de deuxième message d'activation. Vérifiez l'adresse dans l'Explorateur et réessayez plus tard.",
+    "friendbotRejected": "Friendbot a refusé l'activation (statut {{status}}). Le compte n'a pas été créé.",
+    "friendbotUnclear": "Friendbot n'a pas fourni de réponse claire (statut {{status}}). Il se peut que le compte existe déjà. Veuillez vérifier dans Explorer.",
+    "leaveHint": "Tant que vous n'avez pas cliqué sur « Terminé, clé enregistrée », SKM vous demandera votre confirmation avant que vous ne quittiez la page.",
+    "finish": "C'est fait, la clé a été enregistrée",
+    "finished": "Terminé. Les clés ont été supprimées de cette page.",
+    "friendbotTimeout": "Friendbot n'a pas répondu au bout de {{seconds}} secondes. La raison n'est pas claire ; il se peut que le compte existe déjà. Veuillez vérifier dans Explorer."
+  },
+  "backup": {
+    "confirm": "J'ai conservé la valeur Secret Key affichée (par exemple, sur papier ou dans un gestionnaire de mots de passe). Sans elle, le compte et le solde seront perdus.",
+    "required": "Commencez par vérifier que vous avez bien sauvegardé Secret Key.",
+    "needsReveal": "Affichez d'abord le Secret Key ou copiez-le ; ce n'est qu'ensuite que vous pourrez valider la sauvegarde."
+  },
+  "secretKey": {
+    "copy": "Copier",
+    "hide": "Masquer",
+    "show": "Publicités",
+    "copied": "Secret Key a été copié dans le presse-papiers. Collez-le dans un emplacement sûr, puis videz le presse-papiers.",
+    "copyFailed": "Il est interdit de copier. Veuillez recopier à la main Secret Key."
+  },
+  "leaveGuard": {
+    "confirm": "Un code d'activation a été envoyé pour le compte affiché. Si vous quittez cette page, le code Secret Key ne sera plus visible. SKM ne l'enregistre pas. Sans sauvegarde, votre compte et votre solde seront perdus. Voulez-vous quand même quitter cette page ?",
+    "confirmKeys": "Cette page affiche les clés générées. Si vous quittez cette page, la clé Secret Key ne sera plus visible. SKM ne l'enregistre pas. Si l'adresse présente déjà un solde (provenant, par exemple, d'un paiement externe), celui-ci sera perdu à moins que vous ne le sauvegardiez. Souhaitez-vous tout de même quitter cette page ?"
+  },
+  "keys": {
+    "network": "Généré pour : {{network}}",
+    "otherNetwork": "Ces clés ont été générées pour {{network}} ; {{current}} est actuellement sélectionné. Les options permettant d'activer et de configurer Multisig sont désactivées. Revenez à {{network}} pour continuer, ou ignorez ces clés.",
+    "discard": "Clé de suppression",
+    "discardConfirm": "Les clés affichées seront supprimées de cette page. SKM ne les conserve pas. Si l'adresse présente déjà un solde, celui-ci sera perdu, sauf si Secret Key est enregistré. Êtes-vous sûr de vouloir supprimer ces clés ?",
+    "discarded": "Les clés ont été supprimées de cette page.",
+    "replaceConfirm": "De nouvelles clés remplaceront celles affichées. SKM ne les enregistre pas. Si l'adresse présente déjà un solde, celui-ci sera perdu, sauf si vous avez sauvegardé Secret Key. Avez-vous sauvegardé Secret Key ?",
+    "leaveHint": "Les clés ne sont supprimées qu’en sélectionnant « Supprimer la clé » ou « Terminé, clé enregistrée ». Avant de quitter la page, SKM vous demande une confirmation.",
+    "finishedNotActivated": "Terminé. Les clés ont été supprimées de cette page. SKM n'a pas activé le compte."
+  },
+  "mode": {
+    "title": "Qu'aimeriez-vous créer ?",
+    "account": "Compte uniquement",
+    "accountHint": "Nouveau compte avec une paire de clés. La personne en possession de la clé Secret Key détient le contrôle exclusif du compte.",
+    "multisig": "Compte avec Multisig",
+    "multisigHint": "Nouveau compte avec des paramètres Signers et Thresholds supplémentaires. Les transactions nécessiteront désormais plusieurs signatures."
+  },
+  "step": {
+    "activateTitle": "Activer le compte",
+    "activateMultisigTitle": "Activer le compte et définir Multisig",
+    "hintTestnet": "Dans Testnet, Friendbot active le compte avec des XLM de test.",
+    "hintMainnet": "Dans Mainnet, un compte existant active le nouveau compte à l'aide de la fonction « Créer un compte » et y transfère le solde initial. Pour ce faire, SKM demande la valeur Secret Key du compte existant.",
+    "notActivatedHint": "Sans activation, le compte n'existe pas sur le réseau. En cliquant sur « Terminé, clé enregistrée », vous supprimez les clés de cette page sans rien envoyer. Le compte peut être activé ultérieurement en demandant à quelqu'un d'envoyer des XLM à Public Key à l'aide de la fonction « Créer un compte »."
+  },
+  "multisig": {
+    "noSigners": "Saisissez au moins un autre Signer (G...) avant de définir Multisig.",
+    "signersInvalid": "Au moins un élément Signer est invalide, correspond à votre nouveau Public Key ou apparaît deux fois. Veuillez corriger les champs mis en évidence.",
+    "signerInvalid": "Adresse Stellar non valide (G…).",
+    "signerOwnKey": "Il s'agit du paramètre Public Key pour le nouveau compte lui-même. Saisissez une autre valeur pour Signer.",
+    "signerDuplicate": "Ce Signer a déjà été saisi.",
+    "signerWeightZero": "Poids au moins égal à 1. Si le poids était égal à 0, ce Signer ne serait pas défini.",
+    "weightsInvalid": "Au moins un élément Signer a un poids égal à 0. Attribuez un poids d'au moins 1 à chaque élément Signer répertorié."
+  },
+  "activateAccount": "Activer le compte",
+  "activateAndMultisig": "Activer et configurer Multisig",
+  "finishWarn": {
+    "title": "L'activation dans {{network}} n'a pas été confirmée",
+    "missing": "Une demande d'activation a été envoyée, mais le compte n'apparaît pas encore sur le réseau. Il peut toutefois être créé et recevoir des fonds.",
+    "unknown": "SKM n'a pas pu vérifier le compte en ligne (Horizon n'était pas disponible). Il se peut que ce compte existe et qu'il présente un solde.",
+    "ask": "Sans le Secret Key, vous n'y aurez plus accès. Avez-vous bien pensé à l'enregistrer ?",
+    "confirm": "Oui, enregistrer la clé, ignorer la clé",
+    "cancel": "Annuler, conserver la clé"
+  },
+  "funder": {
+    "subtitle": "Secret Key du compte utilisé pour payer l'activation (solde initial et frais). Une clé capable d'atteindre à elle seule le milieu threshold de ce compte est requise. Les clés enregistrées ne sont pas préremplies ici, car le compte n'est pas connu à l'avance.",
+    "badAuth": "Le compte payeur a rejeté l'activation (tx_bad_auth) : le poids de la clé saisie est insuffisant pour ce compte. Utilisez une clé qui respecte à elle seule la durée de conservation moyenne threshold, ou utilisez un autre compte."
+  }
 }

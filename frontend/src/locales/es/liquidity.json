@@ -3,7 +3,7 @@
   "swapLink": "Vistas a la piscina",
   "page": {
     "title": "Fondos de liquidez",
-    "intro": "Fondos de liquidez nativos de Stellar (producto constante, comisión del 0,30 %). Esta vista muestra únicamente datos de Horizon. Los depósitos y retiradas aún no están disponibles aquí.",
+    "intro": "Fondos de liquidez nativos de Stellar (producto constante, comisión del 0,30 %). Se muestran los datos de Horizon. Los depósitos y retiradas se firman directamente con tus claves; en el caso de las cuentas Multisig, se puede preparar en su lugar una tarea Multisig.",
     "network": "Red"
   },
   "source": {
@@ -13,7 +13,7 @@
   "positions": {
     "title": "Mis puestos",
     "loading": "Cargando puestos…",
-    "empty": "Esta cuenta no tiene una participación en el fondo común de Trustline.",
+    "empty": "No hay posiciones. Puedes ingresar fondos en un fondo común a través de «Buscar un fondo común».",
     "loadFailed": "No se han podido cargar las posiciones (error de red o de Horizon).",
     "retry": "Actualizar",
     "pair": "Piscina",
@@ -24,7 +24,8 @@
     "zeroShares": "Trustline sin participaciones en el fondo común (saldo 0)",
     "poolNotFound": "No se ha encontrado el grupo {{id}} en Horizon.",
     "poolLoadFailed": "No se han podido cargar los datos del grupo {{id}}.",
-    "showDetails": "Ver detalles de la piscina"
+    "showDetails": "Ver detalles de la piscina",
+    "withdraw": "Despegue"
   },
   "finder": {
     "title": "Buscar una piscina",
@@ -52,7 +53,8 @@
     "notFoundPair": "Aún no hay un fondo de liquidez para este par Asset.",
     "notFoundId": "No existe ningún fondo de liquidez con este ID de fondo.",
     "loadFailed": "No se han podido cargar los datos del grupo (error de red o de Horizon).",
-    "retry": "Inténtalo de nuevo"
+    "retry": "Inténtalo de nuevo",
+    "emptyPoolId": "Introduce un ID de grupo."
   },
   "facts": {
     "title": "Datos sobre las piscinas",
@@ -66,6 +68,125 @@
     "copied": "Copiado",
     "emptyPool": "Actualmente, este fondo no cuenta con liquidez (Total de participaciones del fondo: 0).",
     "assetFacts": "Datos sobre {{asset}}",
-    "nativeAsset": "XLM es la moneda nativa de la red Asset y no tiene emisor."
+    "nativeAsset": "XLM es la moneda nativa de la red Asset y no tiene emisor.",
+    "assetTrustlines": "De Trustlines a {{asset}}",
+    "assetTrustlinesHelp": "Número de cuentas que pueden tener {{asset}}. Esto incluye las cuentas con un saldo de 0.",
+    "poolTrustlines": "de los cuales en el fondo común (participaciones del fondo)",
+    "poolTrustlinesHelp": "Cuentas autorizadas a mantener participaciones en este fondo común (proveedores de liquidez). Cada una de estas cuentas tiene también un Trustline en el Tokens del fondo común. Las cuentas a las que ya se les haya abonado el importe pueden seguir incluyéndose en el recuento.",
+    "trustlinesLoading": "…",
+    "trustlinesUnavailable": "No disponible",
+    "deposit": "Depósito",
+    "depositNeedsAccount": "Para realizar un ingreso, necesitas tener una cuenta abierta.",
+    "depositEmptyPool": "No es posible ingresar fondos en un fondo común que carezca de liquidez."
+  },
+  "dialog": {
+    "close": "Cerrar",
+    "loading": "Se están cargando los datos de la cuenta y del grupo…",
+    "loadFailed": "No se han podido cargar los datos de la cuenta o del grupo.",
+    "poolIdMismatch": "Los datos del grupo facilitados por Horizon no coinciden con el identificador del grupo. No se ha enviado nada.",
+    "slippage": "Tolerancia al deslizamiento en % (de 0,1 a 5)",
+    "slippageRange": "Introduzca un valor de deslizamiento comprendido entre el 0,1 % y el 5 %, con un máximo de dos decimales.",
+    "invalidAmount": "Introduce un número mayor que 0 con un máximo de 7 decimales.",
+    "fee": "El hada de la red",
+    "review": "Revisar operaciones",
+    "operations": "Estas operaciones son con signo:",
+    "legend": "Asset A = {{a}}, Asset B = {{b}} (orden canónico del conjunto)",
+    "sign": "Firma y envía",
+    "back": "Volver a la entrada",
+    "checksChanged": "La cuenta o el fondo ha cambiado desde la auditoría. Por favor, comprueba de nuevo los valores.",
+    "networkMismatch": "El servidor Horizon no forma parte de la red seleccionada. No se ha enviado nada.",
+    "success": "La transacción se ha enviado correctamente.",
+    "ambiguousTitle": "Estado desconocido: no reenviar",
+    "ambiguousBody": "No se ha podido confirmar la transacción (tiempo de espera agotado o error del servidor). La cuenta queda bloqueada en este navegador hasta que Horizon muestre el resultado (véase la nota). Solo podrás volver a intentarlo una vez que eso haya ocurrido. No vuelvas a enviar la transacción desde otro dispositivo ni desde otro Wallet antes de que se haya verificado Horizon.",
+    "feeHint": "Importe máximo",
+    "signingSummary": "Resumen"
+  },
+  "background": {
+    "success": "Se ha enviado correctamente una transacción de pool tras cerrar el cuadro de diálogo.",
+    "failed": "Una transacción de pool ha fallado tras cerrar el cuadro de diálogo:",
+    "dismiss": "Cerrar nota",
+    "context": "Enviado a través de la red {{network}} desde la cuenta {{account}}.",
+    "jobCreated": "Se ha creado un trabajo Multisig tras cerrar el cuadro de diálogo.",
+    "jobContext": "Crea {{network}} en la red para la cuenta {{account}}, con el ID de trabajo {{jobId}}."
+  },
+  "job": {
+    "created": "Se ha creado el trabajo Multisig. La transacción se enviará tan pronto como se hayan recopilado suficientes firmas.",
+    "source": "Cuenta de origen",
+    "network": "Red",
+    "pool": "Piscina",
+    "slippage": "Tolerancia al deslizamiento",
+    "poolTrust": "Piscina-Trustline",
+    "poolTrustCreate": "se crea en la misma transacción",
+    "poolTrustExists": "ya existe",
+    "poolTrustRemove": "se retirará tras el despegue",
+    "poolTrustKeep": "sigue vigente",
+    "noteLabel": "Nota",
+    "depositHint": "Los límites de precio se basan en el precio actual. Si el precio supera dichos límites en el momento de realizar la última firma, la transacción falla (op_bad_price) y es necesario volver a crear el trabajo.",
+    "withdrawHint": "Los importes mínimos se basan en el precio actual. Si el precio varía antes de que se realice la firma definitiva, de tal forma que los importes queden por debajo de estos mínimos, la transacción falla (op_under_minimum) y es necesario volver a crear la orden.",
+    "removeTrustHint": "El grupo Trustline solo se elimina si existe exactamente este estado de compartición en el momento de la ejecución. Si el estado de compartición cambia antes de ese momento, toda la transacción falla.",
+    "maxFee": "Tarifa máxima",
+    "maxFeeHint": "Para los trabajos de tipo Multisig, SKM ofrece una tarifa más elevada (al menos diez veces la tarifa base por operación), ya que no es posible predecir la carga de la red en el momento del envío. La tarifa corresponde a una puja máxima."
+  },
+  "deposit": {
+    "title": "Ingresar fondos",
+    "riskNote": "Nota: Las participaciones del fondo común representan una parte tanto de Assets como de Assets. Si el precio de Assets varía con respecto al otro, la composición de tu participación también cambiará (pérdida impermanente); además, asumes el riesgo de precio de ambos Assets. La comisión del 0,30 % por cada intercambio se destina al fondo común.",
+    "inputSide": "Introduce la cantidad correspondiente a",
+    "amount": "Importe {{asset}}",
+    "currentPrice": "Precio actual del fondo común",
+    "provide": "Ingreso {{asset}}",
+    "expectedShares": "Participaciones previstas en el fondo común",
+    "priceBounds": "Precio permitido",
+    "reserveIncrease": "Requisito de reserva adicional",
+    "emptyPool": "Este fondo común no contiene liquidez. No puedes ingresar fondos (abrir un fondo común) aquí.",
+    "priceChanged": "El precio del pool ha cambiado desde que se confirmó y ahora se encuentra fuera del rango confirmado. No se ha enviado nada. Por favor, comprueba los nuevos valores.",
+    "status": {
+      "emptyPool": "Este fondo común no contiene liquidez alguna.",
+      "amountTooSmall": "La cantidad es demasiado pequeña: las participaciones de la contraparte o del fondo serían 0, o el valor redondeado quedaría fuera de los límites de precio.",
+      "priceUnrepresentable": "El precio del fondo común no puede expresarse como un precio de Stellar (int32-Bruch) con este deslizamiento."
+    },
+    "provideHint": "Importe máximo",
+    "expectedSharesHint": "Valor aproximado; puede ser inferior si el precio se mueve dentro del rango de deslizamiento.",
+    "priceBoundsHint": "Si el importe no se ajusta a estos límites, el ingreso no se realizará (op_bad_price)",
+    "priceValue": "{{price}} {{a}} por cada {{b}}",
+    "priceRange": "{{min}} a {{max}} {{a}} por cada {{b}}"
+  },
+  "withdraw": {
+    "title": "Retirar dinero en efectivo",
+    "balance": "Tus participaciones en la piscina",
+    "noShares": "Esta cuenta no posee ninguna participación en este fondo común.",
+    "mode": {
+      "percent": "Porcentaje",
+      "shares": "Acciones de la piscina"
+    },
+    "percent": "Anteil in %",
+    "shares": "Acciones de la piscina",
+    "tooMany": "Son más participaciones del fondo de lo que hay en la cuenta.",
+    "sharesToWithdraw": "Se retirarán las participaciones del fondo común",
+    "expected": "Esperado: {{asset}}",
+    "minimum": "Al menos {{asset}}",
+    "removeTrust": "A continuación, elimina Pool-Trustline. De este modo, se liberará 1 XLM de la reserva mínima.",
+    "priceChanged": "Las reservas del fondo común han cambiado; el pago sería inferior a los importes mínimos confirmados. No se ha enviado nada. Por favor, comprueba los nuevos valores.",
+    "status": {
+      "emptyPool": "Este fondo común no contiene liquidez alguna.",
+      "amountTooSmall": "La cantidad es demasiado pequeña: el pago sería de 0.",
+      "exceedsPool": "La cantidad supera el total de participaciones del fondo común."
+    },
+    "minimumHint": "Límite mínimo tras el deslizamiento; si el precio cae por debajo de este nivel, la retirada falla (op_under_minimum)"
+  },
+  "checks": {
+    "insufficientBalance": "El saldo disponible en {{asset}} es insuficiente (una vez deducidos los pasivos, la reserva mínima y las comisiones).",
+    "insufficientXlmReserve": "El saldo en XLM no es suficiente para cubrir el requisito de reserva adicional y la comisión.",
+    "insufficientXlmFee": "El saldo de XLM no es suficiente para cubrir la comisión.",
+    "missingTrustNoBalance": "No existe ningún Trustline para {{asset}}, por lo que la cuenta no tiene este Asset.",
+    "addTrustline": "Añade Trustline para {{asset}}",
+    "authRequiredMissingTrust": "El emisor de {{asset}} exige autorización (auth_required). Solo se puede utilizar un nuevo Trustline una vez que haya sido aprobado por el emisor; por lo tanto, no es posible realizar un ingreso en un solo paso.",
+    "notAuthorized": "El Trustline correspondiente a {{asset}} no ha sido autorizado por el emisor.",
+    "clawbackEnabled": "La cláusula de recuperación está activa para {{asset}}. El emisor puede recuperar fondos, incluidos los pagos procedentes del fondo común.",
+    "insufficientShares": "La cuenta tiene menos participaciones en el fondo común de las indicadas.",
+    "missingAssetTrust": "No existe ningún Trustline para {{asset}}; no se puede abonar el pago.",
+    "lineFull": "El Trustline para {{asset}} no dispone de espacio suficiente hasta el límite (op_line_full)."
+  },
+  "units": {
+    "shares": "Acciones de la piscina"
   }
 }

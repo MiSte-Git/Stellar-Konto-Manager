@@ -85,7 +85,16 @@
           "submit": "Une fois qu'un nombre suffisant de signatures a été recueilli, l'un des Signers envoie la tâche au réseau via SKM (dans le menu « Job ID »)."
         },
         "copyJobId": "Copier l'identifiant du travail",
-        "copiedJobId": "Copié"
+        "copiedJobId": "Copié",
+        "signedTitle": "Déjà signé",
+        "signedItem": "{{signer}} (poids {{weight}}) ✓",
+        "allCollected": "Toutes les signatures requises ont été recueillies. La demande peut désormais être soumise (« Ouvrir la demande »).",
+        "noNewSignature": "Ce secret key a déjà signé la mission. Il manque encore la signature d'un autre signer.",
+        "activeSigned": "Ce compte ({{signer}}) a déjà signé. Les autres signers doivent signer via « Ouvrir une mission » ou dans leur propre SKM en utilisant l'identifiant de la mission.",
+        "progress": "Poids de la signature : {{collected}} a été récupéré à partir de {{required}}.",
+        "missingTitle": "Il manque toujours Signer",
+        "missingItem": "{{signer}} (poids {{weight}})",
+        "openJob": "À propos du poste"
       },
       "sent": {
         "title": "Transaction envoyée",
@@ -100,7 +109,9 @@
         "noJob": "Aucun travail multisig n'a été créé.",
         "hashLabel": "Hachage de transaction",
         "hint": "Transmettez le fichier XDR à d'autres Signer ou outils (par exemple, des Wallet matériels, des ordinateurs hors ligne). Pour l'envoyer, réimportez le fichier XDR (signé si nécessaire) dans le SKM ultérieurement (par exemple, option 3) et transmettez-le au réseau."
-      }
+      },
+      "deadline": "Le document doit être dûment signé et remis avant le {{date}}.",
+      "deadlineUnbounded": "Valable sans limite de durée."
     },
     "testModeTitle": "Toutes les signatures sont locales.",
     "testModeDescription": "Processus actuel : saisir Secret Key, recueillir toutes les signatures requises, puis les envoyer directement à Horizon.",
@@ -114,7 +125,11 @@
     "accountMismatch": "Le compte d'origine de la transaction ne correspond pas au compte de la tâche. La signature n'a pas été appliquée.",
     "mismatchedHash": "Le XDR signé n'appartient pas à cette transaction.",
     "signersUnavailable": "La liste signers de ce compte n'est actuellement pas disponible dans Horizon. La signature n'a pas été appliquée. Veuillez réessayer dans quelques secondes.",
-    "timeboundTooLong": "La plage horaire est trop longue. Veuillez réduire le délai d'expiration multisig à un maximum de {{maxDays}} jours."
+    "timeboundTooLong": "La plage horaire est trop longue. Veuillez réduire le délai d'expiration multisig à un maximum de {{maxDays}} jours.",
+    "accountNotFound": "Le compte n'est pas reconnu sur le réseau Stellar (il n'est pas activé). Aucune tâche n'a été créée.",
+    "createHorizonUnavailable": "Le réseau Stellar (Horizon) est actuellement indisponible ; le paramètre Signer du compte ne peut pas être vérifié. Aucune tâche n'a été créée. Veuillez réessayer plus tard.",
+    "feeBump": "Les transactions avec augmentation des frais ne sont pas prises en charge en tant que tâches Multisig et seront rejetées. Veuillez recréer la transaction sans augmentation des frais.",
+    "txNotViable": "La transaction ne peut plus être exécutée : le nombre de tentatives autorisées pour ce compte a déjà été épuisé, ou le délai imparti est écoulé. Aucune tâche n'a été créée. Veuillez recréer la transaction."
   },
   "prepare": {
     "title": "Transaction préparée pour multisig",
@@ -166,7 +181,8 @@
       "signed": "signé",
       "missing": "manquant",
       "noSessionSecret": "Aucun secret key n'est enregistré dans le navigateur. Veuillez saisir le secret ou importer un fichier XDR signé.",
-      "signedLocalStatus": "Signature enregistrée. Statut actuel : {{status}}"
+      "signedLocalStatus": "Signature enregistrée. Statut actuel : {{status}}",
+      "declined": "rejeté"
     },
     "changes": {
       "title": "Changements prévus",
@@ -194,7 +210,8 @@
       "networkUnknown": "Le réseau de cette tâche est inconnu : {{network}}",
       "missingJobData": "Il manque le hash ou le compte de cette tâche.",
       "undecodable": "La transaction n'a pas pu être décodée : ce qui serait signé ne peut donc être ni affiché ni vérifié.",
-      "revokeHint": "La révocation reste possible. Elle s'applique au compte d'origine de la transaction et nécessite ses signers."
+      "revokeHint": "La révocation reste possible. Elle s'applique au compte d'origine de la transaction et nécessite ses signers.",
+      "feeBump": "Cette transaction correspond à une augmentation des frais. Les transactions de ce type ne doivent pas être considérées comme des opérations : une signature n'autoriserait que le compte payeur de la couche externe, et non les opérations répertoriées."
     },
     "signedXdr": {
       "blockedIntegrityHint": "Importation bloquée, car la transaction n'a pas passé le contrôle ci-dessus.",
@@ -205,7 +222,9 @@
       "success": {
         "title": "Signatures mises à jour",
         "body": "Les signatures ont été fusionnées avec succès avec ce travail multisig. Statut actuel : {{status}}."
-      }
+      },
+      "blockedHint": "Commencez par vérifier les avertissements ci-dessus (transaction et opérations).",
+      "blockedOwnAccountHint": "L'importation est bloquée car une opération est en cours sur votre compte courant."
     },
     "secretPrompt": {
       "title": "Entrez le secret pour signer",
@@ -243,7 +262,87 @@
       "warnUnknown": "Cette transaction contient des opérations que SKM ne peut pas afficher en texte clair : {{types}}. Ne la signez que si vous savez exactement à quoi elles correspondent.",
       "confirmUnknown": "J'ai examiné cette transaction séparément et je souhaite toujours la signer.",
       "liquidityPoolDeposit": "Apporter des liquidités au pool {{pool}} : jusqu’à {{maxAmountA}} Asset A et {{maxAmountB}} Asset B, prix A/B compris entre {{minPrice}} et {{maxPrice}}",
-      "liquidityPoolWithdraw": "Retirer des liquidités du pool {{pool}} : des parts du pool {{amount}} en échange d'au moins {{minAmountA}} Asset A et {{minAmountB}} Asset B"
+      "liquidityPoolWithdraw": "Retirer des liquidités du pool {{pool}} : des parts du pool {{amount}} en échange d'au moins {{minAmountA}} Asset A et {{minAmountB}} Asset B",
+      "liquidityPoolDepositAssets": "Déposer des liquidités dans le pool {{assetA}}/{{assetB}} ({{pool}}) : pas plus que {{maxAmountA}} {{assetA}} et {{maxAmountB}} {{assetB}}, prix {{assetA}}/{{assetB}} compris entre {{minPrice}} et {{maxPrice}}",
+      "liquidityPoolWithdrawAssets": "Retirer des liquidités du pool {{assetA}}/{{assetB}} ({{pool}}) : {{amount}} Parts du pool en échange d'au moins {{minAmountA}} {{assetA}} et {{minAmountB}} {{assetB}}",
+      "liquidityPoolAssetsUnknown": "(Impossible de charger Pool-Assets)",
+      "titles": {
+        "payment": "Paiement",
+        "createAccount": "Créer un compte",
+        "setOptions": "Modifier les options du compte",
+        "changeTrust": "Définissez Trustline sur {{asset}}",
+        "claimClaimableBalance": "Utiliser Claimable Balance",
+        "pathPaymentStrictSend": "Échange",
+        "pathPaymentStrictReceive": "Échange",
+        "bumpSequence": "Augmenter le solde du compte sequence number",
+        "liquidityPoolDeposit": "Déposer des liquidités dans le pool {{pool}}",
+        "liquidityPoolDepositAssets": "Déposer des liquidités dans le pool {{assetA}}/{{assetB}} ({{pool}})",
+        "liquidityPoolWithdraw": "Retirer des liquidités du pool {{pool}}",
+        "liquidityPoolWithdrawAssets": "Retirer des liquidités du pool {{assetA}}/{{assetB}} ({{pool}})",
+        "accountMerge": "Fusionner des comptes"
+      },
+      "labels": {
+        "source": "Compte source",
+        "baseAccount": "Compte de base",
+        "amount": "Montant",
+        "destination": "Destinataire",
+        "newAccount": "Nouveau compte",
+        "startingBalance": "Solde initial",
+        "issuer": "Émetteur {{code}}",
+        "asset": "Asset",
+        "limit": "Limite",
+        "masterWeight": "Poids total",
+        "signer": "Signer",
+        "signerWeight": "Poids pour Signer",
+        "signerRemove": "Supprimer Signer",
+        "lowThreshold": "Threshold faible",
+        "medThreshold": "Threshold moyen",
+        "highThreshold": "Threshold élevé",
+        "homeDomain": "Domaine d'origine",
+        "setFlags": "Définir des indicateurs",
+        "clearFlags": "Supprimer les drapeaux",
+        "inflationDest": "Tendance de l'inflation",
+        "note": "Remarque",
+        "balanceId": "Identifiant du solde",
+        "sendExact": "Transmet avec précision",
+        "receiveMin": "Reçoit au moins",
+        "sendMax": "Envoie au maximum",
+        "receiveExact": "Donne exactement",
+        "path": "Chemin d'accès",
+        "bumpTo": "Nouvelle séquence",
+        "poolId": "Identifiant du pool",
+        "poolShares": "Parts de piscine",
+        "maxAmountA": "Montant maximal Asset A",
+        "maxAmountB": "Montant maximal Asset B",
+        "minPrice": "Prix minimum {{pair}}",
+        "maxPrice": "Prix maximum {{pair}}",
+        "minAmountA": "Montant minimum Asset A",
+        "minAmountB": "Montant minimum Asset B",
+        "mergeDestination": "Compte de destination",
+        "type": "Type",
+        "issuerRole": "Émetteur {{code}} ({{role}})",
+        "roleSend": "émissions",
+        "roleReceive": "reçoit",
+        "rolePath": "Chemin {{index}}",
+        "roleAssetA": "Asset A",
+        "roleAssetB": "Asset B"
+      },
+      "limitUnlimited": "illimité",
+      "homeDomainCleared": "sera supprimé",
+      "noFieldsSet": "Cette opération ne définit aucun champ.",
+      "warnOpSource": "Cette opération est en cours d'exécution par un autre compte.",
+      "warnUnknownOperation": "SKM ne peut pas afficher cette opération en texte brut.",
+      "warnForeignSources": "Remarque : au moins une opération présente un compte source différent de celui de la transaction. Pour ces opérations, ce sont les valeurs Signer et Thresholds du compte concerné qui s'appliquent, et non pas uniquement celles du compte de la tâche ; le nombre de signatures affiché ne tient pas compte de cela. Si l'une de vos clés appartient à ce compte, votre signature autorise également cette opération. Vérifiez les adresses avant de signer :",
+      "confirmForeignSources": "J'ai examiné les comptes des sources externes et je souhaite toujours signer.",
+      "warnUnknownSigner": "Type Signer non reconnu.",
+      "ownAccountMarker": "Votre compte courant",
+      "ownAccountAsSource": "Désactivé : une opération est en cours d'exécution par votre compte courant {{account}}, et non par le compte de tâche. Votre signature permettrait de l'autoriser au nom de votre compte — par exemple, un paiement prélevé sur votre solde. SKM ne crée jamais ce type de tâches de son propre chef, c'est pourquoi la signature et l'importation sont désactivées ici.",
+      "keyIsOpSource": "Non signé : la clé que vous avez saisie appartient au compte {{account}}, qui effectue lui-même une opération dans ce travail. Votre signature autoriserait cette opération pour ce compte.",
+      "warnAccountMerge": "Tous les fonds en XLM seront transférés vers le compte destinataire, après quoi ce compte sera supprimé. Cette action est irréversible.",
+      "warnMasterWeightZero": "La clé principale perd son importance. À partir de ce moment-là, seul l'autre Signer peut signer.",
+      "warnLockout": "Si le poids du Signer restant n'est plus suffisant pour le Thresholds par la suite, le compte sera définitivement bloqué. Vérifiez les valeurs de Signer et Thresholds après cette modification.",
+      "warnAccountMergeJob": "Avertissement : cette opération entraîne la fusion du compte. L'intégralité du solde en XLM sera transférée vers le compte de destination, après quoi le compte sera supprimé. Cette action est irréversible.",
+      "confirmAccountMerge": "J'ai vérifié le compte destinataire et je sais que ce compte sera supprimé par la suite."
     },
     "validUntil": {
       "label": "Valable jusqu'au",
@@ -276,7 +375,132 @@
       "hashMismatch": "La transaction de tâche ne correspond pas au hachage enregistré. La révocation est désactivée pour des raisons de sécurité.",
       "networkMismatch": "Le serveur Horizon ne fait pas partie du réseau de cette tâche. Rien n'a été signé ni envoyé.",
       "noThresholds": "Impossible de lire le paramètre Thresholds du compte ; la révocation n'est pas possible.",
-      "missingJobData": "Il manque un hachage ou un compte pour cette tâche. La révocation est désactivée pour des raisons de sécurité."
+      "missingJobData": "Il manque un hachage ou un compte pour cette tâche. La révocation est désactivée pour des raisons de sécurité.",
+      "rejectedExpired": "La transaction relative à cet ordre rejeté a expiré ou a déjà été réglée et ne peut plus être exécutée. Une révocation n'est pas nécessaire ; elle ne ferait que consommer le prochain sequence number du compte.",
+      "unclearConsumed": "La séquence comptable a déjà avancé. Par conséquent, la transaction relative à cette commande a probablement été exécutée. SKM clarifiera le statut via Horizon. Ne créez pas de nouvelle commande et ne la transmettez pas ailleurs."
+    },
+    "dead": {
+      "obsolete_seq": "Cette tâche ne peut plus être signée ni soumise : le compte a envoyé une autre transaction depuis sa création, le paramètre sequence number ne correspond donc plus. Une transaction Stellar est valide pendant exactement un sequence number. Recréez la tâche si nécessaire.",
+      "expired": "Cette tâche ne peut plus être signée ni soumise : sa période de validité a expiré. Recréez la tâche si nécessaire.",
+      "skipUnlock": "Vous n'avez pas besoin de saisir un secret key dans ce cas.",
+      "showAnyway": "Afficher les détails quand même (secret key requis)",
+      "ledgerCheckPending": "La séquence correspondant à cette tâche a déjà été utilisée. SKM vérifie actuellement via Horizon si cette transaction précise figure déjà dans le grand livre — par exemple, parce qu’elle a été envoyée en dehors de SKM. Ne créez pas de nouvelle commande avant cela ; sinon, le paiement risque d’être traité deux fois. Ce problème sera résolu lors du prochain chargement de la liste ou de cette tâche."
+    },
+    "submitUnclear": {
+      "title": "On ignore si la transaction a été réalisée",
+      "body": "Aucune réponse définitive n'a été reçue du réseau Stellar au cours de la transaction. Il est possible que la transaction ait tout de même été exécutée. SKM apportera des précisions à ce sujet dès que la séquence du compte sera épuisée ou que le délai aura expiré. D'ici là, ne recréez pas cet ordre et ne l'envoyez pas ailleurs. Si vous souhaitez l'annuler définitivement, vous pouvez révoquer la tâche.",
+      "reason": "Réponse lors de l'envoi : {{reason}}"
+    },
+    "liquidityState": {
+      "title": "État actuel du pool selon Horizon (à titre indicatif uniquement)",
+      "loading": "Chargement des données de la piscine…",
+      "depositInside": "Pool {{pair}} : prix actuel {{pair}} {{price}}. À ce niveau, le dépôt se situe dans les limites de prix de cette opération.",
+      "depositOutside": "Pool {{pair}} : cours actuel {{pair}} {{price}}. Le cours actuel se situe en dehors des limites de cette opération. La transaction échouerait dans ces conditions.",
+      "withdrawOk": "Pool {{pair}} : devrait actuellement comprendre {{amountA}}, {{assetA}}, {{amountB}} et {{assetB}}. Les montants minimaux requis pour cette opération sont respectés.",
+      "withdrawBelow": "Pool {{pair}} : devrait actuellement comprendre {{amountA}}, {{assetA}}, {{amountB}} et {{assetB}}. Les montants minimaux requis pour cette opération ne sont pas atteints. La transaction échouerait actuellement.",
+      "unavailable": "Pool {{pool}} : impossible de charger l'état actuel du pool."
+    },
+    "tx": {
+      "title": "Transaction",
+      "labels": {
+        "source": "Compte source",
+        "sourceBase": "Compte de base",
+        "sequence": "Séquence",
+        "memoType": "Memo Type",
+        "memo": "Memo",
+        "memoHex": "Memo (hexadécimal)",
+        "fee": "Tarif maximal",
+        "feePerOp": "Montant maximal des frais par intervention",
+        "feeBumpSource": "Augmentation des frais : compte payant",
+        "feeBumpFee": "Augmentation des frais : montant maximal des frais",
+        "validFrom": "À compter du",
+        "minLedger": "Le plus ancien registre comptable",
+        "maxLedger": "Grand livre général",
+        "minAccountSequence": "Séquence minimale des comptes",
+        "minAccountSequenceAge": "Âge minimum de la séquence",
+        "minAccountSequenceLedgerGap": "Décalage minimal du grand livre par rapport à la séquence",
+        "extraSigner": "Supplémentaire Signer {{n}}",
+        "extraSignerAccount": "Supplémentaire Signer {{n}} : Compte",
+        "extraSignerPayload": "Supplémentaire Signer {{n}} : charge utile (hexadécimal)"
+      },
+      "memoTypes": {
+        "none": "Non Memo",
+        "text": "Texte",
+        "id": "ID",
+        "hash": "Hash",
+        "return": "Retour"
+      },
+      "validFromNow": "immédiatement",
+      "unbounded": "illimité",
+      "seconds": "{{value}} secondes",
+      "unreadable": "illisible",
+      "feeHint": "Le terme « frais » désigne l'offre maximale. En l'absence de charge sur le réseau, seuls les frais de base sont facturés ; en cas de charge sur le réseau, les frais sont plafonnés à ce montant.",
+      "warnMemoNotUtf8": "Le texte Memo n'est pas au format UTF-8 valide et s'affiche donc sous forme hexadécimale.",
+      "warnMemoInvisible": "Le fichier Memo contient des caractères invisibles ou pouvant prêter à confusion (par exemple, des caractères de contrôle, des caractères de largeur nulle, des caractères bidirectionnels ou des espaces spéciaux). Ceux-ci sont représentés sous la forme \\u…. Vérifiez attentivement le fichier Memo.",
+      "warnMemoWhitespace": "La chaîne Memo commence ou se termine par un espace.",
+      "warnHighFee": "Ce montant dépasse ce que propose SKM (un maximum de {{max}} par opération). Il s'agit d'une enchère maximale : en fonction de la charge du réseau, le coût peut atteindre ce montant.",
+      "warnPreconditions": "Cette transaction comporte des conditions que SKM ne définit jamais lui-même : {{list}}. Ces conditions déterminent à quel moment ou dans quelles circonstances la transaction est valide ; une condition supplémentaire, Signer, nécessite également la signature d'une autre clé. Vérifiez les lignes surlignées en jaune avant de signer.",
+      "confirmPreconditions": "J'ai pris connaissance des conditions générales supplémentaires et je souhaite tout de même signer.",
+      "preconditionNames": {
+        "ledgerBounds": "Limites du grand livre",
+        "minAccountSequence": "Séquence minimale des comptes",
+        "minAccountSequenceAge": "Âge minimum de la séquence",
+        "minAccountSequenceLedgerGap": "Intervalle minimal entre les écritures",
+        "extraSigners": "Supplément Signer"
+      },
+      "warnSequenceJump": "Avec « Séquence minimale du compte », la transaction est valide même si la séquence du compte est nettement inférieure à la sienne ({{sequence}}). Si elle est exécutée, le compte passe à cette séquence. Si le numéro de séquence est très élevé, le compte ne pourra plus envoyer d’autres transactions par la suite, et les autres transactions préparées ainsi que la révocation deviendront invalides."
+    },
+    "unlock": {
+      "title": "Saisissez Secret Key pour ouvrir la tâche",
+      "hint": "L'accès à cette tâche n'est pas enregistré dans ce navigateur (par exemple, après un rafraîchissement de la page ou sur un autre appareil). Saisissez la valeur Secret Key issue de {{account}}. SKM utilise cette clé pour signer localement une requête ponctuelle ; le serveur vérifie ensuite si le compte est Signer pour cette tâche. La clé ne quitte jamais le navigateur. Ensuite, vous verrez la transaction s'afficher et pourrez la signer d'un simple clic ; la clé ne vous sera plus demandée.",
+      "label": "Secret Key",
+      "remember": "Mémoriser les données de cette session (chiffrées, supprimées après verrouillage, inactivation ou rechargement)",
+      "submit": "Ouvrir et consulter l'offre d'emploi",
+      "invalid": "Secret Key n'est pas valide.",
+      "wrongKey": "Ce Secret Key n'appartient pas au compte chargé {{account}}.",
+      "keyReady": "La clé saisie sera utilisée ; aucune autre invite ne s'affichera.",
+      "rememberFailed": "La clé n'a pas pu être enregistrée dans la session. Elle n'est conservée que dans cette vue."
+    },
+    "access": {
+      "notFound": "Cette offre d'emploi n'est plus disponible. Les offres d'emploi clôturées sont supprimées au bout de 30 jours.",
+      "challengeExpired": "L'enregistrement de la mission a expiré ou a déjà été utilisé. Veuillez réessayer.",
+      "invalidChallenge": "Le serveur a renvoyé une authentification non valide pour cette tâche. Aucune signature n'a été fournie. Veuillez réessayer plus tard.",
+      "invalidSignature": "La signature de l'application a été refusée. Veuillez réessayer.",
+      "timeout": "Le serveur ne répond pas. Veuillez réessayer plus tard.",
+      "horizonUnavailable": "Le réseau Stellar (Horizon) est actuellement indisponible. Nous ne sommes pas en mesure de vérifier pour le moment si ce compte est Signer. Veuillez réessayer plus tard.",
+      "failed": "Impossible de charger la tâche ({{code}}). Vérifiez votre connexion et réessayez.",
+      "tokenRejected": "Accès refusé. Veuillez saisir à nouveau Secret Key.",
+      "finalState": "La tâche a déjà été effectuée ({{status}}).",
+      "submitUnclear": "Lors de l'envoi de cette tâche, aucune réponse claire n'a été reçue de la part du réseau Stellar. Tant que ce problème ne sera pas résolu, aucune signature ni aucun rejet ne sera accepté.",
+      "tooManyRequests": "Le serveur signale un nombre trop élevé de requêtes. Veuillez patienter un instant, puis réessayer.",
+      "tooManyRequestsWait": "Le serveur signale un nombre trop élevé de requêtes. Veuillez réessayer dans {{seconds}} secondes."
+    },
+    "decline": {
+      "prompt": "Tu ne veux pas signer ce contrat ?",
+      "button": "Baisse",
+      "title": "Refuser le poste",
+      "hint": "Les autres membres de Signer prennent connaissance de votre refus. Si, sans vous, le poids n'est plus suffisant, la transaction est rejetée et n'acceptera plus de signatures. Cela n'invalide pas la transaction sur le réseau : toute personne l'ayant déjà signée ailleurs pourrait toujours la soumettre s'il y a suffisamment de signatures. Seule une révocation (voir ci-dessous) peut définitivement y mettre fin.",
+      "keyLabel": "Secret Key pour refuser",
+      "confirm": "Refuser le poste",
+      "done": "Rejeté. L'autre Signer verra que vous avez rejeté la demande.",
+      "doneRejected": "Rejeté. Sans votre signature, le nombre de signatures n'est pas suffisant ; la pétition a été rejetée et n'accepte plus de signatures.",
+      "declinedByMe": "Tu as refusé ce poste. Si tu finis par l'accepter, ce refus sera supprimé.",
+      "alreadySigned": "Vous avez déjà signé et ne pouvez plus refuser."
+    },
+    "foreignSources": {
+      "notAutoSubmitted": "Le nombre de signatures est suffisant pour le compte de travail. SKM n'envoie toutefois pas automatiquement cette requête, car les opérations proviennent de comptes sources différents : {{accounts}}. SKM ne vérifie pas si les conditions Signer et Thresholds sont remplies.",
+      "exportHint": "La personne qui a créé l'ordre peut copier le fichier XDR, le signer en dehors de SKM et le faire envoyer. SKM stocke les signatures provenant de Signers de ces comptes uniquement si celles-ci sont également Signer du compte de travail.",
+      "weightNotChecked": "SKM ne vérifie ni le poids ni le Signer de ces comptes. Les signatures affichées ne s'appliquent qu'au compte de tâche.",
+      "declineHint": "Seul le Signer du compte de la tâche peut la refuser.",
+      "noAutoSubmit": "SKM n'envoie pas automatiquement ce travail, même si la limite de poids du compte associé à ce travail a été atteinte.",
+      "ownAccountWarning": "SKM n'envoie pas cet ordre. Il s'agit d'une transaction sur votre compte. Ne le signez en aucun cas — même pas à l'aide d'un autre outil — à moins que vous ne l'ayez vous-même initiée.",
+      "declineNoEffect": "Le compte de tâches a déjà atteint sa limite de poids. Le rejet de la tâche ne modifie pas son statut. Seule une révocation peut mettre fin à la tâche.",
+      "finalInfo": "Au moins une opération présente un compte d'origine différent de celui de la transaction :"
+    },
+    "submittedExternally": {
+      "success": "Élement trouvé dans le grand livre ; non envoyé via cette tâche. La transaction a été exécutée avec succès.",
+      "failed": "Éléments trouvés dans le grand livre ; non envoyés via cette tâche. La transaction a échoué dans le grand livre.",
+      "ledger": "D'après Horizon : Ledger {{ledger}}, {{time}}"
     }
   },
   "secretModal": {
@@ -315,7 +539,8 @@
     "signer": {
       "signed": "✓",
       "missing": "manquant",
-      "unknown": "Signer"
+      "unknown": "Signer",
+      "declined": "rejeté"
     },
     "status": {
       "pending_signatures": "En attente des signatures",
@@ -323,12 +548,42 @@
       "submitted_success": "Envoyé",
       "submitted_failed": "Envoi échoué",
       "expired": "Expiré",
-      "obsolete_seq": "Séquence obsolète"
+      "obsolete_seq": "Séquence obsolète",
+      "submit_unclear": "Statut de la transmission incertain",
+      "rejected": "Rejeté"
     },
     "deleteTestnet": "Supprimer les tâches testnet",
     "deleteTestnetTitle": "Supprimez tous les travaux de testnet.",
     "deleteTestnetHint": "Cela supprimera tous les travaux multisig sur le testnet. Veuillez taper \"SUPPRIMER TESTNET JOBS\" pour confirmer.",
-    "deleteTestnetConfirm": "Supprimer les travaux de testnet"
+    "deleteTestnetConfirm": "Supprimer les travaux de testnet",
+    "loadFailed": "Les tâches n'ont pas pu être chargées.",
+    "loadFailedNetwork": "Aucune connexion au serveur SKM. Vérifiez votre connexion Internet et actualisez la page. Si un bloqueur de publicités ou de suivi est activé, désactivez-le pour ce site.",
+    "errorDetail": "Détail : {{detail}}",
+    "detailsOnly": "Détails",
+    "deadHint": "Ne peut plus être signé",
+    "select": "Sélectionner le job {{id}}",
+    "selectAllFinal": "Sélectionner tous les éléments terminés",
+    "notDeletable": "Seules les tâches terminées peuvent être supprimées. Rejetez ou annulez les tâches en attente.",
+    "deleteSelected": "Effacer la sélection ({{n}})",
+    "deleteTitle": "{{n}} Supprimer les tâches terminées",
+    "deleteHint": "Les tâches sont supprimées après Signer. Cela n'est autorisé que pour les tâches terminées (envoyées, ayant échoué, expirées, obsolètes ou rejetées). Pour chaque tâche, SKM se connecte en utilisant la valeur Secret Key issue de {{account}} ; la clé ne quitte pas le navigateur.",
+    "deleteKeyLabel": "Secret Key à supprimer",
+    "deleteConfirm": "Supprimer",
+    "deleteDone": "{{n}} tâches supprimées.",
+    "deleteFailed": "Non supprimé : {{list}}",
+    "deleteNotSigner": "non Signer",
+    "deleteHorizonUnavailable": "Horizon n'est pas disponible",
+    "deleteNotFinal": "non terminé",
+    "deleteInvalidChallenge": "Connexion non valide du côté du serveur ; rien n'est signé",
+    "hide": "Masquer",
+    "unhide": "Afficher",
+    "showHidden": "Afficher les éléments masqués ({{n}})",
+    "deleteRateLimited": "Le serveur a signalé un nombre trop élevé de requêtes. {{n}} tâches n'ont pas été relancées ; veuillez essayer de les supprimer à nouveau dans quelques minutes.",
+    "foreignSources": "Les comptes provenant de sources externes ne sont pas envoyés automatiquement",
+    "submittedExternally": "Trouvé dans le grand livre ; non envoyé via cette mission",
+    "submittedExternallyFailed": "Trouvé dans le grand livre, non envoyé via cette tâche, échec",
+    "ledgerCheckPending": "On ne sait pas encore si la transaction a déjà été enregistrée dans le grand livre. N'en créez pas une nouvelle.",
+    "deleteLedgerCheckPending": "Pas encore validé dans le registre ; actualisez la liste plus tard, puis supprimez-la"
   },
   "actions": {
     "createMultisigJob": "Multisig Créer une mission"
@@ -360,7 +615,10 @@
       "submitted_failed": "Une erreur s'est produite lors de l'envoi.",
       "expired": "Le contrat a expiré.",
       "obsolete_seq": "La séquence est obsolète.",
-      "unknown": "Statut inconnu."
+      "unknown": "Statut inconnu.",
+      "submit_unclear": "Aucune réponse claire n'a été reçue lors de la transmission. SKM vérifiera si la transaction a bien été exécutée lors de son prochain chargement. D'ici là, l'ordre n'acceptera aucune signature.",
+      "rejected": "La demande a été rejetée : sans le code de rejet Signer, le poids n'est plus suffisant. Elle n'accepte plus de signatures. La transaction reste valide sur le réseau jusqu'à son expiration (Valid Until) ; avant cela, seule une révocation peut l'invalider.",
+      "ready_to_submit_foreign": "Nombre de signatures suffisant pour le compte professionnel. En raison de la présence de comptes provenant de sources tierces, SKM n'effectue pas d'envoi automatique."
     }
   }
 }

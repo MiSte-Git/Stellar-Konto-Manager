@@ -85,7 +85,16 @@
           "submit": "Kad se prikupi dovoljno potpisa, jedan od Signers šalje zadatak mreži putem SKM-a (pod izbornikom \"ID zadatka\")."
         },
         "copyJobId": "Kopiraj ID posla.",
-        "copiedJobId": "Kopirano"
+        "copiedJobId": "Kopirano",
+        "signedTitle": "Već potpisano",
+        "signedItem": "{{signer}} (težina {{weight}}) ✓",
+        "allCollected": "Prikupljeni su svi potrebni potpisi. Posao se sada može predati (\"Otvori posao\").",
+        "noNewSignature": "Ovaj secret key je već potpisao posao. Potpis drugog signer još uvijek nedostaje.",
+        "activeSigned": "Ovaj račun ({{signer}}) je već potpisao. Ostali signers potpisuju putem \"Open job\" ili u svom SKM-u koristeći ID posla.",
+        "progress": "Potpisna težina: prikupljena {{collected}} od {{required}}.",
+        "missingTitle": "Još uvijek nedostaje Signer",
+        "missingItem": "{{signer}} (težina {{weight}})",
+        "openJob": "O poslu"
       },
       "sent": {
         "title": "Transakcija poslana",
@@ -100,7 +109,9 @@
         "noJob": "Nije stvoren nijedan multisig posao.",
         "hashLabel": "Hash transakcije",
         "hint": "Proslijedite XDR drugim Signer ili alatima (npr. hardveru Wallet, računalima bez internetske veze). Da biste ga poslali, kasnije uveзите XDR (potpisan ako je potrebno) natrag u SKM (npr. Opcija 3) i pošaljite ga mreži."
-      }
+      },
+      "deadline": "Mora biti u potpunosti potpisano i dostavljeno od strane {{date}}.",
+      "deadlineUnbounded": "Važeće na neodređeno vrijeme."
     },
     "testModeTitle": "Svi potpisi su lokalni",
     "testModeDescription": "Trenutni tijek rada: Unesite Secret Key, prikupite sve potrebne potpise i pošaljite ih izravno u Horizon.",
@@ -114,7 +125,11 @@
     "accountMismatch": "Izvorni račun transakcije ne odgovara računu posla. Potpis nije primijenjen.",
     "mismatchedHash": "Potpisani XDR ne pripada ovoj transakciji.",
     "signersUnavailable": "Popis signers računa trenutno nije dostupan u Horizonu. Potpis nije primijenjen. Molimo pokušajte ponovno za nekoliko sekundi.",
-    "timeboundTooLong": "Vremenski prozor je predug. Molimo smanjite postavku multisig timeouta na najviše {{maxDays}} dana."
+    "timeboundTooLong": "Vremenski prozor je predug. Molimo smanjite postavku multisig timeouta na najviše {{maxDays}} dana.",
+    "accountNotFound": "Račun nije prepoznat na Stellar mreži (nije aktiviran). Nije stvoren nijedan zadatak.",
+    "createHorizonUnavailable": "Stellar mreža (Horizon) trenutno nije dostupna; Signer računa se ne može provjeriti. Nije stvoren nijedan zadatak. Molimo pokušajte ponovno kasnije.",
+    "feeBump": "Transakcije s povećanjem naknade nisu podržane kao Multisig zadaci i bit će odbijene. Molimo ponovno kreirajte transakciju bez povećanja naknade.",
+    "txNotViable": "Transakcija se više ne može izvršiti: redoslijed računa je već iskorišten ili je vremenski prozor istekao. Nijedan zadatak nije stvoren. Molimo ponovno kreirajte transakciju."
   },
   "prepare": {
     "title": "Transakcija pripremljena za multisig",
@@ -166,7 +181,8 @@
       "signed": "potpisano",
       "missing": "nedostaje",
       "noSessionSecret": "Nema secret key pohranjenog u pregledniku. Molimo unesite lozinku ili uvezite potpisani XDR.",
-      "signedLocalStatus": "Potpis spremljen. Trenutni status: {{status}}"
+      "signedLocalStatus": "Potpis spremljen. Trenutni status: {{status}}",
+      "declined": "odbijeno"
     },
     "changes": {
       "title": "Planirane promjene",
@@ -194,7 +210,8 @@
       "networkUnknown": "Mreža ovog posla nije poznata: {{network}}",
       "missingJobData": "Ovom poslu nedostaje hash ili račun.",
       "undecodable": "Transakciju nije moguće dekodirati, pa se ono što bi se potpisalo ne može ni prikazati ni provjeriti.",
-      "revokeHint": "Povlačenje je i dalje moguće. Vrijedi za izvorni račun transakcije i zahtijeva njegove signers."
+      "revokeHint": "Povlačenje je i dalje moguće. Vrijedi za izvorni račun transakcije i zahtijeva njegove signers.",
+      "feeBump": "Ova transakcija je povećanje naknade. Transakcije povećanja naknade nisu namijenjene tretmanu kao poslovi: potpis bi ovlastio samo račun za plaćanje vanjske ljuske, a ne navedene operacije."
     },
     "signedXdr": {
       "blockedIntegrityHint": "Uvoz je blokiran jer transakcija nije prošla gornju provjeru.",
@@ -205,7 +222,9 @@
       "success": {
         "title": "Potpisi ažurirani",
         "body": "Potpisi su uspješno spojeni s ovim multisig zadatkom. Trenutni status: {{status}}."
-      }
+      },
+      "blockedHint": "Prvo potvrdite gore navedena upozorenja (transakcije i operacije).",
+      "blockedOwnAccountHint": "Uvoz je blokiran jer se s vašeg trenutnog računa obavlja operacija."
     },
     "secretPrompt": {
       "title": "Unesite tajnu da biste potpisali",
@@ -243,7 +262,87 @@
       "warnUnknown": "Ova transakcija sadrži operacije koje SKM ne može prikazati u običnom tekstu: {{types}}. Potpišite samo ako točno znate što rade.",
       "confirmUnknown": "Pregledao sam transakciju zasebno i i dalje bih je želio potpisati.",
       "liquidityPoolDeposit": "Uplatite likvidnost u bazen {{pool}}: do {{maxAmountA}} Asset A i {{maxAmountB}} Asset B, Cijena A/B između {{minPrice}} i {{maxPrice}}",
-      "liquidityPoolWithdraw": "Povucite likvidnost iz {{pool}} bazena: {{amount}} udjele bazena u zamjenu za najmanje {{minAmountA}} Asset A i {{minAmountB}} Asset B"
+      "liquidityPoolWithdraw": "Povucite likvidnost iz {{pool}} bazena: {{amount}} udjele bazena u zamjenu za najmanje {{minAmountA}} Asset A i {{minAmountB}} Asset B",
+      "liquidityPoolDepositAssets": "Uplatite likvidnost u bazen {{assetA}}/{{assetB}} ({{pool}}): ne više od {{maxAmountA}} {{assetA}} i {{maxAmountB}} {{assetB}}, Cijena {{assetA}}/{{assetB}} između {{minPrice}} i {{maxPrice}}",
+      "liquidityPoolWithdrawAssets": "Povlačenje likvidnosti iz bazena {{assetA}}/{{assetB}} ({{pool}}): {{amount}} udjeli u bazenu u zamjenu za najmanje {{minAmountA}} {{assetA}} i {{minAmountB}} {{assetB}}",
+      "liquidityPoolAssetsUnknown": "(Pool-Assets nije mogao biti učitani)",
+      "titles": {
+        "payment": "Plaćanje",
+        "createAccount": "Kreira račun",
+        "setOptions": "Promijeni opcije računa",
+        "changeTrust": "Postavi Trustline na {{asset}}",
+        "claimClaimableBalance": "Iskoristite Claimable Balance",
+        "pathPaymentStrictSend": "Razmjena",
+        "pathPaymentStrictReceive": "Razmjena",
+        "bumpSequence": "Povećajte račun sequence number",
+        "liquidityPoolDeposit": "Uplatite likvidnost u {{pool}} bazen",
+        "liquidityPoolDepositAssets": "Uplatite likvidnost u {{assetA}}/{{assetB}} bazen ({{pool}})",
+        "liquidityPoolWithdraw": "Povuci likvidnost iz bazena {{pool}}",
+        "liquidityPoolWithdrawAssets": "Povuci likvidnost iz {{assetA}}/{{assetB}} bazena ({{pool}})",
+        "accountMerge": "Spajanje računa"
+      },
+      "labels": {
+        "source": "Izvorni račun",
+        "baseAccount": "Osnovni račun",
+        "amount": "Iznos",
+        "destination": "Primatelj",
+        "newAccount": "Novi račun",
+        "startingBalance": "Početni saldo",
+        "issuer": "Izdavatelj {{code}}",
+        "asset": "Asset",
+        "limit": "Ograničenje",
+        "masterWeight": "Majstor težine",
+        "signer": "Signer",
+        "signerWeight": "Težina za Signer",
+        "signerRemove": "Ukloni Signer",
+        "lowThreshold": "Threshold nisko",
+        "medThreshold": "Threshold srednje",
+        "highThreshold": "Threshold visoko",
+        "homeDomain": "Početna domena",
+        "setFlags": "Postavi zastave",
+        "clearFlags": "Ukloni zastavice",
+        "inflationDest": "Odredište inflacije",
+        "note": "Napomena",
+        "balanceId": "ID ravnoteže",
+        "sendExact": "Prijenos je precizan",
+        "receiveMin": "Prima najmanje",
+        "sendMax": "Pošalje najviše",
+        "receiveExact": "Da točno",
+        "path": "Staza",
+        "bumpTo": "Novi slijed",
+        "poolId": "ID bazena",
+        "poolShares": "Dionice bazena",
+        "maxAmountA": "Maksimalni iznos Asset A",
+        "maxAmountB": "Maksimalni iznos Asset B",
+        "minPrice": "Minimalna cijena {{pair}}",
+        "maxPrice": "Maksimalna cijena {{pair}}",
+        "minAmountA": "Minimalni iznos Asset A",
+        "minAmountB": "Minimalni iznos Asset B",
+        "mergeDestination": "Odredišni račun",
+        "type": "vrsta",
+        "issuerRole": "Izdavatelj {{code}} ({{role}})",
+        "roleSend": "prijenosi",
+        "roleReceive": "prima",
+        "rolePath": "Staza {{index}}",
+        "roleAssetA": "Asset A",
+        "roleAssetB": "Asset B"
+      },
+      "limitUnlimited": "neograničeno",
+      "homeDomainCleared": "bit će uklonjen",
+      "noFieldsSet": "Ova operacija ne postavlja nijedno polje.",
+      "warnOpSource": "Ovu operaciju izvodi drugi račun.",
+      "warnUnknownOperation": "SKM ne može prikazati ovu operaciju u običnom tekstu.",
+      "warnForeignSources": "Napomena: Najmanje jedna operacija ima račun izvora različit od računa transakcije. Za ove operacije vrijede vrijednosti Signer i Thresholds odgovarajućeg računa, a ne samo one računa posla; prikazani broj potpisa to ne uzima u obzir. Ako jedan od vaših ključeva pripada ovom računu, vaš potpis također ovlašćuje ovu operaciju. Provjerite adrese prije potpisivanja:",
+      "confirmForeignSources": "Pregledao sam račune vanjskih izvora i i dalje bih želio potpisati.",
+      "warnUnknownSigner": "Signer tip nije prepoznat.",
+      "ownAccountMarker": "Vaš tekući račun",
+      "ownAccountAsSource": "Onemogućeno: Operaciju provodi vaš trenutni račun {{account}}, a ne račun posla. Vaš potpis bi je ovlastio u ime vašeg računa — na primjer, uplatu s vašeg stanja. SKM nikada sam ne stvara takve poslove, zbog čega su potpisivanje i uvoz ovdje onemogućeni.",
+      "keyIsOpSource": "Nezapisano: Ključ koji ste unijeli pripada računu {{account}}, koji u ovoj zadaci samostalno obavlja operaciju. Vaš potpis bi ovlastio ovu operaciju za ovaj račun.",
+      "warnAccountMerge": "Sva sredstva u XLM-u bit će prebačena na odredišni račun, nakon čega će račun biti izbrisan. Ova radnja se ne može poništiti.",
+      "warnMasterWeightZero": "Glavni ključ gubi na težini. Nakon toga, samo drugi Signer može potpisati.",
+      "warnLockout": "Ako težina preostalog Signer više nije dovoljna za Thresholds nakon toga, račun će biti trajno zaključan. Provjerite Signer i Thresholds nakon ove promjene.",
+      "warnAccountMergeJob": "Upozorenje: Ova radnja konsolidirat će račun. Cijeli saldo XLM-a bit će prebačen na odredišni račun, nakon čega će račun biti izbrisan. Ova radnja se ne može poništiti.",
+      "confirmAccountMerge": "Provjerio sam odredišni račun i znam da će račun biti izbrisan nakon toga."
     },
     "validUntil": {
       "label": "Važeće do",
@@ -276,7 +375,132 @@
       "hashMismatch": "Transakcija posla ne odgovara pohranjenom hash-u. Povlačenje je onemogućeno iz sigurnosnih razloga.",
       "networkMismatch": "Horizon poslužitelj nije dio mreže ovog posla. Ništa nije potpisano niti poslano.",
       "noThresholds": "Thresholds računa nije moguće pročitati; opoziv nije moguć.",
-      "missingJobData": "Ovaj zadatak nedostaje hash ili račun. Oduzimanje je onemogućeno iz sigurnosnih razloga."
+      "missingJobData": "Ovaj zadatak nedostaje hash ili račun. Oduzimanje je onemogućeno iz sigurnosnih razloga.",
+      "rejectedExpired": "Transakcija za ovu odbijenu narudžbu je istekla ili je već obračunata i više se ne može izvršiti. Povlačenje nije potrebno; samo bi potrošilo sljedeći sequence number računa.",
+      "unclearConsumed": "Redoslijed računa je već napredovao. Stoga je transakcija za ovaj posao vjerojatno izvršena. SKM će putem Horizona razjasniti status. Nemojte stvarati novu narudžbu niti je slati drugdje."
+    },
+    "dead": {
+      "obsolete_seq": "Ovaj zadatak više se ne može potpisati niti poslati: račun je od njegova stvaranja poslao još jednu transakciju, pa sequence number više ne odgovara. Stellarna transakcija važi točno za jedan sequence number. Ponovno stvorite zadatak ako je potrebno.",
+      "expired": "Ovaj posao više se ne može potpisati niti predati: razdoblje njegove valjanosti je isteklо. Ponovno kreirajte posao ako je potrebno.",
+      "skipUnlock": "Ne morate unijeti secret key za ovo.",
+      "showAnyway": "Prikaži detalje ionako (secret key potrebno)",
+      "ledgerCheckPending": "Sekvenca za ovaj posao je korištena. SKM još uvijek provjerava putem Horizona je li ta točna transakcija već u knjizi evidencije — na primjer, zato što je poslana izvan SKM-a. Nemojte stvarati novi nalog dok se to ne dovrši; inače bi plaćanje moglo biti obrađeno dvaput. Ovo će biti riješeno sljedeći put kad se učitaju popis ili ovaj posao."
+    },
+    "submitUnclear": {
+      "title": "Nije jasno je li transakcija izvršena.",
+      "body": "Nije primljen konačan odgovor od Stellar mreže tijekom transakcije. Transakcija je možda svejedno izvršena. SKM će to razjasniti čim se redoslijed računa iscrpi ili vremenski prozor istekne. Do tada nemojte ponovno stvarati ovu narudžbu niti je slati drugdje. Ako je želite sigurno otkazati, možete opozvati zadatak.",
+      "reason": "Odgovor pri slanju: {{reason}}"
+    },
+    "liquidityState": {
+      "title": "Trenutni status bazena prema Horizonu (samo za prikaz)",
+      "loading": "Podaci bazena se učitavaju …",
+      "depositInside": "Pool {{pair}}: trenutna cijena {{pair}} {{price}}. Na ovoj razini depozit se nalazi unutar cjenovnih granica ove operacije.",
+      "depositOutside": "Pool {{pair}}: trenutna cijena {{pair}} {{price}}. Trenutna cijena je izvan granica ove operacije. Transakcija bi trenutno propala.",
+      "withdrawOk": "Pool {{pair}}: Trenutno se očekuje da će biti {{amountA}}, {{assetA}}, {{amountB}} i {{assetB}}. Minimalni iznosi za ovu operaciju su ispunjeni.",
+      "withdrawBelow": "Pool {{pair}}: Trenutno se očekuje da će biti {{amountA}}, {{assetA}}, {{amountB}} i {{assetB}}. Minimalni iznosi za ovu operaciju nisu ispunjeni. Transakcija bi trenutno propala.",
+      "unavailable": "Bazen {{pool}}: Trenutni status bazena nije se mogao učitati."
+    },
+    "tx": {
+      "title": "Transakcija",
+      "labels": {
+        "source": "Izvorni račun",
+        "sourceBase": "Osnovni račun",
+        "sequence": "Sekvenca",
+        "memoType": "Memo Tip",
+        "memo": "Memo",
+        "memoHex": "Memo (Heksa)",
+        "fee": "Maksimalna naknada",
+        "feePerOp": "Maksimalna naknada po postupku",
+        "feeBumpSource": "Povećanje naknade: Plaćeni račun",
+        "feeBumpFee": "Povećanje naknade: maksimalna naknada",
+        "validFrom": "S učinkom od",
+        "minLedger": "Najraniji dnevnik",
+        "maxLedger": "Posljednji bilježnik",
+        "minAccountSequence": "Min. slijed računa",
+        "minAccountSequenceAge": "Minimalna dob sekvence",
+        "minAccountSequenceLedgerGap": "Minimalni pomak u glavnoj knjizi od sekvence",
+        "extraSigner": "Dodatni Signer {{n}}",
+        "extraSignerAccount": "Dodatni Signer {{n}}: Račun",
+        "extraSignerPayload": "Dodatni Signer {{n}}: Payload (heksadecimalno)"
+      },
+      "memoTypes": {
+        "none": "Ne Memo",
+        "text": "Tekst",
+        "id": "ID",
+        "hash": "Hash",
+        "return": "Povratak"
+      },
+      "validFromNow": "odmah",
+      "unbounded": "neograničeno",
+      "seconds": "{{value}} sekundi",
+      "unreadable": "nečitko",
+      "feeHint": "\"Naknada\" se odnosi na maksimalnu ponudu. Ako nema opterećenja mreže, naplaćuje se samo osnovna naknada; ako postoji opterećenje mreže, naknada je ograničena na taj iznos.",
+      "warnMemoNotUtf8": "Tekst Memo nije valjan UTF-8 i stoga se prikazuje kao heksadecimalni.",
+      "warnMemoInvisible": "Memo sadrži nevidljive ili lako zamjenjive znakove (npr. kontrolne znakove, znakove širine nula, dvosmjerne znakove ili posebne razmake). Predstavljeni su kao \\u…. Pažljivo provjerite Memo.",
+      "warnMemoWhitespace": "Memo počinje ili završava razmakom.",
+      "warnHighFee": "Naknada premašuje ono što SKM sam nudi (maksimalno {{max}} po operaciji). To je maksimalna ponuda: ovisno o opterećenju mreže, može koštati do tog iznosa.",
+      "warnPreconditions": "Ova transakcija ima uvjete koje SKM sam nikada ne postavlja: {{list}}. Ti uvjeti određuju kada ili pod kojim okolnostima je transakcija valjana; dodatni Signer također zahtijeva potpis drugog ključa. Provjerite retke istaknute žutom bojom prije potpisivanja.",
+      "confirmPreconditions": "Pregledao sam dodatne uvjete i odredbe i i dalje bih želio potpisati.",
+      "preconditionNames": {
+        "ledgerBounds": "Ledger ograničenja",
+        "minAccountSequence": "Min. slijed računa",
+        "minAccountSequenceAge": "Minimalna dob sekvence",
+        "minAccountSequenceLedgerGap": "Min. interval dnevnika",
+        "extraSigners": "Dodatni Signer"
+      },
+      "warnSequenceJump": "Uz \"Min. Account Sequence\", transakcija je valjana čak i ako je sekvenca računa znatno niža od vlastite ({{sequence}}). Ako se izvrši, račun prelazi na tu sekvencu. Ako je sekvenca vrlo visoka, račun više neće moći slati nikakve daljnje transakcije, a ostale pripremljene transakcije i opoziv postat će nevažeći."
+    },
+    "unlock": {
+      "title": "Unesite Secret Key da otvorite posao",
+      "hint": "Pristup ovom zadatku nije pohranjen u ovom pregledniku (npr. nakon ponovnog učitavanja ili na drugom uređaju). Unesite Secret Key iz {{account}}. SKM koristi ovaj ključ za lokalno potpisivanje jednokratnog zahtjeva; poslužitelj zatim provjerava je li račun Signer za zadatak. Ključ nikada ne napušta preglednik. Nakon toga vidjet ćete transakciju i potpisati je jednim klikom; ključ se više neće tražiti.",
+      "label": "Secret Key",
+      "remember": "Zapamti u ovoj sesiji (šifrirano, briše se nakon zaključavanja, neaktivnosti ili ponovnog učitavanja)",
+      "submit": "Otvorite i pregledajte posao",
+      "invalid": "Neispravno Secret Key.",
+      "wrongKey": "Ovaj Secret Key ne pripada učitanom računu {{account}}.",
+      "keyReady": "Uneseni ključ će biti korišten; neće biti prikazan daljnji upit.",
+      "rememberFailed": "Ključ nije mogao biti spremljen u sesiju. Ostaje samo u ovom prikazu."
+    },
+    "access": {
+      "notFound": "Ovaj posao više nije dostupan. Završeni poslovi se brišu nakon 30 dana.",
+      "challengeExpired": "Registracija posla je istekla ili je već korištena. Molimo pokušajte ponovno.",
+      "invalidChallenge": "Poslužitelj je poslao neispravno prijavljivanje zadatku. Ništa nije potpisano. Molimo pokušajte ponovno kasnije.",
+      "invalidSignature": "Potpis aplikacije je odbijen. Molimo pokušajte ponovno.",
+      "timeout": "Poslužitelj ne reagira. Molimo pokušajte ponovno kasnije.",
+      "horizonUnavailable": "Mreža Stellar (Horizon) trenutno nije dostupna. Trenutno ne možemo provjeriti je li ovaj račun Signer. Molimo pokušajte ponovno kasnije.",
+      "failed": "Posao se nije mogao učitati ({{code}}). Molimo provjerite svoju vezu i pokušajte ponovno.",
+      "tokenRejected": "Pristup je odbijen. Molimo ponovno unesite Secret Key.",
+      "finalState": "Posao je već dovršen ({{status}}).",
+      "submitUnclear": "Kada je ovaj zadatak poslan, nije primljen jasan odgovor od Stellar mreže. Dok se to ne riješi, neće prihvatiti nijedno potpisivanje niti odbijanje.",
+      "tooManyRequests": "Poslužitelj prijavljuje previše zahtjeva. Molimo pričekajte trenutak i pokušajte ponovno.",
+      "tooManyRequestsWait": "Poslužitelj prijavljuje previše zahtjeva. Molimo pokušajte ponovno za {{seconds}} sekundi."
+    },
+    "decline": {
+      "prompt": "Ne potpisuj ovaj posao?",
+      "button": "Pad",
+      "title": "Odbij posao",
+      "hint": "Ostali Signer članovi vide vaše odbijanje. Ako težina bez vas više nije dovoljna, posao se odbacuje i više neće prihvaćati potpise. To ne poništava transakciju na mreži: svatko tko ju je već potpisao drugdje i dalje je može predati ako ima dovoljno potpisa. Samo opoziv (vidi dolje) može je konačno zaustaviti.",
+      "keyLabel": "Secret Key za odbijanje",
+      "confirm": "Odbij posao",
+      "done": "Odbijeno. Drugi Signer vidjet će tvoje odbijanje.",
+      "doneRejected": "Odbijeno. Bez tebe težina nije dovoljna; posao je odbijen i više ne prihvaća potpise.",
+      "declinedByMe": "Odbio si ovaj posao. Ako ga ipak potpišeš, odbijanje će biti uklonjeno.",
+      "alreadySigned": "Već ste potpisali i više ne možete odustati."
+    },
+    "foreignSources": {
+      "notAutoSubmitted": "Postoji dovoljno potpisa za račun za posao. SKM, međutim, ne šalje ovaj zahtjev automatski, jer operacije imaju različite izvorne račune: {{accounts}}. SKM ne provjerava ispunjavaju li njihovi Signer i Thresholds.",
+      "exportHint": "Osoba koja je kreirala nalog može kopirati XDR, potpisati ga izvan SKM-a i poslati. SKM pohranjuje potpise Signers tih računa samo ako su oni također Signer računa posla.",
+      "weightNotChecked": "SKM ne provjerava težinu i Signer ovih računa. Prikazani potpisi odnose se samo na račun za posao.",
+      "declineHint": "Samo Signer računa za posao može to odbiti.",
+      "noAutoSubmit": "SKM ne šalje ovaj posao automatski, čak i ako je dostignuta granica težine za račun posla.",
+      "ownAccountWarning": "SKM ne šalje ovu naredbu. Ona uključuje transakciju na vašem računu. Nemojte je nigdje potpisivati — čak ni drugim alatom — osim ako ste je sami pokrenuli.",
+      "declineNoEffect": "Račun zadatka je već dosegao ograničenje težine. Odbacivanje zadatka ne mijenja njegov status. Samo opoziv može zaustaviti zadatak.",
+      "finalInfo": "Najmanje jedna operacija ima drugačiji račun izvora od transakcije:"
+    },
+    "submittedExternally": {
+      "success": "Pronađeno u glavnoj knjizi; nije poslano putem ovog zadatka. Transakcija je uspješno izvršena.",
+      "failed": "Pronađeno u glavnoj knjizi; nije poslano putem ovog zadatka. Transakcija je u glavnoj knjizi propala.",
+      "ledger": "Prema Horizon: Ledger {{ledger}}, {{time}}"
     }
   },
   "secretModal": {
@@ -315,7 +539,8 @@
     "signer": {
       "signed": "✓",
       "missing": "nedostaje",
-      "unknown": "Signer"
+      "unknown": "Signer",
+      "declined": "odbijeno"
     },
     "status": {
       "pending_signatures": "Čekanje na potpise",
@@ -323,12 +548,42 @@
       "submitted_success": "Poslano",
       "submitted_failed": "Slanje nije uspjelo",
       "expired": "Istekao",
-      "obsolete_seq": "Zastarjela sekvenca"
+      "obsolete_seq": "Zastarjela sekvenca",
+      "submit_unclear": "Status prijenosa nejasan",
+      "rejected": "Odbijeno"
     },
     "deleteTestnet": "Izbrisati testnet poslove",
     "deleteTestnetTitle": "Izbrisati sve testnet zadatke.",
     "deleteTestnetHint": "Ovo će ukloniti sve multisig poslove na testnetu. Molimo upišite \"DELETE TESTNET JOBS\" za potvrdu.",
-    "deleteTestnetConfirm": "Izbrisati testnet poslove"
+    "deleteTestnetConfirm": "Izbrisati testnet poslove",
+    "loadFailed": "Posao nije mogao biti učitani.",
+    "loadFailedNetwork": "Nema veze sa SKM poslužiteljem. Provjerite svoju internetsku vezu i ponovno učitajte stranicu. Ako je blokator oglasa ili praćenja aktivan, isključite ga za ovu stranicu.",
+    "errorDetail": "Detalj: {{detail}}",
+    "detailsOnly": "Detalji",
+    "deadHint": "Više se ne može potpisati",
+    "select": "Odabir posla {{id}}",
+    "selectAllFinal": "Odaberite sve dovršene stavke",
+    "notDeletable": "Samo dovršeni poslovi mogu se izbrisati. Odbijte ili otkažite u tijeku poslovi.",
+    "deleteSelected": "Jasna selekcija ({{n}})",
+    "deleteTitle": "{{n}} Izbriši dovršene poslove",
+    "deleteHint": "Posao se briše nakon Signer. Ovo je dopušteno samo za dovršene poslove (poslane, neuspjele, isteklim rokom, zastarjele, odbijene). Za svaki posao SKM se prijavljuje koristeći Secret Key iz {{account}}; ključ ne napušta preglednik.",
+    "deleteKeyLabel": "Secret Key za izbrisanje",
+    "deleteConfirm": "Izbriši",
+    "deleteDone": "{{n}} poslova izbrisano.",
+    "deleteFailed": "Nije izbrisano: {{list}}",
+    "deleteNotSigner": "ne Signer",
+    "deleteHorizonUnavailable": "Horizon nije dostupan",
+    "deleteNotFinal": "nije dovršeno",
+    "deleteInvalidChallenge": "Neispravan prijem korisničkih podataka od poslužitelja; ništa nije potpisano",
+    "hide": "Sakrij",
+    "unhide": "Prikaži",
+    "showHidden": "Prikaži skrivene stavke ({{n}})",
+    "deleteRateLimited": "Poslužitelj je prijavio previše zahtjeva. Poslovi {{n}} nisu ponovno pokušani; molimo pokušajte ih ponovno izbrisati za nekoliko minuta.",
+    "foreignSources": "Računi vanjskih izvora se ne šalju automatski",
+    "submittedExternally": "Pronađeno u glavnoj knjizi; nije poslano putem ovog zadatka",
+    "submittedExternallyFailed": "Pronađeno u glavnoj knjizi, nije poslano putem ovog zadatka, neuspjelo",
+    "ledgerCheckPending": "Još nije jasno je li transakcija već zabilježena u registar. Nemojte stvarati novu.",
+    "deleteLedgerCheckPending": "Još nije potvrđeno u evidenciji; ponovno učitajte popis kasnije i zatim ga izbrišite"
   },
   "actions": {
     "createMultisigJob": "Multisig Stvori posao"
@@ -360,7 +615,10 @@
       "submitted_failed": "Došlo je do pogreške prilikom slanja.",
       "expired": "Ugovor je istekao.",
       "obsolete_seq": "Sekvenca je zastarjela.",
-      "unknown": "Status nepoznat."
+      "unknown": "Status nepoznat.",
+      "submit_unclear": "Tijekom prijenosa nije primljen jasan odgovor. SKM će provjeriti je li transakcija izvršena sljedeći put kad se učita. Do tada narudžba neće prihvatiti nikakve potpise.",
+      "rejected": "Zahtjev je odbijen: bez odbijajućeg Signer težina više nije dovoljna. Više ne prihvaća potpise. Transakcija ostaje valjana na mreži dok ne istekne (Valid Until); prije toga je može poništiti samo opoziv.",
+      "ready_to_submit_foreign": "Dovoljno potpisa za račun za posao. Zbog izvornih računa trećih strana, SKM se ne šalje automatski."
     }
   }
 }

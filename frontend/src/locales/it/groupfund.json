@@ -1,0 +1,133 @@
+{
+  "page": {
+    "title": "Depositi di Groupfund",
+    "intro": "Iscrizioni a un round tramite un indirizzo M o un Memo, per mittente, e Asset. Solo visualizzazione ed esportazione; SKM non eroga alcun pagamento.",
+    "network": "Rete"
+  },
+  "identifier": {
+    "label": "Caratteristiche",
+    "muxed": "ID multiplexato",
+    "memo": "Memo",
+    "id": "ID multiplexato {{id}}",
+    "memoLabel": "Memo dei depositi",
+    "noMuxed": "Carica l'indirizzo M come account per l'ID Muxed."
+  },
+  "scan": {
+    "start": "Carica il colpo",
+    "refresh": "Aggiorna",
+    "cancel": "Annulla",
+    "aborted": "Scansione annullata. Il display mostra solo l'area caricata fino a questo momento.",
+    "failed": "Impossibile caricare i dati Horizon: {{detail}}",
+    "scannedAt": "Alla data del: {{time}}",
+    "continue": "Continua la scansione"
+  },
+  "summary": {
+    "titleMuxed": "Messaggi inviati tramite questo indirizzo M",
+    "titleMemo": "Voci con questo Memo",
+    "counts_one": "{{count}} Pagamento, {{senders}} Mittente",
+    "counts_other": "{{count}} Pagamenti, {{senders}} Mittente",
+    "empty": "In questo turno non ci sono voci con questo identificatore.",
+    "noIdentifier": "Inserisci un Memo.",
+    "notBalance": "Si tratta di un totale calcolato sulla base delle transazioni passate; non è un saldo.",
+    "pickRange": "Seleziona un periodo di tempo.",
+    "atLeast": "almeno {{amount}}"
+  },
+  "balance": {
+    "label": "Saldo del conto G",
+    "hint": "I fondi disponibili si trovano sul conto G."
+  },
+  "rounds": {
+    "label": "Rotondo",
+    "current": "Round corrente, da {{from}}",
+    "past": "da {{from}} a {{to}}",
+    "historyStart": "L'inizio della storia",
+    "range": "Periodo personalizzato",
+    "from": "Da",
+    "to": "Fino a (facoltativo)",
+    "applyRange": "Periodo di carico",
+    "loadMore": "Carica il round precedente"
+  },
+  "corrections": {
+    "title": "Correggi i confini dei round",
+    "buffer": "Buffer in XLM",
+    "bufferHint": "Si verifica un reset quando una transazione svuota quasi completamente il conto G e il saldo del conto G che ne risulta non supera la riserva minima più il margine di sicurezza. Se il conto viene svuotato nel corso di più transazioni, ciascuna di esse viene conteggiata singolarmente; in tal caso, potrebbe essere necessario impostare il limite manualmente.",
+    "bufferInvalid": "Buffer non valido. Viene applicato il valore predefinito.",
+    "boundaries": "Confini",
+    "noBoundaries": "Non vi è alcun limite nell'area di carico.",
+    "discard": "Elimina",
+    "dismissed": "Confini rifiutati",
+    "restore": "Ripristina",
+    "candidates": "Pagamenti in uscita",
+    "setBoundary": "Imposta come limite",
+    "manualCount_one": "{{count}} Limite manuale salvato.",
+    "manualCount_other": "{{count}} Limiti manuali salvati.",
+    "outflow": "Flusso in uscita {{amount}}",
+    "balanceAfter": "Saldo del conto G dopo tale data {{amount}}",
+    "source": {
+      "detected": "riconosciuto",
+      "manual": "manualmente"
+    },
+    "unknown": "sconosciuto",
+    "hasIncoming": "Questa transazione contiene input. Essi non fanno parte di alcun round."
+  },
+  "senders": {
+    "gross": "Entrate lorde",
+    "refunds": "Rimborsi",
+    "net": "Netto",
+    "unmarkedOut": "Risultati senza etichette",
+    "count": "Numero",
+    "first": "Primo pagamento",
+    "last": "Ultimo pagamento",
+    "txHashes_one": "{{count}} Transazione",
+    "txHashes_other": "{{count}} Transazioni",
+    "unmarkedHint": "Le transazioni in uscita prive di flag sono pagamenti dal conto G a questo mittente che non presentano un Muxed ID o Memo. Non vengono compensate e non sono incluse nell'importo netto.",
+    "exchangeHint": "Nella directory StellarExpert, questo indirizzo è riportato con il tag {{tag}}.",
+    "directoryName": "Nome nell'elenco: {{name}}.",
+    "amountUnknown": "Contiene un’operazione di accorpamento conti (account_merge) con un importo sconosciuto. Gli importi lordi e netti sono troppo bassi.",
+    "atLeast": "almeno {{amount}}",
+    "netIncomplete": "{{amount}} (incompleto)"
+  },
+  "directory": {
+    "check": "Verifica i giorni di apertura della Borsa",
+    "busy": "Si sta verificando la presenza dei tag…",
+    "progress": "{{done}} verificato dai mittenti di {{total}}",
+    "testnet": "I tag relativi al mercato azionario sono disponibili solo sulla rete pubblica.",
+    "rateLimited": "Probabilmente è stato raggiunto il limite di richieste, oppure StellarExpert non ha risposto alle richieste. Si prega di riprovare più tardi.",
+    "unavailable": "La query non è attualmente disponibile. Si prega di riprovare più tardi."
+  },
+  "notes": {
+    "unsureEffects": "La sezione caricata contiene operazioni di trading o transazioni relative al pool di liquidità che coinvolgono XLM. Queste transazioni incidono sul saldo del conto G, ma non sono incluse nella ricostruzione. Verificare i limiti di arrotondamento e correggerli manualmente se necessario.",
+    "historyEnd": "Non è stato trovato alcun ripristino. Il ciclo si estende fino all'inizio della cronologia disponibile.",
+    "incomplete": "Il caricamento di questo round non è ancora terminato. L'esportazione sarà possibile solo al termine del caricamento.",
+    "accountCreated": "L'account è stato creato in questo ciclo. Il saldo iniziale (create_account) non viene considerato come un deposito.",
+    "memoJoinMissing_one": "Per il pagamento {{count}}, nella risposta di Horizon manca il campo Memo. Non è stato assegnato.",
+    "memoJoinMissing_other": "Per i pagamenti {{count}}, nella risposta di Horizon manca il campo Memo. Non sono stati assegnati.",
+    "roundGone": "Il round selezionato non esiste più. Viene visualizzato il round corrente.",
+    "amountUnknown_one": "Manca l'importo relativo a {{count}} account_merge. Non è incluso nel totale.",
+    "amountUnknown_other": "Manca l'importo relativo a {{count}} account_merge. Non è incluso nel totale."
+  },
+  "export": {
+    "csv": "Esporta in CSV",
+    "json": "Esporta JSON",
+    "hint": "JSON è il formato preferito per l'elaborazione successiva. Nei file CSV, Excel potrebbe troncare gli ID Muxed troppo lunghi."
+  },
+  "header": {
+    "incoming": "Iscrizioni per l'attuale tornata",
+    "balance": "Saldo a credito",
+    "loading": "Caricamento in corso…",
+    "unavailable": "non disponibile",
+    "more": "+{{count}} altro"
+  },
+  "card": {
+    "since": "da {{time}}",
+    "sinceHistory": "fin dall'inizio della storia documentata",
+    "unmarkedHint": "Non compensati: pagamenti dal conto G a questi mittenti privi di ID Muxed.",
+    "limited": "Il caricamento della tornata non è ancora terminato. Puoi continuare a navigare sulla pagina di Groupfund.",
+    "failed": "Non è stato possibile caricare i dati di input.",
+    "details": "Dettagli",
+    "baseTitle": "Saldo del conto base",
+    "baseShared": "complessivamente per tutti gli indirizzi M presenti in questo account",
+    "baseTotal": "Totale"
+  },
+  "notFoundInNetwork": "Questo account non esiste in {{net}}. Verificare che sia selezionata la rete corretta."
+}

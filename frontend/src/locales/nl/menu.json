@@ -5,15 +5,15 @@
   "donate": "Donaties",
   "feedback": "Feedback",
   "xlmByMemo": "Transacties zoeken",
-  "muxed": "Subadressen beheren",
+  "muxed": "M-adressen beheren",
   "glossary": "Woordenlijst",
   "createAccount": "Een nieuw account aanmaken",
   "multisigEdit": "Beheer Multisig",
   "multisigJobs": "Open multisig-transacties",
-  "listAll": "Mijn Token-machtigingen",
-  "compareTrustlines": "Vergelijk Token-machtigingen",
+  "listAll": "Mijn Trustlines",
+  "compareTrustlines": "Vergelijk Trustlines",
   "settings": "Instellingen",
-  "tokenPurchases": "Token aankopen",
+  "tokenPurchases": "Memo-Stortingen",
   "learn": "Sterrenquiz voor beginners",
   "unknown": "Onbekende menu-optie",
   "swap": "Tokens zoeken en verhandelen",
@@ -26,9 +26,10 @@
     "account": "Account",
     "trade": "Handel",
     "reports": "Verslagen",
-    "trustlines": "Token-Goedkeuringen",
+    "trustlines": "Trustlines",
     "advanced": "Gevorderd",
     "learn": "Leren"
   },
-  "receive": "Ontvangen"
+  "receive": "Ontvangen",
+  "groupfund": "Groepsfondsen-stortingen"
 }

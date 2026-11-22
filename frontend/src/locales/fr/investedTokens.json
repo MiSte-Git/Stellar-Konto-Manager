@@ -54,5 +54,6 @@
   "history": {
     "availableFrom": "Serveur (Horizon) – Historique à partir de",
     "hintFullHistory": "Remarque : l'historique du grand livre provenant du serveur Horizon ne remonte qu'à {{available}}. Seules les données jusqu'à cette date sont affichées. La date « De » sélectionnée est donc limitée. Pour les données plus anciennes, il est nécessaire de recourir à un fournisseur proposant l'historique complet (généralement payant) (peut-être à l'avenir !)."
-  }
+  },
+  "hintNoTrustline": "Détecte les dépôts même sans Trustline : le registre recherche le nom token dans Memo, et non dans votre Trustlines."
 }

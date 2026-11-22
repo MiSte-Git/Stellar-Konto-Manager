@@ -1,0 +1,133 @@
+{
+  "page": {
+    "title": "Grupna depozita",
+    "intro": "Prijave u krugu putem M-adrese ili Memo, po pošiljatelju, i Asset. Samo pregled i izvoz; SKM ne isplaćuje nikakva sredstva.",
+    "network": "Mreža"
+  },
+  "identifier": {
+    "label": "Karakteristike",
+    "muxed": "Muxed ID",
+    "memo": "Memo",
+    "id": "Muxed ID {{id}}",
+    "memoLabel": "Memo depozita",
+    "noMuxed": "Učitajte M-adresu kao račun za Muxed ID."
+  },
+  "scan": {
+    "start": "Učitaj krug",
+    "refresh": "Ponovno učitaj",
+    "cancel": "Otkaži",
+    "aborted": "Skeneriranje otkazano. Prikaz prikazuje samo područje koje je dosad učitano.",
+    "failed": "Podaci iz horizonta nisu mogli biti učitani: {{detail}}",
+    "scannedAt": "Od: {{time}}",
+    "continue": "Nastavi skenirati"
+  },
+  "summary": {
+    "titleMuxed": "Prijave putem ove M-adrese",
+    "titleMemo": "Prijave s ovim Memo",
+    "counts_one": "{{count}} Plaćanje, {{senders}} Pošiljatelj",
+    "counts_other": "{{count}} Plaćanja, {{senders}} Pošiljatelj",
+    "empty": "U ovom krugu nema unosa s ovim identifikatorom.",
+    "noIdentifier": "Molimo unesite Memo.",
+    "notBalance": "Ovo je iznos na temelju prethodnih transakcija; nije stanje.",
+    "pickRange": "Odaberite vremensko razdoblje.",
+    "atLeast": "najmanje {{amount}}"
+  },
+  "balance": {
+    "label": "Stanje G-računa",
+    "hint": "Dostupna sredstva nalaze se na računu G."
+  },
+  "rounds": {
+    "label": "Okruglo",
+    "current": "Trenutna runda, od {{from}}",
+    "past": "{{from}} do {{to}}",
+    "historyStart": "Početak povijesti",
+    "range": "Prilagođeni vremenski razdoblje",
+    "from": "Od",
+    "to": "Do (neobavezno)",
+    "applyRange": "Vrijeme učitavanja",
+    "loadMore": "Učitaj prethodnu rundu"
+  },
+  "corrections": {
+    "title": "Ispravne granice krugova",
+    "buffer": "Pufer u XLM-u",
+    "bufferHint": "Ponovno postavljanje se događa kada transakcija gotovo u potpunosti isprazni G-račun, a stanje G-računa potom ne prelazi minimalnu rezervu plus međuspremnik. Ako se račun isprazni tijekom više transakcija, svaka se računa pojedinačno; u tom slučaju ograničenje može biti potrebno postaviti ručno.",
+    "bufferInvalid": "Neispravan spremnik. Primjenjuje se zadana vrijednost.",
+    "boundaries": "Granice",
+    "noBoundaries": "U utovarnom prostoru nema ograničenja.",
+    "discard": "Odbaci",
+    "dismissed": "Odbijeni granice",
+    "restore": "Obnovi",
+    "candidates": "Izbivajuća plaćanja",
+    "setBoundary": "Postavi kao ograničenje",
+    "manualCount_one": "{{count}} Ručni limit sačuvan.",
+    "manualCount_other": "{{count}} Ručni limiti spremljeni.",
+    "outflow": "Odtok {{amount}}",
+    "balanceAfter": "Stanje G računa nakon toga {{amount}}",
+    "source": {
+      "detected": "priznato",
+      "manual": "ručno"
+    },
+    "unknown": "nepoznato",
+    "hasIncoming": "Ova transakcija sadrži ulaze. Oni nisu dio nijednog kruga."
+  },
+  "senders": {
+    "gross": "Bruto prihodi",
+    "refunds": "Otplate",
+    "net": "Neto",
+    "unmarkedOut": "Ispisi bez oznaka",
+    "count": "Broj",
+    "first": "Prva uplata",
+    "last": "Zadnja uplata",
+    "txHashes_one": "{{count}} transakcija",
+    "txHashes_other": "{{count}} Transakcije",
+    "unmarkedHint": "Izlazne transakcije bez oznake su uplate s G-računa ovom pošiljatelju koje nemaju Muxed ID ili Memo. One se ne otpisuju i nisu uključene u neto iznos.",
+    "exchangeHint": "U imeniku StellarExpert ova adresa je navedena s oznakom {{tag}}.",
+    "directoryName": "Naziv u imeniku: {{name}}.",
+    "amountUnknown": "Sadrži account_merge s nepoznatim iznosom. Bruto i neto iznosi su preniski.",
+    "atLeast": "najmanje {{amount}}",
+    "netIncomplete": "{{amount}} (nepotpuno)"
+  },
+  "directory": {
+    "check": "Provjerite dane na burzi",
+    "busy": "Oznake se provjeravaju …",
+    "progress": "{{done}} provjeravaju {{total}} pošiljatelji",
+    "testnet": "Oznake burze vrijednosnih papira dostupne su samo na javnoj mreži.",
+    "rateLimited": "Vjerojatno je dosegnuta granica upita ili StellarExpert nije odgovorio na upite. Molimo pokušajte ponovno kasnije.",
+    "unavailable": "Upit je trenutno nedostupan. Molimo pokušajte ponovno kasnije."
+  },
+  "notes": {
+    "unsureEffects": "Popunjeni odjeljak sadrži transakcije trgovanja ili transakcije u bazenu likvidnosti koje uključuju XLM. Te transakcije utječu na stanje G računa, ali nisu uključene u rekonstrukciju. Provjerite granice zaokruživanja i po potrebi ih ručno ispravite.",
+    "historyEnd": "Nije pronađen reset. Krug se proteže do početka dostupne povijesti.",
+    "incomplete": "Ova runda se još nije u potpunosti učitala. Izvoz će biti moguć tek nakon što se učitavanje završi.",
+    "accountCreated": "Račun je otvoren u ovom krugu. Početno stanje (create_account) ne računa se kao depozit.",
+    "memoJoinMissing_one": "Za uplatu {{count}}, Memo nedostaje u odgovoru Horizon. Nije dodijeljen.",
+    "memoJoinMissing_other": "Za {{count}} uplate, Memo nedostaje u odgovoru Horizon. Nisu dodijeljene.",
+    "roundGone": "Odabrana runda više ne postoji. Prikazana je trenutna runda.",
+    "amountUnknown_one": "Iznos nedostaje za {{count}} account_merge. Nije uključen u ukupni iznos.",
+    "amountUnknown_other": "Iznos nedostaje za {{count}} account_merge. Nije uključen u ukupan iznos."
+  },
+  "export": {
+    "csv": "Izvoz u CSV",
+    "json": "Izvoz JSON",
+    "hint": "JSON je preferirani format za daljnju obradu. U CSV datotekama Excel može skratiti duge Muxed ID-ove."
+  },
+  "header": {
+    "incoming": "Prijave za trenutnu rundu",
+    "balance": "Kreditni saldo",
+    "loading": "Učitavanje …",
+    "unavailable": "nije dostupno",
+    "more": "+{{count}} više"
+  },
+  "card": {
+    "since": "od {{time}}",
+    "sinceHistory": "od početka nabijenih povijesti",
+    "unmarkedHint": "Neusmjereno: Plaćanja s G-računa tim pošiljateljima bez Muxed ID-a.",
+    "limited": "Krug se još nije u potpunosti učitao. Možete nastaviti pregledavati stranicu Groupfund.",
+    "failed": "Ulazi se nisu mogli učitati.",
+    "details": "Detalji",
+    "baseTitle": "Stanje na osnovnom računu",
+    "baseShared": "zajednički za sve M adrese na ovom računu",
+    "baseTotal": "Ukupno"
+  },
+  "notFoundInNetwork": "Ovaj račun ne postoji u {{net}}. Provjerite je li odabrana ispravna mreža."
+}

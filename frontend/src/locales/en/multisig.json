@@ -90,7 +90,11 @@
         "signedItem": "{{signer}} (weight {{weight}}) ✓",
         "allCollected": "All required signatures have been collected. The job can now be submitted (\"Open job\").",
         "noNewSignature": "This secret key has already signed the job. A signature from another signer is still missing.",
-        "activeSigned": "This account ({{signer}}) has already signed. The other signers sign via \"Open job\" or in their own SKM using the job ID."
+        "activeSigned": "This account ({{signer}}) has already signed. The other signers sign via \"Open job\" or in their own SKM using the job ID.",
+        "progress": "Signature weight: collected {{collected}} from {{required}}.",
+        "missingTitle": "Still missing Signer",
+        "missingItem": "{{signer}} (weight {{weight}})",
+        "openJob": "About the Job"
       },
       "sent": {
         "title": "Transaction sent",
@@ -105,7 +109,9 @@
         "noJob": "No multisig job was created.",
         "hashLabel": "Transaction hash",
         "hint": "Forward the XDR to other Signer or tools (e.g., hardware Wallet, offline computers). To send it, import the XDR (signed if necessary) back into the SKM later (e.g., Option 3) and send it to the network."
-      }
+      },
+      "deadline": "Must be fully signed and submitted by {{date}}.",
+      "deadlineUnbounded": "Valid indefinitely."
     },
     "testModeTitle": "All signatures local",
     "testModeDescription": "Current workflow: Enter Secret Key, collect all required signatures, and send them directly to Horizon.",
@@ -119,7 +125,11 @@
     "accountMismatch": "The transaction's source account does not match the job's account. The signature was not applied.",
     "mismatchedHash": "The signed XDR does not belong to this transaction.",
     "signersUnavailable": "The account's list of signers is currently unavailable in Horizon. The signature was not applied. Please try again in a few seconds.",
-    "timeboundTooLong": "The time window is too long. Please reduce the multisig timeout setting to a maximum of {{maxDays}} days."
+    "timeboundTooLong": "The time window is too long. Please reduce the multisig timeout setting to a maximum of {{maxDays}} days.",
+    "accountNotFound": "The account is not recognized on the Stellar network (not activated). No job was created.",
+    "createHorizonUnavailable": "The Stellar network (Horizon) is currently unavailable; the account's Signer cannot be verified. No job was created. Please try again later.",
+    "feeBump": "Fee-bump transactions are not supported as Multisig jobs and will be rejected. Please recreate the transaction without a fee bump.",
+    "txNotViable": "The transaction can no longer be executed: The account's sequence has already been used up, or the time window has expired. No job was created. Please recreate the transaction."
   },
   "prepare": {
     "title": "Transaction prepared for multisig",
@@ -171,7 +181,8 @@
       "signed": "signed",
       "missing": "missing",
       "noSessionSecret": "No secret key stored in the browser. Please enter the secret or import signed XDR.",
-      "signedLocalStatus": "Signature saved. Current status: {{status}}"
+      "signedLocalStatus": "Signature saved. Current status: {{status}}",
+      "declined": "rejected"
     },
     "changes": {
       "title": "Planned changes",
@@ -199,7 +210,8 @@
       "networkUnknown": "The network of this job is unknown: {{network}}",
       "missingJobData": "This job is missing a hash or account.",
       "undecodable": "The transaction could not be decoded, so what would be signed can neither be shown nor checked.",
-      "revokeHint": "Revocation remains possible. It applies to the transaction's source account and needs that account's signers."
+      "revokeHint": "Revocation remains possible. It applies to the transaction's source account and needs that account's signers.",
+      "feeBump": "This transaction is a fee bump. Fee bump transactions are not intended to be treated as jobs: A signature would only authorize the paying account of the outer shell, not the operations listed."
     },
     "signedXdr": {
       "blockedIntegrityHint": "Import is blocked because the transaction failed the check above.",
@@ -210,7 +222,9 @@
       "success": {
         "title": "Signatures updated",
         "body": "The signatures have been successfully merged with this multisig job. Current status: {{status}}."
-      }
+      },
+      "blockedHint": "First, confirm the warnings above (transaction and operations).",
+      "blockedOwnAccountHint": "Import is blocked because an operation is being performed from your current account."
     },
     "secretPrompt": {
       "title": "Enter secret to sign",
@@ -248,7 +262,87 @@
       "warnUnknown": "This transaction contains operations that SKM cannot display in plain text: {{types}}. Only sign if you know exactly what they do.",
       "confirmUnknown": "I have reviewed the transaction separately and would still like to sign it.",
       "liquidityPoolDeposit": "Deposit liquidity into pool {{pool}}: up to {{maxAmountA}} Asset A and {{maxAmountB}} Asset B, A/B price between {{minPrice}} and {{maxPrice}}",
-      "liquidityPoolWithdraw": "Withdraw liquidity from the {{pool}} pool: {{amount}} pool shares in exchange for at least {{minAmountA}} Asset A and {{minAmountB}} Asset B"
+      "liquidityPoolWithdraw": "Withdraw liquidity from the {{pool}} pool: {{amount}} pool shares in exchange for at least {{minAmountA}} Asset A and {{minAmountB}} Asset B",
+      "liquidityPoolDepositAssets": "Deposit liquidity into pool {{assetA}}/{{assetB}} ({{pool}}): no more than {{maxAmountA}} {{assetA}} and {{maxAmountB}} {{assetB}}, Price {{assetA}}/{{assetB}} between {{minPrice}} and {{maxPrice}}",
+      "liquidityPoolWithdrawAssets": "Withdraw liquidity from pool {{assetA}}/{{assetB}} ({{pool}}): {{amount}} Pool Shares in exchange for at least {{minAmountA}} {{assetA}} and {{minAmountB}} {{assetB}}",
+      "liquidityPoolAssetsUnknown": "(Pool-Assets could not be loaded)",
+      "titles": {
+        "payment": "Payment",
+        "createAccount": "Create an Account",
+        "setOptions": "Change Account Options",
+        "changeTrust": "Set Trustline to {{asset}}",
+        "claimClaimableBalance": "Redeem Claimable Balance",
+        "pathPaymentStrictSend": "Exchange",
+        "pathPaymentStrictReceive": "Exchange",
+        "bumpSequence": "Increase the account sequence number",
+        "liquidityPoolDeposit": "Deposit liquidity into the {{pool}} pool",
+        "liquidityPoolDepositAssets": "Deposit liquidity into the {{assetA}}/{{assetB}} pool ({{pool}})",
+        "liquidityPoolWithdraw": "Withdraw liquidity from pool {{pool}}",
+        "liquidityPoolWithdrawAssets": "Withdraw liquidity from the {{assetA}}/{{assetB}} pool ({{pool}})",
+        "accountMerge": "Merge Accounts"
+      },
+      "labels": {
+        "source": "Source Account",
+        "baseAccount": "Basic Account",
+        "amount": "Amount",
+        "destination": "Recipient",
+        "newAccount": "New Account",
+        "startingBalance": "Starting Balance",
+        "issuer": "Issuer {{code}}",
+        "asset": "Asset",
+        "limit": "Limit",
+        "masterWeight": "Master Weight",
+        "signer": "Signer",
+        "signerWeight": "Weight for Signer",
+        "signerRemove": "Remove Signer",
+        "lowThreshold": "Threshold low",
+        "medThreshold": "Threshold medium",
+        "highThreshold": "Threshold high",
+        "homeDomain": "Home Domain",
+        "setFlags": "Set Flags",
+        "clearFlags": "Remove Flags",
+        "inflationDest": "Inflation Destination",
+        "note": "Note",
+        "balanceId": "Balance ID",
+        "sendExact": "Transmits accurately",
+        "receiveMin": "Receives at least",
+        "sendMax": "Sends at most",
+        "receiveExact": "Gives exactly",
+        "path": "Path",
+        "bumpTo": "New Sequence",
+        "poolId": "Pool ID",
+        "poolShares": "Pool Shares",
+        "maxAmountA": "Maximum amount Asset A",
+        "maxAmountB": "Maximum amount Asset B",
+        "minPrice": "Minimum price {{pair}}",
+        "maxPrice": "Maximum price {{pair}}",
+        "minAmountA": "Minimum amount Asset A",
+        "minAmountB": "Minimum amount Asset B",
+        "mergeDestination": "Destination Account",
+        "type": "Type",
+        "issuerRole": "Issuer {{code}} ({{role}})",
+        "roleSend": "broadcasts",
+        "roleReceive": "receives",
+        "rolePath": "Path {{index}}",
+        "roleAssetA": "Asset A",
+        "roleAssetB": "Asset B"
+      },
+      "limitUnlimited": "unlimited",
+      "homeDomainCleared": "will be removed",
+      "noFieldsSet": "This operation does not set any fields.",
+      "warnOpSource": "This operation is being performed by another account.",
+      "warnUnknownOperation": "SKM cannot display this operation in plain text.",
+      "warnForeignSources": "Note: At least one operation has a source account different from that of the transaction. For these operations, the Signer and Thresholds values of the respective account apply, not just those of the job account; the displayed number of signatures does not take this into account. If one of your keys belongs to this account, your signature also authorizes this operation. Check the addresses before signing:",
+      "confirmForeignSources": "I have reviewed the external source accounts and would still like to sign.",
+      "warnUnknownSigner": "Signer type not recognized.",
+      "ownAccountMarker": "Your current account",
+      "ownAccountAsSource": "Disabled: An operation is being performed by your current account {{account}}, not by the job account. Your signature would authorize it on behalf of your account—for example, a payment from your balance. SKM never creates such jobs itself, which is why signing and importing are disabled here.",
+      "keyIsOpSource": "Unsigned: The key you entered belongs to the account {{account}}, which is performing an operation in this job itself. Your signature would authorize this operation for this account.",
+      "warnAccountMerge": "All XLM funds will be transferred to the destination account, after which the account will be deleted. This action cannot be undone.",
+      "warnMasterWeightZero": "The master key loses its weight. After that, only the other Signer can sign.",
+      "warnLockout": "If the weight of the remaining Signer is no longer sufficient for the Thresholds after that, the account will be permanently locked. Check Signer and Thresholds after this change.",
+      "warnAccountMergeJob": "Warning: This job consolidates the account. The entire XLM balance will be transferred to the destination account, after which the account will be deleted. This action cannot be undone.",
+      "confirmAccountMerge": "I have checked the destination account and know that the account will be deleted afterward."
     },
     "validUntil": {
       "label": "Valid until",
@@ -281,13 +375,132 @@
       "hashMismatch": "The job transaction does not match the stored hash. Revocation is disabled for security reasons.",
       "networkMismatch": "The Horizon server is not part of this job's network. Nothing was signed or sent.",
       "noThresholds": "The account's Thresholds could not be read; revocation is not possible.",
-      "missingJobData": "This job is missing a hash or account. Revocation is disabled for security reasons."
+      "missingJobData": "This job is missing a hash or account. Revocation is disabled for security reasons.",
+      "rejectedExpired": "The transaction for this rejected order has expired or has already been settled and can no longer be executed. A revocation is not necessary; it would only use up the account's next sequence number.",
+      "unclearConsumed": "The account sequence has already advanced. Therefore, the transaction for this job was likely executed. SKM will clarify the status via Horizon. Do not create a new order or submit it elsewhere."
     },
     "dead": {
       "obsolete_seq": "This job can no longer be signed or submitted: the account has sent another transaction since it was created, so the sequence number no longer matches. A Stellar transaction is valid for exactly one sequence number. Create the job again if needed.",
       "expired": "This job can no longer be signed or submitted: its validity period has ended. Create the job again if needed.",
       "skipUnlock": "You do not need to enter a secret key for this.",
-      "showAnyway": "View details anyway (secret key required)"
+      "showAnyway": "View details anyway (secret key required)",
+      "ledgerCheckPending": "The sequence for this job has been used. SKM is still checking via Horizon to see if this exact transaction is already in the ledger—for example, because it was sent outside of SKM. Do not create a new order until then; otherwise, the payment may be processed twice. This will be resolved the next time the list or this job is loaded."
+    },
+    "submitUnclear": {
+      "title": "It is unclear whether the transaction was executed",
+      "body": "No definitive response was received from the Stellar network during the transaction. The transaction may still have been executed. SKM will clarify this as soon as the account’s sequence is exhausted or the time window has expired. Until then, do not recreate this order or send it elsewhere. If you want to cancel it for certain, you can revoke the job.",
+      "reason": "Response when sending: {{reason}}"
+    },
+    "liquidityState": {
+      "title": "Current pool status according to Horizon (for display purposes only)",
+      "loading": "Pool data is loading …",
+      "depositInside": "Pool {{pair}}: current price {{pair}} {{price}}. At this level, the deposit falls within the price limits of this operation.",
+      "depositOutside": "Pool {{pair}}: current price {{pair}} {{price}}. The current price is outside the limits of this operation. The transaction would currently fail.",
+      "withdrawOk": "Pool {{pair}}: Currently expected to be {{amountA}}, {{assetA}}, {{amountB}}, and {{assetB}}. The minimum amounts for this operation are met.",
+      "withdrawBelow": "Pool {{pair}}: Currently expected to be {{amountA}}, {{assetA}}, {{amountB}}, and {{assetB}}. The minimum amounts for this operation are not met. The transaction would currently fail.",
+      "unavailable": "Pool {{pool}}: The current pool status could not be loaded."
+    },
+    "tx": {
+      "title": "Transaction",
+      "labels": {
+        "source": "Source Account",
+        "sourceBase": "Basic Account",
+        "sequence": "Sequence",
+        "memoType": "Memo Type",
+        "memo": "Memo",
+        "memoHex": "Memo (Hex)",
+        "fee": "Maximum Fee",
+        "feePerOp": "Maximum fee per procedure",
+        "feeBumpSource": "Fee-Bump: Paid Account",
+        "feeBumpFee": "Fee Bump: Maximum Fee",
+        "validFrom": "Effective as of",
+        "minLedger": "Earliest Ledger",
+        "maxLedger": "Last Ledger",
+        "minAccountSequence": "Min. Account Sequence",
+        "minAccountSequenceAge": "Minimum age of the sequence",
+        "minAccountSequenceLedgerGap": "Minimum ledger offset from the sequence",
+        "extraSigner": "Extra Signer {{n}}",
+        "extraSignerAccount": "Extra Signer {{n}}: Account",
+        "extraSignerPayload": "Extra Signer {{n}}: Payload (Hex)"
+      },
+      "memoTypes": {
+        "none": "No Memo",
+        "text": "Text",
+        "id": "ID",
+        "hash": "Hash",
+        "return": "Return"
+      },
+      "validFromNow": "immediately",
+      "unbounded": "unlimited",
+      "seconds": "{{value}} seconds",
+      "unreadable": "unreadable",
+      "feeHint": "\"Fee\" refers to the maximum bid. If there is no grid load, only the base fee is charged; if there is a grid load, the fee is capped at this amount.",
+      "warnMemoNotUtf8": "The text Memo is not valid UTF-8 and is therefore displayed as hex.",
+      "warnMemoInvisible": "The Memo contains invisible or easily confused characters (e.g., control characters, zero-width characters, bidirectional characters, or special spaces). They are represented as \\u…. Check the Memo carefully.",
+      "warnMemoWhitespace": "The Memo begins or ends with a space.",
+      "warnHighFee": "The fee exceeds what SKM itself offers (a maximum of {{max}} per operation). It is a maximum bid: depending on network load, it can cost up to this amount.",
+      "warnPreconditions": "This transaction has conditions that SKM itself never sets: {{list}}. These conditions determine when or under what circumstances the transaction is valid; an additional Signer also requires the signature of another key. Check the lines highlighted in yellow before you sign.",
+      "confirmPreconditions": "I have reviewed the additional terms and conditions and would still like to sign.",
+      "preconditionNames": {
+        "ledgerBounds": "Ledger Limits",
+        "minAccountSequence": "Min. Account Sequence",
+        "minAccountSequenceAge": "Minimum age of the sequence",
+        "minAccountSequenceLedgerGap": "Min. Ledger Interval",
+        "extraSigners": "Extra Signer"
+      },
+      "warnSequenceJump": "With \"Min. Account Sequence,\" the transaction is valid even if the account's sequence is well below its own ({{sequence}}). If it is executed, the account jumps to that sequence. If the sequence is very high, the account will no longer be able to send any further transactions afterward, and other prepared transactions and the revocation will become invalid."
+    },
+    "unlock": {
+      "title": "Enter Secret Key to open the job",
+      "hint": "Access to this job is not saved in this browser (e.g., after reloading or on a different device). Enter the Secret Key from {{account}}. SKM uses this to sign a one-time request locally; the server then verifies whether the account is Signer for the job. The key never leaves the browser. After that, you’ll see the transaction and sign it with a single click; the key will not be requested again.",
+      "label": "Secret Key",
+      "remember": "Remember in this session (encrypted, deleted after being locked, becoming inactive, or reloading)",
+      "submit": "Open and review the job",
+      "invalid": "Invalid Secret Key.",
+      "wrongKey": "This Secret Key does not belong to the loaded account {{account}}.",
+      "keyReady": "The entered key will be used; no further prompt will be displayed.",
+      "rememberFailed": "The key could not be saved in the session. It remains only in this view."
+    },
+    "access": {
+      "notFound": "This job is no longer available. Completed jobs are deleted after 30 days.",
+      "challengeExpired": "The job registration has expired or has already been used. Please try again.",
+      "invalidChallenge": "The server sent an invalid login to the job. Nothing was signed. Please try again later.",
+      "invalidSignature": "The application signature was rejected. Please try again.",
+      "timeout": "The server is not responding. Please try again later.",
+      "horizonUnavailable": "The Stellar network (Horizon) is currently unavailable. We are unable to verify at this time whether this account is Signer. Please try again later.",
+      "failed": "The job could not be loaded ({{code}}). Please check your connection and try again.",
+      "tokenRejected": "Access was denied. Please re-enter Secret Key.",
+      "finalState": "The job has already been completed ({{status}}).",
+      "submitUnclear": "When this job was sent, no clear response was received from the Stellar network. Until this is resolved, it will not accept any signatures or rejections.",
+      "tooManyRequests": "The server is reporting too many requests. Please wait a moment and try again.",
+      "tooManyRequestsWait": "The server is reporting too many requests. Please try again in {{seconds}} seconds."
+    },
+    "decline": {
+      "prompt": "Don't sign this job?",
+      "button": "Decline",
+      "title": "Decline the job",
+      "hint": "The other Signer members see your rejection. If the weight is no longer sufficient without you, the job is rejected and will no longer accept signatures. This does not invalidate the transaction on the network: anyone who has already signed it elsewhere could still submit it if there are enough signatures. Only a revocation (see below) can definitively stop it.",
+      "keyLabel": "Secret Key to decline",
+      "confirm": "Decline the job",
+      "done": "Rejected. The other Signer will see your rejection.",
+      "doneRejected": "Rejected. Without you, the weight isn't enough; the job has been rejected and is no longer accepting signatures.",
+      "declinedByMe": "You turned down this job. If you sign it after all, the rejection will be removed.",
+      "alreadySigned": "You have already signed and can no longer decline."
+    },
+    "foreignSources": {
+      "notAutoSubmitted": "There are enough signatures for the job account. SKM does not automatically send this request, however, because the operations have different source accounts: {{accounts}}. SKM does not check whether their Signer and Thresholds are met.",
+      "exportHint": "The person who created the order can copy the XDR, sign it outside of SKM, and have it sent. SKM stores signatures from Signers of these accounts only if they are also Signer of the job account.",
+      "weightNotChecked": "SKM does not check the weight and Signer of these accounts. The displayed signatures apply only to the job account.",
+      "declineHint": "Only Signer of the job account can reject it.",
+      "noAutoSubmit": "SKM does not send this job automatically, even if the weight limit for the job account has been reached.",
+      "ownAccountWarning": "SKM does not send this order. It involves a transaction on your account. Do not sign it anywhere—not even with another tool—unless you initiated it yourself.",
+      "declineNoEffect": "The job account has already reached its weight limit. Rejecting the job does not change its status. Only a revocation can stop the job.",
+      "finalInfo": "At least one operation has a different source account than the transaction:"
+    },
+    "submittedExternally": {
+      "success": "Found in the ledger; not sent via this job. The transaction was executed successfully.",
+      "failed": "Found in the ledger; not sent via this job. The transaction failed in the ledger.",
+      "ledger": "According to Horizon: Ledger {{ledger}}, {{time}}"
     }
   },
   "secretModal": {
@@ -326,7 +539,8 @@
     "signer": {
       "signed": "✓",
       "missing": "missing",
-      "unknown": "Signer"
+      "unknown": "Signer",
+      "declined": "rejected"
     },
     "status": {
       "pending_signatures": "Waiting for signatures",
@@ -334,7 +548,9 @@
       "submitted_success": "Sent",
       "submitted_failed": "Sending failed",
       "expired": "Expired",
-      "obsolete_seq": "Outdated Sequence"
+      "obsolete_seq": "Outdated Sequence",
+      "submit_unclear": "Transmission status unclear",
+      "rejected": "Rejected"
     },
     "deleteTestnet": "Delete testnet jobs",
     "deleteTestnetTitle": "Delete all testnet jobs.",
@@ -344,7 +560,30 @@
     "loadFailedNetwork": "No connection to the SKM server. Check your internet connection and reload the page. If an ad or tracking blocker is active, turn it off for this site.",
     "errorDetail": "Detail: {{detail}}",
     "detailsOnly": "Details",
-    "deadHint": "Can no longer be signed"
+    "deadHint": "Can no longer be signed",
+    "select": "Select Job {{id}}",
+    "selectAllFinal": "Select all completed items",
+    "notDeletable": "Only completed jobs can be deleted. Reject or cancel pending jobs.",
+    "deleteSelected": "Clear selection ({{n}})",
+    "deleteTitle": "{{n}} Delete completed jobs",
+    "deleteHint": "Jobs are deleted after Signer. This is only permitted for completed jobs (sent, failed, expired, obsolete, rejected). For each job, SKM logs in using the Secret Key from {{account}}; the key does not leave the browser.",
+    "deleteKeyLabel": "Secret Key to be deleted",
+    "deleteConfirm": "Delete",
+    "deleteDone": "{{n}} jobs deleted.",
+    "deleteFailed": "Not deleted: {{list}}",
+    "deleteNotSigner": "no Signer",
+    "deleteHorizonUnavailable": "Horizon is unavailable",
+    "deleteNotFinal": "not completed",
+    "deleteInvalidChallenge": "Invalid login from the server; nothing is signed",
+    "hide": "Hide",
+    "unhide": "Show",
+    "showHidden": "Show hidden items ({{n}})",
+    "deleteRateLimited": "The server reported too many requests. {{n}} jobs were not retried; please try deleting them again in a few minutes.",
+    "foreignSources": "External source accounts are not sent automatically",
+    "submittedExternally": "Found in the ledger; not sent via this job",
+    "submittedExternallyFailed": "Found in the ledger, not sent via this job, failed",
+    "ledgerCheckPending": "It is not yet clear whether the transaction has already been recorded in the ledger. Do not create a new one.",
+    "deleteLedgerCheckPending": "Not yet verified in the ledger; reload the list later and then delete it"
   },
   "actions": {
     "createMultisigJob": "Multisig Create a Job"
@@ -376,7 +615,10 @@
       "submitted_failed": "An error occurred while sending.",
       "expired": "The contract has expired.",
       "obsolete_seq": "The sequence is outdated.",
-      "unknown": "Status unknown."
+      "unknown": "Status unknown.",
+      "submit_unclear": "No clear response was received during transmission. SKM will check whether the transaction was executed the next time it loads. Until then, the order will not accept any signatures.",
+      "rejected": "The request was rejected: Without the rejecting Signer, the weight is no longer sufficient. It no longer accepts signatures. The transaction remains valid on the network until it expires (Valid Until); before that, only a revocation can invalidate it.",
+      "ready_to_submit_foreign": "Enough signatures for the job account. Due to third-party source accounts, SKM does not send automatically."
     }
   }
 }

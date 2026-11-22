@@ -69,5 +69,12 @@
   "muxedInfo": "Una dirección M (M...) se crea utilizando el Muxed ID. Apunta a la misma cuenta que la dirección normal (G...).",
   "muxedIdInvalid": "El Muxed-ID debe ser un número entero entre 0 y 18,446,744,073,709,551,615.",
   "muxedAddress": "Dirección multiplexada",
-  "muxedActivationInfo": "Las direcciones mezcladas son direcciones alias. No necesitan ser activadas por separado."
+  "muxedActivationInfo": "Las direcciones mezcladas son direcciones alias. No necesitan ser activadas por separado.",
+  "networkChanged": {
+    "reset": "Se ha cambiado de red: se han descartado las claves generadas y tus entradas. Genera nuevas claves para esta red.",
+    "funderAborted": "Cancelado: La red ha cambiado desde que iniciaste el proceso. No se ha enviado nada.",
+    "stoppedAfterPartial": "Cancelado: Se ha cambiado la red. Las transacciones que ya se habían enviado permanecen intactas; no se han enviado más transacciones.",
+    "keptActivated": "Se ha cambiado de red: ya se ha enviado una solicitud de activación a {{network}} para la cuenta generada. La clave y la dirección siguen siendo las mismas. Guarda ahora Secret Key.",
+    "keptKeys": "Se ha cambiado de red: las claves generadas pertenecen a {{network}} y permanecen en su sitio. La activación y la configuración de Multisig están desactivadas mientras {{current}} esté seleccionado. Vuelve a seleccionar {{network}} o descarta las claves."
+  }
 }

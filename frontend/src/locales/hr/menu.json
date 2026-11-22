@@ -5,15 +5,15 @@
   "donate": "Donacije",
   "feedback": "Povratne informacije",
   "xlmByMemo": "Pretraži transakcije",
-  "muxed": "Upravljanje podadresama",
+  "muxed": "Upravljanje M-adresama",
   "glossary": "Pojmovnik",
   "createAccount": "Kreira novi račun",
   "multisigEdit": "Upravljaj Multisig",
   "multisigJobs": "Otvorene multisig transakcije",
-  "listAll": "Moja Token dopuštenja",
-  "compareTrustlines": "Usporedite Token autorizacije",
+  "listAll": "Moja Trustlines",
+  "compareTrustlines": "Usporedi Trustlines",
   "settings": "Postavke",
-  "tokenPurchases": "Token kupnje",
+  "tokenPurchases": "Memo-Depoziti",
   "learn": "Zvjezdani kviz za početnike",
   "unknown": "Nepoznata stavka izbornika",
   "swap": "Pronađi i trguj Tokens",
@@ -26,9 +26,10 @@
     "account": "Račun",
     "trade": "Trgovina",
     "reports": "Izvještaji",
-    "trustlines": "Token-Odobrenja",
+    "trustlines": "Trustlines",
     "advanced": "Napredno",
     "learn": "Učenje"
   },
-  "receive": "Primiti"
+  "receive": "Primiti",
+  "groupfund": "Grupna depozita"
 }

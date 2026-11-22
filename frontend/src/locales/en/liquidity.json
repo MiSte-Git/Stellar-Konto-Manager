@@ -3,7 +3,7 @@
   "swapLink": "Pool View",
   "page": {
     "title": "Liquidity Pools",
-    "intro": "Native Stellar Liquidity Pools (constant product, fee 0.30%). This view displays data from Horizon only. Deposits and withdrawals are not yet available here.",
+    "intro": "Native Stellar Liquidity Pools (constant product, fee 0.30%). Data from Horizon is displayed. Deposits and withdrawals are signed directly with your keys; for Multisig accounts, a Multisig job can be prepared instead.",
     "network": "Network"
   },
   "source": {
@@ -13,7 +13,7 @@
   "positions": {
     "title": "My Positions",
     "loading": "Loading positions …",
-    "empty": "This account does not have a pool share of Trustline.",
+    "empty": "No positions. You can deposit funds into a pool via \"Find a Pool.\"",
     "loadFailed": "Positions could not be loaded (network or Horizon error).",
     "retry": "Reload",
     "pair": "Pool",
@@ -24,7 +24,8 @@
     "zeroShares": "Trustline without pool shares (balance 0)",
     "poolNotFound": "Pool {{id}} was not found in Horizon.",
     "poolLoadFailed": "Data for pool {{id}} could not be loaded.",
-    "showDetails": "View Pool Details"
+    "showDetails": "View Pool Details",
+    "withdraw": "Take Off"
   },
   "finder": {
     "title": "Find a Pool",
@@ -52,7 +53,8 @@
     "notFoundPair": "There is no liquidity pool for this Asset pair yet.",
     "notFoundId": "There is no liquidity pool with this pool ID.",
     "loadFailed": "Pool data could not be loaded (network or Horizon error).",
-    "retry": "Try again"
+    "retry": "Try again",
+    "emptyPoolId": "Please enter a pool ID."
   },
   "facts": {
     "title": "Pool Facts",
@@ -66,6 +68,125 @@
     "copied": "Copied",
     "emptyPool": "This pool currently contains no liquidity (Total Pool Shares: 0).",
     "assetFacts": "Facts about {{asset}}",
-    "nativeAsset": "XLM is the network's native Asset and has no issuer."
+    "nativeAsset": "XLM is the network's native Asset and has no issuer.",
+    "assetTrustlines": "Trustlines to {{asset}}",
+    "assetTrustlinesHelp": "Number of accounts that are allowed to hold {{asset}}. This includes accounts with a balance of 0.",
+    "poolTrustlines": "of which in the pool (Pool-Shares)",
+    "poolTrustlinesHelp": "Accounts that are permitted to hold shares in this pool (liquidity providers). Each of these accounts also has a Trustline on the pool's Tokens. Accounts that have already been paid out may still be included in the count.",
+    "trustlinesLoading": "…",
+    "trustlinesUnavailable": "Not available",
+    "deposit": "Deposit",
+    "depositNeedsAccount": "You need an existing account to make a deposit.",
+    "depositEmptyPool": "It is not possible to deposit funds into a pool that lacks liquidity."
+  },
+  "dialog": {
+    "close": "Close",
+    "loading": "Account and pool data are loading …",
+    "loadFailed": "Account or pool data could not be loaded.",
+    "poolIdMismatch": "The pool data provided by Horizon does not match the pool ID. Nothing was sent.",
+    "slippage": "Slippage tolerance in % (0.1 to 5)",
+    "slippageRange": "Please enter a slippage value between 0.1 and 5%, with no more than 2 decimal places.",
+    "invalidAmount": "Please enter a number greater than 0 with no more than 7 decimal places.",
+    "fee": "Network Fairy",
+    "review": "Review Operations",
+    "operations": "These operations are signed:",
+    "legend": "Asset A = {{a}}, Asset B = {{b}} (canonical order of the pool)",
+    "sign": "Sign and send",
+    "back": "Back to the input",
+    "checksChanged": "The account or pool has changed since the audit. Please verify the values again.",
+    "networkMismatch": "The Horizon server is not part of the selected network. Nothing was sent.",
+    "success": "Transaction sent successfully.",
+    "ambiguousTitle": "Status unclear – do not resend",
+    "ambiguousBody": "The transaction could not be confirmed (timeout or server error). The account is locked in this browser until Horizon displays the result (see note). You can only try again after that. Do not resend from another device or from another Wallet before Horizon has been verified.",
+    "feeHint": "Maximum Amount",
+    "signingSummary": "Summary"
+  },
+  "background": {
+    "success": "A pool transaction was successfully sent after the dialog closed.",
+    "failed": "A pool transaction failed after the dialog closed:",
+    "dismiss": "Close Note",
+    "context": "Sent over the network {{network}} from the account {{account}}.",
+    "jobCreated": "A Multisig job was created after the dialog was closed.",
+    "jobContext": "Creates {{network}} in the network for account {{account}}, job ID {{jobId}}."
+  },
+  "job": {
+    "created": "Multisig job created. The transaction will be sent as soon as enough signatures have been collected.",
+    "source": "Source Account",
+    "network": "Network",
+    "pool": "Pool",
+    "slippage": "Slippage Tolerance",
+    "poolTrust": "Pool-Trustline",
+    "poolTrustCreate": "is created in the same transaction",
+    "poolTrustExists": "already exists",
+    "poolTrustRemove": "will be removed after takeoff",
+    "poolTrustKeep": "remains in effect",
+    "noteLabel": "Note",
+    "depositHint": "The price limits are based on the current price. If the price rises above these limits by the time the last signature is made, the transaction fails (op_bad_price) and the job must be recreated.",
+    "withdrawHint": "The minimum amounts are based on the current price. If the price moves before the final signature is made such that the amounts fall below these minimums, the transaction fails (op_under_minimum) and the job must be recreated.",
+    "removeTrustHint": "The pool Trustline is removed only if this exact share state exists at the time of execution. If the share state changes before then, the entire transaction fails.",
+    "maxFee": "Maximum Fee",
+    "maxFeeHint": "For Multisig jobs, SKM offers a higher fee (at least ten times the base fee per operation) because the network load at the time of submission cannot be predicted. The fee is a maximum bid."
+  },
+  "deposit": {
+    "title": "Deposit Funds",
+    "riskNote": "Note: Pool shares represent a portion of both Assets. If the price of Assets changes relative to the other, the composition of your share will also change (impermanent loss); in addition, you bear the price risk of both Assets. The 0.30% fee per swap goes into the pool.",
+    "inputSide": "Enter the amount for",
+    "amount": "Amount {{asset}}",
+    "currentPrice": "Current Pool Price",
+    "provide": "Deposit {{asset}}",
+    "expectedShares": "Expected Pool Shares",
+    "priceBounds": "Permissible Price",
+    "reserveIncrease": "Additional Reserve Requirement",
+    "emptyPool": "This pool does not contain any liquidity. You cannot deposit funds (open a pool) here.",
+    "priceChanged": "The pool price has changed since it was confirmed and is now outside the confirmed range. Nothing was sent. Please check the new values.",
+    "status": {
+      "emptyPool": "This pool does not contain any liquidity.",
+      "amountTooSmall": "The amount is too small: the counterparty or pool shares would be 0, or the rounded value would fall outside the price limits.",
+      "priceUnrepresentable": "The pool price cannot be represented as a Stellar price (int32-Bruch) with this slippage."
+    },
+    "provideHint": "Maximum Amount",
+    "expectedSharesHint": "Approximate value; may be lower if the price moves within the slippage range",
+    "priceBoundsHint": "If the amount is outside these limits, the deposit will fail (op_bad_price)",
+    "priceValue": "{{price}} {{a}} per {{b}}",
+    "priceRange": "{{min}} to {{max}} {{a}} per {{b}}"
+  },
+  "withdraw": {
+    "title": "Withdraw Cash",
+    "balance": "Your Pool Shares",
+    "noShares": "This account does not hold any pool shares in this pool.",
+    "mode": {
+      "percent": "Percent",
+      "shares": "Pool Shares"
+    },
+    "percent": "Anteil in %",
+    "shares": "Pool Shares",
+    "tooMany": "That's more pool shares than the account holds.",
+    "sharesToWithdraw": "Pool Shares to Be Withdrawn",
+    "expected": "Expected: {{asset}}",
+    "minimum": "At least {{asset}}",
+    "removeTrust": "Remove Pool-Trustline afterward. This will free up 1 XLM in the minimum reserve.",
+    "priceChanged": "The pool reserves have changed; the payout would be below the confirmed minimum amounts. Nothing was sent. Please check the new values.",
+    "status": {
+      "emptyPool": "This pool does not contain any liquidity.",
+      "amountTooSmall": "The amount is too small: The payout would be 0.",
+      "exceedsPool": "The amount exceeds the total pool shares."
+    },
+    "minimumHint": "Lower limit after slippage; if the price falls below this level, the withdrawal fails (op_under_minimum)"
+  },
+  "checks": {
+    "insufficientBalance": "The available balance in {{asset}} is insufficient (after liabilities, minimum reserve, and fees).",
+    "insufficientXlmReserve": "The XLM balance is not sufficient to cover the additional reserve requirement and the fee.",
+    "insufficientXlmFee": "The XLM balance is not enough to cover the fee.",
+    "missingTrustNoBalance": "There is no Trustline for {{asset}}, so the account does not hold this Asset.",
+    "addTrustline": "Add Trustline for {{asset}}",
+    "authRequiredMissingTrust": "The issuer of {{asset}} requires authorization (auth_required). A new Trustline can only be used after it has been approved by the issuer; therefore, it is not possible to make a deposit in a single step.",
+    "notAuthorized": "The Trustline for {{asset}} has not been authorized by the issuer.",
+    "clawbackEnabled": "Clawback is active for {{asset}}. The issuer can reclaim funds, including payouts from the pool.",
+    "insufficientShares": "The account holds fewer pool shares than indicated.",
+    "missingAssetTrust": "There is no Trustline for {{asset}}; the payout cannot be credited.",
+    "lineFull": "The Trustline for {{asset}} does not have enough space up to the limit (op_line_full)."
+  },
+  "units": {
+    "shares": "Pool Shares"
   }
 }

@@ -5,15 +5,15 @@
   "donate": "Donaciones",
   "feedback": "Retroalimentación",
   "xlmByMemo": "Buscar transacciones",
-  "muxed": "Gestionar subdirecciones",
+  "muxed": "Gestionar direcciones M",
   "glossary": "Glosario",
   "createAccount": "Crear una nueva cuenta",
   "multisigEdit": "Gestionar Multisig",
   "multisigJobs": "Transacciones multisig abiertas",
-  "listAll": "Permisos de mi token",
-  "compareTrustlines": "Comparar autorizaciones de tokens",
+  "listAll": "Mi Trustlines",
+  "compareTrustlines": "Compara Trustlines",
   "settings": "Configuraciones",
-  "tokenPurchases": "Compras de tokens",
+  "tokenPurchases": "Memo-Depósitos",
   "learn": "Cuestionario estelar para principiantes",
   "unknown": "Selección de menú desconocida",
   "swap": "Buscar e intercambiar tokens",
@@ -26,9 +26,10 @@
     "account": "Cuenta",
     "trade": "Comercio",
     "reports": "Informes",
-    "trustlines": "Token-Autorizaciones",
+    "trustlines": "Trustlines",
     "advanced": "Avanzado",
     "learn": "Aprendizaje"
   },
-  "receive": "Recibir"
+  "receive": "Recibir",
+  "groupfund": "Depósitos de Groupfund"
 }

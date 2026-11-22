@@ -2,7 +2,7 @@
   "title": "Kreiraj račun + multisig",
   "menu": "Kreiraj račun + Multisig",
   "menuHint": "Kreirajte novi račun i opcionalno postavite multisig.",
-  "hint": "Izradite novi račun, aktivirajte ga i opcionalno konfigurirajte multisig.",
+  "hint": "Prvo odaberite želite li stvoriti samo račun ili račun s Multisig. Zatim generirajte ključ, spremite Secret Key i aktivirajte račun. Račun ne postoji na mreži dok se ne aktivira.",
   "generateKeys": "Generiraj ključ",
   "enableMultisig": "Omogući multisig",
   "instructions": {
@@ -61,5 +61,85 @@
   "muxedInfo": "M-adresa (M...) stvara se pomoću Muxed ID-a. Ukazuje na isti račun kao i obična adresa (G...).",
   "muxedIdInvalid": "Muxed ID mora biti cijeli broj između 0 i 18.446.744.073.709.551.615.",
   "muxedAddress": "Muxirana adresa",
-  "muxedActivationInfo": "Mukirane adrese su alias adrese. Ne trebaju biti aktivirane zasebno."
+  "muxedActivationInfo": "Mukirane adrese su alias adrese. Ne trebaju biti aktivirane zasebno.",
+  "activation": {
+    "title": "Aktivacija poslana ({{network}})",
+    "statusSuccess": "Račun je aktiviran.",
+    "statusAmbiguous": "Zahtjev za aktivaciju je poslan, ali ishod je neizvjestan. Račun možda već postoji i ima stanje. Molimo provjerite u Exploreru.",
+    "hash": "Transakcija",
+    "backupNow": "Sada spremite Secret Key za ovaj račun. SKM ga ne pohranjuje. Bez njega ćete izgubiti pristup računu i stanju.",
+    "otherNetwork": "Odabrana mreža sada je {{current}}; račun je aktiviran na {{network}}. Daljnji koraci za ovaj račun (postavljanje Multisig) zaključani su. Vratite se na {{network}} i tada ih možete dovršiti.",
+    "setMultisigNow": "Postavi Multisig sada",
+    "replaceConfirm": "Za prikazane ključeve već je poslano zahtjev za aktivaciju. Novi ključevi će ih zamijeniti na ovoj stranici. Jeste li spremili Secret Key?",
+    "stillUnclear": "Poruka za aktivaciju je već poslana za ove ključeve, ali račun još nije vidljiv na mreži. SKM ne šalje drugu poruku za aktivaciju. Provjerite adresu u Exploreru i pokušajte ponovno kasnije.",
+    "friendbotRejected": "Friendbot je odbio aktivaciju (status {{status}}). Račun nije stvoren.",
+    "friendbotUnclear": "Friendbot nije dao jasan odgovor (status {{status}}). Račun možda već postoji. Molimo provjerite u Exploreru.",
+    "leaveHint": "Sve dok ne kliknete \"Gotovo, ključ spremljen\", SKM će vas pitati prije nego što napustite stranicu.",
+    "finish": "Urađeno, ključ sačuvan",
+    "finished": "Završeno. Ključevi su uklonjeni s ove stranice.",
+    "friendbotTimeout": "Friendbot nije odgovorio nakon {{seconds}} sekundi. Razlog je nejasan; račun možda već postoji. Molimo provjerite u Exploreru."
+  },
+  "backup": {
+    "confirm": "Sačuvao sam prikazani Secret Key (npr. na papiru ili u upravitelju lozinki). Bez njega će račun i stanje biti izgubljeni.",
+    "required": "Prvo, potvrdite da ste napravili sigurnosnu kopiju Secret Key.",
+    "needsReveal": "Prikažite Secret Key prvo ili ga kopirajte; tek tada možete potvrditi sigurnosnu kopiju."
+  },
+  "secretKey": {
+    "copy": "Kopiraj",
+    "hide": "Sakrij",
+    "show": "Oglasi",
+    "copied": "Secret Key je kopiran na međuspremnik. Zalijepite ga na sigurno mjesto, a zatim obrišite međuspremnik.",
+    "copyFailed": "Kopiranje nije dopušteno. Molimo, napišite rukom Secret Key."
+  },
+  "leaveGuard": {
+    "confirm": "Aktivacijski kod je poslan za prikazani račun. Ako napustite ovu stranicu, Secret Key više neće biti vidljiv. SKM ga ne sprema. Bez sigurnosne kopije vaš račun i stanje bit će izgubljeni. Želite li i dalje napustiti?",
+    "confirmKeys": "Ova stranica prikazuje generirane ključeve. Ako napustite ovu stranicu, Secret Key više neće biti vidljiv. SKM ga ne sprema. Ako adresa već ima stanje (npr. od vanjske uplate), ono će biti izgubljeno ako ga ne spremite. Želite li i dalje napustiti?"
+  },
+  "keys": {
+    "network": "Generirano za: {{network}}",
+    "otherNetwork": "Ovi su ključevi generirani za {{network}}; {{current}} je trenutno odabran. Opcije za aktivaciju i postavljanje Multisig su onemogućene. Vratite se na {{network}} da biste nastavili ili odbacite ključeve.",
+    "discard": "Odbaci ključ",
+    "discardConfirm": "Prikazani ključevi bit će uklonjeni s ove stranice. SKM ih ne pohranjuje. Ako adresa već ima stanje, ono će biti izgubljeno osim ako se Secret Key ne sačuva. Jeste li sigurni da želite odbaciti ključeve?",
+    "discarded": "Ključevi su uklonjeni s ove stranice.",
+    "replaceConfirm": "Novi ključevi će zamijeniti prikazane. SKM ih ne pohranjuje. Ako adresa već ima stanje, ono će biti izgubljeno osim ako niste napravili sigurnosnu kopiju Secret Key. Jeste li napravili sigurnosnu kopiju Secret Key?",
+    "leaveHint": "Ključevi se brišu samo odabirom opcije \"Odbaci ključ\" ili \"Gotovo, ključ spremljen\". Prije nego što napustite stranicu, SKM traži potvrdu.",
+    "finishedNotActivated": "Završeno. Ključevi su uklonjeni s ove stranice. SKM nije aktivirao račun."
+  },
+  "mode": {
+    "title": "Što biste željeli stvoriti?",
+    "account": "Samo račun",
+    "accountHint": "Novi račun s parom ključeva. Tko god posjeduje Secret Key ima isključivu kontrolu nad računom.",
+    "multisig": "Račun s Multisig",
+    "multisigHint": "Novi račun s dodatnim Signers i Thresholds. Nakon toga će transakcije zahtijevati više potpisa."
+  },
+  "step": {
+    "activateTitle": "Aktivirajte račun",
+    "activateMultisigTitle": "Aktivirajte račun i postavite Multisig",
+    "hintTestnet": "U Testnet, Friendbot aktivira račun s testnim XLM-om.",
+    "hintMainnet": "U Mainnet postojeći račun aktivira novi račun koristeći \"Create Account\" i prenosi na njega početni saldo. Da bi to učinio, SKM zahtijeva Secret Key postojećeg računa.",
+    "notActivatedHint": "Bez aktivacije račun ne postoji na mreži. Klikom na \"Gotovo, ključ spremljen\" uklanjaju se ključevi s ove stranice bez slanja bilo čega. Račun se može kasnije aktivirati tako da netko pošalje XLM na Public Key koristeći funkciju \"Kreira račun\"."
+  },
+  "multisig": {
+    "noSigners": "Unesite barem još jedan Signer (G...) prije postavljanja Multisig.",
+    "signersInvalid": "Najmanje jedan Signer je neispravan, vaš novi Public Key ili se pojavljuje dvaput. Ispravite označena polja.",
+    "signerInvalid": "Neispravna Stellar adresa (G…).",
+    "signerOwnKey": "To je Public Key za sam novi račun. Unesite drugi Signer.",
+    "signerDuplicate": "Ovaj Signer je već unesen.",
+    "signerWeightZero": "Težina najmanje 1. Ako bi težina bila 0, ovo Signer ne bi bilo postavljeno.",
+    "weightsInvalid": "Najmanje jedan Signer ima težinu 0. Dodijelite težinu od najmanje 1 svakom navedenom Signer."
+  },
+  "activateAccount": "Aktivirajte račun",
+  "activateAndMultisig": "Omogućite i postavite Multisig",
+  "finishWarn": {
+    "title": "Aktivacija u {{network}} nije potvrđena",
+    "missing": "Zahtjev za aktivaciju je poslan, ali račun još nije vidljiv na mreži. I dalje se može otvoriti i primati sredstva.",
+    "unknown": "SKM nije uspio provjeriti račun putem interneta (Horizon nije bio dostupan). Račun možda postoji i ima stanje.",
+    "ask": "Bez Secret Key izgubit ćete pristup. Jeste li sigurni da ste ga spremili?",
+    "confirm": "Da, sačuvaj ključ, odbaci ključ",
+    "cancel": "Otkaži, zadrži ključ"
+  },
+  "funder": {
+    "subtitle": "Secret Key računa koji plaća aktivaciju (početno stanje i naknada). Potrebna je ključna riječ koja sama dosegne srednji threshold ovog računa. Sačuvane ključne riječi ovdje nisu unaprijed popunjene jer račun nije poznat unaprijed.",
+    "badAuth": "Plaćeni račun je odbio aktivaciju (tx_bad_auth): Težina unesene riječi nije dovoljna za ovaj račun. Koristite riječ koja sama zadovoljava srednju vrijednost threshold ili upotrijebite drugi račun."
+  }
 }

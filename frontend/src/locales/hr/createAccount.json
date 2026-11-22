@@ -69,5 +69,12 @@
   "muxedInfo": "M-adresa (M...) stvara se pomoću Muxed ID-a. Ukazuje na isti račun kao i obična adresa (G...).",
   "muxedIdInvalid": "Muxed-ID mora biti cijeli broj između 0 i 18.446.744.073.709.551.615.",
   "muxedAddress": "Muxed adresa",
-  "muxedActivationInfo": "Muxed adrese su alias adrese. Ne trebaju biti posebno aktivirane."
+  "muxedActivationInfo": "Muxed adrese su alias adrese. Ne trebaju biti posebno aktivirane.",
+  "networkChanged": {
+    "reset": "Mreža je promijenjena: generirani ključevi i vaši unosi su izbačeni. Generirajte nove ključeve za ovu mrežu.",
+    "funderAborted": "Prekinuto: Mreža se promijenila otkako ste pokrenuli postupak. Ništa nije poslano.",
+    "stoppedAfterPartial": "Prekinuto: Mreža je prekinuta. Transakcije koje su već poslane ostaju neoštećene; daljnje transakcije nisu poslane.",
+    "keptActivated": "Mreža je promijenjena: Zahtjev za aktivaciju već je poslan na {{network}} za generirani račun. Ključ i adresa ostaju isti. Spremite Secret Key sada.",
+    "keptKeys": "Mreža je promijenjena: generirani ključevi pripadaju {{network}} i ostaju na mjestu. Aktivacija i postavljanje Multisig su onemogućeni sve dok je {{current}} odabran. Vratite se na {{network}} ili odbacite ključeve."
+  }
 }

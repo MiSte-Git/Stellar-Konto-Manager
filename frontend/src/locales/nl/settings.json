@@ -141,7 +141,7 @@
     "importSuccess": "Import succesvol",
     "replaceHint": "Vervang het bestand op src/locales/{{lang}}/{{file}} en deploy de app opnieuw.",
     "requiredFields": "Verplichte velden ontbreken: {{fields}}",
-    "invalidFile": "Ongeldig bestandsformaat. Gebruik .xlsx of .csv.",
+    "invalidFile": "Ongeldig bestandsformaat. Gebruik een .xlsx-bestand.",
     "noData": "Geen gegevens gevonden.",
     "row": "Rij {{row}}",
     "lessonOverview": "Lessenoverzicht (Onderhoud)",

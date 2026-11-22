@@ -3,7 +3,7 @@
   "swapLink": "Vista sulla piscina",
   "page": {
     "title": "Pool di liquidità",
-    "intro": "Pool di liquidità nativi di Stellar (prodotto costante, commissione dello 0,30%). Questa schermata mostra solo i dati provenienti da Horizon. Al momento non è possibile effettuare depositi né prelievi.",
+    "intro": "Pool di liquidità nativi di Stellar (prodotto costante, commissione dello 0,30%). Vengono visualizzati i dati provenienti da Horizon. I depositi e i prelievi vengono firmati direttamente con le tue chiavi; per i conti Multisig, è possibile preparare invece un’operazione Multisig.",
     "network": "Rete"
   },
   "source": {
@@ -13,7 +13,7 @@
   "positions": {
     "title": "Le mie posizioni",
     "loading": "Caricamento delle posizioni in corso…",
-    "empty": "Questo account non possiede una quota del pool pari a Trustline.",
+    "empty": "Nessuna posizione. Puoi depositare fondi in un pool tramite la funzione \"Trova un pool\".",
     "loadFailed": "Impossibile caricare le posizioni (errore di rete o di Horizon).",
     "retry": "Aggiorna",
     "pair": "Piscina",
@@ -24,7 +24,8 @@
     "zeroShares": "Trustline senza quote del pool (saldo 0)",
     "poolNotFound": "Il pool {{id}} non è stato trovato in Horizon.",
     "poolLoadFailed": "Impossibile caricare i dati relativi al pool {{id}}.",
-    "showDetails": "Visualizza i dettagli della piscina"
+    "showDetails": "Visualizza i dettagli della piscina",
+    "withdraw": "Decollo"
   },
   "finder": {
     "title": "Trova una piscina",
@@ -52,7 +53,8 @@
     "notFoundPair": "Non esiste ancora un pool di liquidità per questa coppia Asset.",
     "notFoundId": "Non esiste alcun pool di liquidità con questo ID.",
     "loadFailed": "Impossibile caricare i dati del pool (errore di rete o di Horizon).",
-    "retry": "Riprova"
+    "retry": "Riprova",
+    "emptyPoolId": "Inserisci un ID pool."
   },
   "facts": {
     "title": "Informazioni sulla piscina",
@@ -66,6 +68,125 @@
     "copied": "Copiato",
     "emptyPool": "Attualmente questo pool non contiene liquidità (Totale quote del pool: 0).",
     "assetFacts": "Informazioni su {{asset}}",
-    "nativeAsset": "XLM è la criptovaluta nativa della rete Asset e non ha un emittente."
+    "nativeAsset": "XLM è la criptovaluta nativa della rete Asset e non ha un emittente.",
+    "assetTrustlines": "da Trustlines a {{asset}}",
+    "assetTrustlinesHelp": "Numero di conti autorizzati a detenere {{asset}}. Sono inclusi i conti con saldo pari a 0.",
+    "poolTrustlines": "di cui in pool (quote di pool)",
+    "poolTrustlinesHelp": "Conti autorizzati a detenere quote in questo pool (fornitori di liquidità). Ciascuno di questi conti ha inoltre un Trustline sul Tokens del pool. I conti che hanno già ricevuto il pagamento possono comunque essere inclusi nel conteggio.",
+    "trustlinesLoading": "…",
+    "trustlinesUnavailable": "Non disponibile",
+    "deposit": "Deposito",
+    "depositNeedsAccount": "Per effettuare un deposito è necessario disporre di un conto già attivo.",
+    "depositEmptyPool": "Non è possibile versare fondi in un pool privo di liquidità."
+  },
+  "dialog": {
+    "close": "Chiudi",
+    "loading": "Caricamento dei dati dell'account e del pool in corso…",
+    "loadFailed": "Impossibile caricare i dati dell'account o del pool.",
+    "poolIdMismatch": "I dati del pool forniti da Horizon non corrispondono all'ID del pool. Non è stato inviato nulla.",
+    "slippage": "Tolleranza allo slittamento in % (da 0,1 a 5)",
+    "slippageRange": "Si prega di inserire un valore di slippage compreso tra 0,1 e 5%, con non più di 2 cifre decimali.",
+    "invalidAmount": "Inserisci un numero maggiore di 0 con non più di 7 cifre decimali.",
+    "fee": "Fata della rete",
+    "review": "Operazioni di revisione",
+    "operations": "Queste operazioni sono con segno:",
+    "legend": "Asset A = {{a}}, Asset B = {{b}} (ordine canonico del pool)",
+    "sign": "Firma e invia",
+    "back": "Torna all'inserimento dati",
+    "checksChanged": "Il conto o il pool è cambiato dopo la verifica. Si prega di ricontrollare i valori.",
+    "networkMismatch": "Il server Horizon non fa parte della rete selezionata. Non è stato inviato nulla.",
+    "success": "La transazione è stata inviata con successo.",
+    "ambiguousTitle": "Stato incerto – non inviare nuovamente",
+    "ambiguousBody": "Non è stato possibile confermare l'operazione (timeout o errore del server). L'account è bloccato su questo browser finché Horizon non visualizza il risultato (vedi nota). Potrai riprovare solo dopo. Non inviare nuovamente la richiesta da un altro dispositivo o da un altro Wallet prima che Horizon sia stato verificato.",
+    "feeHint": "Importo massimo",
+    "signingSummary": "Sintesi"
+  },
+  "background": {
+    "success": "Una transazione in pool è stata inviata con successo dopo la chiusura della finestra di dialogo.",
+    "failed": "Un'operazione relativa al pool non è andata a buon fine dopo la chiusura della finestra di dialogo:",
+    "dismiss": "Chiudi nota",
+    "context": "Inviato tramite la rete {{network}} dall'account {{account}}.",
+    "jobCreated": "Dopo la chiusura della finestra di dialogo è stato creato un processo Multisig.",
+    "jobContext": "Crea {{network}} nella rete per l'account {{account}}, ID lavoro {{jobId}}."
+  },
+  "job": {
+    "created": "Multisig lavoro creato. La transazione verrà inviata non appena saranno state raccolte un numero sufficiente di firme.",
+    "source": "Account di origine",
+    "network": "Rete",
+    "pool": "Piscina",
+    "slippage": "Tolleranza allo slittamento",
+    "poolTrust": "Pool-Trustline",
+    "poolTrustCreate": "viene creato nella stessa transazione",
+    "poolTrustExists": "esiste già",
+    "poolTrustRemove": "verrà rimosso dopo il decollo",
+    "poolTrustKeep": "rimane in vigore",
+    "noteLabel": "Nota",
+    "depositHint": "I limiti di prezzo si basano sul prezzo corrente. Se, al momento dell'ultima firma, il prezzo supera tali limiti, la transazione fallisce (op_bad_price) e l'operazione deve essere ricreata.",
+    "withdrawHint": "Gli importi minimi sono calcolati in base al prezzo corrente. Se, prima della firma definitiva, il prezzo subisce una variazione tale da far scendere gli importi al di sotto di tali minimi, la transazione fallisce (op_under_minimum) e l'ordine deve essere ricreato.",
+    "removeTrustHint": "Il pool Trustline viene rimosso solo se, al momento dell'esecuzione, sussiste esattamente questo stato di condivisione. Se lo stato di condivisione dovesse cambiare prima di allora, l'intera transazione fallisce.",
+    "maxFee": "Tariffa massima",
+    "maxFeeHint": "Per i lavori Multisig, SKM offre una commissione più elevata (almeno dieci volte la commissione base per operazione) poiché non è possibile prevedere il carico di rete al momento dell'invio. La commissione rappresenta un'offerta massima."
+  },
+  "deposit": {
+    "title": "Versare fondi",
+    "riskNote": "Nota: le quote del pool rappresentano una porzione sia di Assets. Se il prezzo di Assets varia rispetto all’altro, anche la composizione della tua quota subirà una variazione (perdita impermanente); inoltre, ti assumi il rischio di prezzo di entrambi i Assets. La commissione dello 0,30% per ogni swap viene versata nel pool.",
+    "inputSide": "Inserisci l'importo per",
+    "amount": "Importo {{asset}}",
+    "currentPrice": "Prezzo attuale del pool",
+    "provide": "Deposito {{asset}}",
+    "expectedShares": "Quote previste del fondo comune",
+    "priceBounds": "Prezzo consentito",
+    "reserveIncrease": "Requisito di riserva aggiuntivo",
+    "emptyPool": "Questo pool non contiene liquidità. Non è possibile depositare fondi (aprire un pool) qui.",
+    "priceChanged": "Il prezzo del pool è cambiato rispetto a quando era stato confermato e ora non rientra più nell'intervallo confermato. Non è stato inviato nulla. Si prega di verificare i nuovi valori.",
+    "status": {
+      "emptyPool": "Questo pool non contiene alcuna liquidità.",
+      "amountTooSmall": "L'importo è troppo basso: le quote della controparte o del pool sarebbero pari a 0, oppure il valore arrotondato non rientrerebbe nei limiti di prezzo.",
+      "priceUnrepresentable": "Con questo slippage, il prezzo del pool non può essere rappresentato come prezzo Stellar (int32-Bruch)."
+    },
+    "provideHint": "Importo massimo",
+    "expectedSharesHint": "Valore approssimativo; potrebbe essere inferiore se il prezzo si muove all'interno dell'intervallo di slippage",
+    "priceBoundsHint": "Se l'importo non rientra in questi limiti, il versamento non andrà a buon fine (op_bad_price)",
+    "priceValue": "{{price}} {{a}} per {{b}}",
+    "priceRange": "da {{min}} a {{max}} {{a}} per {{b}}"
+  },
+  "withdraw": {
+    "title": "Prelevare contanti",
+    "balance": "Le tue quote della piscina",
+    "noShares": "Questo account non detiene alcuna quota in questo pool.",
+    "mode": {
+      "percent": "Percentuale",
+      "shares": "Azioni di società di gestione di piscine"
+    },
+    "percent": "Anteil in %",
+    "shares": "Azioni di società di gestione di piscine",
+    "tooMany": "Sono più quote di fondo di quelle presenti sul conto.",
+    "sharesToWithdraw": "Azioni relative alla piscina da ritirare",
+    "expected": "Previsto: {{asset}}",
+    "minimum": "Almeno {{asset}}",
+    "removeTrust": "Rimuovi successivamente Pool-Trustline. In questo modo verrà liberato 1 XLM dalla riserva minima.",
+    "priceChanged": "Le riserve del montepremi sono cambiate; il pagamento risulterebbe inferiore agli importi minimi confermati. Non è stato inviato nulla. Si prega di verificare i nuovi valori.",
+    "status": {
+      "emptyPool": "Questo pool non contiene alcuna liquidità.",
+      "amountTooSmall": "L'importo è troppo esiguo: il pagamento sarebbe pari a 0.",
+      "exceedsPool": "L'importo supera il totale delle quote del fondo comune."
+    },
+    "minimumHint": "Limite minimo dopo lo slippage; se il prezzo scende al di sotto di questo livello, il prelievo non va a buon fine (op_under_minimum)"
+  },
+  "checks": {
+    "insufficientBalance": "Il saldo disponibile in {{asset}} è insufficiente (al netto delle passività, della riserva minima e delle commissioni).",
+    "insufficientXlmReserve": "Il saldo in XLM non è sufficiente a coprire l'obbligo di riserva aggiuntivo e la commissione.",
+    "insufficientXlmFee": "Il saldo in XLM non è sufficiente a coprire la commissione.",
+    "missingTrustNoBalance": "Non esiste alcun Trustline per {{asset}}, quindi il conto non detiene questo Asset.",
+    "addTrustline": "Aggiungi Trustline per {{asset}}",
+    "authRequiredMissingTrust": "L'emittente di {{asset}} richiede un'autorizzazione (auth_required). Un nuovo Trustline può essere utilizzato solo dopo essere stato approvato dall'emittente; pertanto, non è possibile effettuare un deposito in un unico passaggio.",
+    "notAuthorized": "Il Trustline relativo a {{asset}} non è stato autorizzato dall'emittente.",
+    "clawbackEnabled": "La clausola di recupero è attiva per {{asset}}. L'emittente può recuperare i fondi, compresi i pagamenti provenienti dal pool.",
+    "insufficientShares": "L'account detiene un numero di quote del pool inferiore a quello indicato.",
+    "missingAssetTrust": "Non esiste un Trustline per {{asset}}; il pagamento non può essere accreditato.",
+    "lineFull": "Il Trustline per {{asset}} non dispone di spazio sufficiente fino al limite (op_line_full)."
+  },
+  "units": {
+    "shares": "Azioni di società di gestione di piscine"
   }
 }

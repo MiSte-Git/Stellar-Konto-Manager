@@ -2,7 +2,7 @@
   "title": "Luo tili + multisig",
   "menu": "Luo tili + Multisig",
   "menuHint": "Luo uusi tili ja ota halutessasi käyttöön multisig.",
-  "hint": "Luo uusi tili, aktivoi se ja määritä tarvittaessa multisig.",
+  "hint": "Valitse ensin, haluatko luoda pelkän tilin vai tilin, johon liittyy Multisig. Luo sitten avain, tallenna Secret Key ja aktivoi tili. Tili ei ole olemassa verkossa, ennen kuin se on aktivoitu.",
   "generateKeys": "Luo avain",
   "enableMultisig": "Ota multisig käyttöön",
   "instructions": {
@@ -61,5 +61,85 @@
   "muxedInfo": "M-osoite (M...) luodaan Muxed-tunnuksen avulla. Se viittaa samaan tiliin kuin tavallinen osoite (G...).",
   "muxedIdInvalid": "Muxed ID:n tulee olla kokonaisluku väliltä 0 ja 18,446,744,073,709,551,615.",
   "muxedAddress": "Multipleksoitu osoite",
-  "muxedActivationInfo": "Muxed-osoitteet ovat aliaksia. Niitä ei tarvitse aktivoida erikseen."
+  "muxedActivationInfo": "Muxed-osoitteet ovat aliaksia. Niitä ei tarvitse aktivoida erikseen.",
+  "activation": {
+    "title": "Aktivointi lähetetty ({{network}})",
+    "statusSuccess": "Tili on aktivoitu.",
+    "statusAmbiguous": "Aktivointipyyntö on lähetetty, mutta sen tulos on epäselvä. Tili saattaa jo olla olemassa ja sillä saattaa olla saldoa. Tarkista asia Explorerissa.",
+    "hash": "Tapahtuma",
+    "backupNow": "Tallenna tämän tilin Secret Key nyt. SKM ei tallenna sitä. Ilman sitä menetät pääsyn tiliin ja saldosi.",
+    "otherNetwork": "Valittu verkko on nyt {{current}}; tili on aktivoitu verkossa {{network}}. Tämän tilin seuraavat vaiheet (asetuksen Multisig määrittäminen) ovat lukittuina. Vaihda takaisin verkkoon {{network}}, jolloin voit suorittaa ne loppuun.",
+    "setMultisigNow": "Aseta Multisig nyt",
+    "replaceConfirm": "Näkyvillä oleville avaimille on jo lähetetty aktivointipyyntö. Uudet avaimet korvaavat ne tällä sivulla. Oletko tallentanut Secret Key:n?",
+    "stillUnclear": "Näille avaimille on jo lähetetty aktivointiviesti, mutta tiliä ei vielä näy verkossa. SKM ei lähetä toista aktivointiviestiä. Tarkista osoite Explorerissa ja yritä myöhemmin uudelleen.",
+    "friendbotRejected": "Friendbot hylkäsi aktivoinnin (tila {{status}}). Tiliä ei luotu.",
+    "friendbotUnclear": "Friendbot ei antanut selkeää vastausta (tila {{status}}). Tili saattaa jo olla olemassa. Tarkista asia Explorerista.",
+    "leaveHint": "Niin kauan kuin et napsauta ”Valmis, avain tallennettu” -painiketta, SKM kysyy sinulta ennen kuin poistut sivulta.",
+    "finish": "Valmis, avain tallennettu",
+    "finished": "Valmis. Avaimet on poistettu tältä sivulta.",
+    "friendbotTimeout": "Friendbot ei ole vastannut {{seconds}} sekunnin kuluttua. Syytä ei tiedetä; tili saattaa jo olla olemassa. Tarkista asia Explorerissa."
+  },
+  "backup": {
+    "confirm": "Olen tallentanut näytöllä näkyvän Secret Key -koodin (esimerkiksi paperille tai salasananhallintaohjelmaan). Ilman sitä tili ja saldo menetetään.",
+    "required": "Varmista ensin, että olet varmuuskopioinut Secret Key:n.",
+    "needsReveal": "Näytä ensin Secret Key tai kopioi se; vasta sen jälkeen voit vahvistaa varmuuskopioinnin."
+  },
+  "secretKey": {
+    "copy": "Kopioi",
+    "hide": "Piilota",
+    "show": "Mainokset",
+    "copied": "Secret Key on kopioitu leikepöydälle. Liitä se turvalliseen paikkaan ja tyhjennä sitten leikepöytä.",
+    "copyFailed": "Kopiointi ei ole sallittua. Kirjoita Secret Key käsin."
+  },
+  "leaveGuard": {
+    "confirm": "Näytetylle tilille on lähetetty aktivointikoodi. Jos poistut tältä sivulta, Secret Key ei enää näy. SKM ei tallenna sitä. Ilman varmuuskopiota tilisi ja saldosi menetetään. Haluatko silti poistua?",
+    "confirmKeys": "Tällä sivulla näkyvät luodut avaimet. Jos poistut tältä sivulta, Secret Key ei enää näy. SKM ei tallenna sitä. Jos osoitteella on jo saldo (esim. ulkoisesta maksusta), se menetetään, ellet tee siitä varmuuskopiota. Haluatko silti poistua?"
+  },
+  "keys": {
+    "network": "Luotu kohteelle: {{network}}",
+    "otherNetwork": "Nämä avaimet luotiin kohteelle {{network}}; tällä hetkellä valittuna on {{current}}. Asetukset, joilla Multisig voidaan aktivoida ja määrittää, ovat pois käytöstä. Palaa takaisin kohtaan {{network}} jatkaaksesi tai hylkää avaimet.",
+    "discard": "Hylkää-näppäin",
+    "discardConfirm": "Näytetyt avaimet poistetaan tältä sivulta. SKM ei tallenna niitä. Jos osoitteella on jo saldo, se menetetään, ellei Secret Key-arvoa tallenneta. Haluatko varmasti hävittää avaimet?",
+    "discarded": "Avaimet on poistettu tältä sivulta.",
+    "replaceConfirm": "Uudet avaimet korvaavat kuvassa näkyvät avaimet. SKM ei tallenna niitä. Jos osoitteella on jo saldo, se menetetään, ellet ole varmuuskopioinut Secret Key:tä. Oletko varmuuskopioinut Secret Key:n?",
+    "leaveHint": "Avaimet poistetaan vain valitsemalla ”Hylkää avain” tai ”Valmis, avain tallennettu”. Ennen kuin poistut sivulta, SKM pyytää vahvistusta.",
+    "finishedNotActivated": "Valmis. Avaimet on poistettu tältä sivulta. SKM ei ole aktivoinut tiliä."
+  },
+  "mode": {
+    "title": "Mitä haluaisit luoda?",
+    "account": "Vain tili",
+    "accountHint": "Uusi tili, johon liittyy avainpari. Se, jolla on hallussaan Secret Key, hallitsee tiliä yksin.",
+    "multisig": "Tili, jonka voimassaoloaika on Multisig",
+    "multisigHint": "Uusi tili, johon on lisätty Signers ja Thresholds. Tämän jälkeen tapahtumat edellyttävät useita allekirjoituksia."
+  },
+  "step": {
+    "activateTitle": "Aktivoi tili",
+    "activateMultisigTitle": "Aktivoi tili ja määritä Multisig",
+    "hintTestnet": "Testnet:ssä Friendbot aktivoi tilin testikäyttöön tarkoitetulla XLM:llä.",
+    "hintMainnet": "Mainnet:ssä olemassa oleva tili aktivoi uuden tilin ”Luo tili” -toiminnolla ja siirtää alkusaldon sille. Tätä varten SKM pyytää olemassa olevan tilin Secret Key:ta.",
+    "notActivatedHint": "Ilman aktivointia tiliä ei ole olemassa verkossa. Napsauttamalla ”Valmis, avain tallennettu” poistat avaimet tältä sivulta lähettämättä mitään. Tili voidaan aktivoida myöhemmin pyytämällä jotakuta lähettämään XLM-valuuttaa osoitteeseen Public Key ”Luo tili” -toiminnon avulla."
+  },
+  "multisig": {
+    "noSigners": "Syötä vähintään yksi lisää Signer (G...) ennen kuin määrität Multisig.",
+    "signersInvalid": "Ainakin yksi Signer on virheellinen, on uusi Public Key tai esiintyy kahdesti. Korjaa korostetut kentät.",
+    "signerInvalid": "Virheellinen Stellar-osoite (G…).",
+    "signerOwnKey": "Se on uuden tilin oma Public Key. Syötä toinen Signer.",
+    "signerDuplicate": "Tämä Signer on jo syötetty.",
+    "signerWeightZero": "Paino vähintään 1. Jos paino olisi 0, tätä Signer-muuttujaa ei asetettaisi.",
+    "weightsInvalid": "Ainakin yhdellä Signer-termillä on painoarvo 0. Määritä jokaiselle luettelossa mainitulle Signer-termille painoarvo, joka on vähintään 1."
+  },
+  "activateAccount": "Ota tili käyttöön",
+  "activateAndMultisig": "Ota käyttöön ja määritä Multisig",
+  "finishWarn": {
+    "title": "{{network}}:n aktivointia ei ole vahvistettu",
+    "missing": "Aktivointipyyntö on lähetetty, mutta tiliä ei vielä näy verkossa. Tili voidaan kuitenkin luoda, ja sille voidaan siirtää varoja.",
+    "unknown": "SKM ei pystynyt vahvistamaan tiliä verkossa (Horizon-palvelu ei ollut käytettävissä). Tili saattaa olla olemassa ja sillä saattaa olla saldo.",
+    "ask": "Ilman Secret Key-tunnusta menetät käyttöoikeutesi. Oletko varmistanut, että olet tallentanut sen?",
+    "confirm": "Kyllä, tallenna avain, hylkää avain",
+    "cancel": "Peruuta, säilytä avain"
+  },
+  "funder": {
+    "subtitle": "Secret Key siitä tilistä, josta aktivointi maksetaan (alkusaldo ja maksu). Tarvitaan avain, joka saavuttaa tämän tilin keskivaiheen threshold itsestään. Tallennettuja avaimia ei ole täytetty tähän etukäteen, koska tiliä ei tiedetä etukäteen.",
+    "badAuth": "Maksutili on hylännyt aktivoinnin (tx_bad_auth): Syötetyn avaimen painoarvo ei riitä tälle tilille. Käytä avainta, joka täyttää yksinään keskipitkän säilytysajan vaatimuksen threshold, tai käytä toista tiliä."
+  }
 }

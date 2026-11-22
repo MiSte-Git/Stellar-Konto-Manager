@@ -1,7 +1,10 @@
 {
   "app": {
     "errorBoundary": {
-      "title": "Quelque chose a mal tourné."
+      "title": "Quelque chose a mal tourné.",
+      "keysWarning": "Remarque : si des clés viennent d'être générées pour un nouveau compte et que Secret Key n'a pas encore été enregistré, elles risquent désormais d'être perdues. SKM ne stocke Secret Keys nulle part, même après une erreur. Si l'adresse présente déjà un solde, il n'est plus possible d'y accéder sans un fichier Secret Key enregistré.",
+      "reloadAck": "Je comprends que les clés non enregistrées sont définitivement perdues lorsque la page est actualisée.",
+      "reload": "Actualiser la page"
     }
   },
   "asset": {
@@ -60,7 +63,7 @@
     "paymentsHint": "Vous pouvez filtrer les entrées/sorties dans l'Explorer.",
     "title": "Afficher les informations du compte",
     "identityMode": {
-      "totalBalanceHint": "Il s'agit du solde total du compte G sous-jacent, et non pas uniquement de celui de cette sous-adresse. Les sous-adresses ne disposent pas de soldes distincts."
+      "totalBalanceHint": "Il s'agit du solde total du compte G sous-jacent, et non pas uniquement de celui de cette adresse M. Les adresses M ne disposent pas d'un solde distinct."
     }
   },
   "buildInfo": {
@@ -251,7 +254,8 @@
     "title": "Gestionnaire de comptes Stellar"
   },
   "badges": {
-    "testnet": "Testnet"
+    "testnet": "Testnet",
+    "mainnet": "MAINNET"
   },
   "noIssuerTrustlinesFound": "Aucun trustlines n'a été trouvé pour l'émetteur {{issuer}}.",
   "option": {
@@ -311,7 +315,9 @@
       "scan_tx": "Analyser les transactions",
       "sync": "Synchroniser les paiements…",
       "txFetch": "Chargement des détails de la transaction…",
-      "done": "Terminé"
+      "done": "Terminé",
+      "searchMemos": "Chargement de Memos (page {{page}})…",
+      "searchOps": "Chargement en cours (page {{page}})…"
     },
     "wrongMemos": {
       "failed": "Erreur lors du chargement des paiements : valeur memo incorrecte ou vide."
@@ -452,7 +458,60 @@
       "ambiguousResult": {
         "title": "Statut incertain – ne pas renvoyer",
         "body": "Le serveur n'a pas pu confirmer la transaction de manière univoque (délai dépassé ou erreur serveur). Vérifiez le hash de la transaction dans un explorateur avant de réessayer.",
-        "acknowledge": "Statut vérifié – réactiver l'envoi"
+        "acknowledge": "Statut vérifié – réactiver l'envoi",
+        "bodyBlocked": "La transaction a été envoyée, mais Horizon n'en a pas encore confirmé le résultat. Elle pourrait encore aboutir. Tant qu'Horizon n'aura pas indiqué que la transaction a bien été envoyée, les envois depuis ce compte sur ce réseau resteront bloqués, y compris dans le cadre des paiements groupés.",
+        "batchBody": "Le statut d'un paiement groupé effectué à partir de ce compte n'est pas clair. Tant qu'Horizon n'indique pas que le paiement a bien été envoyé, les envois depuis ce compte sur ce réseau sont bloqués.",
+        "cause": {
+          "network": "Cause : erreur réseau ; aucune réponse de Horizon (par exemple, connexion interrompue ou blocage).",
+          "timeout": "Cause : délai d'attente ; Horizon n'a pas répondu à temps.",
+          "server": "Cause : réponse HTTP {{status}} du serveur sans résultat de transaction.",
+          "unknown": "Cause inconnue : la transmission a été interrompue (par exemple, la page a été actualisée) ou est actuellement en cours dans un autre onglet."
+        },
+        "missing": "L'entrée enregistrée est manquante (par exemple, les données du site web ont été supprimées). SKM utilise les informations de cet onglet, a restauré l'entrée et effectue une vérification auprès d'Horizon.",
+        "sentAt": "Envoyé à {{time}}",
+        "payment": "Paiement : de {{amount}} {{asset}} à {{recipient}}",
+        "action": "Action : {{action}}",
+        "countdown": "Statut incertain. SKM effectuera automatiquement une nouvelle vérification dans {{time}}. D'ici là, les envois depuis ce compte sont bloqués, y compris dans le cadre des paiements groupés.",
+        "unreadable": "L'enregistrement d'une transaction antérieure envoyée depuis ce compte est illisible. Le canal de sortie est ouvert ; l'envoi est bloqué. SKM vérifie auprès d'Horizon si une transaction envoyée à ce moment-là peut encore être reçue.",
+        "resend": "Renvoyer (même transaction)",
+        "resendBusy": "Renvoi…",
+        "resendHint": "Renvoie exactement la même transaction signée (même hachage). Le réseau ne peut l'exécuter qu'une seule fois au maximum. Aucune nouvelle transaction n'est créée.",
+        "resendUnavailable": "Il n'est pas possible de renvoyer la transaction ici : la transaction signée est stockée uniquement dans la mémoire de l'onglet à partir duquel elle a été envoyée (et n'est plus disponible après le rafraîchissement de la page). Veuillez attendre des précisions via Horizon.",
+        "resendAmbiguous": "Le fait de renvoyer le message n'a pas non plus donné lieu à une réponse claire. La situation reste incertaine.",
+        "resendRejected": "Réenvoi refusé : {{detail}}. Cela ne fournit aucune information définitive concernant la première transmission ; le statut reste incertain. SKM se renseigne auprès d'Horizon.",
+        "resolvedApplied": "D'après Horizon, la transaction a été traitée. Le paiement a été effectué ; ne le renvoyez pas.",
+        "resolvedAppliedBatch": "D'après Horizon, le paiement groupé a été traité. Vous pouvez désormais à nouveau effectuer des virements depuis ce compte.",
+        "resolvedNotApplied": "Selon Horizon, la transaction n'a pas été exécutée et ne peut plus être traitée. L'envoi est à nouveau possible.",
+        "resolvedNotAppliedBatch": "Selon Horizon, le paiement groupé n'a pas été traité et ne peut plus être reçu. Il est à nouveau possible d'effectuer des virements à partir de ce compte.",
+        "resolvedPinned": "Le prochain paiement effectué à partir de ce compte reprendra la séquence de l'ancienne transaction, qu'il soit effectué via la fonction « Envoyer un paiement » ou dans le cadre d'un paiement groupé. Dans ce cas, le réseau ne pourra exécuter qu'une seule des deux opérations au maximum.",
+        "resolvedUnreadable": "Selon Horizon, toute transaction envoyée à ce moment-là ne peut plus être reçue. On ignore si elle a bien été reçue : veuillez vérifier l'historique de votre compte avant de la renvoyer.",
+        "browserOnlyHint": "Ce blocage ne s'applique qu'à ce navigateur. SKM ne peut pas bloquer un autre appareil, navigateur ou Wallet associé au même compte. Si le résultat n'est pas clair, ne renvoyez pas de message à cette adresse tant qu'Horizon n'a pas affiché le résultat : sinon, la même action pourrait être effectuée deux fois.",
+        "waitingForLock": "Attendez que la transaction suivante soit traitée dans un autre onglet (paiement groupé ou envoi d'un paiement) …",
+        "blockedReason": {
+          "blocked": "Non envoyé : il existe une transaction en cours dont le statut n'est pas clair sur ce compte. Le blocage ne s'applique qu'à ce navigateur : si le résultat n'est pas clair, ne renvoyez pas la transaction depuis un autre appareil ou depuis un autre Wallet tant que Horizon n'a pas été vérifié.",
+          "pinConsumed": "Non envoyé : la séquence d'une transaction précédente non exécutée pour ce compte ne correspond plus (soit la séquence a déjà été utilisée, soit la séquence du compte est inférieure). Son statut sera revérifié via Horizon ; d'ici là, l'envoi est bloqué.",
+          "badSeq": "Non envoyé : le réseau a rejeté la séquence ; la transaction précédente a probablement été exécutée après tout. Son statut sera à nouveau vérifié via Horizon ; d'ici là, l'envoi est bloqué.",
+          "storageUnavailable": "Non envoyé : le stockage local du navigateur n'est pas accessible en écriture. Sans cela, la protection contre les doubles paiements fait défaut.",
+          "concurrent": "Non envoyé : un autre onglet est en train d'envoyer un message depuis ce compte.",
+          "lockCancelled": "Attente annulée. Non envoyé.",
+          "validityTooLong": "Non envoyé : la durée de validité de la transaction dépasse la limite fixée par la protection contre l'envoi."
+        },
+        "unsignedBlockedReason": {
+          "blocked": "Non créé : il existe une transaction en cours sur ce compte dont le statut n'est pas clair. Tant qu'Horizon n'affiche pas le résultat, ni tâche ni fichier XDR ne sera généré. Le verrouillage s'applique uniquement à ce navigateur : si le résultat n'est pas clair, ne renvoyez pas la requête depuis un autre appareil ou depuis un autre Wallet avant d'avoir vérifié Horizon.",
+          "pinConsumed": "Non créé : la séquence d'une transaction précédente non exécutée pour ce compte ne correspond plus (la séquence a déjà été utilisée ou la séquence du compte est inférieure). Son statut sera revérifié via Horizon ; d'ici là, ni tâche ni fichier XDR ne sera généré.",
+          "storageUnavailable": "Non créé : le stockage local du navigateur n'est pas accessible en écriture. Sans cela, la protection contre les doubles paiements fait défaut.",
+          "concurrent": "Création impossible : un autre onglet est actuellement en train d'envoyer un message depuis ce compte. Veuillez réessayer plus tard.",
+          "lockCancelled": "Attente annulée. Non créée."
+        },
+        "bodyMaybe": "La transaction a peut-être été envoyée (le processus d'envoi a été interrompu ou s'exécute dans un autre onglet). Tant qu'Horizon n'affiche pas la transaction comme envoyée, l'envoi depuis ce compte sur ce réseau est bloqué, même dans le cadre de paiements groupés.",
+        "bodyRecheck": {
+          "pinConsumed": "Selon Horizon, une transaction antérieure effectuée à partir de ce compte n'a pas été exécutée. Son numéro de séquence ne correspond plus à celui du compte (soit le montant a été dépensé, soit la séquence du compte a été mise à jour) ; SKM procède donc à une nouvelle vérification approfondie via Horizon. En attendant, les envois depuis ce compte sur ce réseau sont bloqués, y compris dans le cadre des paiements groupés.",
+          "badSeq": "Le réseau a rejeté la séquence d'une transaction antérieure provenant de ce compte, qui avait été enregistrée comme non exécutée ; il est probable que la transaction ait finalement été exécutée. SKM procède actuellement à une nouvelle vérification via Horizon. En attendant, les transferts de fonds depuis ce compte sur ce réseau sont bloqués, y compris dans le cadre des paiements groupés."
+        },
+        "batchUnreadableBody": "Une entrée du journal de transmission des paiements groupés est illisible. Comme elle ne peut être attribuée à aucun compte, la transmission sur ce réseau est bloquée pour tous les comptes jusqu’à ce que SKM puisse résoudre le problème via Horizon.",
+        "unreadableBatch": "Entrée de paiement groupé illisible : le statut est « en attente ». SKM vérifie auprès d'Horizon si une transaction envoyée à ce moment-là peut encore être reçue.",
+        "resolvedUnreadableFailed": "Selon Horizon, la transaction envoyée à ce moment-là a échoué dans le registre : les frais ont été payés, mais le paiement n'a pas été traité. Il est à nouveau possible d'envoyer des transactions.",
+        "resolvedUnreadableBatch": "Selon Horizon, aucune transaction issue du paiement groupé envoyé à ce moment-là ne peut plus être reçue. On ignore si elle a bien été reçue : veuillez vérifier l'historique du compte de l'expéditeur avant de la renvoyer."
       },
       "memoFederationHint": "Memo récupéré depuis le serveur de fédération – vous pouvez le modifier si nécessaire.",
       "memoMismatch": {
@@ -476,7 +535,15 @@
         "hint": "Ce compte destinataire nécessite un Memo (29 septembre). Sans Memo, le destinataire — par exemple une plateforme d'échange — ne peut pas associer le paiement.",
         "error": "Le compte du destinataire nécessite un Memo (29 septembre). Veuillez saisir le Memo fourni par le destinataire, puis renvoyer le message."
       },
-      "insufficientFeeHint": "Le réseau est actuellement saturé et les frais étaient trop faibles. Réglez les frais sur « Rapide » dans les paramètres et réessayez d'envoyer le message."
+      "insufficientFeeHint": "Le réseau est actuellement saturé et les frais étaient trop faibles. Réglez les frais sur « Rapide » dans les paramètres et réessayez d'envoyer le message.",
+      "sentBefore": "Ce paiement a déjà été effectué depuis ce compte en utilisant les mêmes informations ({{time}}). Ne le renvoyez que si vous en avez l'intention.",
+      "sentBeforeAmbiguous": "Un paiement présentant les mêmes détails et provenant de ce compte a un statut indéterminé ({{time}}). Veuillez d'abord le vérifier dans Explorer.",
+      "networkChanged": {
+        "reset": "Changement de réseau : les données concernaient l'ancien réseau et ont été effacées. Veuillez saisir à nouveau le paiement.",
+        "aborted": "Transaction annulée : le réseau a été changé depuis que le paiement a été préparé. Aucune transaction n'a été envoyée.",
+        "jobOtherNetwork": "Ce travail Multisig appartient à un réseau autre que celui actuellement sélectionné. La signature est désactivée ici ; veuillez vous connecter au réseau approprié à l'aide de la liste des travaux."
+      },
+      "feeBumpHash": "Hash « Fee-Bump » (une autre partie a pris en charge les frais de cette transaction) : {{hash}}"
     }
   },
   "activation": {
@@ -499,23 +566,23 @@
   },
   "muxed": {
     "seo": {
-      "title": "Créer/Gérer des sous-adresses",
+      "title": "Créer/Gérer des adresses M",
       "description": "Créer et gérer des alias muxed account (M...) pour un compte Stellar. Générer des identifiants, ajouter des étiquettes/notes, exporter/importer au format CSV."
     },
-    "title": "Créer/Gérer des sous-adresses",
+    "title": "Créer/Gérer des adresses M",
     "explainer": "Créez des adresses alias (M...) avec un identifiant multiplexé unique pour un compte existant. L'adresse alias pointera toujours vers le même compte.",
     "infoButtonLabel": "Information",
     "info": {
-      "title": "Qu'est-ce qu'une sous-adresse ?",
-      "intro1": "Une sous-adresse combine une adresse de compte standard (adresse G) avec un identifiant multiplexé supplémentaire de 64 bits.",
+      "title": "Qu'est-ce qu'une adresse M (Muxed Account) ?",
+      "intro1": "Une adresse M combine une adresse de compte standard (adresse G) avec un identifiant multiplexé supplémentaire de 64 bits.",
       "intro2": "Techniquement, il s'agit d'un alias qui renvoie toujours vers le même compte de base, mais qui peut être identifié de manière unique grâce à son identifiant.",
       "purposeTitle": "Objectif et avantages",
-      "purposeText": "Les sous-adresses permettent d'identifier de manière unique plusieurs flux de paiement au sein d'une même adresse Stellar. Elles constituent la solution idéale lorsque de nombreux dépôts et retraits transitent par un compte principal partagé, mais que chaque transaction doit être attribuée à une personne, un service ou un projet spécifique.",
-      "examplesTitle": "Exemples – À quoi servent les sous-adresses ?",
+      "purposeText": "Les adresses M permettent d'identifier de manière unique plusieurs flux de paiement au sein d'une même adresse Stellar. Elles constituent la solution idéale lorsque de nombreux dépôts et retraits transitent par un compte principal partagé, mais que chaque transaction doit être attribuée à une personne, un service ou un projet spécifique.",
+      "examplesTitle": "Exemples – À quoi servent les adresses M ?",
       "examples": {
         "ex1": "Paiements aux salariés : chaque employé reçoit son propre Muxed ID afin que les versements de salaire puissent être attribués sans ambiguïté.",
         "ex2": "Exchanges ou plateformes : chaque utilisateur dispose de son propre identifiant Muxed, ce qui permet de comptabiliser automatiquement et correctement les dépôts effectués via un wallet partagé.",
-        "ex3": "Projets ou sous-comptes : une organisation peut affecter des budgets ou des recettes à des projets spécifiques.",
+        "ex3": "Projets ou centres de coûts : une organisation peut affecter des budgets ou des recettes à des projets spécifiques.",
         "ex4": "Attribution par client : une adresse M par client ; l'identifiant correspond à l'identifiant du client – les paiements peuvent être clairement attribués, même sans memo.",
         "ex5": "Services sans memos : distinguer les dépôts lorsque le service ne prend pas en charge memos.",
         "ex6": "Versements/paie : une adresse M par employé/partenaire pour la comptabilité interne et les rapports.",
@@ -524,18 +591,18 @@
         "ex9": "Services multi-tenant : chaque locataire reçoit sa propre adresse M sous le même compte de base."
       },
       "pageTitle": "Ce que cette page fait dans le SKM",
-      "pageDesc": "Cette page permet de gérer les sous-adresses de votre compte Stellar actuellement sélectionné :",
-      "createTitle": "Créer de nouvelles sous-adresses",
+      "pageDesc": "Cette page permet de gérer les adresses M de votre compte Stellar actuellement sélectionné :",
+      "createTitle": "Créer de nouvelles adresses M",
       "createItems": {
         "i1": "Génère de nouvelles adresses Muxed (M...) à partir de votre adresse de base (G...).",
         "i2": "Peut être accompagné d'une étiquette (Nom) et d'une note (par exemple, projet ou objectif)."
       },
       "importTitle": "Importer depuis des fichiers CSV",
       "importItems": {
-        "i1": "Création groupée de sous-adresses, par exemple à partir d'une liste d'employés.",
+        "i1": "Importation en masse d'adresses M, par exemple à partir d'une liste d'employés.",
         "i2": "Lisez les colonnes muxedId, label, note."
       },
-      "exportTitle": "Exporter les sous-adresses existantes",
+      "exportTitle": "Exporter les adresses M existantes",
       "exportItems": {
         "i1": "Exportez toutes les entrées enregistrées au format CSV.",
         "i2": "Champs : basePublicKey, muxedId, muxedAddress, label, note, createdAt."
@@ -551,16 +618,16 @@
         "i2": "Sélection, suppression ainsi que gestion des étiquettes/notes directement possibles."
       },
       "shortTitle": "En bref",
-      "shortText": "Les sous-adresses permettent de gérer votre compte Stellar de manière très précise et de faciliter les opérations de comptabilisation. Elles constituent la solution idéale pour les organisations qui traitent de nombreux paiements via un compte central, mais qui souhaitent néanmoins identifier de manière unique chaque transaction."
+      "shortText": "Les adresses M permettent de bénéficier d'un compte Stellar extrêmement granulaire et facile à gérer, ce qui est idéal pour les organisations qui traitent de nombreux paiements via un compte central tout en souhaitant identifier de manière unique chaque transaction."
     },
     "selectBaseAccount": "Compte de base (adresse G)",
     "selectPlaceholder": "Veuillez sélectionner un compte",
     "baseAccountInfo": "Ce compte reste techniquement le propriétaire. L'adresse multiplexée (M...) ne fait que pointer vers ce compte.",
-    "generateButton": "Créer une sous-adresse",
+    "generateButton": "Créer une adresse M",
     "exportButton": "Exportation",
     "importButton": "Importer",
-    "listTitle": "Sous-adresses existantes",
-    "none": "Aucune sous-adresse n'a été enregistrée.",
+    "listTitle": "Adresses M existantes",
+    "none": "Aucune adresse M n'a été enregistrée.",
     "columns": {
       "id": "ID multiplexé",
       "address": "Adresse multiplexée",
@@ -592,8 +659,8 @@
     },
     "export": {
       "filename": "muxed_accounts.csv",
-      "success": "Les sous-adresses ont été exportées avec succès.",
-      "failed": "Erreur lors de l'exportation des sous-adresses."
+      "success": "Les adresses M ont été exportées avec succès.",
+      "failed": "Erreur lors de l'exportation des adresses M."
     },
     "import": {
       "success": "Importé : {{imported}} • Ignoré : {{skipped}} • Erreurs : {{errors}}.",
@@ -611,7 +678,7 @@
         "tab": "Tablette"
       }
     },
-    "nav": "Sous-adresses",
+    "nav": "Adresses M",
     "error": {
       "noBaseAccount": "Veuillez sélectionner un compte existant.",
       "noId": "Veuillez fournir un Muxed-ID.",
@@ -818,7 +885,9 @@
       "noRedundancy": "En cas de perte d'une seule clé, la valeur élevée de threshold ne peut plus être respectée et le compte ne peut plus être géré (par exemple, pour modifier Signer). Recommandation : choisissez des poids/Signer de manière à ce que la perte d'une seule clé reste gérable.",
       "acknowledge": "Je comprends le risque, mais je souhaite tout de même épargner."
     },
-    "saveIntro": "Pour enregistrer les données, une transaction SetOptions est créée ; celle-ci doit être signée avec la clé Secret Keys de la clé Signer. Choisissez la méthode de signature :"
+    "saveIntro": "Pour enregistrer les données, une transaction SetOptions est créée ; celle-ci doit être signée avec la clé Secret Keys de la clé Signer. Choisissez la méthode de signature :",
+    "networkHint": "Vous modifiez le réseau dans l'en-tête Wallet (case à cocher Testnet).",
+    "networkChanged": "Changement de réseau : vos données ont été effacées et le compte du nouveau réseau a été chargé."
   },
   "navigation": {
     "back": "Retour",
@@ -912,10 +981,10 @@
       "desc": "Une adresse fédérée ressemble à une adresse e-mail. Exemple : nom*domaine.com. Cette adresse courte renvoie à une adresse G régulière. Elle est plus facile à mémoriser."
     },
     "addressMuxed": {
-      "title": "Sous-adresse",
+      "title": "M-Adresse",
       "original": "Muxed Account",
       "short": "Adresse M avec un ID supplémentaire – partage un compte de base.",
-      "desc": "Une sous-adresse (M-adresse, officiellement appelée « Muxed Account ») renvoie à un compte Stellar existant, mais dispose également de son propre numéro (ID). Cela vous permet, par exemple, de distinguer plusieurs personnes ou services sous une même G-adresse. Techniquement, les fonds appartiennent toujours au compte principal."
+      "desc": "Une adresse M (officiellement « Muxed Account ») renvoie à un compte Stellar existant, mais dispose également de son propre numéro (ID). Cela vous permet, par exemple, de distinguer plusieurs personnes ou services relevant d’une même adresse G. Techniquement, les fonds appartiennent toujours au compte principal."
     },
     "multisig": {
       "title": "Multisig",
@@ -1288,5 +1357,15 @@
   },
   "accountGate": {
     "noAccount": "Aucun compte n'a été chargé. Veuillez saisir une adresse Stellar ci-dessus."
+  },
+  "addressKind": {
+    "contractTag": "Contrat",
+    "contractHint": "Adresse du contrat (C ou W) : elle appartient à un contrat intelligent, et non à un compte Stellar classique."
+  },
+  "multisig": {
+    "jobs": {
+      "create_failed": "La tâche Multisig n'a pas pu être créée.",
+      "save_failed_after_submit": "La transaction a peut-être été envoyée, mais le résultat n'a pas pu être enregistré. Le statut de la tâche est « Statut d'envoi indéterminé » ; SKM déterminera le résultat lors de son prochain chargement. Ne renvoyez pas la transaction et ne recréez pas la tâche."
+    }
   }
 }

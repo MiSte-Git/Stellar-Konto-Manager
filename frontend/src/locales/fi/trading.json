@@ -42,7 +42,10 @@
         "toml": "Asset on lueteltu tämän liikkeeseenlaskijan stellar.toml-tiedostossa"
       },
       "duplicateCodeWarning": "Varoitus: Hakusanalla {{codes}} löytyy useita tuloksia eri liikkeeseenlaskijoilta. Pelkkä koodi ei kerro mitään aitoudesta – ainoastaan liikkeeseenlaskijan osoite antaa siitä tietoa. Vertaa tietoja huolellisesti ennen kuin lisäät trustline-merkinnän tai vaihdat kappaleen.",
-      "duplicateCodeBadge": "{{count}} eri liikkeeseenlaskijaa käyttää tätä asset-koodia."
+      "duplicateCodeBadge": "{{count}} eri näytteilleasettajaa käyttää tätä Asset koodia (kirjainkokoa ei huomioida).",
+      "codeVariantWarning": "Huomautus: {{codes}}-koodit eroavat toisistaan ainoastaan isojen ja pienten kirjainten suhteen. Asset-koodissa kirjainkoko on merkitsevä; Assets-koodeja on useita erilaisia.",
+      "codeVariantBadge": "Vaihtoehtoinen kirjoitusasu: Sama koodi esiintyy myös tässä eri isojen ja pienien kirjainten yhdistelmällä. Koodissa Asset otetaan huomioon kirjainkoko; koodista Assets on useita versioita.",
+      "codeVariantBadgeText": "Aa"
     },
     "invalidInput": {
       "codeMissing": "Syötä asset-koodi.",
@@ -192,8 +195,8 @@
       "send": "Lähetät",
       "receive": "Arvioitu vastaanotto",
       "minimum": "Taattu vähimmäismäärä",
-      "source": "Lähde",
-      "destination": "Kohde",
+      "source": "Lähetetty Asset (lähettäjän kanssa)",
+      "destination": "Vastaanotettu Asset (lähettäjän kanssa)",
       "routeRefresh": "Reitti tarkistetaan vielä kerran juuri ennen allekirjoittamista. Jos päivitetty tarjous on alle tässä esitetyn vahvistetun vähimmäismäärän, allekirjoittamista ei jatketa.",
       "continue": "Jatka allekirjoitukseen"
     },
@@ -367,6 +370,89 @@
       "failed": "Tilauskirjaa ei voitu ladata.",
       "quoteAge": "Ikäluokka",
       "disclaimer": "Tämä on vain suuntaa-antava hinta; se ei ole tarjous. Suuremmilla määrillä todellinen hinta voi vaihdella (hintapoikkeama)."
+    },
+    "multisig": {
+      "action": "Kampanja",
+      "actions": {
+        "trustline": "Lisää Trustline: {{asset}}, rajoitus {{limit}}",
+        "swap": "Vaihda: {{amount}} {{source}} vähintään {{min}} {{destination}}:ksi",
+        "trustlineSwap": "Lisää Trustline ja vaihda: {{amount}} {{source}} vähintään {{min}} {{destination}}:ksi",
+        "offer": "Raja-toimeksianto: Myy {{amount}} {{selling}} hintaan {{buying}}, kun hinta on {{price}}",
+        "cancelOffer": "Poista rajahinta-tilaus {{offerId}}"
+      },
+      "swapJobDisabled": "Swap-sopimuksia ei tueta tarkoituksella Multisig-tehtävänä: hinta muuttuu aivan viimeiseen allekirjoitukseen asti, minkä jälkeen tehtävä epäonnistuu. Käytä vaihtoehtoa ”Syötä kaikki allekirjoitukset paikallisesti” tai ”Vie XDR”.",
+      "contextChanged": "Verkko tai tili on muuttunut sen jälkeen, kun vahvistit toiminnon. Tehtävää tai XDR:ää ei luotu, eikä mitään allekirjoitettu. Suorita toiminto uudelleen.",
+      "assetWithIssuer": "{{code}}, myöntäjä {{issuer}}",
+      "noteLabel": "Huomautus",
+      "swapXdrNote": "Swap-tapahtuma voi epäonnistua valuuttakurssin vuoksi aivan lähettämisen hetkeen asti: jos käytettävissä oleva summa on tuolloin pienempi kuin vähimmäissumma (destMin), verkko hylkää tapahtuman.",
+      "summary": {
+        "asset": "Asset",
+        "limit": "Raja",
+        "sendAsset": "Lähde",
+        "sendAmount": "Määrä",
+        "destAsset": "Tavoite",
+        "destMin": "Vähimmäismäärä (destMin)",
+        "selling": "Myynti",
+        "buying": "Osta",
+        "amount": "Määrä",
+        "price": "Hinta",
+        "offerId": "Tarjouksen tunnus"
+      },
+      "busy": "Lähetys on parhaillaan käynnissä. Odota, kunnes se on valmis."
     }
+  },
+  "assetPicker": {
+    "results_one": "{{count}} Token löytyi",
+    "results_other": "{{count}} Tokens löytyi",
+    "resultsWithCode_one": "{{count}} Token löytyi koodista {{code}}",
+    "resultsWithCode_other": "{{count}} Tokens löytyi koodista {{code}}",
+    "sameCodeHint": "Sama koodi ei tarkoita samaa Token-koodia. Token-koodi tunnistetaan yksilöllisesti vain sen koodin ja liikkeeseenlaskijan perusteella. Tarkista liikkeeseenlaskija ennen valintaa.",
+    "caseVariantHint": "Jotkin koodit eroavat toisistaan vain isojen ja pienten kirjainten osalta ({{codes}}). Koodissa Asset kirjainkoko on merkitsevä, joten Assets on eri koodi.",
+    "clickToSelect": "Napsauta tulosta valitaksesi Token.",
+    "issuer": "Liikkeeseenlaskija",
+    "homeDomain": "Etusivu Verkkotunnus",
+    "copyIssuer": "Kopioi liikkeeseenlaskija",
+    "copied": "Kopioitu",
+    "trustlineCount_one": "{{formatted}} Trustline",
+    "trustlineCount_other": "{{formatted}} Trustlines",
+    "trustlineCountUnknown": "Trustlines: —",
+    "trustlineCountTitle": "Tämän Asset:n aikana Trustline:n sisältävien tilien lukumäärä",
+    "selectedMark": "valittu"
+  },
+  "accountTokens": {
+    "modeLabel": "Mistä etsiä",
+    "modeAccount": "Tilinpito",
+    "modeBlockchain": "Lohkoketjussa",
+    "noAccount": "Tiliä ei ole ladattu. Lataa tili yläreunasta tai tee haku lohkoketjusta.",
+    "loading": "Tilin Token-tietoja ladataan …",
+    "filterPlaceholder": "Suodata tililtä Token: Koodi, liikkeeseenlaskija tai CODE:ISSUER",
+    "filterLabel": "Suodata Token tilillä",
+    "hide": {
+      "scam": "StellarExpert-palvelussa on varoitusmerkintä (haitallinen tai vaarallinen)",
+      "zero": "Saldo 0",
+      "noMarket": "XLM:lle ei ole kurssia (ei markkinahintaa)",
+      "pending": "Tarkistetaan edelleen {{count}}-merkintöjä …",
+      "note": "Kohteet piilotetaan vasta, kun tulokset on vahvistettu. Token, joita ei voida vahvistaa, pysyvät näkyvissä. StellarExpert-merkintä on kolmannen osapuolen toimittajan antama huomautus; se ei ole todiste aitoudesta.",
+      "modeLabel": "Suodatin",
+      "modeAll": "Näytä kaikki",
+      "modeHide": "Piilota",
+      "modeOnly": "Näytä vain nämä",
+      "noteOnly": "Näytetään vain ne Token-merkinnät, joiden tulokset on vahvistettu. Token-merkintöjä, joita ei voida vahvistaa, ei ole sisällytetty tähän luetteloon. StellarExpert-merkintä on kolmannen osapuolen viite, eikä se ole todiste aitoudesta."
+    },
+    "count": "{{shown}} ja {{total}} sekä Token",
+    "countHidden": "{{shown}} ja {{total}} sekä Token ja {{hidden}} piilotettuina",
+    "none": "Tällä tilillä ei ole vielä Token:tä. Etsi sellainen lohkoketjusta.",
+    "noMatch": "Suodattimeen ei löydy yhtään Token-merkintää.",
+    "badge": {
+      "scam": "Varoituspäivä StellarExpertissä",
+      "noMarket": "Ei polkua XLM:ään"
+    },
+    "details": "Tiedot",
+    "detailsAria": "Tietoja {{code}}:stä",
+    "trade": "Kauppa",
+    "tradeAria": "Kauppa {{code}}",
+    "countOnly": "{{shown}} ja {{total}} sekä Token täyttävät suodattimen ehdot",
+    "notFound": "Tätä tiliä ei ole olemassa tässä verkostossa. Etsi lohkoketjusta tai valitse toinen tili.",
+    "loadError": "Tilin Token-tietoa ei voitu ladata."
   }
 }

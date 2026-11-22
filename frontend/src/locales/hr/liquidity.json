@@ -3,7 +3,7 @@
   "swapLink": "Pogled na bazen",
   "page": {
     "title": "Likvidnosni bazeni",
-    "intro": "Nativni zvjezdani likvidnosni bazeni (konstantni proizvod, naknada 0,30%). Ovaj prikaz prikazuje samo podatke iz Horizon-a. Uplate i isplate ovdje još nisu dostupne.",
+    "intro": "Nativni zvjezdani likvidnosni bazeni (konstantni proizvod, naknada 0,30%). Prikazani su podaci iz Horizon. Uplate i isplate potpisuju se izravno vašim ključevima; za Multisig račune umjesto toga može se pripremiti Multisig zadatak.",
     "network": "Mreža"
   },
   "source": {
@@ -13,7 +13,7 @@
   "positions": {
     "title": "Moje pozicije",
     "loading": "Učitavanje pozicija …",
-    "empty": "Ovaj račun nema udio u bazenu Trustline.",
+    "empty": "Nema pozicija. Možete položiti sredstva u bazen putem \"Pronađi bazen.\"",
     "loadFailed": "Pozicije se nisu mogle učitati (mrežna ili Horizon greška).",
     "retry": "Ponovno učitaj",
     "pair": "Bazen",
@@ -24,7 +24,8 @@
     "zeroShares": "Trustline bez udjela u bazenu (stanje 0)",
     "poolNotFound": "Bazen {{id}} nije pronađen u Horizonu.",
     "poolLoadFailed": "Podaci za bazen {{id}} nisu mogli biti učitani.",
-    "showDetails": "Pogledajte detalje o bazenu"
+    "showDetails": "Pogledajte detalje o bazenu",
+    "withdraw": "Početak"
   },
   "finder": {
     "title": "Pronađi bazen",
@@ -52,7 +53,8 @@
     "notFoundPair": "Još nema bazena likvidnosti za ovaj Asset par.",
     "notFoundId": "Ne postoji bazen likvidnosti s ovim ID-om bazena.",
     "loadFailed": "Podaci bazena nisu mogli biti učitani (mrežna pogreška ili pogreška Horizon).",
-    "retry": "Pokušaj ponovno"
+    "retry": "Pokušaj ponovno",
+    "emptyPoolId": "Molimo unesite ID bazena."
   },
   "facts": {
     "title": "Činjenice o bazenu",
@@ -66,6 +68,125 @@
     "copied": "Kopirano",
     "emptyPool": "Ovaj bazen trenutno ne sadrži likvidnost (Ukupni udjeli u bazenu: 0).",
     "assetFacts": "Činjenice o {{asset}}",
-    "nativeAsset": "XLM je nativni Asset mreže i nema izdavača."
+    "nativeAsset": "XLM je nativni Asset mreže i nema izdavača.",
+    "assetTrustlines": "Trustlines do {{asset}}",
+    "assetTrustlinesHelp": "Broj računa kojima je dopušteno držati {{asset}}. To uključuje račune s iznosom od 0.",
+    "poolTrustlines": "od kojih u bazenu (udjeli u bazenu)",
+    "poolTrustlinesHelp": "Računi kojima je dopušteno držati udjele u ovom bazenu (pružatelji likvidnosti). Svaki od tih računa također ima Trustline na Tokens bazena. Računi kojima je već isplaćeno i dalje mogu biti uključeni u prebrojavanje.",
+    "trustlinesLoading": "…",
+    "trustlinesUnavailable": "Nije dostupno",
+    "deposit": "Polog",
+    "depositNeedsAccount": "Za uplatu je potreban postojeći račun.",
+    "depositEmptyPool": "Nije moguće položiti sredstva u bazen koji nema likvidnost."
+  },
+  "dialog": {
+    "close": "Zatvori",
+    "loading": "Podaci o računu i bazenu se učitavaju …",
+    "loadFailed": "Podaci računa ili fonda nisu mogli biti učitani.",
+    "poolIdMismatch": "Podaci o bazenu koje je dostavio Horizon ne podudaraju se s ID-om bazena. Ništa nije poslano.",
+    "slippage": "Tolerancija pomaka u % (0,1 do 5)",
+    "slippageRange": "Molimo unesite vrijednost slippagea između 0,1 i 5%, s najviše 2 decimalna mjesta.",
+    "invalidAmount": "Molimo unesite broj veći od 0 s najviše 7 decimalnih mjesta.",
+    "fee": "Mrežna Vila",
+    "review": "Pregled operacija",
+    "operations": "Ove operacije su potpisane:",
+    "legend": "Asset A = {{a}}, Asset B = {{b}} (kanonički redak bazena)",
+    "sign": "Potpiši i pošalji",
+    "back": "Povratak na unos",
+    "checksChanged": "Račun ili bazen su se promijenili od revizije. Molimo ponovno provjerite vrijednosti.",
+    "networkMismatch": "Poslužitelj Horizon nije dio odabrane mreže. Ništa nije poslano.",
+    "success": "Transakcija je uspješno poslana.",
+    "ambiguousTitle": "Status nije jasan – nemojte ponovno slati",
+    "ambiguousBody": "Transakcija nije mogla biti potvrđena (istek vremena ili greška poslužitelja). Račun je zaključan u ovom pregledniku dok Horizon ne prikaže rezultat (pogledajte napomenu). Možete ponovno pokušati tek nakon toga. Nemojte ponovno slati s drugog uređaja ili s drugog Wallet prije nego što je Horizon verificiran.",
+    "feeHint": "Najveći iznos",
+    "signingSummary": "Sažetak"
+  },
+  "background": {
+    "success": "Transakcija u bazenu je uspješno poslana nakon zatvaranja dijaloga.",
+    "failed": "Transakcija s bazenom je propala nakon zatvaranja dijaloga:",
+    "dismiss": "Zatvori bilješku",
+    "context": "Poslano mrežom {{network}} s računa {{account}}.",
+    "jobCreated": "Posao Multisig je stvoren nakon zatvaranja dijaloga.",
+    "jobContext": "Stvara {{network}} u mreži za račun {{account}}, ID posla {{jobId}}."
+  },
+  "job": {
+    "created": "Multisig posao je stvoren. Transakcija će biti poslana čim se prikupi dovoljno potpisa.",
+    "source": "Izvorni račun",
+    "network": "Mreža",
+    "pool": "Bazen",
+    "slippage": "Tolerancija klizanja",
+    "poolTrust": "Bazen-Trustline",
+    "poolTrustCreate": "stvarano je u istoj transakciji",
+    "poolTrustExists": "već postoji",
+    "poolTrustRemove": "bit će uklonjen nakon polijetanja",
+    "poolTrustKeep": "ostaje na snazi",
+    "noteLabel": "Napomena",
+    "depositHint": "Granice cijena temelje se na trenutnoj cijeni. Ako cijena prije nego što se postavi posljednji potpis poraste iznad tih granica, transakcija ne uspijeva (op_bad_price) i posao se mora ponovno kreirati.",
+    "withdrawHint": "Minimalni iznosi temelje se na trenutnoj cijeni. Ako se cijena promijeni prije konačnog potpisivanja tako da iznosi padnu ispod tih minimuma, transakcija ne uspijeva (op_under_minimum) i posao se mora ponovno kreirati.",
+    "removeTrustHint": "Pool Trustline uklanja se samo ako ta točna stanja dijeljenja postoje u trenutku izvršenja. Ako se stanja dijeljenja promijene prije toga, cijela transakcija propada.",
+    "maxFee": "Maksimalna naknada",
+    "maxFeeHint": "Za Multisig poslove SKM nudi višu naknadu (najmanje deset puta veću od osnovne naknade po operaciji) jer se opterećenje mreže u trenutku podnošenja ne može predvidjeti. Naknada je maksimalna ponuda."
+  },
+  "deposit": {
+    "title": "Uplatiti sredstva",
+    "riskNote": "Napomena: udjeli u bazenu predstavljaju dio oba Assets. Ako se cijena Assets promijeni u odnosu na drugu, sastav vašeg udjela također će se promijeniti (impermanentni gubitak); osim toga, snosite rizik cijene oba Assets. Naknada od 0,30 % po zamjeni ulazi u bazen.",
+    "inputSide": "Unesite iznos za",
+    "amount": "Iznos {{asset}}",
+    "currentPrice": "Trenutna cijena bazena",
+    "provide": "Depozit {{asset}}",
+    "expectedShares": "Očekivani udjeli u bazenu",
+    "priceBounds": "Dopuštena cijena",
+    "reserveIncrease": "Dodatni zahtjev za rezerve",
+    "emptyPool": "Ovaj bazen ne sadrži nikakvu likvidnost. Ovdje ne možete položiti sredstva (otvoriti bazen).",
+    "priceChanged": "Cijena fonda promijenila se od kada je potvrđena i sada je izvan potvrđenog raspona. Ništa nije poslano. Molimo provjerite nove vrijednosti.",
+    "status": {
+      "emptyPool": "Ovaj bazen ne sadrži nikakvu likvidnost.",
+      "amountTooSmall": "Iznos je premali: udio protustranke ili pool-a bio bi 0 ili bi zaokružena vrijednost izašla izvan granica cijena.",
+      "priceUnrepresentable": "Cijena pool-a se s ovim slippageom ne može predstaviti kao Stellar cijena (int32-Bruch)."
+    },
+    "provideHint": "Najveći iznos",
+    "expectedSharesHint": "Približna vrijednost; može biti niža ako se cijena pomakne unutar raspona klizanja",
+    "priceBoundsHint": "Ako je iznos izvan ovih granica, depozit će propasti (op_bad_price)",
+    "priceValue": "{{price}} {{a}} po {{b}}",
+    "priceRange": "{{min}} do {{max}} {{a}} po {{b}}"
+  },
+  "withdraw": {
+    "title": "Podizanje gotovine",
+    "balance": "Vaše udjele u bazenu",
+    "noShares": "Ovaj račun nema nijedno udjelo u ovom poolu.",
+    "mode": {
+      "percent": "Postotak",
+      "shares": "Dionice bazena"
+    },
+    "percent": "Udio u %",
+    "shares": "Dionice bazena",
+    "tooMany": "To je više udjela u bazenu nego što račun ima.",
+    "sharesToWithdraw": "Udjeli iz fonda bit će povučeni",
+    "expected": "Očekivano: {{asset}}",
+    "minimum": "Najmanje {{asset}}",
+    "removeTrust": "Uklonite Pool-Trustline nakon toga. Time će se osloboditi 1 XLM u minimalnoj rezervi.",
+    "priceChanged": "Rezervacije fonda su se promijenile; isplata bi bila ispod potvrđenih minimalnih iznosa. Ništa nije poslano. Molimo provjerite nove vrijednosti.",
+    "status": {
+      "emptyPool": "Ovaj bazen ne sadrži nikakvu likvidnost.",
+      "amountTooSmall": "Iznos je premali: isplata bi bila 0.",
+      "exceedsPool": "Iznos premašuje ukupne udjele u bazenu."
+    },
+    "minimumHint": "Donja granica nakon klizanja; ako cijena padne ispod ove razine, povlačenje ne uspijeva (op_under_minimum)"
+  },
+  "checks": {
+    "insufficientBalance": "Dostupni saldo u {{asset}} je nedovoljan (nakon obveza, minimalne rezerve i naknada).",
+    "insufficientXlmReserve": "Saldo u XLM-u nije dovoljan za pokriće dodatnog zahtjeva za rezervu i naknade.",
+    "insufficientXlmFee": "Saldo XLM-a nije dovoljan za pokrivanje naknade.",
+    "missingTrustNoBalance": "Ne postoji Trustline za {{asset}}, pa račun ne drži ovaj Asset.",
+    "addTrustline": "Dodaj Trustline za {{asset}}",
+    "authRequiredMissingTrust": "Izdavatelj {{asset}} zahtijeva autorizaciju (auth_required). Novi Trustline može se koristiti tek nakon što ga izdavatelj odobri; stoga nije moguće izvršiti depozit u jednom koraku.",
+    "notAuthorized": "Trustline za {{asset}} nije ovlastio izdavatelj.",
+    "clawbackEnabled": "Clawback je aktivan za {{asset}}. Izdavatelj može povratiti sredstva, uključujući isplate iz fonda.",
+    "insufficientShares": "Račun ima manje udjela u fondu nego što je navedeno.",
+    "missingAssetTrust": "Ne postoji Trustline za {{asset}}; isplata se ne može pripisati.",
+    "lineFull": "Trustline za {{asset}} nema dovoljno prostora do ograničenja (op_line_full)."
+  },
+  "units": {
+    "shares": "Dionice bazena"
   }
 }

@@ -1,0 +1,133 @@
+{
+  "page": {
+    "title": "Groupfund Deposits",
+    "intro": "Entries in a round via an M-address or a Memo, per sender, and Asset. Viewing and export only; SKM does not pay out any funds.",
+    "network": "Network"
+  },
+  "identifier": {
+    "label": "Characteristics",
+    "muxed": "Muxed ID",
+    "memo": "Memo",
+    "id": "Muxed ID {{id}}",
+    "memoLabel": "Memo of the deposits",
+    "noMuxed": "Load the M-address as the account for the Muxed ID."
+  },
+  "scan": {
+    "start": "Load Round",
+    "refresh": "Reload",
+    "cancel": "Cancel",
+    "aborted": "Scan canceled. The display shows only the area that has been loaded so far.",
+    "failed": "Horizon data could not be loaded: {{detail}}",
+    "scannedAt": "As of: {{time}}",
+    "continue": "Continue scanning"
+  },
+  "summary": {
+    "titleMuxed": "Entries via this M-address",
+    "titleMemo": "Entries with this Memo",
+    "counts_one": "{{count}} Payment, {{senders}} Sender",
+    "counts_other": "{{count}} Payments, {{senders}} Sender",
+    "empty": "There are no entries with this identifier in this round.",
+    "noIdentifier": "Please enter a Memo.",
+    "notBalance": "This is a total based on past transactions; it is not a balance.",
+    "pickRange": "Select a time period.",
+    "atLeast": "at least {{amount}}"
+  },
+  "balance": {
+    "label": "G-Account Balance",
+    "hint": "The available funds are in the G account."
+  },
+  "rounds": {
+    "label": "Round",
+    "current": "Current round, since {{from}}",
+    "past": "{{from}} through {{to}}",
+    "historyStart": "The Beginning of the History",
+    "range": "Custom time period",
+    "from": "From",
+    "to": "Up to (optional)",
+    "applyRange": "Load Time Period",
+    "loadMore": "Load Previous Round"
+  },
+  "corrections": {
+    "title": "Correct Round Boundaries",
+    "buffer": "Buffer in XLM",
+    "bufferHint": "A reset occurs when a transaction nearly completely empties the G-account and the balance of the G-account thereafter is no more than the minimum reserve plus the buffer. If the account is emptied over the course of multiple transactions, each one counts individually; in that case, the limit may need to be set manually.",
+    "bufferInvalid": "Invalid buffer. The default value applies.",
+    "boundaries": "Borders",
+    "noBoundaries": "There is no limit in the loaded area.",
+    "discard": "Discard",
+    "dismissed": "Rejected Boundaries",
+    "restore": "Restore",
+    "candidates": "Outgoing Payments",
+    "setBoundary": "Set as a limit",
+    "manualCount_one": "{{count}} Manual limit saved.",
+    "manualCount_other": "{{count}} Manual limits saved.",
+    "outflow": "Outflow {{amount}}",
+    "balanceAfter": "Balance of the G account after that {{amount}}",
+    "source": {
+      "detected": "recognized",
+      "manual": "manually"
+    },
+    "unknown": "unknown",
+    "hasIncoming": "This transaction contains inputs. They are not part of any round."
+  },
+  "senders": {
+    "gross": "Gross Receipts",
+    "refunds": "Repayments",
+    "net": "Net",
+    "unmarkedOut": "Outputs without labels",
+    "count": "Number",
+    "first": "First Payment",
+    "last": "Last Payment",
+    "txHashes_one": "{{count}} Transaction",
+    "txHashes_other": "{{count}} Transactions",
+    "unmarkedHint": "Outgoing transactions without a flag are payments from the G-account to this sender that do not have a Muxed ID or Memo. They are not offset and are not included in the net amount.",
+    "exchangeHint": "In the StellarExpert Directory, this address is listed with the tag {{tag}}.",
+    "directoryName": "Name in the directory: {{name}}.",
+    "amountUnknown": "Contains an account_merge with an unknown amount. The gross and net amounts are too low.",
+    "atLeast": "at least {{amount}}",
+    "netIncomplete": "{{amount}} (incomplete)"
+  },
+  "directory": {
+    "check": "Check Stock Market Days",
+    "busy": "Tags are being checked …",
+    "progress": "{{done}} checked by {{total}} senders",
+    "testnet": "Stock market tags are only available on the public network.",
+    "rateLimited": "The query limit has likely been reached, or StellarExpert did not respond to the queries. Please try again later.",
+    "unavailable": "The query is currently unavailable. Please try again later."
+  },
+  "notes": {
+    "unsureEffects": "The loaded section contains trades or liquidity pool transactions involving XLM. These transactions affect the balance of the G account but are not included in the reconstruction. Check the rounding limits and correct them manually if necessary.",
+    "historyEnd": "No reset found. The round extends to the beginning of the available history.",
+    "incomplete": "This round has not finished loading. Exporting will be possible only after it has finished loading.",
+    "accountCreated": "The account was created in this round. The initial balance (create_account) does not count as a deposit.",
+    "memoJoinMissing_one": "For the {{count}} payment, the Memo is missing from the Horizon response. It was not assigned.",
+    "memoJoinMissing_other": "For {{count}} payments, the Memo is missing from the Horizon response. They were not assigned.",
+    "roundGone": "The selected round no longer exists. The current round is displayed.",
+    "amountUnknown_one": "The amount is missing for {{count}} account_merge. It is not included in the total.",
+    "amountUnknown_other": "The amount is missing for {{count}} account_merge. It is not included in the total."
+  },
+  "export": {
+    "csv": "Export to CSV",
+    "json": "Export JSON",
+    "hint": "JSON is the preferred format for further processing. In CSV files, Excel can truncate long Muxed IDs."
+  },
+  "header": {
+    "incoming": "Entries for the current round",
+    "balance": "Credit Balance",
+    "loading": "Loading …",
+    "unavailable": "not available",
+    "more": "+{{count}} more"
+  },
+  "card": {
+    "since": "since {{time}}",
+    "sinceHistory": "since the beginning of the loaded history",
+    "unmarkedHint": "Not offset: Payments from the G-account to these senders without a Muxed ID.",
+    "limited": "The round hasn't finished loading yet. You can continue browsing on the Groupfund page.",
+    "failed": "The inputs could not be loaded.",
+    "details": "Details",
+    "baseTitle": "Balance in the Basic Account",
+    "baseShared": "collectively for all M addresses in this account",
+    "baseTotal": "Total"
+  },
+  "notFoundInNetwork": "This account does not exist in {{net}}. Check to see if the correct network is selected."
+}

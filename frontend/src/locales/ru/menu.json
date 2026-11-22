@@ -5,15 +5,15 @@
   "donate": "Пожертвования",
   "feedback": "Отзыв",
   "xlmByMemo": "Поиск транзакций",
-  "muxed": "Управление субадресами",
+  "muxed": "Управление M-адресами",
   "glossary": "Глоссарий",
   "createAccount": "Создать новую учетную запись",
   "multisigEdit": "Управление Multisig",
   "multisigJobs": "Открыть транзакции Multisig",
-  "listAll": "Мои права доступа Token",
-  "compareTrustlines": "Сравнение авторизаций Token",
+  "listAll": "Мой Trustlines",
+  "compareTrustlines": "Сравнить Trustlines",
   "settings": "Настройки",
-  "tokenPurchases": "Token покупки",
+  "tokenPurchases": "Memo-Вклады",
   "learn": "Звездная викторина для начинающих",
   "unknown": "Неизвестный выбор в меню",
   "swap": "Найти и обменять Tokens",
@@ -26,9 +26,10 @@
     "account": "Учётная запись",
     "trade": "Торговля",
     "reports": "Отчеты",
-    "trustlines": "Token-Утверждения",
+    "trustlines": "Trustlines",
     "advanced": "Для опытных пользователей",
     "learn": "Обучение"
   },
-  "receive": "Получить"
+  "receive": "Получить",
+  "groupfund": "Депозиты Groupfund"
 }

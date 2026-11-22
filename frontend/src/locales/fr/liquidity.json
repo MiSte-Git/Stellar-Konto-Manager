@@ -3,7 +3,7 @@
   "swapLink": "Vue sur la piscine",
   "page": {
     "title": "Réserves de liquidités",
-    "intro": "Pools de liquidité natifs de Stellar (produit constant, frais de 0,30 %). Cette vue affiche uniquement les données provenant d'Horizon. Les dépôts et les retraits ne sont pas encore disponibles ici.",
+    "intro": "Pools de liquidité natifs de Stellar (produit constant, frais de 0,30 %). Les données proviennent d'Horizon. Les dépôts et les retraits sont signés directement à l'aide de vos clés ; pour les comptes Multisig, il est possible de préparer une tâche Multisig à la place.",
     "network": "Réseau"
   },
   "source": {
@@ -13,7 +13,7 @@
   "positions": {
     "title": "Mes postes",
     "loading": "Chargement des positions…",
-    "empty": "Ce compte ne détient pas de part du pool de Trustline.",
+    "empty": "Aucune position. Vous pouvez déposer des fonds dans un pool via la rubrique « Trouver un pool ».",
     "loadFailed": "Impossible de charger les positions (erreur réseau ou Horizon).",
     "retry": "Actualiser",
     "pair": "Piscine",
@@ -24,7 +24,8 @@
     "zeroShares": "Trustline sans parts de pool (solde = 0)",
     "poolNotFound": "Le pool {{id}} n'a pas été trouvé dans Horizon.",
     "poolLoadFailed": "Impossible de charger les données du pool {{id}}.",
-    "showDetails": "Voir les détails de la piscine"
+    "showDetails": "Voir les détails de la piscine",
+    "withdraw": "Décollage"
   },
   "finder": {
     "title": "Trouver une piscine",
@@ -52,7 +53,8 @@
     "notFoundPair": "Il n'existe pas encore de réserve de liquidité pour cette paire Asset.",
     "notFoundId": "Il n'existe aucun pool de liquidité portant cet identifiant.",
     "loadFailed": "Impossible de charger les données du pool (erreur réseau ou Horizon).",
-    "retry": "Réessayez"
+    "retry": "Réessayez",
+    "emptyPoolId": "Veuillez saisir un identifiant de pool."
   },
   "facts": {
     "title": "Tout ce qu'il faut savoir sur les piscines",
@@ -66,6 +68,125 @@
     "copied": "Copié",
     "emptyPool": "Ce pool ne contient actuellement aucune liquidité (nombre total de parts du pool : 0).",
     "assetFacts": "Informations sur {{asset}}",
-    "nativeAsset": "Le XLM est la cryptomonnaie native Asset du réseau et n'a pas d'émetteur."
+    "nativeAsset": "Le XLM est la cryptomonnaie native Asset du réseau et n'a pas d'émetteur.",
+    "assetTrustlines": "Trustlines à {{asset}}",
+    "assetTrustlinesHelp": "Nombre de comptes autorisés à détenir {{asset}}. Ce chiffre inclut les comptes dont le solde est égal à 0.",
+    "poolTrustlines": "dont dans le pool (parts du pool)",
+    "poolTrustlinesHelp": "Comptes autorisés à détenir des parts dans ce pool (fournisseurs de liquidité). Chacun de ces comptes est également soumis à une durée de détention Trustline sur la durée de détention Tokens du pool. Les comptes ayant déjà reçu un paiement peuvent tout de même être pris en compte dans le décompte.",
+    "trustlinesLoading": "…",
+    "trustlinesUnavailable": "Indisponible",
+    "deposit": "Acompte",
+    "depositNeedsAccount": "Vous devez disposer d'un compte pour effectuer un dépôt.",
+    "depositEmptyPool": "Il n'est pas possible de déposer des fonds dans un pool qui manque de liquidité."
+  },
+  "dialog": {
+    "close": "Fermer",
+    "loading": "Chargement des données du compte et du pool en cours…",
+    "loadFailed": "Impossible de charger les données du compte ou du pool.",
+    "poolIdMismatch": "Les données de pool fournies par Horizon ne correspondent pas à l'identifiant du pool. Aucune donnée n'a été envoyée.",
+    "slippage": "Tolérance de glissement en % (de 0,1 à 5)",
+    "slippageRange": "Veuillez saisir une valeur de glissement comprise entre 0,1 et 5 %, avec au maximum 2 décimales.",
+    "invalidAmount": "Veuillez saisir un nombre supérieur à 0, comportant au maximum 7 décimales.",
+    "fee": "La fée du réseau",
+    "review": "Opérations de révision",
+    "operations": "Ces opérations sont signées :",
+    "legend": "Asset A = {{a}}, Asset B = {{b}} (ordre canonique du pool)",
+    "sign": "Signer et envoyer",
+    "back": "Retour à la saisie",
+    "checksChanged": "Le compte ou le pool a subi des modifications depuis l'audit. Veuillez vérifier à nouveau les valeurs.",
+    "networkMismatch": "Le serveur Horizon ne fait pas partie du réseau sélectionné. Aucune donnée n'a été envoyée.",
+    "success": "La transaction a été envoyée avec succès.",
+    "ambiguousTitle": "Statut incertain – ne pas renvoyer",
+    "ambiguousBody": "La transaction n'a pas pu être validée (dépassement du délai d'attente ou erreur serveur). Le compte est verrouillé dans ce navigateur jusqu'à ce qu'Horizon affiche le résultat (voir la remarque). Vous ne pourrez réessayer qu'après cela. Ne renvoyez pas la transaction depuis un autre appareil ou depuis un autre Wallet avant que Horizon n'ait été vérifié.",
+    "feeHint": "Montant maximal",
+    "signingSummary": "Résumé"
+  },
+  "background": {
+    "success": "Une transaction de pool a été envoyée avec succès après la fermeture de la boîte de dialogue.",
+    "failed": "Une transaction de pool a échoué après la fermeture de la boîte de dialogue :",
+    "dismiss": "Fermer la note",
+    "context": "Envoyé via le réseau {{network}} depuis le compte {{account}}.",
+    "jobCreated": "Une tâche Multisig a été créée après la fermeture de la boîte de dialogue.",
+    "jobContext": "Crée {{network}} dans le réseau pour le compte {{account}}, ID de tâche {{jobId}}."
+  },
+  "job": {
+    "created": "Tâche Multisig créée. La transaction sera envoyée dès qu'un nombre suffisant de signatures aura été recueilli.",
+    "source": "Compte source",
+    "network": "Réseau",
+    "pool": "Piscine",
+    "slippage": "Tolérance au glissement",
+    "poolTrust": "Pool-Trustline",
+    "poolTrustCreate": "est créé au cours de la même transaction",
+    "poolTrustExists": "existe déjà",
+    "poolTrustRemove": "sera retiré après le décollage",
+    "poolTrustKeep": "reste en vigueur",
+    "noteLabel": "Remarque",
+    "depositHint": "Les limites de prix sont calculées par rapport au prix actuel. Si, au moment où la dernière signature est apposée, le prix dépasse ces limites, la transaction échoue (op_bad_price) et la tâche doit être recréée.",
+    "withdrawHint": "Les montants minimums sont calculés sur la base du prix actuel. Si, avant la signature finale, le prix évolue de telle sorte que les montants tombent en dessous de ces minimums, la transaction échoue (op_under_minimum) et la tâche doit être recréée.",
+    "removeTrustHint": "Le pool Trustline n'est supprimé que si cet état de partage précis existe au moment de l'exécution. Si l'état de partage change avant cela, la transaction échoue dans son intégralité.",
+    "maxFee": "Tarif maximal",
+    "maxFeeHint": "Pour les tâches de type Multisig, SKM propose un tarif plus élevé (au moins dix fois le tarif de base par opération) car la charge du réseau au moment de la soumission est imprévisible. Ce tarif correspond à une enchère maximale."
+  },
+  "deposit": {
+    "title": "Approvisionner son compte",
+    "riskNote": "Remarque : les parts du pool représentent une fraction de Assets. Si le cours de Assets évolue par rapport à l’autre, la composition de votre part changera également (perte impermanente) ; de plus, vous supportez le risque de cours des deux Assets. Les frais de 0,30 % par swap sont versés au pool.",
+    "inputSide": "Entrez le montant pour",
+    "amount": "Montant {{asset}}",
+    "currentPrice": "Cours actuel du pool",
+    "provide": "Dépôt {{asset}}",
+    "expectedShares": "Parts de cagnotte prévues",
+    "priceBounds": "Prix autorisé",
+    "reserveIncrease": "Exigence de réserve supplémentaire",
+    "emptyPool": "Ce pool ne contient aucune liquidité. Vous ne pouvez pas y déposer de fonds (ouvrir un pool).",
+    "priceChanged": "Le prix du pool a changé depuis sa confirmation et se situe désormais en dehors de la fourchette confirmée. Aucune information n'a été envoyée. Veuillez vérifier les nouvelles valeurs.",
+    "status": {
+      "emptyPool": "Ce pool ne contient aucune liquidité.",
+      "amountTooSmall": "Le montant est trop faible : les parts de la contrepartie ou du pool seraient égales à 0, ou la valeur arrondie se situerait en dehors des limites de prix.",
+      "priceUnrepresentable": "Le prix du pool ne peut pas être représenté sous la forme d'un prix Stellar (int32-Bruch) avec ce glissement."
+    },
+    "provideHint": "Montant maximal",
+    "expectedSharesHint": "Valeur approximative ; peut être inférieure si le cours évolue dans la fourchette de glissement",
+    "priceBoundsHint": "Si le montant dépasse ces limites, le dépôt échouera (op_bad_price)",
+    "priceValue": "{{price}} {{a}} par {{b}}",
+    "priceRange": "{{min}} à {{max}} {{a}} par {{b}}"
+  },
+  "withdraw": {
+    "title": "Retirer de l'argent",
+    "balance": "Vos parts de piscine",
+    "noShares": "Ce compte ne détient aucune part dans ce pool.",
+    "mode": {
+      "percent": "Pourcentage",
+      "shares": "Parts de piscine"
+    },
+    "percent": "Part en %",
+    "shares": "Parts de piscine",
+    "tooMany": "Cela représente plus de parts de cagnotte que ce que contient le compte.",
+    "sharesToWithdraw": "Retrait des parts de la cagnotte",
+    "expected": "Prévu : {{asset}}",
+    "minimum": "Au moins {{asset}}",
+    "removeTrust": "Supprimez ensuite Pool-Trustline. Cela permettra de libérer 1 XLM dans la réserve minimale.",
+    "priceChanged": "Les réserves du pool ont changé ; le montant versé serait inférieur aux montants minimums confirmés. Aucun versement n'a été effectué. Veuillez vérifier les nouvelles valeurs.",
+    "status": {
+      "emptyPool": "Ce pool ne contient aucune liquidité.",
+      "amountTooSmall": "Le montant est trop faible : le versement serait de 0.",
+      "exceedsPool": "Ce montant dépasse le total des parts de la cagnotte."
+    },
+    "minimumHint": "Limite inférieure après dérapage ; si le cours passe en dessous de ce niveau, le retrait échoue (op_under_minimum)"
+  },
+  "checks": {
+    "insufficientBalance": "Le solde disponible sur {{asset}} est insuffisant (après déduction des passifs, des réserves obligatoires et des frais).",
+    "insufficientXlmReserve": "Le solde en XLM n'est pas suffisant pour couvrir l'exigence de réserve supplémentaire et les frais.",
+    "insufficientXlmFee": "Le solde en XLM n'est pas suffisant pour couvrir les frais.",
+    "missingTrustNoBalance": "Il n'existe pas de Trustline pour {{asset}} ; par conséquent, le compte ne détient pas ce Asset.",
+    "addTrustline": "Ajouter Trustline pour {{asset}}",
+    "authRequiredMissingTrust": "L'émetteur de {{asset}} exige une autorisation (auth_required). Un nouveau Trustline ne peut être utilisé qu'après avoir été approuvé par l'émetteur ; il n'est donc pas possible d'effectuer un dépôt en une seule étape.",
+    "notAuthorized": "Le Trustline pour {{asset}} n'a pas été autorisé par l'émetteur.",
+    "clawbackEnabled": "La clause de récupération est active pour {{asset}}. L'émetteur peut récupérer des fonds, y compris les versements provenant du pool.",
+    "insufficientShares": "Le compte détient moins de parts de pool que ce qui est indiqué.",
+    "missingAssetTrust": "Il n'existe pas de Trustline pour {{asset}} ; le versement ne peut pas être crédité.",
+    "lineFull": "Le Trustline associé à {{asset}} ne dispose pas d'un espace suffisant jusqu'à la limite (op_line_full)."
+  },
+  "units": {
+    "shares": "Parts de piscine"
   }
 }

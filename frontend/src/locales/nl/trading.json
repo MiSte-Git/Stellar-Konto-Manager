@@ -42,7 +42,10 @@
         "toml": "Asset staat vermeld in het bestand stellar.toml van deze uitgever"
       },
       "duplicateCodeWarning": "Let op: voor {{codes}} zijn er meerdere resultaten met verschillende uitgevers. De code alleen zegt niets over echtheid – alleen het uitgeveradres is doorslaggevend. Vergelijk dit zorgvuldig voordat je een trustline toevoegt of wisselt.",
-      "duplicateCodeBadge": "{{count}} verschillende uitgevers gebruiken deze asset-code."
+      "duplicateCodeBadge": "{{count}} Verschillende exposanten gebruiken deze Asset code (hoofdlettergevoelig).",
+      "codeVariantWarning": "Opmerking: De {{codes}}-codes verschillen alleen wat betreft hoofdletters en kleine letters. De Asset-code is hoofdlettergevoelig; er zijn verschillende Assets-codes.",
+      "codeVariantBadge": "Alternatieve spelling: Dezelfde code komt hier ook voor met een andere hoofdlettergebruik. De code Asset is hoofdlettergevoelig; er zijn verschillende versies van Assets.",
+      "codeVariantBadgeText": "Aa"
     },
     "invalidInput": {
       "codeMissing": "Voer een asset-code in.",
@@ -192,8 +195,8 @@
       "send": "Je stuurt",
       "receive": "Geschatte ontvangst",
       "minimum": "Gegarandeerd minimum",
-      "source": "Bron",
-      "destination": "Bestemming",
+      "source": "Verzonden Asset (met uitgever)",
+      "destination": "Ontvangen Asset (met uitgever)",
       "routeRefresh": "De route wordt vlak voor het ondertekenen nogmaals gecontroleerd. Als de bijgewerkte offerte onder het hier weergegeven bevestigde minimum ligt, wordt het ondertekenen niet voortgezet.",
       "continue": "Ga verder naar de handtekening"
     },
@@ -367,6 +370,89 @@
       "failed": "Het orderboek kon niet worden geladen.",
       "quoteAge": "Leeftijd beoordelen",
       "disclaimer": "Dit is slechts een prijsindicatie; het is geen offerte. Bij grotere bedragen kan de daadwerkelijke prijs afwijken (slippage)."
+    },
+    "multisig": {
+      "action": "Aanbieding",
+      "actions": {
+        "trustline": "Voeg Trustline: {{asset}} toe, limiet {{limit}}",
+        "swap": "Ruil: {{amount}} {{source}} in voor ten minste {{min}} {{destination}}",
+        "trustlineSwap": "Voeg Trustline toe en verwissel: {{amount}} {{source}} voor ten minste {{min}} {{destination}}",
+        "offer": "Limietorder: Verkoop {{amount}} {{selling}} voor {{buying}} tegen een koers van {{price}}",
+        "cancelOffer": "Limitorder {{offerId}} verwijderen"
+      },
+      "swapJobDisabled": "Swaps worden bewust niet ondersteund als een Multisig-taak: de prijs verandert tot op het moment van de laatste handtekening, waarna de taak mislukt. Gebruik ‘Alle handtekeningen lokaal invoeren’ of ‘XDR exporteren’.",
+      "contextChanged": "Het netwerk of account is gewijzigd sinds u de actie hebt bevestigd. Er is geen taak of XDR aangemaakt en er is niets ondertekend. Start de actie opnieuw.",
+      "assetWithIssuer": "{{code}}, Uitgever {{issuer}}",
+      "noteLabel": "Opmerking",
+      "swapXdrNote": "Een swap kan tot op het moment van verzending mislukken vanwege de wisselkoers: als het beschikbare bedrag op dat moment lager is dan het minimumbedrag (destMin), wijst het netwerk de transactie af.",
+      "summary": {
+        "asset": "Asset",
+        "limit": "Limiet",
+        "sendAsset": "Bron",
+        "sendAmount": "Bedrag",
+        "destAsset": "Doelstelling",
+        "destMin": "Minimale hoeveelheid (destMin)",
+        "selling": "Verkoop",
+        "buying": "Aankoop",
+        "amount": "Aantal",
+        "price": "Prijs",
+        "offerId": "Aanbiedings-ID"
+      },
+      "busy": "Er vindt momenteel een overdracht plaats. Wacht alstublieft tot deze is voltooid."
     }
+  },
+  "assetPicker": {
+    "results_one": "{{count}} Token gevonden",
+    "results_other": "{{count}} Tokens gevonden",
+    "resultsWithCode_one": "{{count}} Token aangetroffen in de code {{code}}",
+    "resultsWithCode_other": "{{count}} Tokens aangetroffen in de code {{code}}",
+    "sameCodeHint": "Dezelfde code betekent niet dat het om dezelfde Token gaat. Een Token wordt uitsluitend geïdentificeerd aan de hand van de code en de uitgever. Controleer de uitgever voordat u een keuze maakt.",
+    "caseVariantHint": "Sommige codes verschillen alleen in hoofdletters en kleine letters ({{codes}}). De code Asset is hoofdlettergevoelig, dus Assets is een andere code.",
+    "clickToSelect": "Klik op een resultaat om een Token te selecteren.",
+    "issuer": "Uitgever",
+    "homeDomain": "Startpagina Domein",
+    "copyIssuer": "Uitgever kopiëren",
+    "copied": "Gekopieerd",
+    "trustlineCount_one": "{{formatted}} Trustline",
+    "trustlineCount_other": "{{formatted}} Trustlines",
+    "trustlineCountUnknown": "Trustlines: —",
+    "trustlineCountTitle": "Aantal rekeningen met Trustline voor deze Asset",
+    "selectedMark": "gekozen"
+  },
+  "accountTokens": {
+    "modeLabel": "Waar zoeken",
+    "modeAccount": "In het verslag",
+    "modeBlockchain": "Op de blockchain",
+    "noAccount": "Er is geen account geladen. Laad een account bovenaan of zoek in de blockchain.",
+    "loading": "Token voor de rekening wordt geladen …",
+    "filterPlaceholder": "Filter Token in het account: Code, Emittent of CODE:ISSUER",
+    "filterLabel": "Filter Token in het account",
+    "hide": {
+      "scam": "Met een waarschuwingslabel op StellarExpert (schadelijk of onveilig)",
+      "zero": "Saldo 0",
+      "noMarket": "Geen koers voor XLM (geen marktprijs)",
+      "pending": "Nog steeds bezig met het controleren van {{count}}-vermeldingen …",
+      "note": "Items worden pas verborgen als de resultaten zijn bevestigd. Token die niet kunnen worden geverifieerd, blijven zichtbaar. De vermelding van StellarExpert is een opmerking van een externe aanbieder; het is geen bewijs van authenticiteit.",
+      "modeLabel": "Filter",
+      "modeAll": "Alles weergeven",
+      "modeHide": "Verbergen",
+      "modeOnly": "Alleen deze weergeven",
+      "noteOnly": "Alleen Token-vermeldingen met geverifieerde resultaten worden weergegeven. Token-vermeldingen die niet kunnen worden geverifieerd, zijn hier niet opgenomen. De vermelding van StellarExpert is een verwijzing naar een derde partij en vormt geen bewijs van authenticiteit."
+    },
+    "count": "{{shown}} van {{total}} Token",
+    "countHidden": "{{shown}} van {{total}} Token, {{hidden}} verborgen",
+    "none": "Dit account heeft nog geen Token. Zoek in de blockchain om er een te vinden.",
+    "noMatch": "Er is geen Token die aan het filter voldoet.",
+    "badge": {
+      "scam": "Waarschuwingsdag bij StellarExpert",
+      "noMarket": "Geen route naar XLM"
+    },
+    "details": "Details",
+    "detailsAria": "Details over {{code}}",
+    "trade": "Handel",
+    "tradeAria": "Handel {{code}}",
+    "countOnly": "{{shown}} van {{total}} en Token voldoen aan het filter",
+    "notFound": "Dit account bestaat niet op dit netwerk. Zoek in de blockchain of kies een ander account.",
+    "loadError": "Token voor de rekening kon niet worden geladen."
   }
 }

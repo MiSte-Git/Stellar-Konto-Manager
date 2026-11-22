@@ -54,5 +54,6 @@
   "history": {
     "availableFrom": "Server (Horizon) – History from",
     "hintFullHistory": "Note: The ledger history from the Horizon server only goes back to {{available}}. Only data up to that point is displayed. The selected \"From\" date is therefore limited. For older data, a (usually paid) full-history provider is required (maybe in the future!)."
-  }
+  },
+  "hintNoTrustline": "Finds deposits even without Trustline: The ledger searches for the token name in Memo, not in your Trustlines."
 }

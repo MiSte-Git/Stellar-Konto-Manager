@@ -2,7 +2,7 @@
   "title": "Crea un account + multisig",
   "menu": "Crea un account + Multisig",
   "menuHint": "Crea un nuovo account e, se lo desideri, configura multisig",
-  "hint": "Crea un nuovo account, attivalo e, se lo desideri, configura multisig.",
+  "hint": "Per prima cosa, scegli se vuoi creare solo un account o un account con Multisig. Quindi genera una chiave, salva il Secret Key e attiva l'account. L'account non esiste sulla rete finché non viene attivato.",
   "generateKeys": "Genera chiave",
   "enableMultisig": "Abilita multisig",
   "instructions": {
@@ -61,5 +61,85 @@
   "muxedInfo": "Un indirizzo M (M...) viene creato utilizzando l'ID Muxed. Esso rimanda allo stesso account dell'indirizzo standard (G...).",
   "muxedIdInvalid": "L'ID Muxed deve essere un numero intero compreso tra 0 e 18.446.744.073.709.551.615.",
   "muxedAddress": "Indirizzo muxed",
-  "muxedActivationInfo": "Gli indirizzi muxed sono indirizzi alias. Non hanno bisogno di essere attivati separatamente."
+  "muxedActivationInfo": "Gli indirizzi muxed sono indirizzi alias. Non hanno bisogno di essere attivati separatamente.",
+  "activation": {
+    "title": "Attivazione inviata ({{network}})",
+    "statusSuccess": "L'account è stato attivato.",
+    "statusAmbiguous": "La richiesta di attivazione è stata inviata, ma l'esito non è chiaro. È possibile che l'account esista già e presenti un saldo. Si prega di verificare su Explorer.",
+    "hash": "Transazione",
+    "backupNow": "Salva subito il codice Secret Key relativo a questo account. SKM non lo memorizza. Senza di esso, perderai l'accesso all'account e al tuo saldo.",
+    "otherNetwork": "La rete selezionata è ora {{current}}; l'account è stato attivato su {{network}}. Le operazioni successive relative a questo account (impostazione di Multisig) sono bloccate. Torna a {{network}}, dopodiché potrai completarle.",
+    "setMultisigNow": "Imposta subito Multisig",
+    "replaceConfirm": "È già stata inviata una richiesta di attivazione per le chiavi indicate. Le nuove chiavi le sostituiranno in questa pagina. Hai salvato il Secret Key?",
+    "stillUnclear": "È già stato inviato un messaggio di attivazione per queste chiavi, ma l'account non è ancora visibile sulla rete. SKM non invia un secondo messaggio di attivazione. Controlla l'indirizzo in Explorer e riprova più tardi.",
+    "friendbotRejected": "Friendbot ha rifiutato l'attivazione (stato {{status}}). L'account non è stato creato.",
+    "friendbotUnclear": "Friendbot non ha fornito una risposta chiara (stato {{status}}). L'account potrebbe già esistere. Verifica su Explorer.",
+    "leaveHint": "Finché non clicchi su \"Fatto, chiave salvata\", SKM ti chiederà conferma prima di uscire dalla pagina.",
+    "finish": "Fatto, chiave salvata",
+    "finished": "Completato. Le chiavi sono state rimosse da questa pagina.",
+    "friendbotTimeout": "Friendbot non ha risposto dopo {{seconds}} secondi. Il motivo non è chiaro; è possibile che l'account esista già. Si prega di verificare su Explorer."
+  },
+  "backup": {
+    "confirm": "Ho salvato il codice Secret Key visualizzato (ad esempio, su carta o in un gestore di password). Senza di esso, l'account e il saldo andranno persi.",
+    "required": "Per prima cosa, verifica di aver eseguito il backup di Secret Key.",
+    "needsReveal": "Visualizza prima il file Secret Key oppure copialo; solo allora potrai confermare il backup."
+  },
+  "secretKey": {
+    "copy": "Copia",
+    "hide": "Nascondi",
+    "show": "Pubblicità",
+    "copied": "Secret Key è stato copiato negli appunti. Incollalo in un posto sicuro, quindi svuota gli appunti.",
+    "copyFailed": "Non è consentito copiare. Si prega di scrivere a mano Secret Key."
+  },
+  "leaveGuard": {
+    "confirm": "È stato inviato un codice di attivazione per l'account visualizzato. Se esci da questa pagina, il codice Secret Key non sarà più visibile. SKM non lo salva. Senza un backup, il tuo account e il tuo saldo andranno persi. Vuoi comunque uscire?",
+    "confirmKeys": "Questa pagina mostra le chiavi generate. Se esci da questa pagina, il Secret Key non sarà più visibile. SKM non lo salva. Se l'indirizzo presenta già un saldo (ad esempio, derivante da un pagamento esterno), questo andrà perso a meno che non ne esegui un backup. Vuoi comunque uscire?"
+  },
+  "keys": {
+    "network": "Generato per: {{network}}",
+    "otherNetwork": "Queste chiavi sono state generate per {{network}}; attualmente è selezionato {{current}}. Le opzioni per attivare e impostare Multisig sono disabilitate. Tornare a {{network}} per continuare oppure ignorare le chiavi.",
+    "discard": "Chiave di eliminazione",
+    "discardConfirm": "Le chiavi visualizzate verranno rimosse da questa pagina. SKM non le memorizza. Se l'indirizzo presenta già un saldo, questo andrà perso a meno che non venga salvato Secret Key. Sei sicuro di voler eliminare le chiavi?",
+    "discarded": "Le chiavi sono state rimosse da questa pagina.",
+    "replaceConfirm": "Le nuove chiavi sostituiranno quelle mostrate. SKM non le salva. Se l'indirizzo presenta già un saldo, questo andrà perso a meno che non sia stato eseguito un backup di Secret Key. È stato eseguito un backup di Secret Key?",
+    "leaveHint": "Le chiavi vengono eliminate solo selezionando “Elimina chiave” o “Fatto, chiave salvata”. Prima di uscire dalla pagina, SKM richiede una conferma.",
+    "finishedNotActivated": "Operazione completata. Le chiavi sono state rimosse da questa pagina. SKM non ha attivato l'account."
+  },
+  "mode": {
+    "title": "Cosa vorresti creare?",
+    "account": "Solo account",
+    "accountHint": "Nuovo account con una coppia di chiavi. Chiunque possieda il Secret Key ha il controllo esclusivo sull'account.",
+    "multisig": "Conto con Multisig",
+    "multisigHint": "Nuovo account con Signers e Thresholds aggiuntivi. Da quel momento in poi, le transazioni richiederanno più firme."
+  },
+  "step": {
+    "activateTitle": "Attiva l'account",
+    "activateMultisigTitle": "Attiva l'account e imposta Multisig",
+    "hintTestnet": "In Testnet, Friendbot attiva l'account con XLM di prova.",
+    "hintMainnet": "In Mainnet, un conto esistente attiva il nuovo conto tramite la funzione \"Crea conto\" e vi trasferisce il saldo iniziale. A tal fine, SKM richiede il Secret Key del conto esistente.",
+    "notActivatedHint": "Senza attivazione, l'account non esiste sulla rete. Cliccando su “Fatto, chiave salvata” le chiavi vengono rimosse da questa pagina senza inviare nulla. L'account può essere attivato in un secondo momento chiedendo a qualcuno di inviare XLM a Public Key utilizzando la funzione “Crea account”."
+  },
+  "multisig": {
+    "noSigners": "Inserire almeno un altro Signer (G...) prima di impostare Multisig.",
+    "signersInvalid": "Almeno un Signer non è valido, corrisponde al tuo nuovo Public Key oppure compare due volte. Correggi i campi evidenziati.",
+    "signerInvalid": "Indirizzo Stellar non valido (G…).",
+    "signerOwnKey": "Questo è il valore Public Key relativo al nuovo account stesso. Inserisci un altro valore Signer.",
+    "signerDuplicate": "Questo Signer è già stato inserito.",
+    "signerWeightZero": "Peso pari ad almeno 1. Se il peso fosse 0, questo Signer non verrebbe impostato.",
+    "weightsInvalid": "Almeno un Signer ha un peso pari a 0. Assegna un peso pari ad almeno 1 a ciascun Signer elencato."
+  },
+  "activateAccount": "Attiva l'account",
+  "activateAndMultisig": "Abilita e imposta Multisig",
+  "finishWarn": {
+    "title": "L'attivazione in {{network}} non è stata confermata",
+    "missing": "È stata inviata una richiesta di attivazione, ma l'account non è ancora visibile sulla rete. È comunque possibile crearlo e ricevere fondi.",
+    "unknown": "SKM non è riuscita a verificare il conto online (Horizon non era disponibile). È possibile che il conto esista e che presenti un saldo.",
+    "ask": "Senza il file Secret Key, perderai l'accesso. Ti sei assicurato di salvarlo?",
+    "confirm": "Sì, salva chiave, elimina chiave",
+    "cancel": "Annulla, conserva la chiave"
+  },
+  "funder": {
+    "subtitle": "Secret Key del conto che copre i costi di attivazione (saldo iniziale e commissione). È necessaria una chiave che raggiunga autonomamente il termine medio threshold di questo conto. Le chiavi salvate non vengono precompilate in questa sezione poiché il conto non è noto in anticipo.",
+    "badAuth": "L'account pagante ha rifiutato l'attivazione (tx_bad_auth): il peso della chiave inserita è insufficiente per questo account. Utilizza una chiave che soddisfi da sola il termine di conservazione medio threshold oppure utilizza un account diverso."
+  }
 }

@@ -2,7 +2,7 @@
   "title": "Account aanmaken + multisig",
   "menu": "Account aanmaken + Multisig",
   "menuHint": "Maak een nieuw account aan en stel optioneel multisig in.",
-  "hint": "Maak een nieuw account aan, activeer het en configureer eventueel multisig.",
+  "hint": "Kies eerst of je alleen een account wilt aanmaken of een account met Multisig. Genereer vervolgens een sleutel, sla de Secret Key op en activeer het account. Het account bestaat pas op het netwerk zodra het is geactiveerd.",
   "generateKeys": "Sleutel genereren",
   "enableMultisig": "Schakel multisig in",
   "instructions": {
@@ -61,5 +61,85 @@
   "muxedInfo": "Een M-adres (M...) wordt aangemaakt met behulp van de Muxed ID. Het verwijst naar hetzelfde account als het gewone adres (G...).",
   "muxedIdInvalid": "De Muxed ID moet een geheel getal zijn tussen 0 en 18.446.744.073.709.551.615.",
   "muxedAddress": "Gemuxeerd adres",
-  "muxedActivationInfo": "Muxed-adressen zijn alias-adressen. Ze hoeven niet afzonderlijk te worden geactiveerd."
+  "muxedActivationInfo": "Muxed-adressen zijn alias-adressen. Ze hoeven niet afzonderlijk te worden geactiveerd.",
+  "activation": {
+    "title": "Activering verzonden ({{network}})",
+    "statusSuccess": "Het account is geactiveerd.",
+    "statusAmbiguous": "Het activeringsverzoek is verzonden, maar de uitkomst is onduidelijk. Het account bestaat mogelijk al en heeft mogelijk een saldo. Controleer dit alstublieft in Explorer.",
+    "hash": "Transactie",
+    "backupNow": "Sla de Secret Key voor dit account nu op. SKM slaat deze niet op. Zonder deze code verlies je de toegang tot het account en je saldo.",
+    "otherNetwork": "Het geselecteerde netwerk is nu {{current}}; het account is geactiveerd op {{network}}. Verdere stappen voor dit account (het instellen van Multisig) zijn geblokkeerd. Schakel terug naar {{network}}, waarna je deze stappen kunt voltooien.",
+    "setMultisigNow": "Stel nu Multisig in",
+    "replaceConfirm": "Er is al een activeringsverzoek verzonden voor de weergegeven sleutels. Deze zullen op deze pagina worden vervangen door nieuwe sleutels. Heb je de Secret Key opgeslagen?",
+    "stillUnclear": "Er is al een activeringsbericht voor deze sleutels verzonden, maar het account is nog niet zichtbaar op het netwerk. SKM verstuurt geen tweede activeringsbericht. Controleer het adres in Verkenner en probeer het later nog eens.",
+    "friendbotRejected": "Friendbot heeft de activering afgewezen (status {{status}}). Het account is niet aangemaakt.",
+    "friendbotUnclear": "Friendbot heeft geen duidelijk antwoord gegeven (status {{status}}). Het account bestaat mogelijk al. Controleer dit in Explorer.",
+    "leaveHint": "Zolang je niet op \"Klaar, sleutel opgeslagen\" klikt, zal SKM je hierom vragen voordat je de pagina verlaat.",
+    "finish": "Klaar, sleutel opgeslagen",
+    "finished": "Voltooid. De sleutels zijn van deze pagina verwijderd.",
+    "friendbotTimeout": "Friendbot heeft na {{seconds}} seconden nog niet gereageerd. De reden hiervoor is onduidelijk; het account bestaat mogelijk al. Controleer dit in Explorer."
+  },
+  "backup": {
+    "confirm": "Ik heb de weergegeven Secret Key opgeslagen (bijvoorbeeld op papier of in een wachtwoordbeheerder). Zonder deze code gaan het account en het saldo verloren.",
+    "required": "Controleer eerst of je een back-up hebt gemaakt van Secret Key.",
+    "needsReveal": "Geef eerst Secret Key weer of kopieer het; pas daarna kun je de back-up bevestigen."
+  },
+  "secretKey": {
+    "copy": "Kopiëren",
+    "hide": "Verbergen",
+    "show": "Advertenties",
+    "copied": "Secret Key is naar het klembord gekopieerd. Plak het op een veilige plek en wis vervolgens het klembord.",
+    "copyFailed": "Kopiëren is niet toegestaan. Schrijf Secret Key alstublieft met de hand op."
+  },
+  "leaveGuard": {
+    "confirm": "Er is een activeringscode verzonden voor het weergegeven account. Als u deze pagina verlaat, zal de Secret Key niet langer zichtbaar zijn. SKM slaat deze code niet op. Zonder back-up gaan uw account en saldo verloren. Wilt u toch doorgaan?",
+    "confirmKeys": "Op deze pagina worden gegenereerde sleutels weergegeven. Als je deze pagina verlaat, is de Secret Key niet meer zichtbaar. SKM slaat deze niet op. Als het adres al een saldo heeft (bijvoorbeeld afkomstig van een externe betaling), gaat dit verloren tenzij je er een back-up van maakt. Wil je toch doorgaan?"
+  },
+  "keys": {
+    "network": "Aangemaakt voor: {{network}}",
+    "otherNetwork": "Deze sleutels zijn gegenereerd voor {{network}}; momenteel is {{current}} geselecteerd. De opties om Multisig te activeren en in te stellen zijn uitgeschakeld. Schakel terug naar {{network}} om door te gaan, of verwijder de sleutels.",
+    "discard": "Sleutel verwijderen",
+    "discardConfirm": "De weergegeven sleutels worden van deze pagina verwijderd. SKM slaat ze niet op. Als het adres al een saldo heeft, gaat dit verloren, tenzij Secret Key wordt opgeslagen. Weet u zeker dat u de sleutels wilt verwijderen?",
+    "discarded": "De sleutels zijn van deze pagina verwijderd.",
+    "replaceConfirm": "De weergegeven sleutels worden vervangen door nieuwe sleutels. SKM slaat deze niet op. Als het adres al een saldo heeft, gaat dit verloren, tenzij je een back-up hebt gemaakt van Secret Key. Heb je een back-up gemaakt van Secret Key?",
+    "leaveHint": "De sleutels worden pas verwijderd als u ‘Sleutel verwijderen’ of ‘Klaar, sleutel opgeslagen’ selecteert. Voordat u de pagina verlaat, vraagt SKM om bevestiging.",
+    "finishedNotActivated": "Voltooid. De sleutels zijn van deze pagina verwijderd. SKM heeft het account nog niet geactiveerd."
+  },
+  "mode": {
+    "title": "Wat zou je graag willen maken?",
+    "account": "Alleen account",
+    "accountHint": "Nieuw account met een sleutelpaar. Degene die in het bezit is van de Secret Key heeft de exclusieve zeggenschap over het account.",
+    "multisig": "Rekening met Multisig",
+    "multisigHint": "Nieuw account met de extra velden Signers en Thresholds. Vanaf dat moment zijn voor transacties meerdere handtekeningen vereist."
+  },
+  "step": {
+    "activateTitle": "Account activeren",
+    "activateMultisigTitle": "Activeer het account en stel Multisig in",
+    "hintTestnet": "In Testnet activeert Friendbot het account met test-XLM.",
+    "hintMainnet": "In Mainnet activeert een bestaande rekening de nieuwe rekening via \"Rekening aanmaken\" en maakt het beginsaldo daarop over. Hiervoor vraagt SKM de Secret Key van de bestaande rekening op.",
+    "notActivatedHint": "Zonder activering bestaat het account niet op het netwerk. Als je op ‘Klaar, sleutel opgeslagen’ klikt, worden de sleutels van deze pagina verwijderd zonder dat er iets wordt verzonden. Het account kan later worden geactiveerd door iemand XLM naar Public Key te laten sturen via de functie ‘Account aanmaken’."
+  },
+  "multisig": {
+    "noSigners": "Voer nog minstens één Signer (G...) in voordat u Multisig instelt.",
+    "signersInvalid": "Ten minste één Signer is ongeldig, is je nieuwe Public Key of komt twee keer voor. Corrigeer de gemarkeerde velden.",
+    "signerInvalid": "Ongeldig Stellar-adres (G…).",
+    "signerOwnKey": "Dat is de Public Key voor de nieuwe rekening zelf. Voer nog een Signer in.",
+    "signerDuplicate": "Deze Signer is al ingevoerd.",
+    "signerWeightZero": "Gewicht minimaal 1. Als het gewicht 0 zou zijn, zou deze Signer niet worden ingesteld.",
+    "weightsInvalid": "Ten minste één Signer heeft een gewicht van 0. Wijs aan elke genoemde Signer een gewicht van ten minste 1 toe."
+  },
+  "activateAccount": "Account activeren",
+  "activateAndMultisig": "Schakel Multisig in en stel het in",
+  "finishWarn": {
+    "title": "De activering in {{network}} is niet bevestigd",
+    "missing": "Er is een activeringsverzoek verzonden, maar het account is nog niet zichtbaar op het netwerk. Het kan nog steeds worden aangemaakt en er kan geld op worden gestort.",
+    "unknown": "SKM kon de rekening niet online verifiëren (Horizon was niet beschikbaar). Het is mogelijk dat de rekening wel bestaat en een saldo heeft.",
+    "ask": "Zonder de Secret Key verlies je de toegang. Heb je het wel opgeslagen?",
+    "confirm": "Ja, toets opslaan, toets negeren",
+    "cancel": "Annuleren, sleutel behouden"
+  },
+  "funder": {
+    "subtitle": "Secret Key van de rekening waarmee de activering wordt betaald (beginsaldo en kosten). Er is een sleutel nodig die op eigen kracht de middelste threshold van deze rekening bereikt. Opgeslagen sleutels worden hier niet automatisch ingevuld, omdat de rekening niet van tevoren bekend is.",
+    "badAuth": "De betalende rekening heeft de activering geweigerd (tx_bad_auth): het gewicht van de ingevoerde sleutel is onvoldoende voor deze rekening. Gebruik een sleutel die op zichzelf voldoet aan de gemiddelde threshold, of gebruik een andere rekening."
+  }
 }

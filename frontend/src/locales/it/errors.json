@@ -60,11 +60,36 @@
         "invalidConfig": "La configurazione prevista per signers e thresholds non può essere firmata. Si prega di verificare i pesi e thresholds.",
         "trustlines": {
           "invalidInput": "Si prega di controllare il codice dell'asset, l'emittente e il limite. Almeno uno dei campi non è valido."
-        }
+        },
+        "lowReserve": "Salvataggio non effettuato: il conto non dispone di XLM sufficienti. Ogni Signer aggiuntivo vincola 0,5 XLM in riserva. Ricaricare il conto e riprovare a salvare (op_low_reserve)."
       },
       "trustlines": {
         "invalidInput": "Input non valido"
-      }
+      },
+      "loadTimeout": "Non è stato inviato nulla: Horizon non ha risposto in tempo durante il caricamento. Riprova.",
+      "destinationUnreachable": "Nulla inviato: impossibile caricare il conto di destinazione; Horizon non ha risposto. Non è quindi chiaro se sia attivato. Riprovare.",
+      "memoCheck": {
+        "unreachable": "Nessun messaggio inviato: non è stato possibile verificare che il destinatario soddisfacesse il requisito Memo (SEP-29) poiché Horizon non ha risposto. Riprovare."
+      },
+      "liquidity": {
+        "invalidInput": "Le informazioni relative alla transazione in pool sono incomplete o non valide.",
+        "removeTrustPartial": "Il pool Trustline può essere rimosso solo se tutte le quote del pool sono state ritirate.",
+        "alreadySent": "Questa transazione è già stata inviata nell'ambito di questo processo; è stata impedita una seconda trasmissione.",
+        "op_underfunded": "I fondi disponibili per il funzionamento di questa piscina non sono sufficienti (op_underfunded).",
+        "op_bad_price": "Al momento dell'esecuzione, il prezzo del pool non rientrava nei limiti di prezzo confermati (op_bad_price).",
+        "op_line_full": "Un Trustline non dispone di spazio sufficiente per l'importo (op_line_full).",
+        "op_no_trust": "Manca un Trustline obbligatorio (op_no_trust).",
+        "op_not_authorized": "Un Trustline non è autorizzato dall'emittente (op_not_authorized).",
+        "op_low_reserve": "Il saldo in XLM non è sufficiente a coprire il requisito di riserva aggiuntivo (op_low_reserve).",
+        "op_cannot_delete": "Il Trustline non può essere rimosso finché è ancora in uso o ha una durata residua (CHANGE_TRUST_CANNOT_DELETE).",
+        "op_under_minimum": "Il pagamento sarebbe inferiore agli importi minimi confermati (op_under_minimum).",
+        "op_pool_full": "Il pool non è più in grado di contenere tale quantità (op_pool_full).",
+        "op_malformed": "L'operazione di pool è configurata in modo errato (op_malformed).",
+        "op_trust_line_missing": "Per il pool Trustline, manca il Trustline di uno dei due Assets (op_trust_line_missing).",
+        "op_not_aut_maintain_liabilities": "Un Asset-Trustline non dispone dell'autorizzazione necessaria per creare il pool Trustline (op_not_aut_maintain_liabilities).",
+        "op_trustline_frozen": "Un Trustline necessario per questa operazione del pool è stato congelato (op_trustline_frozen)."
+      },
+      "sessionLocked": "La sessione è stata bloccata dopo che hai confermato l'operazione. Non è stato inviato nulla. Prova a ripetere l'operazione."
     }
   },
   "sync": {
@@ -91,5 +116,7 @@
   },
   "backendConnectError": "Connessione al backend fallita: {{url}}",
   "rateLimited": "Limite di velocità di Horizon superato. Attendere alcuni secondi e riprovare.",
-  "unknown": "Errore sconosciuto"
+  "unknown": "Errore sconosciuto",
+  "accountOnlyOnTestnet": "In base alla cronologia del tuo account, questo account esiste solo in Testnet.",
+  "switchToTestnet": "Vai a Testnet"
 }

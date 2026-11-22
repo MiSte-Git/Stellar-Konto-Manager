@@ -69,5 +69,12 @@
   "muxedInfo": "An M-address (M...) is created using the Muxed ID. It points to the same account as the regular address (G...).",
   "muxedIdInvalid": "The Muxed-ID must be an integer between 0 and 18,446,744,073,709,551,615.",
   "muxedAddress": "Muxed address",
-  "muxedActivationInfo": "Muxed addresses are alias addresses. They do not need to be activated separately."
+  "muxedActivationInfo": "Muxed addresses are alias addresses. They do not need to be activated separately.",
+  "networkChanged": {
+    "reset": "Network changed: The generated keys and your entries have been discarded. Generate new keys for this network.",
+    "funderAborted": "Aborted: The network has changed since you started the process. Nothing was sent.",
+    "stoppedAfterPartial": "Aborted: The network was switched. Transactions that had already been sent remain intact; no further transactions were sent.",
+    "keptActivated": "Network changed: An activation request has already been sent to {{network}} for the generated account. The key and address remain the same. Save Secret Key now.",
+    "keptKeys": "Network changed: The generated keys belong to {{network}} and remain in place. Activating and setting Multisig are disabled as long as {{current}} is selected. Switch back to {{network}} or discard the keys."
+  }
 }

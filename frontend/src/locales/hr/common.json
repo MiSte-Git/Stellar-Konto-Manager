@@ -1,7 +1,10 @@
 {
   "app": {
     "errorBoundary": {
-      "title": "Nešto je pošlo po zlu."
+      "title": "Nešto je pošlo po zlu.",
+      "keysWarning": "Napomena: Ako su ključevi upravo generirani za novi račun i Secret Key još nije spremljen, mogu se sada izgubiti. SKM nigdje ne pohranjuje Secret Keys, čak ni nakon pogreške. Ako adresa već ima stanje, na nju se više ne može pristupiti bez spremljenog Secret Key.",
+      "reloadAck": "Razumijem da se nepohranjeni ključevi trajno gube kada se stranica ponovno učita.",
+      "reload": "Osvježi stranicu"
     }
   },
   "asset": {
@@ -60,7 +63,7 @@
     "paymentsHint": "Možete filtrirati ulaze/izlaze u Exploreru.",
     "title": "Prikaži podatke o računu",
     "identityMode": {
-      "totalBalanceHint": "Ovo je ukupan saldo temeljnog G računa, a ne samo saldo ove podadrese. Podadrese nemaju vlastite zasebne salde."
+      "totalBalanceHint": "Ovo je ukupan saldo temeljnog G računa, a ne samo saldo ove M adrese. M adrese nemaju vlastiti zasebni saldo."
     }
   },
   "buildInfo": {
@@ -251,7 +254,8 @@
     "title": "Izvanredan voditelj računa"
   },
   "badges": {
-    "testnet": "Testnet"
+    "testnet": "Testnet",
+    "mainnet": "MAINNET"
   },
   "noIssuerTrustlinesFound": "Nije pronađen trustlines za izdavatelja {{issuer}}.",
   "option": {
@@ -311,7 +315,9 @@
       "scan_tx": "Skeniraj transakcije",
       "sync": "Sinkroniziraj plaćanja…",
       "txFetch": "Učitavam podatke o transakcijama…",
-      "done": "Gotovo"
+      "done": "Gotovo",
+      "searchMemos": "Učitavanje Memos (stranica {{page}})…",
+      "searchOps": "Učitavanje operacija (stranica {{page}})…"
     },
     "wrongMemos": {
       "failed": "Greška pri učitavanju uplata s netočnim/praznim memo."
@@ -452,7 +458,60 @@
       "ambiguousResult": {
         "title": "Status nejasan – ne šaljite ponovno",
         "body": "Poslužitelj nije mogao jednoznačno potvrditi transakciju (istek vremena ili greška poslužitelja). Provjerite hash transakcije u exploreru prije nego što pokušate ponovno.",
-        "acknowledge": "Status provjeren – ponovno omogući slanje"
+        "acknowledge": "Status provjeren – ponovno omogući slanje",
+        "bodyBlocked": "Transakcija je poslana, ali Horizon nije potvrdio ishod. Ipak bi mogla biti izvršena. Dok Horizon ne pokaže da je transakcija poslana, slanje s ovog računa na ovoj mreži je blokirano, uključujući i masovna plaćanja.",
+        "batchBody": "Status grupne uplate s ovog računa nije jasan. Dok Horizon ne potvrdi da je uplata poslana, slanje s ovog računa na ovoj mreži je blokirano.",
+        "cause": {
+          "network": "Uzrok: greška u mreži; nema odgovora od Horizon (npr. prekinuta veza ili blokator).",
+          "timeout": "Uzrok: prekoračenje vremena; Horizon nije odgovorio na vrijeme.",
+          "server": "Uzrok: HTTP odgovor poslužitelja {{status}} bez rezultata transakcije.",
+          "unknown": "Uzrok nepoznat: prijenos je prekinut (npr. stranica je ponovno učitana) ili se trenutno odvija u drugoj kartici."
+        },
+        "missing": "Sačuvani unos nedostaje (npr. podaci web-stranice su izbrisani). SKM koristi informacije iz ovog kartica, obnavlja unos i provjerava s Horizonom.",
+        "sentAt": "Poslano u {{time}}",
+        "payment": "Plaćanje: {{amount}} {{asset}} do {{recipient}}",
+        "action": "Akcija: {{action}}",
+        "countdown": "Status je nejasan. SKM automatski ponovno provjerava u {{time}}. Do tada je slanje s ovog računa blokirano, uključujući i masovna plaćanja.",
+        "unreadable": "Pohranjeni zapis prethodne transakcije poslane s ovog računa je nečitljiv. Izlaz je otvoren; slanje je blokirano. SKM provjerava kod Horizona može li se transakcija poslana u to vrijeme još uvijek primiti.",
+        "resend": "Ponovno pošalji (ista transakcija)",
+        "resendBusy": "Ponovno slanje …",
+        "resendHint": "Pošalje potpuno istu potpisanu transakciju (isti hash) ponovno. Mreža je može izvršiti najviše jednom. Nova transakcija se ne stvara.",
+        "resendUnavailable": "Ovdje nije moguće ponovno poslati: Potpisana transakcija pohranjena je samo u memoriji kartice s koje je poslana (i više nije dostupna nakon ponovnog učitavanja). Molimo pričekajte pojašnjenje putem Horizona.",
+        "resendAmbiguous": "Ponovno slanje poruke također nije dalo jasan odgovor. Status ostaje nejasan.",
+        "resendRejected": "Ponovno slanje odbijeno: {{detail}}. Ovo ne pruža nikakve konačne informacije o prvom prijenosu; status ostaje nejasan. SKM provjerava s Horizonom.",
+        "resolvedApplied": "Prema Horizonu, transakcija je obrađena. Plaćanje je poslano; nemojte ga ponovno slati.",
+        "resolvedAppliedBatch": "Prema Horizonu, masovna uplata je obrađena. Sada možete ponovno slati novac s ovog računa.",
+        "resolvedNotApplied": "Prema Horizonu, transakcija nije izvršena i više se ne može obraditi. Slanje je ponovno moguće.",
+        "resolvedNotAppliedBatch": "Prema Horizonu, masovna uplata nije obrađena i više se ne može primiti. Slanje uplata s ovog računa ponovno je moguće.",
+        "resolvedPinned": "Sljedeća uplata s ovog računa koristit će redoslijed stare transakcije, bez obzira na to je li izvršena putem \"Pošalji uplatu\" ili masovne uplate. U tom slučaju mreža može izvršiti najviše jednu od te dvije.",
+        "resolvedUnreadable": "Prema Horizonu, svaka transakcija poslana u to vrijeme više se ne može primiti. Nije poznato je li primljena: molimo provjerite povijest računa prije ponovnog slanja.",
+        "browserOnlyHint": "Ovo blokiranje vrijedi samo za ovaj preglednik. SKM ne može blokirati drugi uređaj, preglednik ili Wallet povezan s istim računom. Ako je rezultat nejasan, nemojte tamo ponovno slati dok Horizon ne prikaže rezultat: inače se ista radnja može izvršiti dvaput.",
+        "waitingForLock": "Pričekajte da se druga transakcija obradi u drugoj kartici (masovna uplata ili slanje uplate) …",
+        "blockedReason": {
+          "blocked": "Nije poslano: S ovog računa postoji otvorena transakcija s neodređenim statusom. Blokiranje se primjenjuje samo na ovaj preglednik: Ako je rezultat nejasan, nemojte ponovno slati s drugog uređaja ili s drugog Wallet dok se Horizon ne provjeri.",
+          "pinConsumed": "Nije poslano: Redni broj prethodne, neizvršene transakcije za ovaj račun više ne odgovara (ili je redni broj već korišten ili je redni broj računa niži). Njegov će se status ponovno provjeriti putem Horizona; do tada je slanje blokirano.",
+          "badSeq": "Nije poslano: Mreža je odbila sekvencu; prethodna je transakcija vjerojatno ipak izvršena. Njezin će status ponovno biti provjeren putem Horizona; do tada je slanje blokirano.",
+          "storageUnavailable": "Nije poslano: Lokalna pohrana preglednika nije zapisaiva. Bez nje nedostaje zaštita od dvostrukih uplata.",
+          "concurrent": "Nije poslano: Druga kartica trenutno šalje s ovog računa.",
+          "lockCancelled": "Čekanje otkazano. Nije poslano.",
+          "validityTooLong": "Nije poslano: Razdoblje valjanosti transakcije prekoračuje ograničenje postavljeno zaštitom slanja."
+        },
+        "unsignedBlockedReason": {
+          "blocked": "Nije stvoreno: Postoji otvorena transakcija s ovog računa s neizvjesnim statusom. Dok Horizon ne prikaže izlaz, neće se generirati ni zadatak ni XDR. Zaključavanje se primjenjuje samo na ovaj preglednik: Ako je rezultat nejasan, nemojte ponovno slati s drugog uređaja ili s drugog Wallet prije nego što se Horizon provjeri.",
+          "pinConsumed": "Nije stvoreno: Redni broj prethodne, neizvršene transakcije za ovaj račun više ne odgovara (redni broj je već korišten ili je redni broj računa niži). Njegov će se status ponovno provjeriti putem Horizona; do tada neće biti generiran ni zadatak ni XDR.",
+          "storageUnavailable": "Nije stvoreno: Lokalna pohrana preglednika nije zapisaiva. Bez nje nedostaje zaštita od dvostrukih plaćanja.",
+          "concurrent": "Nije stvoreno: Držač kartice trenutno šalje s ovog računa. Molimo pokušajte ponovno kasnije.",
+          "lockCancelled": "Čekanje otkazano. Nije stvoreno."
+        },
+        "bodyMaybe": "Transakcija je možda poslana (proces slanja je prekinut ili se odvija u drugoj kartici). Dok Horizon ne prikaže transakciju kao poslatu, slanje s ovog računa na ovoj mreži je blokirano, čak i kod masovnih uplata.",
+        "bodyRecheck": {
+          "pinConsumed": "Prema Horizonu, prethodna transakcija s ovog računa nije izvršena. Njezin redni broj više ne odgovara računu (ili je potrošen ili je redni broj računa ažuriran), stoga ga SKM temeljito ponovno provjerava putem Horizona. Do tada je slanje s ovog računa na ovoj mreži blokirano, uključujući i masovna plaćanja.",
+          "badSeq": "Mreža je odbacila niz prethodne transakcije s ovog računa koja je zabilježena kao neizvršena; vjerojatno je da je transakcija ipak izvršena. SKM je ponovno provjerava putem Horizona. Do tada je slanje sredstava s ovog računa na ovoj mreži blokirano, uključujući i masovna plaćanja."
+        },
+        "batchUnreadableBody": "Zapis u dnevniku masovne uplate je nečitljiv. Ne može se dodijeliti nijednom računu, pa je slanje na ovoj mreži blokirano za sve račune dok SKM ne riješi problem putem Horizon.",
+        "unreadableBatch": "Nečitljiv unos masovne uplate: status je otvoren. SKM provjerava s Horizonom može li se transakcija poslana u to vrijeme još uvijek primiti.",
+        "resolvedUnreadableFailed": "Prema Horizonu, transakcija poslana u to vrijeme nije uspjela u registru: naknada je plaćena, ali uplata nije obrađena. Slanje je ponovno moguće.",
+        "resolvedUnreadableBatch": "Prema Horizonu, više nije moguće primiti nijednu transakciju iz masovne uplate poslane tada. Nije poznato je li primljena: molimo provjerite povijest računa pošiljatelja prije ponovnog slanja."
       },
       "memoFederationHint": "Memo preuzet sa servera federacije – možete ga prilagoditi ako je potrebno.",
       "memoMismatch": {
@@ -476,7 +535,15 @@
         "hint": "Ovaj račun primatelja zahtijeva Memo (SEP-29). Bez Memo primatelj — poput burze — ne može uskladiti uplatu.",
         "error": "Račun primatelja zahtijeva Memo (SEP-29). Molimo unesite Memo koji je primatelj dostavio i ponovno pošaljite."
       },
-      "insufficientFeeHint": "Mreža je trenutno zauzeta, a naknada je bila preniska. Postavite naknadu na \"Brzo\" u postavkama i pokušajte ponovno poslati."
+      "insufficientFeeHint": "Mreža je trenutno zauzeta, a naknada je bila preniska. Postavite naknadu na \"Brzo\" u postavkama i pokušajte ponovno poslati.",
+      "sentBefore": "Ova je uplata već poslana s ovog računa koristeći iste podatke ({{time}}). Pošaljite ponovno samo ako to namjeravate.",
+      "sentBeforeAmbiguous": "Uplata s istim podacima s ovog računa ima neizvjestan status ({{time}}). Molimo provjerite je li ona prvo u Exploreru.",
+      "networkChanged": {
+        "reset": "Mreža je promijenjena: unosi su bili za prethodnu mrežu i izbrisani su. Molimo ponovno unesite plaćanje.",
+        "aborted": "Prekinuto: Mreža je prekinuta otkako je plaćanje pripremljeno. Ništa nije poslano.",
+        "jobOtherNetwork": "Ovaj Multisig posao pripada mreži koja nije trenutno odabrana. Potpisivanje je ovdje onemogućeno; molimo potpišite se na odgovarajućoj mreži putem popisa poslova."
+      },
+      "feeBumpHash": "Fee-Bump Hash (druga strana je platila naknadu za ovu transakciju): {{hash}}"
     }
   },
   "activation": {
@@ -499,23 +566,23 @@
   },
   "muxed": {
     "seo": {
-      "title": "Stvaranje/Upravljanje podadresama",
+      "title": "Kreira/Upravlja M-adresama",
       "description": "Kreirajte i upravljajte muxed account aliasima (M...) za Stellar račun. Generirajte ID-ove, dodajte oznake/bilješke, izvezite/uvozite CSV."
     },
-    "title": "Stvaranje/Upravljanje podadresama",
+    "title": "Kreira/Upravlja M-adresama",
     "explainer": "Izradite alias adrese (M...) s jedinstvenim muxed ID-om za postojeći račun. Alias adresa će uvijek pokazivati na isti račun.",
     "infoButtonLabel": "Informacija",
     "info": {
-      "title": "Što je podadresa?",
-      "intro1": "Podadresica kombinira normalnu adresu računa (G-adresu) s dodatnim 64-bitnim višekratnim ID-om.",
+      "title": "Što je M-adresa (Muxed Account)?",
+      "intro1": "M-adresa kombinira standardnu adresu računa (G-adresu) s dodatnim 64-bitnim višestrukim ID-om.",
       "intro2": "Tehnički, to je alias koji uvijek upućuje na isti osnovni račun, ali se može jedinstveno identificirati po svom ID-u.",
       "purposeTitle": "Svrha i koristi",
-      "purposeText": "Podadrese se koriste za jedinstvenu identifikaciju više tokova plaćanja unutar jedne Stellar adrese—idealno kada mnogi depoziti i isplate prolaze kroz zajednički glavni račun, ali svaka transakcija mora biti dodijeljena određenoj osobi, odjelu ili projektu.",
-      "examplesTitle": "Primjeri – Za što se koriste podadrese?",
+      "purposeText": "M-adrese se koriste za jedinstveno identificiranje više tokova plaćanja pod jednom Stellar adresom—idealno kada mnogi depoziti i isplate prolaze kroz zajednički glavni račun, ali svaka transakcija mora biti dodijeljena određenoj osobi, odjelu ili projektu.",
+      "examplesTitle": "Primjeri – Za što se koriste M-adrese?",
       "examples": {
         "ex1": "Isplate firmi: Svaka zaposlenica/svaki zaposlenik dobiva vlastiti Muxed‑ID kako bi se plaće mogle jednoznačno dodijeliti.",
         "ex2": "Mjenjačnice ili platforme: Svaki korisnik dobiva svoj Muxed ID, pa se depoziti putem zajedničkog wallet automatski ispravno evidentiraju.",
-        "ex3": "Projekti ili podračuni: Organizacija može dodijeliti proračune ili prihode pojedinačnim projektima.",
+        "ex3": "Projekti ili troškovna središta: Organizacija može dodijeliti proračune ili prihode pojedinačnim projektima.",
         "ex4": "Dodjela kupca: jedna M-adresa po kupcu; ID se podudara s ID-om kupca – uplate se mogu jasno dodijeliti, čak i bez memo.",
         "ex5": "Usluge bez memos: Razlikovati depozite kada usluga ne podržava memos.",
         "ex6": "Isplate/obračun plaća: jedna M-adresa po zaposleniku/partneru za internu knjigovodstvo i izvještaje.",
@@ -524,18 +591,18 @@
         "ex9": "Multi-tenant usluge: svaki najmoprimac dobiva vlastitu M-adresu pod istim baznim računom."
       },
       "pageTitle": "Što ova stranica radi u SKM-u?",
-      "pageDesc": "Ova se stranica koristi za upravljanje podadresama vašeg trenutno odabranog Stellar računa:",
-      "createTitle": "Stvorite nove podadrese",
+      "pageDesc": "Ova se stranica koristi za upravljanje M-adresama za vaš trenutno odabrani Stellar račun:",
+      "createTitle": "Stvori nove M adrese",
       "createItems": {
         "i1": "Stvara nove Muxed adrese (M...) iz tvoje bazne adrese (G...).",
         "i2": "Opcionalno s etiketom (ime) i bilješkom (npr. projekt ili svrha)."
       },
       "importTitle": "Uvoz iz CSV datoteka",
       "importItems": {
-        "i1": "Masovno stvaranje podadresa, npr. iz popisa zaposlenika.",
+        "i1": "Masovni uvoz M-adresa, npr. iz popisa zaposlenika.",
         "i2": "Pročitaj stupce muxedId, label, note."
       },
-      "exportTitle": "Izvoz postojećih podadresa",
+      "exportTitle": "Izvoz postojećih M-adresa",
       "exportItems": {
         "i1": "Izvezi sve spremljene unose kao CSV.",
         "i2": "Polja: basePublicKey, muxedId, muxedAddress, label, note, createdAt."
@@ -551,16 +618,16 @@
         "i2": "Odabir, brisanje te uređivanje oznake/napomene izravno mogući."
       },
       "shortTitle": "Ukratko",
-      "shortText": "Podadresi čine vaš Stellar račun izuzetno granularnim i rezervabilnim—idealnim za organizacije koje obrađuju mnogo uplata putem centralnog računa, a ipak žele jedinstveno identificirati svaku transakciju."
+      "shortText": "M-adrese čine vaš Stellar račun izuzetno granularnim i rezervabilnim—idealno za organizacije koje obrađuju mnogo uplata putem centralnog računa, a ipak žele jedinstveno identificirati svaku transakciju."
     },
     "selectBaseAccount": "Osnovni račun (G-adresa)",
     "selectPlaceholder": "Molimo odaberite račun",
     "baseAccountInfo": "Ovaj račun tehnički ostaje vlasnik. Multipleksirana adresa (M...) samo ukazuje na ovaj račun.",
-    "generateButton": "Stvorite podadresu",
+    "generateButton": "Stvorite M-adresu",
     "exportButton": "Izvoz",
     "importButton": "Uvoz",
-    "listTitle": "Postojeće podadrese",
-    "none": "Nije spremljena nijedna podadresa.",
+    "listTitle": "Postojeće M-adrese",
+    "none": "Nijedna M adresa nije spremljena.",
     "columns": {
       "id": "Muxed ID",
       "address": "Muxirana adresa",
@@ -592,8 +659,8 @@
     },
     "export": {
       "filename": "muxed_accounts.csv",
-      "success": "Podadrese su uspješno izvezene.",
-      "failed": "Greška pri izvozu podadresica."
+      "success": "M-adrese uspješno izvezene.",
+      "failed": "Greška pri izvozu adresa M."
     },
     "import": {
       "success": "Uvezeno: {{imported}} • Preskočeno: {{skipped}} • Pogreške: {{errors}}.",
@@ -611,7 +678,7 @@
         "tab": "Kartica"
       }
     },
-    "nav": "Podadrese",
+    "nav": "M-adrese",
     "error": {
       "noBaseAccount": "Molimo odaberite postojeći račun.",
       "noId": "Molimo navedite Muxed-ID.",
@@ -818,7 +885,9 @@
       "noRedundancy": "Ako se izgubi jedan ključ, visoka threshold više se ne može ispuniti i račun se više ne može upravljati (npr. promjenom Signer). Preporuka: Odaberite težine/Signer tako da gubitak jednog ključa bude upravljiv.",
       "acknowledge": "Razumijem rizik i i dalje bih želio uštedjeti."
     },
-    "saveIntro": "Da biste spremili podatke, stvara se transakcija SetOptions, koja mora biti potpisana pomoću Secret Keys od Signer. Odaberite kako ćete je potpisati:"
+    "saveIntro": "Da biste spremili podatke, stvara se transakcija SetOptions, koja mora biti potpisana pomoću Secret Keys od Signer. Odaberite kako ćete je potpisati:",
+    "networkHint": "Mijenjate mrežu u zaglavlju Wallet (Testnet-kvačica).",
+    "networkChanged": "Mreža je promijenjena: vaši su unosi izbačeni, a račun s nove mreže je učitano."
   },
   "navigation": {
     "back": "Nazad",
@@ -912,10 +981,10 @@
       "desc": "Federativna adresa izgleda kao email. Primjer: ime*domena.com. Ova kratka adresa upućuje na običnu G adresu. Lakše je zapamtiti."
     },
     "addressMuxed": {
-      "title": "Podadresa",
+      "title": "M-Adresa",
       "original": "Muxed Account",
       "short": "M-adresa s dodatnim ID-om – dijeli bazni račun.",
-      "desc": "Pod-adresa (M-adresa, službeno \"Muxed Account\") upućuje na postojeći Stellar račun, ali ima i vlastiti broj (ID). To vam omogućuje, na primjer, da razlikujete više osoba ili odjela pod istom G-adresom. Tehnički, sredstva i dalje pripadaju glavnom računu."
+      "desc": "M-adresa (službeno \"Muxed Account\") upućuje na postojeći Stellar račun, ali ima i vlastiti broj (ID). To vam, na primjer, omogućuje razlikovanje više osoba ili odjela pod istom G-adresom. Tehnički, sredstva i dalje pripadaju glavnom računu."
     },
     "multisig": {
       "title": "Multisig",
@@ -1288,5 +1357,15 @@
   },
   "accountGate": {
     "noAccount": "Nije učitana nijedna adresa. Molimo unesite Stellar adresu iznad."
+  },
+  "addressKind": {
+    "contractTag": "Ugovor",
+    "contractHint": "Adresa ugovora (C ili W): Pripada pametnom ugovoru, a ne običnom Stellar računu."
+  },
+  "multisig": {
+    "jobs": {
+      "create_failed": "Posao Multisig nije mogao biti stvoren.",
+      "save_failed_after_submit": "Transakcija je možda poslana, ali rezultat nije mogao biti spremljen. Stanje zadatka je \"Status slanja nejasan\"; SKM će odrediti ishod sljedeći put kad se učita. Nemojte ponovno slati transakciju niti ponovno pokretati zadatak."
+    }
   }
 }

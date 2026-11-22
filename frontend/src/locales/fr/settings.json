@@ -141,7 +141,7 @@
     "importSuccess": "Importation réussie",
     "replaceHint": "Remplacez le fichier src/locales/{{lang}}/{{file}} et redéployez l'application.",
     "requiredFields": "Champs obligatoires manquants : {{fields}}",
-    "invalidFile": "Format de fichier invalide. Utilisez .xlsx ou .csv.",
+    "invalidFile": "Format de fichier non valide. Veuillez utiliser un fichier .xlsx.",
     "noData": "Aucune donnée trouvée.",
     "row": "Ligne {{row}}",
     "lessonOverview": "Aperçu des leçons (Maintenance)",

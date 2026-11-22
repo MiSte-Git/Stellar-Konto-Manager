@@ -60,11 +60,36 @@
         "invalidConfig": "Planirana konfiguracija signers i thresholds ne može se potpisati. Molimo provjerite težine i thresholds.",
         "trustlines": {
           "invalidInput": "Molimo provjerite kod asset, izdavatelja i limit. Najmanje jedno od polja je neispravno."
-        }
+        },
+        "lowReserve": "Nije spremljeno: Račun nema dovoljno dostupnog XLM-a. Svaki dodatni Signer veže 0,5 XLM u rezervi. Dopunite račun i spremite ponovno (op_low_reserve)."
       },
       "trustlines": {
         "invalidInput": "Neispravan unos"
-      }
+      },
+      "loadTimeout": "Ništa poslano: Horizon nije odgovorio na vrijeme tijekom učitavanja. Molimo pokušajte ponovno.",
+      "destinationUnreachable": "Ništa poslano: odredišni račun nije uspio učitati se; Horizon nije odgovorio. Stoga nije jasno je li aktiviran. Molimo pokušajte ponovno.",
+      "memoCheck": {
+        "unreachable": "Ništa poslano: Primatelj se nije mogao provjeriti za zahtjev Memo (SEP-29) jer Horizon nije odgovorio. Molimo pokušajte ponovno."
+      },
+      "liquidity": {
+        "invalidInput": "Informacije o transakciji na bazenu su nepotpune ili neispravne.",
+        "removeTrustPartial": "Bazen Trustline može se ukloniti samo ako su svi udjeli iz bazena povučeni.",
+        "alreadySent": "Ova je transakcija već poslana u ovom procesu; spriječeno je drugo slanje.",
+        "op_underfunded": "Nedostaje sredstava za rad ovog bazena (op_underfunded).",
+        "op_bad_price": "Cijena poola je u trenutku izvršenja bila izvan potvrđenih granica cijena (op_bad_price).",
+        "op_line_full": "A Trustline nema dovoljno prostora za iznos (op_line_full).",
+        "op_no_trust": "Potrebni Trustline nedostaje (op_no_trust).",
+        "op_not_authorized": "Trustline nije ovlašten od strane izdavatelja (op_not_authorized).",
+        "op_low_reserve": "Stanje u XLM-u nije dovoljno za pokriće dodatnog zahtjeva za rezervu (op_low_reserve).",
+        "op_cannot_delete": "Trustline se ne može ukloniti sve dok je još uvijek u upotrebi ili ima preostali rok (CHANGE_TRUST_CANNOT_DELETE).",
+        "op_under_minimum": "Isplata bi bila manja od potvrđenih minimalnih iznosa (op_under_minimum).",
+        "op_pool_full": "Bazen više ne može primiti ovu količinu (op_pool_full).",
+        "op_malformed": "Rad bazena je postavljен neispravno (op_malformed).",
+        "op_trust_line_missing": "Za bazen Trustline, Trustline jednog od dva Assets (op_trust_line_missing) nedostaje.",
+        "op_not_aut_maintain_liabilities": "Asset-Trustline nema dovoljno ovlasti za stvaranje fonda Trustline (op_not_aut_maintain_liabilities).",
+        "op_trustline_frozen": "Trustline potreban za ovu operaciju pool-a je zamrznut (op_trustline_frozen)."
+      },
+      "sessionLocked": "Sesija je zaključana nakon što ste potvrdili radnju. Ništa nije poslano. Molimo pokušajte radnju ponovno."
     }
   },
   "sync": {
@@ -91,5 +116,7 @@
   },
   "backendConnectError": "Veza s pozadinskim sustavom nije uspjela: {{url}}",
   "rateLimited": "Prekoračeno je ograničenje brzine za Horizon. Molimo sačekajte nekoliko sekundi i pokušajte ponovo.",
-  "unknown": "Nepoznata pogreška"
+  "unknown": "Nepoznata pogreška",
+  "accountOnlyOnTestnet": "Prema povijesti vašeg računa, ovaj račun postoji samo u Testnet.",
+  "switchToTestnet": "Idi na Testnet"
 }

@@ -1,0 +1,133 @@
+{
+  "page": {
+    "title": "Groepsfondsen-stortingen",
+    "intro": "Inzendingen in een ronde via een M-adres of een Memo, per afzender, en Asset. Alleen bekijken en exporteren; SKM keert geen geld uit.",
+    "network": "Netwerk"
+  },
+  "identifier": {
+    "label": "Kenmerken",
+    "muxed": "Muxed-ID",
+    "memo": "Memo",
+    "id": "Muxed-ID {{id}}",
+    "memoLabel": "Memo van de deposito’s",
+    "noMuxed": "Laad het M-adres in als het account voor de Muxed-ID."
+  },
+  "scan": {
+    "start": "Ronde laden",
+    "refresh": "Opnieuw laden",
+    "cancel": "Annuleren",
+    "aborted": "Scannen geannuleerd. Op het scherm wordt alleen het gebied weergegeven dat tot nu toe is ingelezen.",
+    "failed": "De Horizon-gegevens konden niet worden geladen: {{detail}}",
+    "scannedAt": "Per: {{time}}",
+    "continue": "Doorgaan met scannen"
+  },
+  "summary": {
+    "titleMuxed": "Berichten via dit M-adres",
+    "titleMemo": "Vermeldingen met deze Memo",
+    "counts_one": "{{count}} Betaling, {{senders}} Afzender",
+    "counts_other": "{{count}} Betalingen, {{senders}} Afzender",
+    "empty": "Er zijn in deze ronde geen inzendingen met deze identificatiecode.",
+    "noIdentifier": "Voer een Memo in.",
+    "notBalance": "Dit is een totaalbedrag op basis van eerdere transacties; het is geen saldo.",
+    "pickRange": "Kies een periode.",
+    "atLeast": "ten minste {{amount}}"
+  },
+  "balance": {
+    "label": "G-rekeningsaldo",
+    "hint": "Het beschikbare geld staat op de G-rekening."
+  },
+  "rounds": {
+    "label": "Rond",
+    "current": "Huidige ronde, sinds {{from}}",
+    "past": "{{from}} tot en met {{to}}",
+    "historyStart": "Het begin van de geschiedenis",
+    "range": "Aangepaste periode",
+    "from": "Van",
+    "to": "Tot (optioneel)",
+    "applyRange": "Laadtijdperiode",
+    "loadMore": "Vorige ronde laden"
+  },
+  "corrections": {
+    "title": "Juiste rondegrenzen",
+    "buffer": "Buffer in XLM",
+    "bufferHint": "Er vindt een reset plaats wanneer een transactie de G-rekening bijna volledig leegmaakt en het saldo van de G-rekening daarna niet hoger is dan de minimumreserve plus de buffer. Als de rekening in de loop van meerdere transacties wordt leeggemaakt, telt elke transactie afzonderlijk mee; in dat geval moet de limiet mogelijk handmatig worden ingesteld.",
+    "bufferInvalid": "Ongeldige buffer. De standaardwaarde is van toepassing.",
+    "boundaries": "Grenzen",
+    "noBoundaries": "Er geldt geen beperking in de laadruimte.",
+    "discard": "Verwijderen",
+    "dismissed": "Afgewezen grenzen",
+    "restore": "Terugzetten",
+    "candidates": "Uitgaande betalingen",
+    "setBoundary": "Als limiet instellen",
+    "manualCount_one": "{{count}} Handmatige limiet opgeslagen.",
+    "manualCount_other": "{{count}} Handmatig ingestelde limieten opgeslagen.",
+    "outflow": "Uitstroom {{amount}}",
+    "balanceAfter": "Saldo van de G-rekening daarna {{amount}}",
+    "source": {
+      "detected": "erkend",
+      "manual": "handmatig"
+    },
+    "unknown": "onbekend",
+    "hasIncoming": "Deze transactie bevat inputs. Deze maken geen deel uit van een ronde."
+  },
+  "senders": {
+    "gross": "Bruto-inkomsten",
+    "refunds": "Aflossingen",
+    "net": "Netto",
+    "unmarkedOut": "Uitgangen zonder labels",
+    "count": "Aantal",
+    "first": "Eerste betaling",
+    "last": "Laatste betaling",
+    "txHashes_one": "{{count}} Transactie",
+    "txHashes_other": "{{count}} Transacties",
+    "unmarkedHint": "Uitgaande transacties zonder vlag zijn betalingen vanaf de G-rekening naar deze afzender die geen Muxed ID of Memo hebben. Ze worden niet verrekend en worden niet meegeteld in het nettobedrag.",
+    "exchangeHint": "In de StellarExpert-gids staat dit adres vermeld met de tag {{tag}}.",
+    "directoryName": "Naam in de directory: {{name}}.",
+    "amountUnknown": "Bevat een account_merge met een onbekend bedrag. De bruto- en nettobedragen zijn te laag.",
+    "atLeast": "ten minste {{amount}}",
+    "netIncomplete": "{{amount}} (onvolledig)"
+  },
+  "directory": {
+    "check": "Bekijk de beursdagen",
+    "busy": "Tags worden gecontroleerd …",
+    "progress": "{{done}} wordt gecontroleerd door de afzenders van {{total}}",
+    "testnet": "Beurslabels zijn alleen beschikbaar op het openbare netwerk.",
+    "rateLimited": "Waarschijnlijk is de limiet voor zoekopdrachten bereikt, of heeft StellarExpert niet op de zoekopdrachten gereageerd. Probeer het later nog eens.",
+    "unavailable": "De zoekopdracht is momenteel niet beschikbaar. Probeer het later nog eens."
+  },
+  "notes": {
+    "unsureEffects": "Het geladen gedeelte bevat transacties of transacties uit de liquiditeitspool waarbij XLM betrokken is. Deze transacties hebben invloed op het saldo van de G-rekening, maar worden niet meegenomen in de reconstructie. Controleer de afrondingslimieten en corrigeer deze indien nodig handmatig.",
+    "historyEnd": "Er is geen reset gevonden. De ronde loopt door tot het begin van de beschikbare geschiedenis.",
+    "incomplete": "Deze ronde is nog niet volledig geladen. Exporteren is pas mogelijk zodra het laden is voltooid.",
+    "accountCreated": "De rekening is in deze ronde aangemaakt. Het beginsaldo (create_account) telt niet mee als storting.",
+    "memoJoinMissing_one": "Voor de betaling {{count}} ontbreekt de Memo in het Horizon-antwoord. Deze is niet toegewezen.",
+    "memoJoinMissing_other": "Bij {{count}}-betalingen ontbreekt de Memo in het Horizon-antwoord. Deze zijn niet toegewezen.",
+    "roundGone": "De geselecteerde ronde bestaat niet meer. De huidige ronde wordt weergegeven.",
+    "amountUnknown_one": "Het bedrag voor {{count}} account_merge ontbreekt. Het is niet meegeteld in het totaal.",
+    "amountUnknown_other": "Het bedrag voor {{count}} account_merge ontbreekt. Het is niet in het totaal opgenomen."
+  },
+  "export": {
+    "csv": "Exporteren naar CSV",
+    "json": "JSON exporteren",
+    "hint": "JSON is het voorkeursformaat voor verdere verwerking. In CSV-bestanden kan Excel lange Muxed-ID’s afkorten."
+  },
+  "header": {
+    "incoming": "Inzendingen voor de huidige ronde",
+    "balance": "Kredietsaldo",
+    "loading": "Bezig met laden …",
+    "unavailable": "niet beschikbaar",
+    "more": "+{{count}} meer"
+  },
+  "card": {
+    "since": "sinds {{time}}",
+    "sinceHistory": "sinds het begin van de rijke geschiedenis",
+    "unmarkedHint": "Niet gecompenseerd: betalingen vanaf de G-rekening naar deze afzenders zonder Muxed-ID.",
+    "limited": "De ronde is nog niet volledig geladen. Je kunt gewoon verder bladeren op de Groupfund-pagina.",
+    "failed": "De invoergegevens konden niet worden geladen.",
+    "details": "Details",
+    "baseTitle": "Saldo op de Basisrekening",
+    "baseShared": "gezamenlijk voor alle M-adressen in dit account",
+    "baseTotal": "Totaal"
+  },
+  "notFoundInNetwork": "Dit account bestaat niet in {{net}}. Controleer of het juiste netwerk is geselecteerd."
+}

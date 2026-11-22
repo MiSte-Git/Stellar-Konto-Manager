@@ -1,7 +1,10 @@
 {
   "app": {
     "errorBoundary": {
-      "title": "Er is iets misgegaan."
+      "title": "Er is iets misgegaan.",
+      "keysWarning": "Opmerking: Als er zojuist sleutels voor een nieuw account zijn gegenereerd en Secret Key nog niet is opgeslagen, kunnen deze nu verloren gaan. SKM slaat Secret Keys nergens op, zelfs niet na een foutmelding. Als het adres al een saldo heeft, is het niet meer toegankelijk zonder een opgeslagen Secret Key.",
+      "reloadAck": "Ik begrijp dat niet-opgeslagen sleutels definitief verloren gaan wanneer de pagina opnieuw wordt geladen.",
+      "reload": "Pagina opnieuw laden"
     }
   },
   "asset": {
@@ -60,7 +63,7 @@
     "paymentsHint": "Je kunt invoer/uitvoer filteren in de Explorer.",
     "title": "Accountinformatie weergeven",
     "identityMode": {
-      "totalBalanceHint": "Dit is het totale saldo van de onderliggende G-rekening, niet alleen van dit subadres. Subadressen hebben geen eigen, afzonderlijke saldi."
+      "totalBalanceHint": "Dit is het totale saldo van de onderliggende G-rekening, niet alleen van dit M-adres. M-adressen hebben geen eigen, afzonderlijk saldo."
     }
   },
   "buildInfo": {
@@ -251,7 +254,8 @@
     "title": "Stellar Account Manager"
   },
   "badges": {
-    "testnet": "Testnet"
+    "testnet": "Testnet",
+    "mainnet": "MAINNET"
   },
   "noIssuerTrustlinesFound": "Er is geen trustlines gevonden voor uitgever {{issuer}}.",
   "option": {
@@ -311,7 +315,9 @@
       "scan_tx": "Transacties scannen",
       "sync": "Synchroniseer betalingen…",
       "txFetch": "Transactiedetails laden…",
-      "done": "Klaar"
+      "done": "Klaar",
+      "searchMemos": "Memos wordt geladen (pagina {{page}})…",
+      "searchOps": "Beelden worden geladen (pagina {{page}})…"
     },
     "wrongMemos": {
       "failed": "Fout bij het laden van betalingen met onjuiste/leeg memo."
@@ -452,7 +458,60 @@
       "ambiguousResult": {
         "title": "Status onduidelijk – niet opnieuw verzenden",
         "body": "De server kon de transactie niet eenduidig bevestigen (timeout of serverfout). Controleer de transactiehash in een explorer voordat u het opnieuw probeert.",
-        "acknowledge": "Status gecontroleerd – verzenden weer vrijgeven"
+        "acknowledge": "Status gecontroleerd – verzenden weer vrijgeven",
+        "bodyBlocked": "De transactie is verzonden, maar Horizon heeft het resultaat nog niet bevestigd. Het kan nog steeds doorgaan. Zolang Horizon niet aangeeft dat de transactie is verzonden, is het verzenden vanaf deze rekening op dit netwerk geblokkeerd, ook bij batchbetalingen.",
+        "batchBody": "De status van een batchbetaling vanaf deze rekening is onduidelijk. Zolang Horizon niet aangeeft dat de betaling is verzonden, is het verzenden vanaf deze rekening via dit netwerk geblokkeerd.",
+        "cause": {
+          "network": "Oorzaak: Netwerkfout; geen reactie van Horizon (bijv. verbinding verbroken of een blokkering).",
+          "timeout": "Oorzaak: Time-out; Horizon reageerde niet op tijd.",
+          "server": "Oorzaak: HTTP-antwoord {{status}} van de server zonder transactieresultaat.",
+          "unknown": "Oorzaak onbekend: De overdracht is onderbroken (bijvoorbeeld doordat de pagina opnieuw is geladen) of vindt momenteel plaats in een ander tabblad."
+        },
+        "missing": "Het opgeslagen item ontbreekt (bijvoorbeeld omdat de websitegegevens zijn verwijderd). SKM gebruikt de informatie op dit tabblad, heeft het item hersteld en controleert dit bij Horizon.",
+        "sentAt": "Verzonden op {{time}}",
+        "payment": "Betaling: {{amount}} {{asset}} tot {{recipient}}",
+        "action": "Actie: {{action}}",
+        "countdown": "Status onduidelijk. SKM controleert dit automatisch opnieuw in {{time}}. Tot die tijd is het versturen van betalingen vanaf dit account geblokkeerd, ook bij batchbetalingen.",
+        "unreadable": "Het opgeslagen record van een eerdere transactie die vanaf deze rekening is verzonden, is onleesbaar. De uitgang is open; het verzenden is geblokkeerd. SKM controleert bij Horizon of een transactie die op dat moment is verzonden, nog steeds kan worden ontvangen.",
+        "resend": "Opnieuw verzenden (dezelfde transactie)",
+        "resendBusy": "Opnieuw verzenden …",
+        "resendHint": "Verzendt nogmaals exact dezelfde ondertekende transactie (dezelfde hash). Het netwerk kan deze hooguit één keer uitvoeren. Er wordt geen nieuwe transactie aangemaakt.",
+        "resendUnavailable": "Het is hier niet mogelijk om de transactie opnieuw te verzenden: de ondertekende transactie wordt alleen opgeslagen in het geheugen van het tabblad van waaruit deze is verzonden (en is na het herladen niet meer beschikbaar). Wacht alstublieft op nadere uitleg via Horizon.",
+        "resendAmbiguous": "Ook het opnieuw versturen van het bericht leverde geen duidelijk antwoord op. De status blijft onduidelijk.",
+        "resendRejected": "Herverzending afgewezen: {{detail}}. Dit geeft geen definitieve informatie over de eerste verzending; de status blijft onduidelijk. SKM neemt contact op met Horizon.",
+        "resolvedApplied": "Volgens Horizon is de transactie verwerkt. De betaling is verzonden; stuur deze niet nogmaals.",
+        "resolvedAppliedBatch": "Volgens Horizon is de bulkbetaling verwerkt. Je kunt nu weer geld overmaken vanaf deze rekening.",
+        "resolvedNotApplied": "Volgens Horizon is de transactie niet uitgevoerd en kan deze niet meer worden verwerkt. Verzenden is weer mogelijk.",
+        "resolvedNotAppliedBatch": "Volgens Horizon is de bulkbetaling niet verwerkt en kan deze niet meer worden ontvangen. Het is weer mogelijk om betalingen vanaf deze rekening te versturen.",
+        "resolvedPinned": "Bij de volgende betaling vanaf deze rekening wordt de volgorde van de oude transactie gebruikt, ongeacht of deze via ‘Betaling verzenden’ of via een batchbetaling wordt uitgevoerd. In dat geval kan het netwerk hooguit één van de twee uitvoeren.",
+        "resolvedUnreadable": "Volgens Horizon kunnen transacties die op dat moment zijn verzonden, niet meer worden ontvangen. Het is onbekend of de transactie is ontvangen: controleer uw transactiegeschiedenis voordat u de transactie opnieuw verstuurt.",
+        "browserOnlyHint": "Deze blokkering geldt alleen voor deze browser. SKM kan geen ander apparaat, geen andere browser en geen Wallet blokkeren die aan hetzelfde account zijn gekoppeld. Als het resultaat onduidelijk is, verstuur dan geen nieuw bericht naar dat adres totdat Horizon het resultaat heeft weergegeven: anders kan dezelfde actie twee keer worden uitgevoerd.",
+        "waitingForLock": "Wacht tot een andere transactie in een ander tabblad is verwerkt (bulkbetaling of betaling verzenden) …",
+        "blockedReason": {
+          "blocked": "Niet verzonden: Er is een openstaande transactie met een onduidelijke status vanaf deze account. De blokkering geldt alleen voor deze browser: als de uitkomst onduidelijk is, verstuur dan geen nieuwe transactie vanaf een ander apparaat of vanaf een andere Wallet totdat Horizon is geverifieerd.",
+          "pinConsumed": "Niet verzonden: De volgnummerreeks van een eerdere, nog niet uitgevoerde transactie voor deze rekening komt niet meer overeen (het volgnummer is al in gebruik of de volgnummerreeks van de rekening is lager). De status wordt opnieuw gecontroleerd via Horizon; tot die tijd is het verzenden geblokkeerd.",
+          "badSeq": "Niet verzonden: het netwerk heeft de reeks afgewezen; de vorige transactie is waarschijnlijk toch uitgevoerd. De status ervan wordt opnieuw gecontroleerd via Horizon; tot die tijd is het verzenden geblokkeerd.",
+          "storageUnavailable": "Niet verzonden: De lokale opslag van de browser is niet beschrijfbaar. Zonder deze opslag ontbreekt de bescherming tegen dubbele betalingen.",
+          "concurrent": "Niet verzonden: er is momenteel een ander tabblad bezig met verzenden vanuit dit account.",
+          "lockCancelled": "Wachten geannuleerd. Niet verzonden.",
+          "validityTooLong": "Niet verzonden: De geldigheidsduur van de transactie overschrijdt de limiet die is ingesteld door de verzendbeveiliging."
+        },
+        "unsignedBlockedReason": {
+          "blocked": "Niet aangemaakt: Er is een openstaande transactie vanuit deze account met een onduidelijke status. Zolang Horizon de uitvoer niet weergeeft, wordt er noch een taak, noch een XDR gegenereerd. De blokkering geldt alleen voor deze browser: als het resultaat onduidelijk is, verstuur dan geen nieuw bericht vanaf een ander apparaat of vanaf een andere Wallet voordat Horizon is gecontroleerd.",
+          "pinConsumed": "Niet aangemaakt: De volgnummerreeks van een eerdere, niet-uitgevoerde transactie voor deze rekening komt niet meer overeen (de volgnummerreeks is al in gebruik of de volgnummerreeks van de rekening is lager). De status wordt opnieuw gecontroleerd via Horizon; tot die tijd wordt er noch een taak, noch een XDR gegenereerd.",
+          "storageUnavailable": "Niet aangemaakt: De lokale opslag van de browser is niet beschrijfbaar. Zonder deze opslag ontbreekt de bescherming tegen dubbele betalingen.",
+          "concurrent": "Niet aangemaakt: er wordt momenteel vanuit dit account verzonden vanuit een ander tabblad. Probeer het later nog eens.",
+          "lockCancelled": "Wachten geannuleerd. Niet aangemaakt."
+        },
+        "bodyMaybe": "De transactie is mogelijk al verzonden (het verzendproces is onderbroken of wordt in een ander tabblad uitgevoerd). Zolang Horizon de transactie niet als verzonden weergeeft, is het verzenden vanaf deze rekening op dit netwerk geblokkeerd, zelfs bij batchbetalingen.",
+        "bodyRecheck": {
+          "pinConsumed": "Volgens Horizon is een eerdere transactie vanaf deze rekening niet uitgevoerd. Het volgnummer komt niet meer overeen met de rekening (het bedrag is ofwel uitgegeven, ofwel is het volgnummer van de rekening bijgewerkt), dus SKM voert momenteel een grondige hercontrole uit via Horizon. Tot die tijd is het versturen van betalingen vanaf deze rekening op dit netwerk geblokkeerd, ook bij batchbetalingen.",
+          "badSeq": "Het netwerk heeft de transactiereeks van een eerdere transactie vanaf deze rekening afgewezen, die als niet-uitgevoerd was geregistreerd; het is waarschijnlijk dat de transactie toch is uitgevoerd. SKM controleert dit momenteel opnieuw via Horizon. Tot die tijd is het overmaken van geld vanaf deze rekening via dit netwerk geblokkeerd, ook bij batchbetalingen."
+        },
+        "batchUnreadableBody": "Een vermelding in het logboek voor de verzending van batchbetalingen is onleesbaar. Deze kan aan geen enkele rekening worden toegewezen, waardoor de verzending via dit netwerk voor alle rekeningen wordt geblokkeerd totdat SKM het probleem via Horizon heeft opgelost.",
+        "unreadableBatch": "Onleesbare batchbetaling: De status is ‘open’. SKM neemt contact op met Horizon om na te gaan of een transactie die op dat moment is verzonden, nog steeds kan worden ontvangen.",
+        "resolvedUnreadableFailed": "Volgens Horizon is de transactie die destijds werd verzonden, mislukt in het grootboek: de vergoeding is betaald, maar de betaling is niet verwerkt. Het verzenden is weer mogelijk.",
+        "resolvedUnreadableBatch": "Volgens Horizon kan geen enkele transactie uit de destijds verzonden bulkbetaling meer worden ontvangen. Het is onbekend of deze is ontvangen: controleer de transactiegeschiedenis van de afzender voordat u de betaling opnieuw verstuurt."
       },
       "memoFederationHint": "Memo afkomstig van de federatieserver – je kunt deze waarde indien nodig aanpassen.",
       "memoMismatch": {
@@ -476,7 +535,15 @@
         "hint": "Voor deze ontvangersrekening is een Memo (SEP-29) vereist. Zonder een Memo kan de ontvanger – bijvoorbeeld een beurs – de betaling niet toewijzen.",
         "error": "Voor de rekening van de ontvanger is een Memo (29 sep) vereist. Voer de door de ontvanger verstrekte Memo in en verstuur het bericht opnieuw."
       },
-      "insufficientFeeHint": "Het netwerk is momenteel druk en de vergoeding was te laag. Stel de vergoeding in de instellingen in op „Snel“ en probeer het opnieuw te verzenden."
+      "insufficientFeeHint": "Het netwerk is momenteel druk en de vergoeding was te laag. Stel de vergoeding in de instellingen in op „Snel“ en probeer het opnieuw te verzenden.",
+      "sentBefore": "Deze betaling is al vanaf deze rekening verzonden met dezelfde gegevens ({{time}}). Verzend de betaling alleen opnieuw als u dat daadwerkelijk wilt doen.",
+      "sentBeforeAmbiguous": "Een betaling met dezelfde gegevens vanaf deze rekening heeft een onduidelijke status ({{time}}). Controleer dit eerst in Explorer.",
+      "networkChanged": {
+        "reset": "Netwerk gewijzigd: De gegevens hadden betrekking op het vorige netwerk en zijn gewist. Voer de betaling alstublieft opnieuw in.",
+        "aborted": "Afgebroken: Het netwerk is gewijzigd sinds de betaling werd voorbereid. Er is niets verzonden.",
+        "jobOtherNetwork": "Deze Multisig-taak behoort tot een ander netwerk dan het momenteel geselecteerde netwerk. Ondertekenen is hier uitgeschakeld; log alstublieft in op het juiste netwerk via de takenlijst."
+      },
+      "feeBumpHash": "Fee-Bump Hash (een andere partij heeft de vergoeding voor deze transactie betaald): {{hash}}"
     }
   },
   "activation": {
@@ -499,23 +566,23 @@
   },
   "muxed": {
     "seo": {
-      "title": "Subadressen aanmaken/beheren",
+      "title": "M-adressen aanmaken/beheren",
       "description": "Maak en beheer muxed account-aliasen (M...) voor een Stellar-account. Genereer ID's, voeg labels/notities toe, exporteer/importeer CSV."
     },
-    "title": "Subadressen aanmaken/beheren",
+    "title": "M-adressen aanmaken/beheren",
     "explainer": "Creëer aliasadressen (M...) met een unieke muxed ID voor een bestaand account. Het aliasadres zal altijd naar hetzelfde account verwijzen.",
     "infoButtonLabel": "Informatie",
     "info": {
-      "title": "Wat is een subadres?",
-      "intro1": "Een subadres bestaat uit een normaal accountadres (G-adres) in combinatie met een extra 64-bits gemuxte ID.",
+      "title": "Wat is een M-adres (Muxed Account)?",
+      "intro1": "Een M-adres bestaat uit een standaard accountadres (G-adres) in combinatie met een extra 64-bits gemuxte ID.",
       "intro2": "Technisch gezien is het een alias die altijd naar hetzelfde basisaccount verwijst, maar die aan de hand van zijn ID op unieke wijze kan worden geïdentificeerd.",
       "purposeTitle": "Doel en Voordelen",
-      "purposeText": "Subadressen worden gebruikt om meerdere betalingsstromen onder één Stellar-adres op unieke wijze te identificeren — ideaal wanneer er veel stortingen en opnames via een gedeelde hoofdrekening verlopen, maar elke transactie aan een specifieke persoon, afdeling of project moet worden toegewezen.",
-      "examplesTitle": "Voorbeelden – Waarvoor worden subadressen gebruikt?",
+      "purposeText": "M-adressen worden gebruikt om meerdere betalingsstromen onder één Stellar-adres op unieke wijze te identificeren — ideaal wanneer er veel stortingen en opnames via een gedeelde hoofdrekening verlopen, maar elke transactie aan een specifieke persoon, afdeling of project moet worden toegewezen.",
+      "examplesTitle": "Voorbeelden – Waarvoor worden M-adressen gebruikt?",
       "examples": {
         "ex1": "Bedrijfsbetalingen: elke medewerker krijgt een eigen Muxed-ID, zodat loonbetalingen eenduidig toegewezen kunnen worden.",
         "ex2": "Beurzen of platforms: elke gebruiker krijgt een eigen Muxed-ID, zodat stortingen via een gedeelde wallet automatisch correct worden geboekt.",
-        "ex3": "Projecten of subrekeningen: Een organisatie kan budgetten of inkomsten toewijzen aan afzonderlijke projecten.",
+        "ex3": "Projecten of kostenplaatsen: Een organisatie kan budgetten of inkomsten toewijzen aan afzonderlijke projecten.",
         "ex4": "Klanttoewijzing: één M‑adres per klant; de ID komt overeen met de klant‑ID – betalingen zijn duidelijk toewijsbaar, zelfs zonder memo.",
         "ex5": "Diensten zonder memo's: Onderscheid stortingen wanneer de dienst geen memo's ondersteunt.",
         "ex6": "Uitbetalingen/Loonsverwerking: Eén M‑adres per medewerker/partner voor interne boekhouding en rapportages.",
@@ -524,18 +591,18 @@
         "ex9": "Multi-tenant diensten: elke tenant krijgt een eigen M-adres onder dezelfde basisaccount."
       },
       "pageTitle": "Wat deze pagina doet in de SKM",
-      "pageDesc": "Deze pagina wordt gebruikt om de subadressen van je momenteel geselecteerde Stellar-account te beheren:",
-      "createTitle": "Nieuwe subadressen aanmaken",
+      "pageDesc": "Deze pagina wordt gebruikt om de M-adressen voor je momenteel geselecteerde Stellar-account te beheren:",
+      "createTitle": "Nieuwe M-adressen aanmaken",
       "createItems": {
         "i1": "Genereert nieuwe Muxed-adressen (M...) op basis van je basisadres (G...).",
         "i2": "Eventueel met een label (Naam) en een opmerking (bijv. project of doel)."
       },
       "importTitle": "Importeren uit CSV-bestanden",
       "importItems": {
-        "i1": "Het in bulk aanmaken van subadressen, bijvoorbeeld op basis van een werknemerslijst.",
+        "i1": "M-adressen in bulk importeren, bijvoorbeeld vanuit een werknemerslijst.",
         "i2": "Lees de kolommen muxedId, label, notitie."
       },
-      "exportTitle": "Bestaande subadressen exporteren",
+      "exportTitle": "Bestaande M-adressen exporteren",
       "exportItems": {
         "i1": "Exporteer alle opgeslagen items als CSV.",
         "i2": "Velden: basePublicKey, muxedId, muxedAddress, label, notitie, aangemaaktOp."
@@ -551,16 +618,16 @@
         "i2": "Selecteren, verwijderen en label-/notitiebeheer direct mogelijk."
       },
       "shortTitle": "In het kort.",
-      "shortText": "Dankzij subadressen is uw Stellar-account zeer gedetailleerd en boekbaar – ideaal voor organisaties die veel betalingen via een centrale rekening verwerken, maar toch elke transactie afzonderlijk willen identificeren."
+      "shortText": "Met M-adressen wordt uw Stellar-account uiterst gedetailleerd en boekbaar – ideaal voor organisaties die veel betalingen via een centrale rekening verwerken, maar toch elke transactie afzonderlijk willen identificeren."
     },
     "selectBaseAccount": "Basisaccount (G-adres)",
     "selectPlaceholder": "Selecteer een account alstublieft.",
     "baseAccountInfo": "Deze rekening blijft technisch gezien de eigenaar. Het gemuxte adres (M...) wijst slechts naar deze rekening.",
-    "generateButton": "Een subadres aanmaken",
+    "generateButton": "Een M-adres aanmaken",
     "exportButton": "Exporteren",
     "importButton": "Importeer",
-    "listTitle": "Bestaande subadressen",
-    "none": "Er zijn geen subadressen opgeslagen.",
+    "listTitle": "Bestaande M-adressen",
+    "none": "Er zijn geen M-adressen opgeslagen.",
     "columns": {
       "id": "Muxed ID",
       "address": "Gemuxeerd adres",
@@ -592,8 +659,8 @@
     },
     "export": {
       "filename": "muxed_accounts.csv",
-      "success": "De subadressen zijn succesvol geëxporteerd.",
-      "failed": "Fout bij het exporteren van subadressen."
+      "success": "M-adressen zijn succesvol geëxporteerd.",
+      "failed": "Fout bij het exporteren van M-adressen."
     },
     "import": {
       "success": "Geïmporteerd: {{imported}} • Overgeslagen: {{skipped}} • Fouten: {{errors}}.",
@@ -611,7 +678,7 @@
         "tab": "Tabblad"
       }
     },
-    "nav": "Subadressen",
+    "nav": "M-adressen",
     "error": {
       "noBaseAccount": "Selecteer een bestaand account, alstublieft.",
       "noId": "Geef alstublieft een Muxed-ID.",
@@ -818,7 +885,9 @@
       "noRedundancy": "Als één sleutel verloren gaat, kan aan de hoge threshold niet langer worden voldaan en kan de rekening niet langer worden beheerd (bijvoorbeeld het wijzigen van Signer). Aanbeveling: Kies gewichten/Signer zodanig dat het verlies van één sleutel beheersbaar is.",
       "acknowledge": "Ik ben me bewust van het risico, maar wil toch graag sparen."
     },
-    "saveIntro": "Om de gegevens op te slaan, wordt een SetOptions-transactie aangemaakt, die moet worden ondertekend met de Secret Keys van de Signer. Kies hoe je deze wilt ondertekenen:"
+    "saveIntro": "Om de gegevens op te slaan, wordt een SetOptions-transactie aangemaakt, die moet worden ondertekend met de Secret Keys van de Signer. Kies hoe je deze wilt ondertekenen:",
+    "networkHint": "Je wijzigt het netwerk in de Wallet-header (Testnet-selectievakje).",
+    "networkChanged": "Netwerk gewijzigd: je gegevens zijn gewist en het account van het nieuwe netwerk is geladen."
   },
   "navigation": {
     "back": "Terug",
@@ -912,10 +981,10 @@
       "desc": "Een federatieadres lijkt op een e-mailadres. Voorbeeld: naam*domein.com. Dit korte adres verwijst naar een regulier G-adres. Het is gemakkelijker te onthouden."
     },
     "addressMuxed": {
-      "title": "Subadres",
+      "title": "M-Adres",
       "original": "Muxed Account",
       "short": "M‑adres met extra ID – deelt een basaccount.",
-      "desc": "Een subadres (M-adres, officieel een „Muxed Account“) verwijst naar een bestaande Stellar-rekening, maar heeft ook een eigen nummer (ID). Hierdoor kun je bijvoorbeeld onderscheid maken tussen meerdere personen of afdelingen die onder hetzelfde G-adres vallen. Technisch gezien behoren de middelen nog steeds tot de hoofdrekening."
+      "desc": "Een M-adres (officieel „Muxed Account“) verwijst naar een bestaande Stellar-rekening, maar heeft ook een eigen nummer (ID). Hierdoor kun je bijvoorbeeld onderscheid maken tussen meerdere personen of afdelingen die onder hetzelfde G-adres vallen. Technisch gezien behoren de middelen nog steeds tot de hoofdrekening."
     },
     "multisig": {
       "title": "Multisig",
@@ -1288,5 +1357,15 @@
   },
   "accountGate": {
     "noAccount": "Er is geen account geladen. Voer hierboven een Stellar-adres in."
+  },
+  "addressKind": {
+    "contractTag": "Contract",
+    "contractHint": "Contractadres (C of W): Hoort bij een smart contract, niet bij een gewone Stellar-rekening."
+  },
+  "multisig": {
+    "jobs": {
+      "create_failed": "De taak Multisig kon niet worden aangemaakt.",
+      "save_failed_after_submit": "De transactie is mogelijk verzonden, maar het resultaat kon niet worden opgeslagen. De status van de taak is „Verzendstatus onduidelijk”; SKM zal de uitkomst vaststellen wanneer het programma de volgende keer wordt geladen. Verzend de transactie niet opnieuw en maak de taak niet opnieuw aan."
+    }
   }
 }

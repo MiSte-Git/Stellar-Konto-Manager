@@ -3,7 +3,7 @@
   "swapLink": "Näkymä uima-altaalle",
   "page": {
     "title": "Likviditeettipoolit",
-    "intro": "Stellar-alustan omat likviditeettipoolit (vakiokerroin, palkkio 0,30 %). Tässä näkymässä näkyvät ainoastaan Horizonin tiedot. Talletuksia ja nostoja ei voi vielä tehdä tässä.",
+    "intro": "Native Stellar -likviditeettipoolit (vakiokerroin, palkkio 0,30 %). Näytetään Horizonin tiedot. Talletukset ja nostot allekirjoitetaan suoraan omilla avaimillasi; Multisig-tilien osalta voidaan sen sijaan valmistella Multisig-tehtävä.",
     "network": "Verkko"
   },
   "source": {
@@ -13,7 +13,7 @@
   "positions": {
     "title": "Omat kannat",
     "loading": "Lataa tehtäviä …",
-    "empty": "Tällä tilillä ei ole Trustline-osuutta poolista.",
+    "empty": "Ei avoimia paikkoja. Voit tallettaa varoja pooliin ”Etsi pooli” -toiminnon kautta.",
     "loadFailed": "Sijainteja ei voitu ladata (verkko- tai Horizon-virhe).",
     "retry": "Lataa uudelleen",
     "pair": "Uima-allas",
@@ -24,7 +24,8 @@
     "zeroShares": "Trustline ilman pooliosuuksia (saldo 0)",
     "poolNotFound": "Horizonista ei löytynyt muuttujaa {{id}}.",
     "poolLoadFailed": "Tietoja poolista {{id}} ei voitu ladata.",
-    "showDetails": "Katso uima-altaan tiedot"
+    "showDetails": "Katso uima-altaan tiedot",
+    "withdraw": "Lähtö"
   },
   "finder": {
     "title": "Etsi uima-allas",
@@ -52,7 +53,8 @@
     "notFoundPair": "Tälle Asset-parille ei ole vielä likviditeettipoolia.",
     "notFoundId": "Tällä pool-tunnuksella ei ole likviditeettipoolia.",
     "loadFailed": "Tietokannan tietoja ei voitu ladata (verkko- tai Horizon-virhe).",
-    "retry": "Yritä uudelleen"
+    "retry": "Yritä uudelleen",
+    "emptyPoolId": "Syötä uima-altaan tunnus."
   },
   "facts": {
     "title": "Uima-altaita koskevia tietoja",
@@ -66,6 +68,125 @@
     "copied": "Kopioitu",
     "emptyPool": "Tässä poolissa ei tällä hetkellä ole likviditeettiä (poolin osuuksien kokonaismäärä: 0).",
     "assetFacts": "Tietoja {{asset}}:stä",
-    "nativeAsset": "XLM on verkon oma Asset, eikä sillä ole liikkeeseenlaskijaa."
+    "nativeAsset": "XLM on verkon oma Asset, eikä sillä ole liikkeeseenlaskijaa.",
+    "assetTrustlines": "Trustlines – {{asset}}",
+    "assetTrustlinesHelp": "Niiden tilien lukumäärä, joilla saa olla {{asset}}. Tähän sisältyvät myös tilit, joiden saldo on 0.",
+    "poolTrustlines": "joista uima-altaassa (Pool-Shares)",
+    "poolTrustlinesHelp": "Tilit, joilla on oikeus pitää osuuksia tässä poolissa (likviditeetin tarjoajat). Jokaisella näistä tileistä on myös Trustline poolin Tokens:n ajan. Tilit, joille on jo suoritettu maksu, voivat silti sisältyä laskelmaan.",
+    "trustlinesLoading": "…",
+    "trustlinesUnavailable": "Ei saatavilla",
+    "deposit": "Talletus",
+    "depositNeedsAccount": "Talletuksen tekeminen edellyttää olemassa olevaa tiliä.",
+    "depositEmptyPool": "Varojen tallettaminen likviditeetiltään puutteelliseen pooliin ei ole mahdollista."
+  },
+  "dialog": {
+    "close": "Sulje",
+    "loading": "Tili- ja poolitietoja ladataan …",
+    "loadFailed": "Tili- tai poolitietoja ei voitu ladata.",
+    "poolIdMismatch": "Horizonin toimittamat pool-tiedot eivät täsmää pool-tunnuksen kanssa. Mitään ei lähetetty.",
+    "slippage": "Slippage tolerance in % (0.1 to 5)",
+    "slippageRange": "Syötä liukuma-arvo välillä 0,1–5 %, enintään 2 desimaalia.",
+    "invalidAmount": "Syötä luku, joka on suurempi kuin 0 ja jossa on enintään 7 desimaalia.",
+    "fee": "Verkko-keiju",
+    "review": "Toimintojen tarkastelu",
+    "operations": "Nämä operaatiot ovat merkittyjä:",
+    "legend": "Asset A = {{a}}, Asset B = {{b}} (poolin kanoninen järjestys)",
+    "sign": "Allekirjoita ja lähetä",
+    "back": "Takaisin syöttökenttään",
+    "checksChanged": "Tili tai varaus on muuttunut tilintarkastuksen jälkeen. Tarkista arvot uudelleen.",
+    "networkMismatch": "Horizon-palvelin ei kuulu valittuun verkkoon. Mitään ei lähetetty.",
+    "success": "Tapahtuma lähetettiin onnistuneesti.",
+    "ambiguousTitle": "Tilanne epäselvä – älä lähetä uudelleen",
+    "ambiguousBody": "Tapahtumaa ei voitu vahvistaa (aikakatkaisu tai palvelinvirhe). Tili on lukittu tässä selaimessa, kunnes Horizon näyttää tuloksen (katso huomautus). Voit yrittää uudelleen vasta sen jälkeen. Älä lähetä viestiä uudelleen toiselta laitteelta tai toisesta Wallet:stä ennen kuin Horizon on vahvistettu.",
+    "feeHint": "Enimmäismäärä",
+    "signingSummary": "Yhteenveto"
+  },
+  "background": {
+    "success": "Pool-tapahtuma lähetettiin onnistuneesti valintaikkunan sulkeutumisen jälkeen.",
+    "failed": "Pool-tapahtuma epäonnistui valintaikkunan sulkeutumisen jälkeen:",
+    "dismiss": "Sulje huomautus",
+    "context": "Lähetetty verkon kautta {{network}} tililtä {{account}}.",
+    "jobCreated": "Dialogin sulkemisen jälkeen luotiin Multisig-tehtävä.",
+    "jobContext": "Luo verkkoon muuttujan {{network}} tilille {{account}}, työn tunnus {{jobId}}."
+  },
+  "job": {
+    "created": "Multisig-tehtävä luotu. Tapahtuma lähetetään heti, kun riittävä määrä allekirjoituksia on kerätty.",
+    "source": "Lähdetili",
+    "network": "Verkko",
+    "pool": "Uima-allas",
+    "slippage": "Liukuman sietokyky",
+    "poolTrust": "Pool-Trustline",
+    "poolTrustCreate": "luodaan samassa transaktiossa",
+    "poolTrustExists": "on jo olemassa",
+    "poolTrustRemove": "poistetaan lentoonlähdön jälkeen",
+    "poolTrustKeep": "pysyy voimassa",
+    "noteLabel": "Huomautus",
+    "depositHint": "Hintarajat perustuvat nykyiseen hintaan. Jos hinta nousee näiden rajojen yläpuolelle ennen viimeisen allekirjoituksen tekemistä, tapahtuma epäonnistuu (op_bad_price) ja tehtävä on luotava uudelleen.",
+    "withdrawHint": "Vähimmäismäärät perustuvat nykyiseen hintaan. Jos hinta muuttuu ennen lopullista allekirjoitusta siten, että määrät laskevat näiden vähimmäismäärien alle, tapahtuma epäonnistuu (op_under_minimum) ja tehtävä on luotava uudelleen.",
+    "removeTrustHint": "Pooli Trustline poistetaan vain, jos juuri tämä jakotila on voimassa suorituksen hetkellä. Jos jakotila muuttuu ennen sitä, koko transaktio epäonnistuu.",
+    "maxFee": "Enimmäismaksu",
+    "maxFeeHint": "Multisig-tehtävien osalta SKM tarjoaa korkeamman maksun (vähintään kymmenkertaisen perusmaksun per operaatio), koska tehtävän lähetyshetkellä vallitsevaa verkon kuormitusta ei voida ennustaa. Maksu on enimmäistarjous."
+  },
+  "deposit": {
+    "title": "Talleta varoja",
+    "riskNote": "Huomautus: Poolin osuudet edustavat osaa sekä Assets:stä että Assets:sta. Jos Assets:n hinta muuttuu suhteessa toiseen, myös osuutesi koostumus muuttuu (väliaikainen tappio); lisäksi olet alttiina molempien Assets:n hintariskille. Swap-kaupasta perittävä 0,30 %:n palkkio menee poolin varoihin.",
+    "inputSide": "Syötä summa kohdassa",
+    "amount": "Summa {{asset}}",
+    "currentPrice": "Uima-altaan nykyinen hinta",
+    "provide": "Talletus {{asset}}",
+    "expectedShares": "Odotetut osuudet rahastosta",
+    "priceBounds": "Sallittu hinta",
+    "reserveIncrease": "Lisävarantovelvoite",
+    "emptyPool": "Tässä poolissa ei ole lainkaan likviditeettiä. Et voi tallettaa varoja (avata poolia) tänne.",
+    "priceChanged": "Poolin hinta on muuttunut vahvistuksen jälkeen ja on nyt vahvistetun vaihteluvälin ulkopuolella. Mitään ei ole lähetetty. Tarkista uudet arvot.",
+    "status": {
+      "emptyPool": "Tässä poolissa ei ole lainkaan likviditeettiä.",
+      "amountTooSmall": "Määrä on liian pieni: vastapuolen tai poolin osuudet olisivat 0, tai pyöristetty arvo jäisi hintarajojen ulkopuolelle.",
+      "priceUnrepresentable": "Tällä liukumalla poolin hintaa ei voida esittää Stellar-hintana (int32-Bruch)."
+    },
+    "provideHint": "Enimmäismäärä",
+    "expectedSharesHint": "Arvioitu arvo; voi olla pienempi, jos hinta liikkuu liukuvälin sisällä",
+    "priceBoundsHint": "Jos summa ylittää nämä rajat, talletus epäonnistuu (op_bad_price)",
+    "priceValue": "{{price}} {{a}} per {{b}}",
+    "priceRange": "{{min}} – {{max}} {{a}} per {{b}}"
+  },
+  "withdraw": {
+    "title": "Nosta käteistä",
+    "balance": "Uima-altaasi osuudet",
+    "noShares": "Tällä tilillä ei ole lainkaan osuuksia tässä poolissa.",
+    "mode": {
+      "percent": "Prosentti",
+      "shares": "Uima-allasosuudet"
+    },
+    "percent": "Osuus (%)",
+    "shares": "Uima-allasosuudet",
+    "tooMany": "Se on enemmän uima-allasosuuksia kuin tilillä on.",
+    "sharesToWithdraw": "Uima-altaan osuudet poistetaan käytöstä",
+    "expected": "Odotettu: {{asset}}",
+    "minimum": "Ainakin {{asset}}",
+    "removeTrust": "Poista sen jälkeen Pool-Trustline. Tämä vapauttaa 1 XLM:n vähimmäisvarannosta.",
+    "priceChanged": "Palkintopotin varat ovat muuttuneet; voittosumma jäisi vahvistettujen vähimmäismäärien alle. Mitään ei lähetetty. Tarkista uudet arvot.",
+    "status": {
+      "emptyPool": "Tässä poolissa ei ole lainkaan likviditeettiä.",
+      "amountTooSmall": "Summa on liian pieni: Maksettava summa olisi 0.",
+      "exceedsPool": "Määrä ylittää osuuksien kokonaismäärän."
+    },
+    "minimumHint": "Alaraja liukuman jälkeen; jos hinta laskee tämän tason alle, nosto epäonnistuu (op_under_minimum)"
+  },
+  "checks": {
+    "insufficientBalance": "{{asset}}:n käytettävissä oleva saldo ei riitä (velkojen, vähimmäisvarauksen ja palkkioiden vähentämisen jälkeen).",
+    "insufficientXlmReserve": "XLM-saldosta ei riitä kattamaan lisävarantovaatimusta ja maksua.",
+    "insufficientXlmFee": "XLM-saldosta ei riitä maksun kattamiseen.",
+    "missingTrustNoBalance": "{{asset}}:lle ei ole määritetty Trustline:tä, joten tilillä ei ole tätä Asset:ta.",
+    "addTrustline": "Lisää Trustline kohdalle {{asset}}",
+    "authRequiredMissingTrust": "{{asset}}:n myöntäjä vaatii valtuutuksen (auth_required). Uutta Trustline:tä voidaan käyttää vasta, kun myöntäjä on sen hyväksynyt; siksi talletusta ei voida tehdä yhdellä kertaa.",
+    "notAuthorized": "Liikkeeseenlaskija ei ole hyväksynyt Trustline:tä koskien {{asset}}:tä.",
+    "clawbackEnabled": "Takaisinperintä on voimassa kohteelle {{asset}}. Liikkeeseenlaskija voi vaatia varoja takaisin, mukaan lukien poolista maksetut varat.",
+    "insufficientShares": "Tilillä on vähemmän pooliosuuksia kuin on ilmoitettu.",
+    "missingAssetTrust": "{{asset}}:lle ei ole määritetty Trustline:tä; voittoa ei voida hyvittää.",
+    "lineFull": "Trustline:llä, joka liittyy muuttujaan {{asset}}, ei ole tarpeeksi tilaa raja-arvoon asti (op_line_full)."
+  },
+  "units": {
+    "shares": "Uima-allasosuudet"
   }
 }

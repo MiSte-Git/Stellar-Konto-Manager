@@ -54,5 +54,6 @@
   "history": {
     "availableFrom": "Server (Horizon) – Historia vuodesta",
     "hintFullHistory": "Huomautus: Horizon-palvelimen tilaushistoria ulottuu vain vuoteen {{available}} asti. Vain kyseiseen ajankohtaan asti ulottuvat tiedot näytetään. Valittu ”Alkaen”-päivämäärä on siis rajoitettu. Vanhempien tietojen saamiseksi tarvitaan (yleensä maksullinen) palveluntarjoaja, joka tarjoaa täydellisen historian (ehkä tulevaisuudessa!)."
-  }
+  },
+  "hintNoTrustline": "Löytää talletukset myös ilman Trustline: Kirjanpito etsii nimeä token kohdasta Memo, ei kohdasta Trustlines."
 }

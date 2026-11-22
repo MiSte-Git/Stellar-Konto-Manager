@@ -3,7 +3,7 @@
   "swapLink": "Uitzicht op het zwembad",
   "page": {
     "title": "Liquiditeitspools",
-    "intro": "Native Stellar-liquiditeitspools (constant product, kosten 0,30%). In dit overzicht worden uitsluitend gegevens van Horizon weergegeven. Stortingen en opnames zijn hier nog niet mogelijk.",
+    "intro": "Native Stellar-liquiditeitspools (constant product, kosten 0,30%). Er worden gegevens van Horizon weergegeven. Stortingen en opnames worden rechtstreeks met je sleutels ondertekend; voor Multisig-rekeningen kan in plaats daarvan een Multisig-taak worden voorbereid.",
     "network": "Netwerk"
   },
   "source": {
@@ -13,7 +13,7 @@
   "positions": {
     "title": "Mijn functies",
     "loading": "Posities worden geladen …",
-    "empty": "Dit account heeft geen aandeel in de pool van Trustline.",
+    "empty": "Geen posities. Je kunt geld storten in een pool via \"Zoek een pool\".",
     "loadFailed": "De vacatures konden niet worden geladen (netwerk- of Horizon-fout).",
     "retry": "Opnieuw laden",
     "pair": "Zwembad",
@@ -24,7 +24,8 @@
     "zeroShares": "Trustline zonder pool-aandelen (saldo 0)",
     "poolNotFound": "De pool {{id}} is niet gevonden in Horizon.",
     "poolLoadFailed": "De gegevens voor pool {{id}} konden niet worden geladen.",
-    "showDetails": "Bekijk de details van het zwembad"
+    "showDetails": "Bekijk de details van het zwembad",
+    "withdraw": "Take Off"
   },
   "finder": {
     "title": "Zoek een zwembad",
@@ -52,7 +53,8 @@
     "notFoundPair": "Er is nog geen liquiditeitspool voor dit Asset-paar.",
     "notFoundId": "Er bestaat geen liquiditeitspool met deze pool-ID.",
     "loadFailed": "De poolgegevens konden niet worden geladen (netwerk- of Horizon-fout).",
-    "retry": "Probeer het nog eens"
+    "retry": "Probeer het nog eens",
+    "emptyPoolId": "Voer een pool-ID in."
   },
   "facts": {
     "title": "Feiten over zwembaden",
@@ -66,6 +68,125 @@
     "copied": "Gekopieerd",
     "emptyPool": "Deze pool bevat momenteel geen liquiditeit (Totaal aantal pool-aandelen: 0).",
     "assetFacts": "Feiten over {{asset}}",
-    "nativeAsset": "XLM is de eigen cryptomunt Asset van het netwerk en heeft geen uitgever."
+    "nativeAsset": "XLM is de eigen cryptomunt Asset van het netwerk en heeft geen uitgever.",
+    "assetTrustlines": "Trustlines naar {{asset}}",
+    "assetTrustlinesHelp": "Aantal rekeningen waarop {{asset}} mag worden aangehouden. Hieronder vallen ook rekeningen met een saldo van 0.",
+    "poolTrustlines": "waarvan in het pool (Pool-Shares)",
+    "poolTrustlinesHelp": "Rekeningen die aandelen in deze pool mogen aanhouden (liquiditeitsverschaffers). Elk van deze rekeningen heeft ook een Trustline op de Tokens van de pool. Rekeningen die al zijn uitbetaald, kunnen nog steeds in de telling worden meegenomen.",
+    "trustlinesLoading": "…",
+    "trustlinesUnavailable": "Niet beschikbaar",
+    "deposit": "Aanbetaling",
+    "depositNeedsAccount": "Je hebt een bestaand account nodig om geld te storten.",
+    "depositEmptyPool": "Het is niet mogelijk om geld te storten in een pool die niet over voldoende liquiditeit beschikt."
+  },
+  "dialog": {
+    "close": "Sluiten",
+    "loading": "Account- en poolgegevens worden geladen …",
+    "loadFailed": "De account- of poolgegevens konden niet worden geladen.",
+    "poolIdMismatch": "De door Horizon verstrekte poolgegevens komen niet overeen met de pool-ID. Er is niets verzonden.",
+    "slippage": "Sliptolerantie in % (0,1 tot 5)",
+    "slippageRange": "Voer een slippage-waarde in tussen 0,1 en 5%, met maximaal 2 decimalen.",
+    "invalidAmount": "Voer een getal in dat groter is dan 0 en maximaal 7 decimalen heeft.",
+    "fee": "Netwerkfee",
+    "review": "Beoordeling van de bedrijfsvoering",
+    "operations": "Deze bewerkingen zijn ondertekend:",
+    "legend": "Asset A = {{a}}, Asset B = {{b}} (canonieke volgorde van de pool)",
+    "sign": "Ondertekenen en verzenden",
+    "back": "Terug naar de invoer",
+    "checksChanged": "De rekening of de pool is sinds de controle gewijzigd. Controleer de waarden alstublieft nogmaals.",
+    "networkMismatch": "De Horizon-server maakt geen deel uit van het geselecteerde netwerk. Er is niets verzonden.",
+    "success": "De transactie is succesvol verzonden.",
+    "ambiguousTitle": "Status onduidelijk – niet opnieuw verzenden",
+    "ambiguousBody": "De transactie kon niet worden bevestigd (time-out of serverfout). Het account is in deze browser geblokkeerd totdat Horizon het resultaat weergeeft (zie opmerking). Pas daarna kun je het opnieuw proberen. Verstuur de transactie niet opnieuw vanaf een ander apparaat of vanaf een andere Wallet voordat Horizon is geverifieerd.",
+    "feeHint": "Maximumbedrag",
+    "signingSummary": "Samenvatting"
+  },
+  "background": {
+    "success": "Een pooltransactie is succesvol verzonden nadat het dialoogvenster werd gesloten.",
+    "failed": "Een pooltransactie is mislukt nadat het dialoogvenster werd gesloten:",
+    "dismiss": "Opmerking sluiten",
+    "context": "Verzonden via het netwerk {{network}} vanaf het account {{account}}.",
+    "jobCreated": "Er is een Multisig-taak aangemaakt nadat het dialoogvenster werd gesloten.",
+    "jobContext": "Maakt {{network}} aan in het netwerk voor account {{account}}, taak-ID {{jobId}}."
+  },
+  "job": {
+    "created": "Multisig-opdracht aangemaakt. De transactie wordt verzonden zodra er voldoende handtekeningen zijn verzameld.",
+    "source": "Bronrekening",
+    "network": "Netwerk",
+    "pool": "Zwembad",
+    "slippage": "Slippagetolerantie",
+    "poolTrust": "Pool-Trustline",
+    "poolTrustCreate": "wordt in dezelfde transactie aangemaakt",
+    "poolTrustExists": "bestaat al",
+    "poolTrustRemove": "wordt na het opstijgen verwijderd",
+    "poolTrustKeep": "blijft van kracht",
+    "noteLabel": "Opmerking",
+    "depositHint": "De prijslimieten zijn gebaseerd op de huidige prijs. Als de prijs op het moment dat de laatste handtekening wordt geplaatst boven deze limieten uitkomt, mislukt de transactie (op_bad_price) en moet de opdracht opnieuw worden aangemaakt.",
+    "withdrawHint": "De minimumbedragen zijn gebaseerd op de huidige prijs. Als de prijs verandert voordat de definitieve ondertekening plaatsvindt, waardoor de bedragen onder deze minima komen te liggen, mislukt de transactie (op_under_minimum) en moet de opdracht opnieuw worden aangemaakt.",
+    "removeTrustHint": "De pool Trustline wordt alleen verwijderd als deze exacte deelstatus op het moment van uitvoering bestaat. Als de deelstatus vóór dat moment verandert, mislukt de gehele transactie.",
+    "maxFee": "Maximale vergoeding",
+    "maxFeeHint": "Voor Multisig-taken hanteert SKM een hoger tarief (minstens tien keer het basistarief per bewerking), omdat de netwerkbelasting op het moment van indiening niet te voorspellen is. Het tarief is een maximumbod."
+  },
+  "deposit": {
+    "title": "Geld storten",
+    "riskNote": "Opmerking: Poolaandelen vertegenwoordigen een deel van zowel Assets. Als de prijs van Assets ten opzichte van de andere verandert, verandert ook de samenstelling van je aandeel (impermanent verlies); bovendien draag je het prijsrisico van beide Assets. De vergoeding van 0,30% per swap gaat naar de pool.",
+    "inputSide": "Voer het bedrag in voor",
+    "amount": "Bedrag {{asset}}",
+    "currentPrice": "Huidige prijs van de pool",
+    "provide": "Storting {{asset}}",
+    "expectedShares": "Verwachte aandelen in de pool",
+    "priceBounds": "Toegestane prijs",
+    "reserveIncrease": "Aanvullende reserveverplichting",
+    "emptyPool": "Deze pool bevat geen liquiditeit. Je kunt hier geen geld storten (een pool openen).",
+    "priceChanged": "De poolprijs is gewijzigd sinds deze werd bevestigd en ligt nu buiten het bevestigde bereik. Er is niets verzonden. Controleer alstublieft de nieuwe waarden.",
+    "status": {
+      "emptyPool": "Deze pool bevat geen liquiditeit.",
+      "amountTooSmall": "Het bedrag is te laag: het aantal tegenpartij- of pool-aandelen zou 0 zijn, of de afgeronde waarde zou buiten de prijslimieten vallen.",
+      "priceUnrepresentable": "De poolprijs kan met deze slippage niet worden weergegeven als een Stellar-prijs (int32-Bruch)."
+    },
+    "provideHint": "Maximumbedrag",
+    "expectedSharesHint": "Geschatte waarde; kan lager uitvallen als de koers binnen het slippage-bereik schommelt",
+    "priceBoundsHint": "Als het bedrag buiten deze limieten valt, mislukt de storting (op_bad_price)",
+    "priceValue": "{{price}} {{a}} per {{b}}",
+    "priceRange": "{{min}} tot en met {{max}} {{a}} per {{b}}"
+  },
+  "withdraw": {
+    "title": "Contant geld opnemen",
+    "balance": "Uw aandelen in het zwembad",
+    "noShares": "Dit account bezit geen aandelen in deze pool.",
+    "mode": {
+      "percent": "Procent",
+      "shares": "Aandelen in zwembaden"
+    },
+    "percent": "Aandeel in %",
+    "shares": "Aandelen in zwembaden",
+    "tooMany": "Dat zijn meer aandelen in het zwembad dan er op de rekening staan.",
+    "sharesToWithdraw": "Aandelen in het zwembad worden ingetrokken",
+    "expected": "Verwacht: {{asset}}",
+    "minimum": "Ten minste {{asset}}",
+    "removeTrust": "Verwijder daarna Pool-Trustline. Hierdoor komt er 1 XLM vrij in de minimumreserve.",
+    "priceChanged": "De reserves van de pool zijn gewijzigd; de uitbetaling zou onder de bevestigde minimumbedragen liggen. Er is niets overgemaakt. Controleer alstublieft de nieuwe bedragen.",
+    "status": {
+      "emptyPool": "Deze pool bevat geen liquiditeit.",
+      "amountTooSmall": "Het bedrag is te laag: de uitbetaling zou 0 bedragen.",
+      "exceedsPool": "Het bedrag is hoger dan het totale aantal aandelen in de pool."
+    },
+    "minimumHint": "Ondergrens na slippage; als de prijs onder dit niveau daalt, mislukt de opname (op_under_minimum)"
+  },
+  "checks": {
+    "insufficientBalance": "Het beschikbare saldo in {{asset}} is onvoldoende (na aftrek van verplichtingen, minimumreserve en kosten).",
+    "insufficientXlmReserve": "Het XLM-saldo is niet toereikend om de aanvullende reserveverplichting en de vergoeding te dekken.",
+    "insufficientXlmFee": "Het XLM-saldo is niet voldoende om de kosten te dekken.",
+    "missingTrustNoBalance": "Er is geen Trustline voor {{asset}}, dus de rekening bevat deze Asset niet.",
+    "addTrustline": "Voeg Trustline toe voor {{asset}}",
+    "authRequiredMissingTrust": "De uitgever van {{asset}} vereist autorisatie (auth_required). Een nieuwe Trustline kan pas worden gebruikt nadat deze door de uitgever is goedgekeurd; daarom is het niet mogelijk om in één stap een storting te doen.",
+    "notAuthorized": "De Trustline voor {{asset}} is niet goedgekeurd door de uitgever.",
+    "clawbackEnabled": "De terugvorderingsregeling is van kracht voor {{asset}}. De uitgever kan middelen terugvorderen, waaronder uitkeringen uit de pool.",
+    "insufficientShares": "De rekening bevat minder pool-aandelen dan aangegeven.",
+    "missingAssetTrust": "Er is geen Trustline voor {{asset}}; de uitbetaling kan niet worden bijgeschreven.",
+    "lineFull": "De Trustline voor {{asset}} heeft onvoldoende ruimte tot aan de limiet (op_line_full)."
+  },
+  "units": {
+    "shares": "Aandelen in zwembaden"
   }
 }

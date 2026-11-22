@@ -85,7 +85,16 @@
           "submit": "Zodra er voldoende handtekeningen zijn verzameld, stuurt een van de Signers de opdracht via SKM naar het netwerk (via het menu ‘Job ID’)."
         },
         "copyJobId": "Kopieer vacature-ID",
-        "copiedJobId": "Gekopieerd"
+        "copiedJobId": "Gekopieerd",
+        "signedTitle": "Reeds ondertekend",
+        "signedItem": "{{signer}} (gewicht {{weight}}) ✓",
+        "allCollected": "Alle vereiste handtekeningen zijn verzameld. De opdracht kan nu worden ingediend („Open opdracht“).",
+        "noNewSignature": "Deze secret key heeft de opdracht al ondertekend. Er ontbreekt nog een handtekening van een andere signer.",
+        "activeSigned": "Dit account ({{signer}}) heeft al ondertekend. De andere signers moeten ondertekenen via \"Open job\" of in hun eigen SKM met behulp van het taak-ID.",
+        "progress": "Gewicht van de handtekening: {{collected}} verzameld uit {{required}}.",
+        "missingTitle": "Signer ontbreekt nog steeds",
+        "missingItem": "{{signer}} (gewicht {{weight}})",
+        "openJob": "Over de functie"
       },
       "sent": {
         "title": "Transactie verzonden",
@@ -100,7 +109,9 @@
         "noJob": "Er werd geen multisig-taak aangemaakt.",
         "hashLabel": "Transactiehash",
         "hint": "Stuur de XDR door naar andere Signer of hulpmiddelen (bijv. hardware Wallet, offline computers). Om het te verzenden, importeer je de XDR (indien nodig ondertekend) later weer in de SKM (bijv. optie 3) en verstuur je deze naar het netwerk."
-      }
+      },
+      "deadline": "Moet volledig ondertekend zijn en uiterlijk op {{date}} worden ingediend.",
+      "deadlineUnbounded": "Onbeperkt geldig."
     },
     "testModeTitle": "Alle handtekeningen lokaal",
     "testModeDescription": "Huidige werkwijze: Voer Secret Key in, verzamel alle vereiste handtekeningen en stuur deze rechtstreeks naar Horizon.",
@@ -114,7 +125,11 @@
     "accountMismatch": "De bronrekening van de transactie komt niet overeen met de rekening van de opdracht. De handtekening is niet toegepast.",
     "mismatchedHash": "De ondertekende XDR behoort niet tot deze transactie.",
     "signersUnavailable": "De lijst met signers van het account is momenteel niet beschikbaar in Horizon. De handtekening is niet toegepast. Probeer het over een paar seconden opnieuw.",
-    "timeboundTooLong": "Het tijdsbestek is te lang. Verlaag de time-outinstelling voor multisig alstublieft tot maximaal {{maxDays}} dagen."
+    "timeboundTooLong": "Het tijdsbestek is te lang. Verlaag de time-outinstelling voor multisig alstublieft tot maximaal {{maxDays}} dagen.",
+    "accountNotFound": "Het account wordt niet herkend op het Stellar-netwerk (niet geactiveerd). Er is geen taak aangemaakt.",
+    "createHorizonUnavailable": "Het Stellar-netwerk (Horizon) is momenteel niet beschikbaar; de Signer van het account kan niet worden geverifieerd. Er is geen taak aangemaakt. Probeer het later nog eens.",
+    "feeBump": "Transacties met een verhoogde vergoeding worden niet ondersteund als Multisig-opdrachten en worden afgewezen. Maak de transactie alstublieft opnieuw aan zonder de vergoeding te verhogen.",
+    "txNotViable": "De transactie kan niet meer worden uitgevoerd: de volgnummerreeks van de rekening is al opgebruikt, of het tijdsvenster is verstreken. Er is geen taak aangemaakt. Maak de transactie opnieuw aan."
   },
   "prepare": {
     "title": "Transactie voorbereid voor multisig",
@@ -166,7 +181,8 @@
       "signed": "ondertekend",
       "missing": "ontbrekend",
       "noSessionSecret": "Er is geen secret key opgeslagen in de browser. Voer het geheim in of importeer een ondertekend XDR-bestand.",
-      "signedLocalStatus": "Handtekening opgeslagen. Huidige status: {{status}}"
+      "signedLocalStatus": "Handtekening opgeslagen. Huidige status: {{status}}",
+      "declined": "afgewezen"
     },
     "changes": {
       "title": "Geplande wijzigingen",
@@ -194,7 +210,8 @@
       "networkUnknown": "Het netwerk van deze opdracht is onbekend: {{network}}",
       "missingJobData": "Bij deze opdracht ontbreekt de hash of de rekening.",
       "undecodable": "De transactie kon niet worden gedecodeerd, dus wat ondertekend zou worden, kan niet worden getoond of gecontroleerd.",
-      "revokeHint": "Intrekken blijft mogelijk. Het geldt voor de bronrekening van de transactie en vereist de signers daarvan."
+      "revokeHint": "Intrekken blijft mogelijk. Het geldt voor de bronrekening van de transactie en vereist de signers daarvan.",
+      "feeBump": "Deze transactie is een ‘fee bump’. ‘Fee bump’-transacties zijn niet bedoeld om als opdrachten te worden behandeld: een handtekening zou alleen de betaalrekening van de buitenste laag autoriseren, niet de vermelde bewerkingen."
     },
     "signedXdr": {
       "blockedIntegrityHint": "Import is geblokkeerd omdat de transactie de bovenstaande controle niet heeft doorstaan.",
@@ -205,7 +222,9 @@
       "success": {
         "title": "Handtekeningen bijgewerkt",
         "body": "De handtekeningen zijn succesvol samengevoegd met deze multisig-taak. Huidige status: {{status}}."
-      }
+      },
+      "blockedHint": "Controleer eerst of de bovenstaande waarschuwingen (transacties en bewerkingen) van toepassing zijn.",
+      "blockedOwnAccountHint": "De import is geblokkeerd omdat er momenteel een bewerking wordt uitgevoerd vanuit uw huidige account."
     },
     "secretPrompt": {
       "title": "Voer geheim in om te tekenen",
@@ -243,7 +262,87 @@
       "warnUnknown": "Deze transactie bevat bewerkingen die SKM niet in platte tekst kan weergeven: {{types}}. Onderteken alleen als je precies weet wat deze bewerkingen doen.",
       "confirmUnknown": "Ik heb de transactie apart bekeken en wil deze nog steeds ondertekenen.",
       "liquidityPoolDeposit": "Liquiditeit storten in pool {{pool}}: tot maximaal {{maxAmountA}} Asset A en {{maxAmountB}} Asset B, A/B-prijs tussen {{minPrice}} en {{maxPrice}}",
-      "liquidityPoolWithdraw": "Liquiditeit opnemen uit de {{pool}}-pool: aandelen uit de {{amount}}-pool in ruil voor ten minste {{minAmountA}} Asset A en {{minAmountB}} Asset B"
+      "liquidityPoolWithdraw": "Liquiditeit opnemen uit de {{pool}}-pool: aandelen uit de {{amount}}-pool in ruil voor ten minste {{minAmountA}} Asset A en {{minAmountB}} Asset B",
+      "liquidityPoolDepositAssets": "Liquiditeit storten in pool {{assetA}}/{{assetB}} ({{pool}}): niet meer dan {{maxAmountA}} {{assetA}} en {{maxAmountB}} {{assetB}}, prijs {{assetA}}/{{assetB}} tussen {{minPrice}} en {{maxPrice}}",
+      "liquidityPoolWithdrawAssets": "Liquiditeit opnemen uit de pool {{assetA}}/{{assetB}} ({{pool}}): {{amount}} Pool-aandelen in ruil voor ten minste {{minAmountA}} {{assetA}} en {{minAmountB}} {{assetB}}",
+      "liquidityPoolAssetsUnknown": "(Pool-Assets kon niet worden geladen)",
+      "titles": {
+        "payment": "Betaling",
+        "createAccount": "Een account aanmaken",
+        "setOptions": "Accountinstellingen wijzigen",
+        "changeTrust": "Stel Trustline in op {{asset}}",
+        "claimClaimableBalance": "Inwisselen Claimable Balance",
+        "pathPaymentStrictSend": "Wisselkantoor",
+        "pathPaymentStrictReceive": "Wisselkantoor",
+        "bumpSequence": "Verhoog het saldo van de rekening sequence number",
+        "liquidityPoolDeposit": "Liquiditeit storten in de {{pool}}-pool",
+        "liquidityPoolDepositAssets": "Liquiditeit storten in de {{assetA}}/{{assetB}}-pool ({{pool}})",
+        "liquidityPoolWithdraw": "Liquiditeit uit de pool {{pool}} opnemen",
+        "liquidityPoolWithdrawAssets": "Liquiditeit opnemen uit de {{assetA}}/{{assetB}}-pool ({{pool}})",
+        "accountMerge": "Accounts samenvoegen"
+      },
+      "labels": {
+        "source": "Bronrekening",
+        "baseAccount": "Basisaccount",
+        "amount": "Bedrag",
+        "destination": "Ontvanger",
+        "newAccount": "Nieuw account",
+        "startingBalance": "Beginsaldo",
+        "issuer": "Uitgever {{code}}",
+        "asset": "Asset",
+        "limit": "Limiet",
+        "masterWeight": "Totaalgewicht",
+        "signer": "Signer",
+        "signerWeight": "Gewicht voor Signer",
+        "signerRemove": "Verwijder Signer",
+        "lowThreshold": "Threshold laag",
+        "medThreshold": "Threshold gemiddeld",
+        "highThreshold": "Threshold hoog",
+        "homeDomain": "Startpagina Domein",
+        "setFlags": "Vlaggen instellen",
+        "clearFlags": "Vlaggen verwijderen",
+        "inflationDest": "Inflatiedoelstelling",
+        "note": "Opmerking",
+        "balanceId": "Saldo-ID",
+        "sendExact": "Geeft nauwkeurig weer",
+        "receiveMin": "Ontvangt ten minste",
+        "sendMax": "Verzendt maximaal",
+        "receiveExact": "Geeft precies",
+        "path": "Pad",
+        "bumpTo": "Nieuwe reeks",
+        "poolId": "Zwembad-ID",
+        "poolShares": "Aandelen in zwembaden",
+        "maxAmountA": "Maximumbedrag Asset A",
+        "maxAmountB": "Maximaal bedrag Asset B",
+        "minPrice": "Minimumprijs {{pair}}",
+        "maxPrice": "Maximale prijs {{pair}}",
+        "minAmountA": "Minimumbedrag Asset A",
+        "minAmountB": "Minimumbedrag Asset B",
+        "mergeDestination": "Bestemmingsrekening",
+        "type": "Type",
+        "issuerRole": "Uitgever {{code}} ({{role}})",
+        "roleSend": "uitzendingen",
+        "roleReceive": "ontvangt",
+        "rolePath": "Pad {{index}}",
+        "roleAssetA": "Asset A",
+        "roleAssetB": "Asset B"
+      },
+      "limitUnlimited": "onbeperkt",
+      "homeDomainCleared": "zal worden verwijderd",
+      "noFieldsSet": "Deze bewerking stelt geen velden in.",
+      "warnOpSource": "Deze bewerking wordt uitgevoerd door een ander account.",
+      "warnUnknownOperation": "SKM kan deze bewerking niet in platte tekst weergeven.",
+      "warnForeignSources": "Opmerking: Bij ten minste één verrichting wijkt de bronrekening af van die van de transactie. Voor deze bewerkingen gelden de waarden Signer en Thresholds van de betreffende rekening, en niet alleen die van de taakrekening; het weergegeven aantal handtekeningen houdt hier geen rekening mee. Als een van uw sleutels bij deze rekening hoort, geeft uw handtekening ook toestemming voor deze bewerking. Controleer de adressen voordat u ondertekent:",
+      "confirmForeignSources": "Ik heb de rekeningen van de externe leveranciers doorgenomen en wil nog steeds ondertekenen.",
+      "warnUnknownSigner": "Signer type niet herkend.",
+      "ownAccountMarker": "Uw lopende rekening",
+      "ownAccountAsSource": "Uitgeschakeld: Er wordt een bewerking uitgevoerd door uw huidige account {{account}}, niet door het taakaccount. Met uw handtekening zou u deze bewerking namens uw account goedkeuren — bijvoorbeeld een betaling vanaf uw saldo. SKM maakt dergelijke taken nooit zelf aan; daarom zijn ondertekenen en importeren hier uitgeschakeld.",
+      "keyIsOpSource": "Niet ondertekend: De sleutel die u hebt ingevoerd, hoort bij het account {{account}}, dat zelf een bewerking uitvoert in deze taak. Met uw handtekening zou u deze bewerking voor dit account goedkeuren.",
+      "warnAccountMerge": "Alle XLM-middelen worden overgemaakt naar de ontvangende rekening, waarna de rekening wordt verwijderd. Deze handeling kan niet ongedaan worden gemaakt.",
+      "warnMasterWeightZero": "De hoofdsleutel verliest zijn gewicht. Daarna kan alleen de andere Signer nog ondertekenen.",
+      "warnLockout": "Als het saldo van de resterende Signer daarna niet meer voldoende is voor de Thresholds, wordt de rekening definitief geblokkeerd. Controleer na deze wijziging de Signer en Thresholds.",
+      "warnAccountMergeJob": "Waarschuwing: Deze bewerking voegt de rekening samen. Het volledige XLM-saldo wordt overgeboekt naar de doelrekening, waarna de rekening wordt verwijderd. Deze handeling kan niet ongedaan worden gemaakt.",
+      "confirmAccountMerge": "Ik heb de rekening van de ontvanger gecontroleerd en weet dat deze daarna zal worden verwijderd."
     },
     "validUntil": {
       "label": "Geldig tot",
@@ -276,7 +375,132 @@
       "hashMismatch": "De transactie komt niet overeen met de opgeslagen hash. Intrekking is om veiligheidsredenen uitgeschakeld.",
       "networkMismatch": "De Horizon-server maakt geen deel uit van het netwerk van deze taak. Er is niets ondertekend of verzonden.",
       "noThresholds": "De Thresholds van het account kon niet worden gelezen; intrekking is niet mogelijk.",
-      "missingJobData": "Bij deze taak ontbreekt een hash of account. Intrekking is om veiligheidsredenen uitgeschakeld."
+      "missingJobData": "Bij deze taak ontbreekt een hash of account. Intrekking is om veiligheidsredenen uitgeschakeld.",
+      "rejectedExpired": "De transactie voor deze afgewezen order is verlopen of is al afgewikkeld en kan niet meer worden uitgevoerd. Een herroeping is niet nodig; dit zou alleen de volgende sequence number van de rekening opgebruiken.",
+      "unclearConsumed": "De boekhoudkundige verwerking is al verder gevorderd. Daarom is de transactie voor deze opdracht waarschijnlijk al uitgevoerd. SKM zal de status via Horizon verduidelijken. Maak geen nieuwe opdracht aan en dien deze ook niet elders in."
+    },
+    "dead": {
+      "obsolete_seq": "Deze opdracht kan niet meer worden ondertekend of verzonden: het account heeft sinds het aanmaken ervan nog een transactie verzonden, waardoor de sequence number niet meer overeenkomt. Een Stellar-transactie is precies één sequence number geldig. Maak de opdracht indien nodig opnieuw aan.",
+      "expired": "Deze opdracht kan niet meer worden ondertekend of ingediend: de geldigheidsduur is verstreken. Maak de opdracht indien nodig opnieuw aan.",
+      "skipUnlock": "Hiervoor hoef je geen secret key in te voeren.",
+      "showAnyway": "Toch details bekijken (secret key vereist)",
+      "ledgerCheckPending": "De reeks voor deze taak is al gebruikt. SKM controleert nog steeds via Horizon of deze specifieke transactie al in het grootboek staat – bijvoorbeeld omdat deze buiten SKM om is verzonden. Maak tot die tijd geen nieuwe opdracht aan; anders kan de betaling mogelijk twee keer worden verwerkt. Dit wordt opgelost zodra de lijst of deze taak de volgende keer wordt geladen."
+    },
+    "submitUnclear": {
+      "title": "Het is onduidelijk of de transactie is uitgevoerd",
+      "body": "Er is tijdens de transactie geen definitief antwoord ontvangen van het Stellar-netwerk. Het is mogelijk dat de transactie toch is uitgevoerd. SKM zal hierover duidelijkheid verschaffen zodra de reeks van de rekening is uitgeput of het tijdsvenster is verstreken. Plaats deze opdracht tot die tijd niet opnieuw en verstuur deze ook niet naar een andere bestemming. Als u de opdracht definitief wilt annuleren, kunt u de opdracht intrekken.",
+      "reason": "Reactie bij verzending: {{reason}}"
+    },
+    "liquidityState": {
+      "title": "Huidige status van het zwembad volgens Horizon (alleen ter illustratie)",
+      "loading": "De gegevens over het zwembad worden geladen …",
+      "depositInside": "Pool {{pair}}: huidige prijs {{pair}} {{price}}. Op dit niveau valt de inleg binnen de prijsgrenzen van deze transactie.",
+      "depositOutside": "Pool {{pair}}: huidige prijs {{pair}} {{price}}. De huidige prijs valt buiten de grenzen van deze transactie. De transactie zou op dit moment mislukken.",
+      "withdrawOk": "Pool {{pair}}: Naar verwachting zijn dit momenteel {{amountA}}, {{assetA}}, {{amountB}} en {{assetB}}. Aan de minimumhoeveelheden voor deze bewerking is voldaan.",
+      "withdrawBelow": "Pool {{pair}}: Naar verwachting zijn dit momenteel {{amountA}}, {{assetA}}, {{amountB}} en {{assetB}}. Aan de minimumbedragen voor deze transactie wordt niet voldaan. De transactie zou op dit moment mislukken.",
+      "unavailable": "Pool {{pool}}: De huidige status van de pool kon niet worden geladen."
+    },
+    "tx": {
+      "title": "Transactie",
+      "labels": {
+        "source": "Bronrekening",
+        "sourceBase": "Basisaccount",
+        "sequence": "Volgorde",
+        "memoType": "Memo Type",
+        "memo": "Memo",
+        "memoHex": "Memo (hex)",
+        "fee": "Maximale vergoeding",
+        "feePerOp": "Maximale vergoeding per behandeling",
+        "feeBumpSource": "Fee-Bump: Betaald account",
+        "feeBumpFee": "Verhoging van de vergoeding: maximale vergoeding",
+        "validFrom": "Met ingang van",
+        "minLedger": "Het vroegste grootboek",
+        "maxLedger": "Laatste grootboek",
+        "minAccountSequence": "Min. reeksnummer",
+        "minAccountSequenceAge": "Minimumleeftijd van de reeks",
+        "minAccountSequenceLedgerGap": "Minimale verschuiving van het grootboek ten opzichte van de reeks",
+        "extraSigner": "Extra Signer {{n}}",
+        "extraSignerAccount": "Extra Signer {{n}}: Account",
+        "extraSignerPayload": "Extra Signer {{n}}: Payload (hex)"
+      },
+      "memoTypes": {
+        "none": "Geen Memo",
+        "text": "Tekst",
+        "id": "ID",
+        "hash": "Hash",
+        "return": "Terug"
+      },
+      "validFromNow": "onmiddellijk",
+      "unbounded": "onbeperkt",
+      "seconds": "{{value}} seconden",
+      "unreadable": "onleesbaar",
+      "feeHint": "Met \"vergoeding\" wordt het maximale bod bedoeld. Als er geen netbelasting is, wordt alleen de basisvergoeding in rekening gebracht; als er wel sprake is van netbelasting, wordt de vergoeding beperkt tot dit bedrag.",
+      "warnMemoNotUtf8": "De tekst Memo voldoet niet aan de UTF-8-standaard en wordt daarom in hexadecimale notatie weergegeven.",
+      "warnMemoInvisible": "De Memo bevat onzichtbare of gemakkelijk te verwarren tekens (bijvoorbeeld besturingstekens, tekens met een breedte van nul, bidirectionele tekens of speciale spaties). Deze worden weergegeven als \\u…. Controleer de Memo zorgvuldig.",
+      "warnMemoWhitespace": "De Memo begint of eindigt met een spatie.",
+      "warnHighFee": "Het tarief ligt hoger dan wat SKM zelf aanbiedt (maximaal {{max}} per bewerking). Het gaat om een maximumbod: afhankelijk van de netwerkbelasting kunnen de kosten tot dit bedrag oplopen.",
+      "warnPreconditions": "Deze transactie bevat voorwaarden die SKM zelf nooit stelt: {{list}}. Deze voorwaarden bepalen wanneer of onder welke omstandigheden de transactie geldig is; een extra Signer vereist bovendien de handtekening van een andere sleutel. Controleer de geel gemarkeerde regels voordat je ondertekent.",
+      "confirmPreconditions": "Ik heb de aanvullende voorwaarden doorgenomen en wil het contract toch graag ondertekenen.",
+      "preconditionNames": {
+        "ledgerBounds": "Limieten in het grootboek",
+        "minAccountSequence": "Min. reeksnummer",
+        "minAccountSequenceAge": "Minimumleeftijd van de reeks",
+        "minAccountSequenceLedgerGap": "Min. grootboekinterval",
+        "extraSigners": "Extra Signer"
+      },
+      "warnSequenceJump": "Met \"Min. Account Sequence\" is de transactie geldig, zelfs als de volgnummerreeks van de rekening ver onder die van zichzelf ligt ({{sequence}}). Als de transactie wordt uitgevoerd, springt de rekening naar die volgnummerreeks. Als de volgnummerreeks erg hoog is, kan de rekening daarna geen verdere transacties meer verzenden, en worden andere voorbereide transacties en de intrekking ongeldig."
+    },
+    "unlock": {
+      "title": "Voer Secret Key in om de taak te openen",
+      "hint": "De toegang tot deze taak wordt niet opgeslagen in deze browser (bijvoorbeeld na het vernieuwen van de pagina of op een ander apparaat). Voer de waarde van Secret Key in, afkomstig uit {{account}}. SKM gebruikt dit om lokaal een eenmalig verzoek te ondertekenen; de server controleert vervolgens of het account Signer is voor de opdracht. De sleutel verlaat de browser nooit. Daarna ziet u de transactie en ondertekent u deze met één klik; de sleutel wordt niet opnieuw opgevraagd.",
+      "label": "Secret Key",
+      "remember": "Onthoud dit tijdens deze sessie (versleuteld, verwijderd na het vergrendelen, bij inactiviteit of bij het opnieuw laden)",
+      "submit": "Open de opdracht en bekijk deze",
+      "invalid": "Ongeldige Secret Key.",
+      "wrongKey": "Deze Secret Key hoort niet bij de geladen rekening {{account}}.",
+      "keyReady": "De ingevoerde sleutel wordt gebruikt; er verschijnt geen verdere prompt.",
+      "rememberFailed": "De sleutel kon niet in de sessie worden opgeslagen. Deze blijft alleen in deze weergave bewaard."
+    },
+    "access": {
+      "notFound": "Deze vacature is niet langer beschikbaar. Afgesloten vacatures worden na 30 dagen verwijderd.",
+      "challengeExpired": "De vacature is verlopen of is al gebruikt. Probeer het nog eens.",
+      "invalidChallenge": "De server heeft een ongeldige aanmelding voor de taak ontvangen. Er is niets ondertekend. Probeer het later nog eens.",
+      "invalidSignature": "De applicatiesignatuur is afgewezen. Probeer het nog eens.",
+      "timeout": "De server reageert niet. Probeer het later nog eens.",
+      "horizonUnavailable": "Het Stellar-netwerk (Horizon) is momenteel niet beschikbaar. We kunnen op dit moment niet controleren of dit account Signer is. Probeer het later nog eens.",
+      "failed": "De taak kon niet worden geladen ({{code}}). Controleer je verbinding en probeer het opnieuw.",
+      "tokenRejected": "Toegang geweigerd. Voer Secret Key opnieuw in.",
+      "finalState": "De taak is al voltooid ({{status}}).",
+      "submitUnclear": "Toen deze opdracht werd verzonden, werd er geen duidelijke reactie ontvangen van het Stellar-netwerk. Zolang dit niet is opgelost, worden er geen handtekeningen of afwijzingen geaccepteerd.",
+      "tooManyRequests": "De server meldt dat er te veel verzoeken zijn. Wacht even en probeer het nog eens.",
+      "tooManyRequestsWait": "De server meldt dat er te veel verzoeken zijn. Probeer het over {{seconds}} seconden nog eens."
+    },
+    "decline": {
+      "prompt": "Moet je deze baan niet aannemen?",
+      "button": "Afname",
+      "title": "De baan afslaan",
+      "hint": "De andere Signer-leden zien dat je de transactie hebt afgewezen. Als het gewicht zonder jou niet meer voldoende is, wordt de transactie afgewezen en kunnen er geen handtekeningen meer worden toegevoegd. Dit maakt de transactie op het netwerk niet ongeldig: iedereen die de transactie elders al heeft ondertekend, kan deze nog steeds indienen als er voldoende handtekeningen zijn. Alleen een intrekking (zie hieronder) kan de transactie definitief stoppen.",
+      "keyLabel": "Secret Key afwijzen",
+      "confirm": "De baan afslaan",
+      "done": "Afgewezen. De andere Signer zal zien dat je het hebt afgewezen.",
+      "doneRejected": "Afgewezen. Zonder jou is het gewicht niet voldoende; de opdracht is afgewezen en er kunnen geen handtekeningen meer worden geplaatst.",
+      "declinedByMe": "Je hebt deze baan afgewezen. Als je het contract alsnog ondertekent, wordt de afwijzing ongedaan gemaakt.",
+      "alreadySigned": "Je hebt al getekend en kunt nu niet meer terugkomen op je besluit."
+    },
+    "foreignSources": {
+      "notAutoSubmitted": "Er zijn voldoende handtekeningen voor de opdrachtaccount. SKM verstuurt dit verzoek echter niet automatisch, omdat de transacties verschillende bronaccounts hebben: {{accounts}}. SKM controleert niet of aan hun Signer en Thresholds is voldaan.",
+      "exportHint": "De persoon die de opdracht heeft aangemaakt, kan het XDR-bestand kopiëren, het buiten SKM ondertekenen en het laten verzenden. SKM slaat handtekeningen van Signers van deze accounts alleen op als ze ook Signer van het opdrachtaccount zijn.",
+      "weightNotChecked": "SKM controleert het gewicht en Signer van deze rekeningen niet. De weergegeven handtekeningen gelden alleen voor de taakrekening.",
+      "declineHint": "Alleen Signer van het opdrachtaccount kan de opdracht afwijzen.",
+      "noAutoSubmit": "SKM verstuurt deze opdracht niet automatisch, zelfs niet als de gewichtslimiet voor de opdrachtaccount is bereikt.",
+      "ownAccountWarning": "SKM verstuurt deze opdracht niet. Het betreft een transactie op uw rekening. Onderteken deze opdracht nergens – ook niet met een ander hulpmiddel – tenzij u deze zelf hebt geïnitieerd.",
+      "declineNoEffect": "De taakaccount heeft de maximale omvang al bereikt. Het afwijzen van de taak heeft geen invloed op de status ervan. Alleen een intrekking kan de taak stoppen.",
+      "finalInfo": "Ten minste één bewerking heeft een andere bronrekening dan de transactie:"
+    },
+    "submittedExternally": {
+      "success": "Gevonden in het grootboek; niet via deze opdracht verzonden. De transactie is succesvol uitgevoerd.",
+      "failed": "Gevonden in het grootboek; niet via deze opdracht verzonden. De transactie is in het grootboek mislukt.",
+      "ledger": "Volgens Horizon: Ledger {{ledger}}, {{time}}"
     }
   },
   "secretModal": {
@@ -315,7 +539,8 @@
     "signer": {
       "signed": "✓",
       "missing": "Ontbrekend",
-      "unknown": "Signer"
+      "unknown": "Signer",
+      "declined": "afgewezen"
     },
     "status": {
       "pending_signatures": "Wachten op handtekeningen",
@@ -323,12 +548,42 @@
       "submitted_success": "Verzonden",
       "submitted_failed": "Verzenden mislukt",
       "expired": "Verlopen",
-      "obsolete_seq": "Verouderde Sequentie"
+      "obsolete_seq": "Verouderde Sequentie",
+      "submit_unclear": "Status van de verzending onduidelijk",
+      "rejected": "Afgewezen"
     },
     "deleteTestnet": "Testnet-taken verwijderen",
     "deleteTestnetTitle": "Verwijder alle testnet-taken.",
     "deleteTestnetHint": "Hierdoor worden alle multisig-taken op het testnet verwijderd. Typ \"DELETE TESTNET JOBS\" om te bevestigen.",
-    "deleteTestnetConfirm": "Verwijder testnet-taken"
+    "deleteTestnetConfirm": "Verwijder testnet-taken",
+    "loadFailed": "De vacatures konden niet worden geladen.",
+    "loadFailedNetwork": "Er is geen verbinding met de SKM-server. Controleer je internetverbinding en ververs de pagina. Als er een advertentie- of trackingblokkering actief is, schakel deze dan uit voor deze site.",
+    "errorDetail": "Detail: {{detail}}",
+    "detailsOnly": "Details",
+    "deadHint": "Kan niet meer worden ondertekend",
+    "select": "Selecteer vacature {{id}}",
+    "selectAllFinal": "Selecteer alle voltooide items",
+    "notDeletable": "Alleen voltooide opdrachten kunnen worden verwijderd. Wijs in behandeling zijnde opdrachten af of annuleer ze.",
+    "deleteSelected": "Selectie wissen ({{n}})",
+    "deleteTitle": "{{n}} Voltooide taken verwijderen",
+    "deleteHint": "Taken worden na Secret Key verwijderd. Dit is alleen toegestaan voor voltooide taken (verzonden, mislukt, verlopen, verouderd, afgewezen). Voor elke taak logt SKM in met behulp van de Signer uit {{account}}; de sleutel verlaat de browser niet.",
+    "deleteKeyLabel": "Secret Key moet worden verwijderd",
+    "deleteConfirm": "Verwijderen",
+    "deleteDone": "{{n}} banen verwijderd.",
+    "deleteFailed": "Niet verwijderd: {{list}}",
+    "deleteNotSigner": "nee Signer",
+    "deleteHorizonUnavailable": "Horizon is niet beschikbaar",
+    "deleteNotFinal": "niet voltooid",
+    "deleteInvalidChallenge": "Ongeldige aanmelding vanaf de server; er is niets ondertekend",
+    "hide": "Verbergen",
+    "unhide": "Weergeven",
+    "showHidden": "Verborgen items weergeven ({{n}})",
+    "deleteRateLimited": "De server heeft gemeld dat er te veel verzoeken zijn binnengekomen. De {{n}} taken zijn niet opnieuw uitgevoerd; probeer ze over een paar minuten nogmaals te verwijderen.",
+    "foreignSources": "Accounts van externe bronnen worden niet automatisch verzonden",
+    "submittedExternally": "Gevonden in het grootboek; niet via deze opdracht verzonden",
+    "submittedExternallyFailed": "Gevonden in het grootboek, niet verzonden via deze opdracht, mislukt",
+    "ledgerCheckPending": "Het is nog niet duidelijk of de transactie al in het grootboek is vastgelegd. Maak geen nieuwe aan.",
+    "deleteLedgerCheckPending": "Nog niet geverifieerd in het grootboek; ververs de lijst later en verwijder deze vervolgens"
   },
   "actions": {
     "createMultisigJob": "Multisig Een vacature aanmaken"
@@ -360,7 +615,10 @@
       "submitted_failed": "Er is een fout opgetreden bij het verzenden.",
       "expired": "Het contract is verlopen.",
       "obsolete_seq": "De reeks is verouderd.",
-      "unknown": "Status onbekend."
+      "unknown": "Status onbekend.",
+      "submit_unclear": "Tijdens de verzending is geen duidelijk antwoord ontvangen. SKM zal bij de volgende laadbeurt controleren of de transactie is uitgevoerd. Tot die tijd worden er geen handtekeningen voor de opdracht geaccepteerd.",
+      "rejected": "Het verzoek is afgewezen: zonder de afwijzing Signer is het gewicht niet langer voldoende. Er worden geen handtekeningen meer geaccepteerd. De transactie blijft geldig op het netwerk totdat de geldigheidsduur afloopt (Valid Until); tot die tijd kan alleen een intrekking de transactie ongeldig maken.",
+      "ready_to_submit_foreign": "Er zijn voldoende handtekeningen voor de opdrachtaccount. Vanwege accounts van externe bronnen verstuurt SKM deze niet automatisch."
     }
   }
 }
