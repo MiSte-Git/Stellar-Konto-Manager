@@ -3,7 +3,10 @@
 //
 // Schliessen (X, Escape) ruft onClose. Waehrend closeDisabled (z. B. Senden laeuft, Antwort des Netzes offen) ist das X
 // gesperrt und Escape wirkungslos (Entscheidung Michael 23.11.): Ein laufender Vorgang wird nie ueber Schliessen
-// abgebrochen. Ohne onClose gibt es kein X und Escape tut nichts.
+// abgebrochen. Ohne onClose gibt es kein X und Escape tut nichts. closeOnOverlay: ein Klick auf den Hintergrund schliesst
+// ebenfalls, nur fuer Dialoge, die nichts senden oder signieren (Hilfe, Infos, Admin-Anmeldung). Gezaehlt wird nur,
+// wenn Druecken und Loslassen beide auf dem Hintergrund waren (in beide Richtungen, Review DB-2) und nicht auf seiner
+// Scrollleiste.
 //
 // Tastatur (Review DA-1, DA-2, DA-6): Ein einziger Listener fuer alle Dialoge in der Capture-Phase am window. Ist ein
 // DialogShell der oberste offene Dialog, bedient er Escape und Tab und stoppt das Ereignis, sodass weder ein anderer
@@ -17,8 +20,9 @@
 // Dialogs vor denen des aeusseren.
 //
 // Fokus (DA-4): Der Ausloeser wird beim ersten Rendern gemerkt (vor autoFocus von Kindern). Anfangsfokus auf
-// initialFocusRef, sonst auf dem Dialog selbst (nie still auf einer Hauptaktion, damit Enter nicht versehentlich
-// sendet). Beim Schliessen geht der Fokus an den Ausloeser zurueck; bleibt ein anderer Dialog offen und liegt der
+// initialFocusRef, sonst auf dem Dialog selbst. Der Rahmen setzt ihn nie von sich aus auf eine Hauptaktion; das tut nur
+// der Aufrufer per initialFocusRef und nur, wenn der Dialog nichts sendet, signiert oder loescht (AGENTS.md Regel 10,
+// Review DB-3). Beim Schliessen geht der Fokus an den Ausloeser zurueck; bleibt ein anderer Dialog offen und liegt der
 // Ausloeser nicht in ihm, an diesen Dialog; fehlt der Ausloeser, an den naechsten offenen Dialog, sonst nirgends.
 import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -113,11 +117,23 @@ export default function DialogShell({
   testId,
   closeTestId,
   ariaDescribedBy,
+  closeOnOverlay = false,
 }) {
   const { t } = useTranslation(['common']);
   const titleId = useId();
   const panelRef = useRef(null);
   const overlayRef = useRef(null);
+  const downOnOverlayRef = useRef(false);
+  const upOnOverlayRef = useRef(false);
+  // Druecken auf die Scrollleiste des Hintergrunds zaehlt nicht (sie liegt ausserhalb von clientWidth/clientHeight).
+  const onOverlayBackground = (e) => {
+    const el = overlayRef.current;
+    if (!el || e.target !== el) return false;
+    const r = el.getBoundingClientRect();
+    if (el.clientWidth > 0 && e.clientX - r.left >= el.clientWidth) return false;
+    if (el.clientHeight > 0 && e.clientY - r.top >= el.clientHeight) return false;
+    return true;
+  };
   // Ausloeser beim ersten Rendern merken, bevor Kinder mit autoFocus den Fokus nehmen (DA-4).
   const [opener] = useState(() => (typeof document !== 'undefined' ? document.activeElement : null));
   // Aktuelle Werte fuer den Tastatur-Listener, nach dem Commit gesetzt (DA-7).
@@ -156,6 +172,14 @@ export default function DialogShell({
       data-dialog-shell=""
       className={`fixed inset-0 ${zClass} flex items-start justify-center overflow-y-auto bg-black/50 p-4`}
       data-testid={testId}
+      onMouseDown={closeOnOverlay ? (e) => { downOnOverlayRef.current = onOverlayBackground(e); upOnOverlayRef.current = false; } : undefined}
+      onMouseUp={closeOnOverlay ? (e) => { upOnOverlayRef.current = onOverlayBackground(e); } : undefined}
+      onClick={closeOnOverlay ? (e) => {
+        const ok = downOnOverlayRef.current && upOnOverlayRef.current && e.target === overlayRef.current;
+        downOnOverlayRef.current = false;
+        upOnOverlayRef.current = false;
+        if (ok && !closeDisabled && onClose) onClose();
+      } : undefined}
     >
       <div
         ref={panelRef}

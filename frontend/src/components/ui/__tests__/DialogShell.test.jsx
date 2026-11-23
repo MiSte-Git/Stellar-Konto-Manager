@@ -53,6 +53,44 @@ describe('DialogShell: Aufbau und Schliessen', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  // Ein Klick mit Druecken und Loslassen auf el1 bzw. el2, Klick-Ziel wie im Browser (gemeinsamer Vorfahr).
+  const press = (down, up, target) => { fireEvent.mouseDown(down); fireEvent.mouseUp(up); fireEvent.click(target); };
+
+  it('closeOnOverlay: nur Druecken und Loslassen auf dem Hintergrund schliessen, in beide Richtungen nicht (DB-2)', () => {
+    const onClose = vi.fn();
+    const { rerender } = wrap(<DialogShell title="T" onClose={onClose} closeOnOverlay testId="ov">x</DialogShell>);
+    const ov = screen.getByTestId('ov');
+    const dlg = screen.getByRole('dialog');
+    press(dlg, ov, ov); // im Dialog gedrueckt, daneben losgelassen
+    press(ov, dlg, ov); // auf dem Hintergrund gedrueckt, im Dialog losgelassen
+    press(dlg, dlg, dlg);
+    expect(onClose).not.toHaveBeenCalled();
+    press(ov, ov, ov);
+    expect(onClose).toHaveBeenCalledTimes(1);
+    rerender(<I18nextProvider i18n={i18n}><DialogShell title="T" onClose={onClose} closeOnOverlay closeDisabled testId="ov">x</DialogShell></I18nextProvider>);
+    press(screen.getByTestId('ov'), screen.getByTestId('ov'), screen.getByTestId('ov'));
+    rerender(<I18nextProvider i18n={i18n}><DialogShell title="T" onClose={onClose} testId="ov">x</DialogShell></I18nextProvider>);
+    press(screen.getByTestId('ov'), screen.getByTestId('ov'), screen.getByTestId('ov'));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closeOnOverlay: Druecken auf die Scrollleiste des Hintergrunds schliesst nicht (Gegenprobe daneben)', () => {
+    const onClose = vi.fn();
+    wrap(<DialogShell title="T" onClose={onClose} closeOnOverlay testId="ov">x</DialogShell>);
+    const ov = screen.getByTestId('ov');
+    Object.defineProperty(ov, 'clientWidth', { value: 985, configurable: true });
+    Object.defineProperty(ov, 'clientHeight', { value: 700, configurable: true });
+    ov.getBoundingClientRect = () => ({ left: 0, top: 0, right: 1000, bottom: 700, width: 1000, height: 700 });
+    fireEvent.mouseDown(ov, { clientX: 990, clientY: 100 });
+    fireEvent.mouseUp(ov, { clientX: 990, clientY: 100 });
+    fireEvent.click(ov, { clientX: 990, clientY: 100 });
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.mouseDown(ov, { clientX: 20, clientY: 100 });
+    fireEvent.mouseUp(ov, { clientX: 20, clientY: 100 });
+    fireEvent.click(ov, { clientX: 20, clientY: 100 });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it('ohne onClose: kein X, Escape tut nichts', () => {
     wrap(<DialogShell title="T">x</DialogShell>);
     expect(screen.queryByTestId('dialog-x')).toBeNull();

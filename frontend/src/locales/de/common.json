@@ -173,7 +173,8 @@
         "required": "Bitte einen Grund angeben, wenn der Status „Abgelehnt“ ist."
       },
       "secretVisibilityToggle": "Admin-Secret anzeigen/ausblenden",
-      "comment": "Kommentar"
+      "comment": "Kommentar",
+      "timeout": "Keine Antwort vom Server. Bitte erneut versuchen."
     }
   },
   "cache": {

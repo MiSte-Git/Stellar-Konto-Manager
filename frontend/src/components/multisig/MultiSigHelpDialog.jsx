@@ -2,6 +2,8 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { buildPath } from '../../utils/basePath.js';
 import { navigateToPath } from '../../utils/appNavigation.js';
+import DialogShell from '../ui/DialogShell.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 
 function MultiSigHelpDialog({ isOpen, onClose }) {
   const { t } = useTranslation('glossary');
@@ -16,34 +18,40 @@ function MultiSigHelpDialog({ isOpen, onClose }) {
   const weights = toList(t('multisig.help.setupWeights'));
   const thresholds = toList(t('multisig.help.setupThresholds'));
 
-  const handleOverlayClick = () => {
+  const handleClose = () => {
     if (typeof onClose === 'function') onClose();
   };
 
+  // Reine Hilfe: Klick auf den Hintergrund schliesst wie bisher.
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-      onClick={handleOverlayClick}
-      role="presentation"
-    >
-      <div
-        className="relative w-full max-w-3xl rounded-lg bg-white p-6 shadow-xl dark:bg-gray-900 max-h-[80vh] overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="mb-4 flex items-start justify-between gap-3">
-          <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
-            {t('multisig.help.title')}
-          </h2>
-          <button
-            type="button"
-            onClick={handleOverlayClick}
-            aria-label={t('multisig.help.closeLabel')}
-            className="rounded-sm p-1 text-gray-600 transition hover:bg-gray-100 hover:text-gray-900 dark:text-gray-300 dark:hover:bg-gray-800 dark:hover:text-white"
+    <DialogShell
+      title={t('multisig.help.title')}
+      onClose={handleClose}
+      closeOnOverlay
+      size="3xl"
+      testId="multisig-help-dialog"
+      actions={(
+        <>
+          <a
+            href={`${buildPath('glossar')}#g-multisigCorporate`}
+            // In der App als Overlay oeffnen statt die Seite neu zu laden (offene Eingaben
+            // und erzeugte Schluessel der Seite darunter bleiben erhalten)
+            onClick={(e) => {
+              if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+              e.preventDefault();
+              onClose?.();
+              navigateToPath('glossar#g-multisigCorporate');
+            }}
+            className="self-center text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300"
           >
-            ×
+            {t('multisig.help.glossaryLinkLabel')}
+          </a>
+          <button type="button" onClick={handleClose} className={btnClass('primary')}>
+            {t('multisig.help.closeLabel')}
           </button>
-        </div>
-
+        </>
+      )}
+    >
         <div className="space-y-4 text-sm text-gray-800 dark:text-gray-200">
           <p className="rounded-md bg-blue-50 p-3 text-blue-900 dark:bg-blue-950 dark:text-blue-100">
             {t('multisig.help.intro')}
@@ -76,34 +84,7 @@ function MultiSigHelpDialog({ isOpen, onClose }) {
             <p className="font-semibold text-gray-900 dark:text-gray-100">{t('multisig.help.summary')}</p>
           </div>
         </div>
-
-        <div className="mt-6 flex justify-end">
-          <div className="flex flex-wrap items-center gap-3">
-            <a
-              href={`${buildPath('glossar')}#g-multisigCorporate`}
-              // In der App als Overlay oeffnen statt die Seite neu zu laden (offene Eingaben
-              // und erzeugte Schluessel der Seite darunter bleiben erhalten)
-              onClick={(e) => {
-                if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
-                e.preventDefault();
-                onClose?.();
-                navigateToPath('glossar#g-multisigCorporate');
-              }}
-              className="text-sm font-semibold text-blue-700 hover:underline dark:text-blue-300"
-            >
-              {t('multisig.help.glossaryLinkLabel')}
-            </a>
-            <button
-              type="button"
-              onClick={handleOverlayClick}
-              className="rounded-sm bg-blue-600 px-4 py-2 text-white transition hover:bg-blue-700"
-            >
-              {t('multisig.help.closeLabel')}
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 }
 

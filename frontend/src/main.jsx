@@ -1,6 +1,8 @@
 // import trustlineLogo from './assets/Trustline-Logo.jpg';
 import './i18n'; // Initialisiert die Sprachunterstützung
 import { useTranslation } from 'react-i18next';
+import DialogShell from './components/ui/DialogShell.jsx';
+import { btnClass } from './components/ui/buttonStyles.js';
 import { horizonUrlFor, readStoredNetworkId } from './config/networks.js';
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
@@ -270,6 +272,7 @@ function Main() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [confirmAction, setConfirmAction] = useState(null);
   const [identityGuard, setIdentityGuard] = useState({ open: false, nextAction: '' });
+  const identityGuardConfirmRef = useRef(null);
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [showSecretInfo, setShowSecretInfo] = useState(false);
   const [activeJobId, setActiveJobId] = useState(() => readMenuStateFromUrl().activeJobId);
@@ -1360,45 +1363,41 @@ function Main() {
       )}
 
       {identityGuard.open && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-sm p-6 max-w-md w-full mx-auto">
-            <h4 className="text-lg font-bold mb-3">
-              {t('common:accountMode.guardTitle', 'Muxed identity is read-only')}
-            </h4>
-            <p className="text-sm text-gray-700 dark:text-gray-300 mb-4">
-              {t('common:accountMode.guardText', 'This action needs the base G account. Switch to the base account to continue.')}
-            </p>
-            <div className="flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={closeIdentityGuard}
-                className="px-4 py-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-800"
-              >
+        // Wechsel zum Basis-Konto ist harmlos (keine Signatur): Fokus auf der Hauptaktion.
+        <DialogShell
+          title={t('common:accountMode.guardTitle', 'Muxed identity is read-only')}
+          onClose={closeIdentityGuard}
+          initialFocusRef={identityGuardConfirmRef}
+          testId="identity-guard-dialog"
+          actions={(
+            <>
+              <button type="button" onClick={closeIdentityGuard} className={btnClass('secondary')}>
                 {t('common:option.cancel', 'Abbrechen')}
               </button>
-              <button
-                type="button"
-                onClick={confirmIdentityGuard}
-                className="px-4 py-2 rounded-sm bg-amber-500 text-white hover:bg-amber-600"
-              >
+              <button type="button" ref={identityGuardConfirmRef} onClick={confirmIdentityGuard} className={btnClass('primary')}>
                 {t('common:accountMode.switchToBase', 'Switch to base account')}
               </button>
-            </div>
-          </div>
-        </div>
+            </>
+          )}
+        >
+          <p className="text-sm text-gray-700 dark:text-gray-300">
+            {t('common:accountMode.guardText', 'This action needs the base G account. Switch to the base account to continue.')}
+          </p>
+        </DialogShell>
       )}
       
 
       {showSecretInfo && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-sm p-6 max-w-md w-full mx-auto">
-            <h4 className="text-lg font-bold mb-3">{t('createAccount:info.keysOnPage.title')}</h4>
-            <p className="text-sm whitespace-pre-line text-gray-700 dark:text-gray-300">{t('createAccount:info.keysOnPage.text')}</p>
-            <div className="text-right mt-6">
-              <button onClick={()=>setShowSecretInfo(false)} className="px-4 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-700">{t('common:close')}</button>
-            </div>
-          </div>
-        </div>
+        <DialogShell
+          title={t('createAccount:info.keysOnPage.title')}
+          onClose={() => setShowSecretInfo(false)}
+          testId="secret-info-dialog"
+          actions={(
+            <button type="button" onClick={() => setShowSecretInfo(false)} className={btnClass('primary')}>{t('common:close')}</button>
+          )}
+        >
+          <p className="text-sm whitespace-pre-line text-gray-700 dark:text-gray-300">{t('createAccount:info.keysOnPage.text')}</p>
+        </DialogShell>
       )}
       {activeJobId && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-40 p-4">

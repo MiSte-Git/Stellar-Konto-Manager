@@ -1,5 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../ui/DialogShell.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 
 import { motion, AnimatePresence } from 'framer-motion';
 import confetti from 'canvas-confetti';
@@ -380,18 +382,7 @@ export default function QuizRunner({ lessonId, data, onComplete, onExit, stickyF
     setLumioState('idle');
   };
 
-  // ESC closes jump dialog
-  React.useEffect(() => {
-    if (!showJump) return;
-    const onKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setShowJump(false);
-      }
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [showJump]);
+  // Escape schliesst den Sprung-Dialog ueber DialogShell.
 
   // Sticky toggle
   const toggleSticky = () => {
@@ -815,10 +806,17 @@ export default function QuizRunner({ lessonId, data, onComplete, onExit, stickyF
 
       {/* Jump dialog */}
       {showJump && (
-        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-labelledby="jump-title">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setShowJump(false)} />
-          <div className="relative mx-auto mt-[10vh] max-w-md bg-white dark:bg-gray-800 rounded-2xl shadow-lg border border-gray-200 dark:border-gray-700 p-5">
-            <div id="jump-title" className="text-base font-semibold text-gray-900 dark:text-gray-100 mb-3">{t('quiz.ui:jumpToQuestion')}</div>
+        <DialogShell
+          title={t('quiz.ui:jumpToQuestion')}
+          onClose={() => setShowJump(false)}
+          closeOnOverlay
+          testId="quiz-jump-dialog"
+          actions={(
+            <button type="button" onClick={() => setShowJump(false)} className={btnClass('secondary')}>
+              {t('quiz.ui:cancel')}
+            </button>
+          )}
+        >
             <div className="grid grid-cols-5 gap-2" role="list">
               {q.map((_, i) => {
                 const answered = !!selected[q[i].id];
@@ -835,17 +833,7 @@ export default function QuizRunner({ lessonId, data, onComplete, onExit, stickyF
                 );
               })}
             </div>
-            <div className="mt-4 text-right">
-              <button
-                type="button"
-                onClick={() => setShowJump(false)}
-                className="px-4 py-2 rounded-xl text-xs font-semibold bg-gray-200 hover:bg-gray-300 dark:bg-gray-700 dark:hover:bg-gray-600 text-gray-900 dark:text-gray-100"
-              >
-                {t('quiz.ui:cancel')}
-              </button>
-            </div>
-          </div>
-        </div>
+        </DialogShell>
       )}
     </div>
   );

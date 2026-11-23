@@ -7,6 +7,8 @@ import MultiSigHelpDialog from '../components/multisig/MultiSigHelpDialog.jsx';
 import MultisigConfigForm from '../components/multisig/MultisigConfigForm.jsx';
 import { getHorizonServerForNetwork } from '../utils/stellar/stellarUtils.js';
 import { useConfirmDialog } from '../components/useConfirmDialog.jsx';
+import DialogShell from '../components/ui/DialogShell.jsx';
+import { btnClass } from '../components/ui/buttonStyles.js';
 import { isValidSignerKey } from '../utils/multisig/signerKeys.js';
 import { getMultisigSafetyCheck } from '../utils/getMultisigSafetyCheck.js';
 import { useRecentWalletOptions } from '../utils/useRecentWalletOptions.js';
@@ -1314,10 +1316,17 @@ export default function MultisigCreatePage() {
       )}
 
       {showInfo2 && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 overflow-y-auto p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-sm p-6 max-w-3xl w-full mx-auto my-8">
-            <h3 className="text-xl font-bold mb-4">{t('multisigCreate:info.title')}</h3>
-            
+        <DialogShell
+          title={t('multisigCreate:info.title')}
+          onClose={() => setShowInfo2(false)}
+          size="3xl"
+          testId="multisig-create-info"
+          actions={(
+            <button type="button" onClick={() => setShowInfo2(false)} className={btnClass('primary')}>
+              {t('common:close')}
+            </button>
+          )}
+        >
             <div className="space-y-4 text-sm">
               {/* Geheimschlüssel sichern */}
               <div>
@@ -1338,13 +1347,7 @@ export default function MultisigCreatePage() {
               </div>
             </div>
 
-            <div className="text-right mt-6">
-              <button onClick={()=>{ setShowInfo2(false); }} className="px-4 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-700">
-                {t('common:close')}
-              </button>
-            </div>
-          </div>
-        </div>
+        </DialogShell>
       )}
 
       <MultiSigHelpDialog isOpen={isHelpOpen} onClose={()=>setIsHelpOpen(false)} />

@@ -1,8 +1,14 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import DialogShell from './ui/DialogShell.jsx';
+import { btnClass } from './ui/buttonStyles.js';
 import { buildPath } from '../utils/basePath.js';
 import { apiUrl } from '../utils/apiBase.js';
+
+// Zeitlimit der Anmeldung (Review DB-1): Waehrend sie laeuft, ist der Dialog nicht schliessbar; ohne Limit saesse man
+// bei einem haengenden Server fest.
+export const ADMIN_LOGIN_TIMEOUT_MS = 15000;
 
 const ADMIN_NAV = [
   {
@@ -36,6 +42,13 @@ export default function SmallAdminLink() {
     setIsOpen(true);
   };
 
+  // Schliessen leert das Secret sofort, nicht erst beim naechsten Oeffnen (Review DB-5).
+  const closeDialog = () => {
+    setIsOpen(false);
+    setSecret('');
+    setShowSecret(false);
+  };
+
   // Loggt gegen die serverseitige Session ein (A2-Fix, kein Secret mehr im
   // Frontend) und navigiert erst bei Erfolg zur Admin-Seite.
   const handleConfirm = async () => {
@@ -43,12 +56,15 @@ export default function SmallAdminLink() {
     if (!value || isLoggingIn) return;
     setIsLoggingIn(true);
     setError(null);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ADMIN_LOGIN_TIMEOUT_MS);
     try {
       const res = await fetch(apiUrl('admin/login'), {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ secret: value }),
+        signal: controller.signal,
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data?.ok) {
@@ -59,8 +75,11 @@ export default function SmallAdminLink() {
         setError(t('common:bugReport.admin.loginFailed', 'Falsches Secret.'));
       }
     } catch {
-      setError(t('common:bugReport.admin.loginFailed', 'Falsches Secret.'));
+      setError(controller.signal.aborted
+        ? t('common:bugReport.admin.timeout')
+        : t('common:bugReport.admin.loginFailed', 'Falsches Secret.'));
     } finally {
+      clearTimeout(timer);
       setIsLoggingIn(false);
     }
   };
@@ -78,11 +97,7 @@ export default function SmallAdminLink() {
     };
   }, [isOpen]);
 
-  // autoFocus allein greift bei portal-gerenderten, bedingt gemounteten Dialogen
-  // unzuverlässig, deshalb Fokus explizit nach dem Öffnen setzen.
-  useEffect(() => {
-    if (isOpen) secretInputRef.current?.focus();
-  }, [isOpen]);
+  // Fokus auf das Eingabefeld setzt DialogShell beim Oeffnen (initialFocusRef).
 
   const linkLabel = t(ADMIN_NAV[0].labelKey);
 
@@ -101,19 +116,39 @@ export default function SmallAdminLink() {
       </a>
 
       {isOpen && portalRoot && createPortal(
-        <div
-          className="fixed inset-0 z-9999 flex items-center justify-center"
-          role="dialog"
-          aria-modal="true"
-          onKeyDown={(e) => { if (e.key === 'Escape') setIsOpen(false); }}
+        // Waehrend der Anmeldung laeuft, sind X, Escape und Hintergrund gesperrt.
+        <DialogShell
+          title={t('common:bugReport.admin.enterSecret')}
+          onClose={closeDialog}
+          closeDisabled={isLoggingIn}
+          closeOnOverlay
+          size="sm"
+          zClass="z-9999"
+          initialFocusRef={secretInputRef}
+          testId="admin-login-dialog"
+          actions={(
+            <>
+              <button
+                type="button"
+                className={btnClass('secondary')}
+                onClick={closeDialog}
+                disabled={isLoggingIn}
+                title={t('common:bugReport.admin.cancel')}
+              >
+                {t('common:bugReport.admin.cancel')}
+              </button>
+              <button
+                type="button"
+                className={btnClass('primary')}
+                onClick={handleConfirm}
+                disabled={isLoggingIn || !secret.trim()}
+                title={t('common:bugReport.admin.confirm')}
+              >
+                {isLoggingIn ? t('common:common.loading') : t('common:bugReport.admin.confirm')}
+              </button>
+            </>
+          )}
         >
-          <div
-            className="absolute inset-0 bg-black/40"
-            onClick={() => setIsOpen(false)}
-            aria-hidden
-          />
-          <div className="relative max-h-[90vh] w-[min(92vw,420px)] overflow-auto bg-white dark:bg-gray-900 rounded-2xl shadow-2xl p-4">
-            <h2 className="text-base font-semibold mb-3">{t('common:bugReport.admin.enterSecret')}</h2>
             <label className="block text-xs mb-1">{t('common:bugReport.admin.enterSecret')}</label>
             <div className="relative mb-4">
               <input
@@ -149,27 +184,7 @@ export default function SmallAdminLink() {
             {error && (
               <p className="text-xs text-red-700 dark:text-red-300 mb-2">{error}</p>
             )}
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                className="px-3 py-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-800"
-                onClick={() => setIsOpen(false)}
-                title={t('common:bugReport.admin.cancel')}
-              >
-                {t('common:bugReport.admin.cancel')}
-              </button>
-              <button
-                type="button"
-                className="px-3 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-40"
-                onClick={handleConfirm}
-                disabled={isLoggingIn || !secret.trim()}
-                title={t('common:bugReport.admin.confirm')}
-              >
-                {isLoggingIn ? t('common:common.loading') : t('common:bugReport.admin.confirm')}
-              </button>
-            </div>
-          </div>
-        </div>,
+        </DialogShell>,
         portalRoot
       )}
     </div>
