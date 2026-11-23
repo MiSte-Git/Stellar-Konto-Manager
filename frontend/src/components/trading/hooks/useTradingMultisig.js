@@ -71,6 +71,9 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
   const [exportedXdr, setExportedXdr] = useState(null);
   const inFlightRef = useRef(false);
   const mountedRef = useRef(true);
+  // Job/XDR bauen: Abbruch des Wartens am Lock (cancelUnsigned, Unmount) und Anzeige des Wartens.
+  const unsignedAbortRef = useRef(null);
+  const [waitingForLock, setWaitingForLock] = useState(false);
   // Aktueller Zustand des Hooks, nur zum Vergleich mit der Aktion (nie zum Bauen).
   const onBlockedRef = useRef(onBlocked);
   onBlockedRef.current = onBlocked;
@@ -78,7 +81,7 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
   currentRef.current = { network, accountId };
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => { mountedRef.current = false; unsignedAbortRef.current?.abort(); };
   }, []);
 
   // Netz oder Konto gewechselt, waehrend die Auswahl offen ist: Auswahl schliessen, Hinweis.
@@ -170,6 +173,8 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
     inFlightRef.current = true;
     setProcessing(true);
     setError('');
+    const controller = new AbortController();
+    unsignedAbortRef.current = controller;
     try {
       const flow = { network: action.network, accountId: action.accountId };
       assertFlowNetwork(flow.network);
@@ -181,7 +186,12 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
       const { tx } = await guardedUnsignedBuild({
         network: flow.network,
         account: flow.accountId,
-        build: ({ adjustAccount }) => action.prepare({ server, flow, deferred: true, timeoutSeconds, adjustAccount }),
+        signal: controller.signal,
+        onWaiting: () => { if (mountedRef.current) setWaitingForLock(true); },
+        build: ({ adjustAccount }) => {
+          if (mountedRef.current) setWaitingForLock(false);
+          return action.prepare({ server, flow, deferred: true, timeoutSeconds, adjustAccount });
+        },
         // Laden und Bauen im Lock mit Zeitlimit wie Liquidity und Sammel-Tausch (Review DE-1).
         buildTimeoutMs: LOAD_IN_LOCK_TIMEOUT_MS,
       });
@@ -196,6 +206,8 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
       if (mode === 'xdr') setExportedXdr(result);
       else setPreparedJob(result);
     } catch (err) {
+      // Abgebrochen (cancelUnsigned): nichts gebaut, keine Meldung.
+      if (controller.signal.aborted && err instanceof SendBlockedError && err.reason === 'lockCancelled') return;
       if (err instanceof SendBlockedError) {
         // Der Kasten mit dem Status liest den Speicher neu (ein Pin kann wieder unklar sein).
         onBlockedRef.current?.();
@@ -204,8 +216,9 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
         setError(formatErrorForUi(t, err));
       }
     } finally {
+      if (unsignedAbortRef.current === controller) unsignedAbortRef.current = null;
       inFlightRef.current = false;
-      if (mountedRef.current) setProcessing(false);
+      if (mountedRef.current) { setProcessing(false); setWaitingForLock(false); }
     }
   }, [contextMatches, multisigTimeoutSeconds, t]);
 
@@ -256,6 +269,9 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
     clearLocal: () => setLocalAction(null),
     processing,
     starting,
+    // Wartet Job/XDR auf einen anderen Sendevorgang? cancelUnsigned beendet das Warten (nichts gebaut).
+    waitingForLock,
+    cancelUnsigned: () => unsignedAbortRef.current?.abort(),
     error,
     preparedJob,
     clearPreparedJob: () => setPreparedJob(null),

@@ -14,8 +14,10 @@
 // DialogShell der oberste offene Dialog, bedient er Escape und Tab und stoppt das Ereignis, sodass weder ein anderer
 // DialogShell noch ein alter Dialog mit eigenem Escape-Listener dasselbe Escape verarbeitet: ein Escape schliesst
 // hoechstens einen Dialog. Liegt ein alter Dialog (Overlay fixed inset-0) darueber, wird nichts angefasst: das Ereignis
-// geht an dessen eigene Listener, falls er welche hat (viele alte Dialoge werten Escape gar nicht aus, dann passiert
-// nichts; Uebergangszeit bis Stufe B3). Escape waehrend einer IME-Eingabe zaehlt nicht.
+// geht an dessen eigene Listener, falls er welche hat (seit B3 laufen alle Dialoge ueber DialogShell; das betrifft nur
+// noch Overlays wie die Navigationsleiste). Escape in einem Element mit data-escape-owner (offenes Popover im Dialog,
+// z. B. die Kontenliste) gehoert dem Popover: DialogShell laesst es durch. Escape waehrend einer IME-Eingabe zaehlt
+// nicht.
 // Tab bleibt im obersten Dialog (Fokusfalle).
 //
 // Oberster Dialog (DA-3): hoeherer z-index gewinnt, bei gleichem der in Dokumentreihenfolge spaetere (verschachtelt,
@@ -74,6 +76,8 @@ function legacyDialogAbove(top) {
 function onKeyCapture(e) {
   if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
   if (e.key !== 'Escape' && e.key !== 'Tab') return;
+  // Ein offenes Popover im Dialog (z. B. Kontenliste) behandelt Escape selbst (data-escape-owner).
+  if (e.key === 'Escape' && e.target?.closest?.('[data-escape-owner]')) return;
   const top = topDialog();
   if (!top || legacyDialogAbove(top)) return;
   if (e.key === 'Tab') {
@@ -108,15 +112,16 @@ const DialogCloseContext = createContext({ requestClose: () => {}, busy: false }
 
 /**
  * Abbrechen bzw. Schliessen im Dialog: immer klickbar. Laeuft ein Vorgang (closeDisabled), zeigt der Dialog den
- * Hinweis und bleibt offen (aria-disabled). variant und Klassen wie btnClass.
+ * Hinweis und bleibt offen (aria-disabled). variant und Klassen wie btnClass. onAction: statt onClose des Dialogs
+ * (z. B. Zurueck), mit derselben Sperre und demselben Hinweis.
  */
-export function DialogCloseButton({ children, variant = 'secondary', className = '', testId, buttonRef, ...rest }) {
+export function DialogCloseButton({ children, variant = 'secondary', className = '', testId, buttonRef, onAction, ...rest }) {
   const { requestClose, busy } = useContext(DialogCloseContext);
   return (
     <button
       type="button"
       ref={buttonRef}
-      onClick={requestClose}
+      onClick={() => requestClose(onAction)}
       aria-disabled={busy ? 'true' : undefined}
       className={`${btnClass(variant)} ${className}`}
       data-testid={testId}
@@ -175,10 +180,11 @@ export default function DialogShell({
   // Hinweis nach einem Schliessversuch waehrend eines Vorgangs; verschwindet, sobald er fertig ist.
   const [busyHint, setBusyHint] = useState(false);
   useEffect(() => { if (!closeDisabled) setBusyHint(false); }, [closeDisabled]);
-  const requestClose = () => {
-    if (!closeRef.current) return;
+  const requestClose = (action) => {
+    const fn = typeof action === 'function' ? action : closeRef.current;
+    if (!fn) return;
     if (disabledRef.current) { setBusyHint(true); return; }
-    closeRef.current();
+    fn();
   };
   const requestRef = useRef(requestClose);
   useLayoutEffect(() => { requestRef.current = requestClose; });

@@ -316,6 +316,33 @@ describe('Zahlung senden: unklarer Status wie in der Sammelzahlung', () => {
     expect(hoisted.submitMock).not.toHaveBeenCalled();
   });
 
+  it('DF-3: Pruefdialog wartet am Lock: Escape schliesst sofort, nichts gesendet, keine Meldung', async () => {
+    window.localStorage.setItem('skm_batch_send_lock_v1:skm-batch-send-PUBLIC', JSON.stringify({ owner: 'tab-a', at: Date.now() }));
+    renderFor();
+    fillForm();
+    await confirmSend();
+    await screen.findByTestId('send-lock-waiting');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('send-review-dialog')).toBeNull();
+    window.localStorage.removeItem('skm_batch_send_lock_v1:skm-batch-send-PUBLIC');
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(hoisted.submitMock).not.toHaveBeenCalled();
+    expect(screen.queryByText('Warten abgebrochen. Nicht gesendet.')).toBeNull();
+  });
+
+  it('DF-3 Gegenprobe: waehrend des Sendens (kein Warten) zeigt Escape den Hinweis, der Dialog bleibt', async () => {
+    let release;
+    hoisted.submitMock.mockImplementationOnce(() => new Promise((r) => { release = r; }));
+    renderFor();
+    fillForm();
+    await confirmSend();
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalled());
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('send-review-dialog')).toBeInTheDocument();
+    expect(screen.getByTestId('dialog-busy-hint')).toBeInTheDocument();
+    await act(async () => { release({ hash: 'x' }); await Promise.resolve(); });
+  });
+
   it('Netz- und Kontowechsel verwerfen den Eintrag nicht, Rueckkehr zeigt ihn wieder', async () => {
     writeAccountEntry('PUBLIC', SENDER.publicKey(), storedEntry());
     const first = renderFor();

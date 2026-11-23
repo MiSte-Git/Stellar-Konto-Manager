@@ -378,3 +378,32 @@ describe('buttonStyles', () => {
     expect(DIALOG_CLOSE_CLASS).toContain('dark:disabled:hover:text-gray-300');
   });
 });
+
+describe('DialogShell: Popover mit eigenem Escape (data-escape-owner)', () => {
+  it('Escape im offenen Popover schliesst nur das Popover, nicht den Dialog (Gegenprobe ohne Popover)', () => {
+    const onClose = vi.fn();
+    const popoverClose = vi.fn();
+    function Host() {
+      const [open, setOpen] = useState(true);
+      useEffect(() => {
+        if (!open) return undefined;
+        const onKey = (e) => { if (e.key === 'Escape') { popoverClose(); setOpen(false); } };
+        document.addEventListener('keydown', onKey);
+        return () => document.removeEventListener('keydown', onKey);
+      }, [open]);
+      return (
+        <DialogShell title="T" onClose={onClose}>
+          <div data-escape-owner={open ? '' : undefined}>{open && <input aria-label="Filter" />}</div>
+        </DialogShell>
+      );
+    }
+    wrap(<Host />);
+    const input = screen.getByLabelText('Filter');
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(popoverClose).toHaveBeenCalledTimes(1);
+    expect(onClose).not.toHaveBeenCalled();
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

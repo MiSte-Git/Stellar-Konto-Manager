@@ -3,6 +3,7 @@ import { getNetworkConfig, isNetworkEnabled, normalizeNetworkId, passphraseFor, 
 import { useTranslation } from 'react-i18next';
 import DialogShell, { DialogCloseButton } from '../components/ui/DialogShell.jsx';
 import { btnClass } from '../components/ui/buttonStyles.js';
+import { useStallRelease } from '../components/ui/useStallRelease.js';
 import { getHorizonServerForNetwork, resolveOrValidateAccount, isValidAccountId, extractBasePublicKeyFromMuxed, reverseFederationLookup } from '../utils/stellar/stellarUtils';
 import { Asset, Operation, TransactionBuilder, Memo, StrKey } from '@stellar/stellar-sdk';
 import { Buffer } from 'buffer';
@@ -53,6 +54,8 @@ import {
   writeSendPaymentDraft,
 } from '../utils/sendPaymentDraft.js';
 import { guardedSubmit, guardedUnsignedBuild, SendBlockedError } from '../utils/submitGuard/guardedSubmit.js';
+import { LOAD_IN_LOCK_TIMEOUT_MS } from '../utils/submitGuard/loadTimeout.js';
+import { JOB_CREATE_TIMEOUT_MS } from '../utils/multisig/jobCreateTimeout.js';
 import { PENDING_TX_PREFIX, findAccountSendBlock, readAccountEntry } from '../utils/submitGuard/accountSendGuard.js';
 import { useAccountSendBlock } from '../utils/submitGuard/useAccountSendBlock.js';
 import SendAmbiguousPanel, { SendResolvedNotice } from '../components/wallet/SendAmbiguousPanel.jsx';
@@ -331,6 +334,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const [reviewDialog, setReviewDialog] = useState({ open: false, signers: [], preflight: null, snapshot: null });
   const [reviewError, setReviewError] = useState('');
   const [reviewProcessing, setReviewProcessing] = useState(false);
+  // Laufendes Senden aus dem Pruefdialog: Schliessen nach der Freigabe oder beim Warten am
+  // Lock setzt cancelled. Dann wird nach dem Senden nichts mehr gemerkt.
+  const reviewFlowRef = useRef(null);
   const closeConfirmDialogs = useCallback(() => {
     setShowConfirmModal(false);
   }, []);
@@ -375,6 +381,17 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // Wartet das Senden auf einen anderen Sendevorgang (anderer Tab, gleicher Lock wie die Sammelzahlung)?
   const [lockWaiting, setLockWaiting] = useState(false);
   const sendAbortRef = useRef(null);
+  // Laufender Ablauf der Key-Abfrage (onConfirm): Abbrechen oder Zurueck setzt cancelled und
+  // bricht das Warten am Lock ab. Nach jedem await wird cancelled geprueft: kein Pruefdialog,
+  // nichts gemerkt. Was schon beim Backend angekommen ist (Job, Signatur), wird noch angezeigt.
+  const secretFlowRef = useRef(null);
+  const cancelSecretFlow = useCallback(() => {
+    const flow = secretFlowRef.current;
+    if (!flow) return;
+    flow.cancelled = true;
+    flow.controller.abort();
+    secretFlowRef.current = null;
+  }, []);
   const [isProcessing, setIsProcessing] = useState(false); // Zeigt einen globalen Processing-Indikator während des Payment-Flows an.
   const [error, setError] = useState('');
   const [preflight, setPreflight] = useState({
@@ -475,7 +492,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
-  useEffect(() => () => { sendAbortRef.current?.abort(); }, []);
+  useEffect(() => () => { sendAbortRef.current?.abort(); cancelSecretFlow(); }, [cancelSecretFlow]);
   const renderSentBefore = (spacing) => {
     if (!sentBefore) return null;
     // Unklar und gesperrt: Der Kasten oben zeigt Status und Ausweg.
@@ -810,6 +827,17 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     setReviewError('');
     setReviewProcessing(false);
   }, []);
+
+  // Schliessen durch den Nutzer (X, Escape, Abbrechen): laufendes Senden als abgebrochen
+  // markieren und das Warten am Lock beenden. Ein Submit, der schon unterwegs ist, laeuft zu
+  // Ende; sein Ergebnis erscheint auf der Seite.
+  const reviewStalled = useStallRelease(reviewProcessing && !lockWaiting);
+  const reviewLocked = reviewProcessing && !lockWaiting && !reviewStalled;
+  const cancelReview = useCallback(() => {
+    if (reviewFlowRef.current) reviewFlowRef.current.cancelled = true;
+    sendAbortRef.current?.abort();
+    closeReviewDialog();
+  }, [closeReviewDialog]);
 
   const txExplorers = useMemo(() => {
     const list = explorers || [];
@@ -1203,6 +1231,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         networkPassphrase: passphraseFor(sendNetwork),
         signal: controller.signal,
         onWaiting: () => setLockWaiting(true),
+        // Laden im Lock mit Zeitlimit: ein haengender Horizon-Aufruf haelt den Lock nicht fest.
+        buildTimeoutMs: LOAD_IN_LOCK_TIMEOUT_MS,
         // Die Memo-Pruefung (SEP-29) macht SKM selbst, an der FERTIG GEBAUTEN Transaktion (buildTx,
         // vor dem Eintrag): geprueft wird genau das Ziel, das gesendet wird, nicht ein separat
         // aufgeloester Empfaenger. Ein Fehler dabei heisst "nichts gesendet" (PreSubmitCheckError).
@@ -1255,11 +1285,25 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, [buildPaymentTx, bumpSendGuard, netLabel, publicKey, server]);
 
   // Job und XDR-Export: bauen nur, wenn das Konto nicht gesperrt ist; offene Pins werden angewendet.
-  const buildUnsignedGuarded = useCallback((args) => guardedUnsignedBuild({
-    network: netLabel,
-    account: publicKey,
-    build: ({ adjustAccount }) => buildPaymentTx({ ...args, adjustAccount }),
-  }), [buildPaymentTx, netLabel, publicKey]);
+  // signal: Abbruch des Ablaufs (Warten am Lock endet mit 'lockCancelled'). Das Laden im Lock
+  // hat ein Zeitlimit, damit ein haengender Horizon-Aufruf den Lock nicht festhaelt.
+  const buildUnsignedGuarded = useCallback(async (args, { signal } = {}) => {
+    try {
+      return await guardedUnsignedBuild({
+        network: netLabel,
+        account: publicKey,
+        signal,
+        onWaiting: () => setLockWaiting(true),
+        buildTimeoutMs: LOAD_IN_LOCK_TIMEOUT_MS,
+        build: ({ adjustAccount }) => {
+          setLockWaiting(false);
+          return buildPaymentTx({ ...args, adjustAccount });
+        },
+      });
+    } finally {
+      setLockWaiting(false);
+    }
+  }, [buildPaymentTx, netLabel, publicKey]);
 
   // Export produces an unsigned XDR that may be signed and submitted later - possibly by a
   // different person, offline, well after this click. Skipping the pre-submit guards here
@@ -1388,6 +1432,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
 
   const handlePrepareMultisig = useCallback(async (initialSigners = [], opts = {}) => {
     const epoch = networkEpochRef.current;
+    // Ablauf aus der Key-Abfrage (onConfirm): abgebrochen heisst nichts mehr bauen oder anlegen.
+    const flow = opts.flow || null;
+    const isCancelled = () => !!flow?.cancelled;
     try {
       if (preflight.loading || preflight.err) {
         setError(preflight.err || t('errors:unknown', 'Unbekannter Fehler'));
@@ -1395,7 +1442,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       }
       const saved = await getSessionSecret(publicKey, publicKey);
       // Netz gewechselt, waehrend der Key gelesen wurde: nichts mehr oeffnen oder bauen.
-      if (!isCurrentEpoch(epoch)) return;
+      if (!isCurrentEpoch(epoch) || isCancelled()) return;
       let storedSigner = null;
       try {
         storedSigner = saved ? keypairFromSecret(saved) : null;
@@ -1423,8 +1470,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       }
 
       const proceed = async () => {
+        if (isCancelled()) return;
         try {
-          const { tx, meta } = await buildUnsignedGuarded({ signers, signTx: signers.length > 0, requireSigners: false });
+          const { tx, meta } = await buildUnsignedGuarded(
+            { signers, signTx: signers.length > 0, requireSigners: false },
+            { signal: flow?.controller.signal },
+          );
+          if (isCancelled()) return;
           const hashHex = txHashHex(tx);
           const xdr = tx.toXDR();
           const signerMeta = (accountInfo?.signers || []).map((s) => ({
@@ -1453,13 +1505,25 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             clientCollected: collectedForJob,
           };
           let job = null;
+          // Der POST wird bei Abbrechen nicht abgebrochen (der Job koennte trotzdem angelegt
+          // sein), nur nach JOB_CREATE_TIMEOUT_MS. Angelegt wird dann noch angezeigt.
+          const jobController = new AbortController();
+          const jobTimer = setTimeout(() => jobController.abort(), JOB_CREATE_TIMEOUT_MS);
           try {
-            const r = await fetch(apiUrl('multisig/jobs'), {
-              method: 'POST',
-              headers: { 'content-type': 'application/json' },
-              body: JSON.stringify(payload),
-            });
-            const data = await r.json().catch(() => ({}));
+            let r;
+            let data;
+            try {
+              r = await fetch(apiUrl('multisig/jobs'), {
+                method: 'POST',
+                signal: jobController.signal,
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify(payload),
+              });
+              data = await r.json().catch(() => ({}));
+            } catch (fetchErr) {
+              if (jobController.signal.aborted) throw new Error(t('multisig:errors.jobCreateTimeout'));
+              throw fetchErr;
+            }
             if (!r.ok) {
               if (data?.error === 'timebound_too_long') {
                 throw new Error(t('multisig:errors.timeboundTooLong', {
@@ -1472,10 +1536,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             }
             job = data;
           } catch (e) {
+            if (isCancelled()) return;
             const detail = e?.message || 'multisig.jobs.create_failed';
             showErrorMessage(detail);
             closeConfirmDialogs();
             return;
+          } finally {
+            clearTimeout(jobTimer);
           }
           const jobId = job?.id || job?.jobId || '';
           const jobHash = job?.txHash || job?.tx_hash || hashHex;
@@ -1508,9 +1575,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             // Lokal bekannte Werte, nicht aus der Backend-Antwort: Dagegen prueft "Jetzt signieren".
             expectedJob: { network: getNetworkConfig(netLabel).backendId, accountId: publicKey, txHash: hashHex },
           });
-          await rememberPendingKeys();
+          // Abgebrochen, waehrend der Job angelegt wurde: Job anzeigen, aber keine Keys merken.
+          if (!isCancelled()) await rememberPendingKeys();
           closeConfirmDialogs();
         } catch (err) {
+          if (isCancelled()) return;
           // Sperre oder Pin (guardedUnsignedBuild): gleiche Behandlung wie im XDR-Weg, nie der Rohschluessel.
           if (err instanceof SendBlockedError) { handlePaymentError(err); return; }
           const detail = err?.message || handlePaymentError(err);
@@ -1521,6 +1590,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
 
       await runPreSubmitChecks(proceed, (msg) => showErrorMessage(msg));
     } catch (err) {
+      if (isCancelled()) return;
       if (err instanceof SendBlockedError) { handlePaymentError(err); return; }
       const detail = err?.message || handlePaymentError(err);
       showErrorMessage(detail || '');
@@ -1829,7 +1899,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     const refreshIfSameNetwork = () => {
       if (currentNetworkRef.current === sendNetwork) refreshBalancesAfterSend();
     };
+    const flow = { cancelled: false };
+    reviewFlowRef.current = flow;
     const proceed = async () => {
+      if (flow.cancelled) return;
       try {
         setReviewProcessing(true);
         setIsProcessing(true);
@@ -1843,7 +1916,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           recipientLabel: reviewSnapshot.recipientLabel,
         };
         markSent(sentKey, { hash: result.hash, status: 'success' });
-        await rememberPendingKeys();
+        // Gesendet ist gesendet (Ergebnis zeigen); nach Abbrechen aber keine Keys merken.
+        if (!flow.cancelled) await rememberPendingKeys();
         applySendResult(resultWithWalletInfo);
         openSentResultDialog(resultWithWalletInfo);
         closeReviewDialog();
@@ -1857,6 +1931,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           // Outcome unknown - current balances help the user judge whether it went through.
           refreshIfSameNetwork();
         } else if (err instanceof SendBlockedError) {
+          // Warten abgebrochen, weil der Dialog geschlossen wurde: nichts gesendet, keine Meldung.
+          if (flow.cancelled && err.reason === 'lockCancelled') return;
           const msg = t(`common:payment.send.ambiguousResult.blockedReason.${err.reason}`);
           if (err.reason === 'blocked' || err.reason === 'pinConsumed' || err.reason === 'badSeq') {
             // Gesperrt: Pruefdialog schliessen, der Kasten oben zeigt Status und Ausweg.
@@ -1870,6 +1946,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           setReviewError(detail);
         }
       } finally {
+        if (reviewFlowRef.current === flow) reviewFlowRef.current = null;
         setReviewProcessing(false);
         setIsProcessing(false);
       }
@@ -2653,11 +2730,12 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
 
       {reviewDialog.open && (
         // Pruefansicht vor dem Senden (AGENTS.md Regel 10): Fokus auf Abbrechen; waehrend des Sendens schliessen X, Escape
-        // und Abbrechen nicht, sondern zeigen den Hinweis des Rahmens (reviewProcessing).
+        // und Abbrechen nicht, sondern zeigen den Hinweis des Rahmens (reviewLocked). Beim Warten
+        // am Lock und nach der Freigabe (useStallRelease) bricht Schliessen ab (cancelReview).
         <DialogShell
           title={t('common:payment.send.reviewTitle', 'Transaktion bestätigen')}
-          onClose={closeReviewDialog}
-          closeDisabled={reviewProcessing}
+          onClose={cancelReview}
+          closeDisabled={reviewLocked}
           size="2xl"
           zClass="z-54"
           initialFocusRef={reviewCancelRef}
@@ -2775,6 +2853,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             )}
             {reviewError && (
               <div className="text-xs text-red-600 mb-2">{reviewError}</div>
+            )}
+            {reviewStalled && !lockWaiting && (
+              <div className="text-xs text-amber-700 dark:text-amber-300 mb-2" role="status" data-testid="send-review-stalled">
+                {t('common:option.confirm.stalled')}
+              </div>
             )}
         </DialogShell>
       )}
@@ -2897,7 +2980,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       {showSecretModal && (
         <SecretKeyModal
           errorMessage={secretError}
-          onCancel={closeSecretModal}
+          onCancel={() => { cancelSecretFlow(); closeSecretModal(); }}
           thresholds={thresholdsForModal}
           signers={signersForModal}
           operationType="payment"
@@ -2906,10 +2989,12 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           network={netLabel}
           allowedSigners={signersForModal}
           isProcessing={isProcessing}
+          waitingForLock={lockWaiting}
           account={accountInfo}
           initialCollectAllSignaturesLocally={forceLocalFlow}
           secretContext={secretContext}
           onBackToSelection={isMultisig ? (() => {
+            cancelSecretFlow();
             closeSecretModal();
             if (secretReturnTo === 'result' && lastResultDialog) {
               setResultDialog(lastResultDialog);
@@ -2923,6 +3008,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             // Netzwechsel waehrend der Awaits unten: Ergebnis verwerfen (siehe networkEpochRef).
             const epoch = networkEpochRef.current;
             const lockEpoch = getLockEpoch();
+            // Abbrechen/Zurueck waehrend dieses Ablaufs: siehe secretFlowRef.
+            secretFlowRef.current?.controller.abort();
+            const flow = { cancelled: false, controller: new AbortController() };
+            secretFlowRef.current = flow;
             try {
               setError('');
               setStatus('');
@@ -3026,11 +3115,12 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   setSecretError('');
                   closeSecretModal();
                   setLastResultDialog(null);
-                  // Signatur angenommen: merken, wenn der Haken gesetzt war.
-                  if (await rememberAfterSuccess(publicKey, collected, remember, netLabel, lockEpoch) === 'insecure') {
+                  // Signatur angenommen: merken, wenn der Haken gesetzt war (nicht nach Abbrechen).
+                  if (!flow.cancelled && await rememberAfterSuccess(publicKey, collected, remember, netLabel, lockEpoch) === 'insecure') {
                     setError(t('secretKey:remember.insecureContextError'));
                   }
                 } catch (mergeErr) {
+                  if (flow.cancelled) return;
                   let detail = mergeErr?.message || 'multisig.jobs.merge_failed';
                   if (mergeErr?.code === JOB_INTEGRITY_ERROR) detail = t('multisig:detail.integrity.title');
                   else if (detail === 'account_mismatch') detail = t('multisig:errors.accountMismatch');
@@ -3051,7 +3141,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               if (!isCurrentEpoch(epoch)) return;
               if (!isMultisig) {
                 const preflightResult = pendingLocalPreflight || await runPreflight();
-                if (!isCurrentEpoch(epoch)) return;
+                if (!isCurrentEpoch(epoch) || flow.cancelled) return;
                 if (preflightResult?.err) {
                   setSecretError(preflightResult.err);
                   return;
@@ -3065,9 +3155,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               }
               if (isMultisig && !collectLocally) {
                 pendingRememberRef.current = pendingRemember;
-                await handlePrepareMultisig(collected.map((s) => s.keypair));
+                await handlePrepareMultisig(collected.map((s) => s.keypair), { flow });
                 // Gemerkt wurde nur bei angelegtem Job; danach nichts fuer einen spaeteren Ablauf liegen lassen.
                 pendingRememberRef.current = null;
+                if (flow.cancelled) return;
                 setSecretError('');
                 closeSecretModal();
                 return;
@@ -3092,6 +3183,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               return;
             } catch (e) {
               pendingRememberRef.current = null;
+              if (flow.cancelled && !(e instanceof AmbiguousSubmitResultError)) return;
               if (e instanceof AmbiguousSubmitResultError) {
                 // Eintrag ist gespeichert; der Kasten oben zeigt ihn.
                 bumpSendGuard();
@@ -3102,6 +3194,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                 if (detail) showErrorMessage(detail);
               }
             } finally {
+              if (secretFlowRef.current === flow) secretFlowRef.current = null;
               setIsProcessing(false);
             }
           }}

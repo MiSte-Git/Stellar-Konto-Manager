@@ -49,7 +49,19 @@ export default function AddressDropdown({
   const showDropdown = open && (filtered.length > 0 || canClearOptions);
 
   return (
-    <div className={['relative', className].filter(Boolean).join(' ')} ref={wrapperRef}>
+    // Offene Historie: Escape schliesst nur sie. data-escape-owner, damit ein umgebender Dialog (DialogShell)
+    // Escape durchlaesst und nicht ganz schliesst (Review DF-6).
+    <div
+      className={['relative', className].filter(Boolean).join(' ')}
+      ref={wrapperRef}
+      data-escape-owner={showDropdown ? '' : undefined}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && showDropdown && !e.defaultPrevented) {
+          e.preventDefault();
+          setOpen(false);
+        }
+      }}
+    >
       {/* items-start: the input wrapper keeps the input's own height, so a
           rightAdornment centred via top-1/2 stays centred; the picker
           stretches to the row height instead of defining it. */}

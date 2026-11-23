@@ -350,3 +350,142 @@ describe('SecretKeyModal: Sperre, Anzeige der Vorbelegung, nur ein Signer (Revie
     expect(onConfirm.mock.calls[0][0][0].publicKey).toBe(SIGNER_B_ZERO_WEIGHT.publicKey);
   });
 });
+
+// B3: Secret-Key-Dialog auf DialogShell (Entscheidung Michael 23.11.: Abbrechen immer moeglich, waehrend des Sendens
+// mit Hinweis, Dialog bleibt).
+describe('SecretKeyModal auf DialogShell (B3)', () => {
+  const cancelBtn = () => screen.getByRole('button', { name: i18n.t('common:option.cancel') });
+  const esc = () => fireEvent.keyDown(window, { key: 'Escape' });
+
+  it('Dialog mit Titel, Fokus im ersten Key-Feld, Bestaetigen nie vorfokussiert; X, Escape, Abbrechen rufen onCancel', () => {
+    const onCancel = vi.fn();
+    renderModal({ onCancel });
+    expect(screen.getByRole('dialog', { name: i18n.t('secretKey:label') })).toBeInTheDocument();
+    expect(document.activeElement).toBe(document.querySelector('input[type="password"]'));
+    esc();
+    fireEvent.click(screen.getByTestId('dialog-x'));
+    fireEvent.click(cancelBtn());
+    expect(onCancel).toHaveBeenCalledTimes(3);
+  });
+
+  it('waehrend des Sendens: Abbrechen, X und Escape zeigen den Hinweis, kein onCancel; nach 60 s wieder frei', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const onCancel = vi.fn();
+      renderModal({ onCancel, isProcessing: true });
+      expect(cancelBtn()).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(cancelBtn());
+      fireEvent.click(screen.getByTestId('dialog-x'));
+      esc();
+      expect(onCancel).not.toHaveBeenCalled();
+      expect(screen.getByTestId('dialog-busy-hint')).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(60000); });
+      fireEvent.click(cancelBtn());
+      expect(onCancel).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Gegenprobe: beim Warten am Sende-Lock beendet Abbrechen sofort das Warten (onCancel)', () => {
+    const onCancel = vi.fn();
+    renderModal({ onCancel, isProcessing: true, waitingForLock: true });
+    expect(cancelBtn()).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(cancelBtn());
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('dialog-busy-hint')).toBeNull();
+  });
+
+  it('ueber einem anderen Dialog: Escape bricht nur die Key-Abfrage ab', async () => {
+    const { default: DialogShell } = await import('../ui/DialogShell.jsx');
+    const onCancel = vi.fn();
+    const outerClose = vi.fn();
+    render(
+      <I18nextProvider i18n={i18n}>
+        <DialogShell title="Sammelzahlung" onClose={outerClose} zClass="z-40">
+          <SecretKeyModal onConfirm={() => {}} onCancel={onCancel} signers={[{ public_key: SIGNER_A.publicKey, weight: 1 }]} />
+        </DialogShell>
+      </I18nextProvider>,
+    );
+    esc();
+    expect(onCancel).toHaveBeenCalledTimes(1);
+    expect(outerClose).not.toHaveBeenCalled();
+  });
+
+  // Review DF-4, DF-5, DF-7
+  const multisigAccount = {
+    account_id: SIGNER_A.publicKey,
+    thresholds: { low_threshold: 0, med_threshold: 2, high_threshold: 2 },
+    signers: [{ key: SIGNER_A.publicKey, weight: 1 }, { key: SIGNER_B_ZERO_WEIGHT.publicKey, weight: 1 }],
+  };
+  const backBtn = () => screen.getByTestId('secret-key-back');
+
+  it('Zurueck waehrend des Sendens: Hinweis statt Wechsel; nach 60 s frei und mit Hinweis im Dialog', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      const onBack = vi.fn();
+      const onCancel = vi.fn();
+      renderModal({ onCancel, onBackToSelection: onBack, account: multisigAccount, isProcessing: true });
+      expect(backBtn()).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.click(backBtn());
+      expect(onBack).not.toHaveBeenCalled();
+      expect(screen.getByTestId('dialog-busy-hint')).toBeInTheDocument();
+      expect(screen.queryByTestId('secret-key-stalled')).toBeNull();
+      act(() => { vi.advanceTimersByTime(60000); });
+      // Nach der Freigabe: Hinweis im Dialog, der nicht verspricht, dass ein Ergebnis erscheint.
+      expect(screen.getByTestId('secret-key-stalled').textContent).toBe(i18n.t('secretKey:stalled'));
+      expect(screen.queryByTestId('dialog-busy-hint')).toBeNull();
+      fireEvent.click(backBtn());
+      expect(onBack).toHaveBeenCalledTimes(1);
+      expect(onCancel).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Gegenprobe: Zurueck ohne laufendes Senden wechselt sofort, ohne Hinweis', () => {
+    const onBack = vi.fn();
+    renderModal({ onBackToSelection: onBack, account: multisigAccount });
+    expect(backBtn()).not.toHaveAttribute('aria-disabled');
+    fireEvent.click(backBtn());
+    expect(onBack).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('dialog-busy-hint')).toBeNull();
+  });
+
+  it('Aufrufer ohne waitingForLock: waehrend des Sendens gesperrt, Enter und Leertaste auf Abbrechen schliessen nicht', () => {
+    const onCancel = vi.fn();
+    renderModal({ onCancel, isProcessing: true });
+    const btn = cancelBtn();
+    btn.focus();
+    fireEvent.keyDown(btn, { key: 'Enter' });
+    fireEvent.keyDown(btn, { key: ' ' });
+    fireEvent.keyUp(btn, { key: ' ' });
+    // Im Browser loesen Enter und Leertaste einen Klick aus: der zeigt nur den Hinweis.
+    fireEvent.click(btn);
+    expect(onCancel).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: i18n.t('secretKey:label') })).toBeInTheDocument();
+    expect(screen.getByTestId('dialog-busy-hint')).toBeInTheDocument();
+  });
+
+  it('Fokus kehrt nach Abbrechen zum ausloesenden Knopf zurueck', () => {
+    function Harness() {
+      const [open, setOpen] = React.useState(false);
+      return (
+        <I18nextProvider i18n={i18n}>
+          <button type="button" onClick={() => setOpen(true)}>oeffnen</button>
+          {open && (
+            <SecretKeyModal onConfirm={() => {}} onCancel={() => setOpen(false)} signers={[{ public_key: SIGNER_A.publicKey, weight: 1 }]} />
+          )}
+        </I18nextProvider>
+      );
+    }
+    render(<Harness />);
+    const opener = screen.getByText('oeffnen');
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(document.querySelector('input[type="password"]'));
+    fireEvent.click(cancelBtn());
+    expect(screen.queryByTestId('secret-key-modal')).toBeNull();
+    expect(document.activeElement).toBe(opener);
+  });
+});

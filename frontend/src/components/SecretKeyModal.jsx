@@ -7,6 +7,9 @@ import { formatErrorForUi } from '../utils/formatErrorForUi.js';
 import SendLockWaiting from './wallet/SendLockWaiting.jsx';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { getRememberedSecretsFor, SESSION_LOCKED_EVENT } from '../utils/sessionSecrets.js';
+import DialogShell, { DialogCloseButton } from './ui/DialogShell.jsx';
+import { btnClass } from './ui/buttonStyles.js';
+import { useStallRelease } from './ui/useStallRelease.js';
 
 function SecretKeyModal({
   onConfirm,
@@ -144,10 +147,8 @@ function SecretKeyModal({
     });
   }, [minSignerCount]);
 
+  // Anfangsfokus im ersten Key-Feld setzt DialogShell (initialFocusRef).
   const firstSecretInputRef = useRef(null);
-  useEffect(() => {
-    firstSecretInputRef.current?.focus();
-  }, []);
 
   // initialSecretValues resolves asynchronously in the parent (decrypting remembered
   // session secrets is itself async), so it almost never has data yet on this component's
@@ -286,12 +287,46 @@ function SecretKeyModal({
     return sum;
   }, [secretInputs, effectiveSigners]);
 
+  // Senden laeuft (nicht nur Warten am Lock): Schliessen zeigt den Hinweis statt zu schliessen, Freigabe nach Zeit.
+  const sendingBusy = !!isProcessing && !waitingForLock;
+  const sendingStalled = useStallRelease(sendingBusy);
+  const sendingLocked = sendingBusy && !sendingStalled;
+
+  // B3 (Rahmen aus ui/DialogShell.jsx, AGENTS.md Regel 10, Entscheidung Michael 23.11.): Abbrechen, X und Escape sind
+  // immer bedienbar und rufen onCancel. Am Sende-Lock (waitingForLock) beendet das wie bisher das Warten. Laeuft das
+  // Senden selbst (isProcessing ohne Warten), schliesst der Dialog nicht, sondern zeigt den Hinweis des Rahmens;
+  // haengt es laenger als STALL_RELEASE_MS, ist Schliessen wieder frei (der Vorgang laeuft weiter). Fokus im ersten
+  // Key-Feld; Bestaetigen ist nie vorfokussiert.
   return (
-    <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50 overflow-y-auto p-4">
-      <div className="bg-white dark:bg-gray-800 p-6 rounded-lg w-full max-w-lg my-auto max-h-[calc(100svh-2rem)] overflow-y-auto">
-        <h2 className={`text-xl font-semibold mb-4 ${error ? 'text-red-700' : 'text-black dark:text-white'}`}>
-          {t('secretKey:label', 'Secret key')}
-        </h2>
+    <DialogShell
+      title={<span className={error ? 'text-red-700 dark:text-red-400' : ''}>{t('secretKey:label', 'Secret key')}</span>}
+      onClose={onCancel}
+      closeDisabled={sendingLocked}
+      size="lg"
+      initialFocusRef={firstSecretInputRef}
+      testId="secret-key-modal"
+      actions={(
+        <>
+          {showBackToSelection && (
+            // Zurueck wie Abbrechen: waehrend des Sendens Hinweis statt Wechsel (Review DF-4).
+            <DialogCloseButton onAction={onBackToSelection} testId="secret-key-back">
+              {t('common:option.back', 'Zurück')}
+            </DialogCloseButton>
+          )}
+          <DialogCloseButton>
+            {t('common:option.cancel', 'Abbrechen')}
+          </DialogCloseButton>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={isProcessing}
+            className={btnClass('primary')}
+          >
+            {t('publicKey:submit.button', 'Submit')}
+          </button>
+        </>
+      )}
+    >
         {subtitle && (
           <div className="mb-3 text-sm text-gray-700 dark:text-gray-300 break-all" data-testid="secret-modal-subtitle">{subtitle}</div>
         )}
@@ -308,6 +343,11 @@ function SecretKeyModal({
         )}
         {isProcessing && waitingForLock && (
           <div className="mb-3"><SendLockWaiting waiting /></div>
+        )}
+        {sendingStalled && (
+          <p className="mb-3 text-sm text-amber-700 dark:text-amber-300" role="status" data-testid="secret-key-stalled">
+            {t('secretKey:stalled')}
+          </p>
         )}
         {error && (
           <div className="text-center text-xs text-red-700 mb-2">{error}</div>
@@ -462,31 +502,7 @@ function SecretKeyModal({
 
         <p className="text-xs text-gray-500 mt-2">{t('secretKey:info', 'Enter your secret key only if you want to sign transactions. Without it, you can only view data.')}</p>
 
-        <div className="flex justify-end gap-2 mt-4">
-          {showBackToSelection && (
-            <button
-              onClick={onBackToSelection}
-              className="px-4 py-2 bg-gray-200 text-gray-800 rounded-sm hover:bg-gray-300"
-            >
-              {t('common:option.back', 'Zurück')}
-            </button>
-          )}
-          <button
-            onClick={onCancel}
-            className="px-4 py-2 bg-gray-400 text-black rounded-sm hover:bg-gray-500"
-          >
-            {t('common:option.cancel', 'Abbrechen')}
-          </button>
-          <button
-            onClick={handleConfirm}
-            disabled={isProcessing}
-            className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700 disabled:opacity-50"
-          >
-            {t('publicKey:submit.button', 'Submit')}
-          </button>
-        </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 }
 

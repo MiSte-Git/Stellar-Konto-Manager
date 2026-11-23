@@ -621,8 +621,8 @@ describe('pre-submit checks also cover the collect-locally multisig path (M1)', 
     await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
 
-    const secretHeading = await screen.findByText('Geben Sie den Quell-Secret-Key (S-Key) ein');
-    const modal = secretHeading.parentElement;
+    await screen.findByText('Geben Sie den Quell-Secret-Key (S-Key) ein');
+    const modal = screen.getByTestId('secret-key-modal'); // seit B3 im Rahmen DialogShell
     const inputs = within(modal).getAllByPlaceholderText('z.B.');
     fireEvent.change(inputs[0], { target: { value: SENDER.secret } });
     if (inputs[1]) fireEvent.change(inputs[1], { target: { value: COSIGNER.secret() } });
@@ -753,8 +753,8 @@ describe('pre-submit checks also cover the collect-locally multisig path (M1)', 
     fireEvent.click(screen.getByRole('radio', { name: /Alle Signaturen lokal eingeben/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
     fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
-    const secretHeading = await screen.findByText('Geben Sie den Quell-Secret-Key (S-Key) ein');
-    const modal = secretHeading.parentElement;
+    await screen.findByText('Geben Sie den Quell-Secret-Key (S-Key) ein');
+    const modal = screen.getByTestId('secret-key-modal'); // seit B3 im Rahmen DialogShell
     await waitFor(() => expect(within(modal).getAllByPlaceholderText('z.B.')[0].value).toBe(SENDER.secret));
   });
 });
@@ -1689,6 +1689,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
   let createCalls;
   let mergeCalls;
   let createGate;
+  let mergeGate;
   // R-2: Antwort von Merge und Anlegen je Test einstellbar.
   let mergeReply;
   let createExtra;
@@ -1698,6 +1699,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
     createCalls = [];
     mergeCalls = [];
     createGate = null;
+    mergeGate = null;
     mergeReply = { ok: true, body: { status: 'pending_signatures', collectedSigners: [] } };
     createExtra = {};
     window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
@@ -1708,6 +1710,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
       const u = String(url);
       if (u.includes('/merge-signed-xdr')) {
         mergeCalls.push(u);
+        if (mergeGate) await mergeGate;
         return { ok: mergeReply.ok, status: mergeReply.ok ? 200 : 409, json: async () => mergeReply.body };
       }
       if (u.includes('multisig/jobs') && init.method === 'POST') {
@@ -1739,8 +1742,8 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
   };
   const enterSecretAndSubmit = async () => {
-    const heading = await screen.findByText('Geben Sie den Quell-Secret-Key (S-Key) ein');
-    const modal = heading.parentElement;
+    await screen.findByText('Geben Sie den Quell-Secret-Key (S-Key) ein');
+    const modal = screen.getByTestId('secret-key-modal'); // seit B3 im Rahmen DialogShell
     fireEvent.change(within(modal).getAllByPlaceholderText('z.B.')[0], { target: { value: SENDER.secret } });
     fireEvent.click(within(modal).getByRole('button', { name: 'Senden' }));
   };
@@ -1859,6 +1862,43 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
     expect(mergeCalls[0]).toContain('/job-1/');
     expect(createCalls).toHaveLength(1);
   });
+
+  // Review DF-2: Abbrechen in der Key-Abfrage stoppt den Ablauf. Erreichbar ist hier "Jetzt signieren" (Merge):
+  // Nach der Freigabe kann abgebrochen werden; die Signatur ist dann schon beim Backend und wird angezeigt,
+  // die Keys werden nicht gemerkt.
+  it('DF-2: Abbrechen nach der Freigabe, waehrend die Signatur uebertragen wird: Ergebnis sichtbar, nichts gemerkt', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await createFirstJobAndOpenSignNow();
+      clearAllSessionSecrets();
+      let release;
+      mergeGate = new Promise((r) => { release = r; });
+      await enterSecretAndSubmit();
+      await waitFor(() => expect(mergeCalls).toHaveLength(1));
+      const modal = screen.getByTestId('secret-key-modal');
+      expect(within(modal).getByRole('button', { name: 'Abbrechen' })).toHaveAttribute('aria-disabled', 'true');
+      await act(async () => { vi.advanceTimersByTime(60000); });
+      expect(within(modal).getByTestId('secret-key-stalled')).toBeInTheDocument();
+      fireEvent.click(within(modal).getByRole('button', { name: 'Abbrechen' }));
+      expect(screen.queryByTestId('secret-key-modal')).toBeNull();
+      await act(async () => { release(); await Promise.resolve(); });
+      await screen.findByText('Multisig-Job wurde erstellt. Die Transaktion wurde noch nicht gesendet.');
+      const { getSessionSecrets } = await import('../../utils/sessionSecrets.js');
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(await getSessionSecrets(SENDER.publicKey)).toEqual({});
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('DF-2 Gegenprobe: ohne Abbrechen wird nach angenommener Signatur gemerkt', async () => {
+    await createFirstJobAndOpenSignNow();
+    clearAllSessionSecrets();
+    await enterSecretAndSubmit();
+    await waitFor(() => expect(mergeCalls).toHaveLength(1));
+    const { getSessionSecrets } = await import('../../utils/sessionSecrets.js');
+    await waitFor(async () => expect(Object.keys(await getSessionSecrets(SENDER.publicKey))).toHaveLength(1));
+  });
 });
 
 // Review Netzwechsel N2: Der Server der Seite wird mit dem Formularnetz erzeugt, nicht
@@ -1908,8 +1948,8 @@ describe('spaete Ablaeufe nach dem Netzwechsel (N4)', () => {
     renderPage();
     fill();
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
-    const heading = await screen.findByText('Geben Sie den Quell-Secret-Key (S-Key) ein');
-    const modal = heading.parentElement;
+    await screen.findByText('Geben Sie den Quell-Secret-Key (S-Key) ein');
+    const modal = screen.getByTestId('secret-key-modal'); // seit B3 im Rahmen DialogShell
     fireEvent.change(within(modal).getAllByPlaceholderText('z.B.')[0], { target: { value: SENDER.secret } });
     fireEvent.click(within(modal).getByRole('button', { name: 'Senden' }));
     await screen.findByText('Transaktion bestätigen');

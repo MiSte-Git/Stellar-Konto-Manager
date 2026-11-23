@@ -90,6 +90,23 @@ describe('useTradingMultisig - runUnsigned', () => {
     expect(result.current.preparedJob?.operationTypes).toEqual(['changeTrust']);
   });
 
+  it('DF-1: Job am Sende-Lock: waitingForLock, cancelUnsigned beendet das Warten, kein prepare, kein Job, keine Meldung', async () => {
+    const LOCK_KEY = 'skm_batch_send_lock_v1:skm-batch-send-PUBLIC';
+    window.localStorage.setItem(LOCK_KEY, JSON.stringify({ owner: 'tab-a', at: Date.now() }));
+    const { result } = renderMultisig();
+    const action = makeAction();
+    let run;
+    act(() => { run = result.current.runUnsigned(action, 'job'); });
+    await waitFor(() => expect(result.current.waitingForLock).toBe(true));
+    await act(async () => { result.current.cancelUnsigned(); await run; });
+    window.localStorage.removeItem(LOCK_KEY);
+    expect(result.current.waitingForLock).toBe(false);
+    expect(result.current.processing).toBe(false);
+    expect(result.current.error).toBe('');
+    expect(action.prepare).not.toHaveBeenCalled();
+    expect(hoisted.createJob).not.toHaveBeenCalled();
+  });
+
   it('nimmt Netz und Konto aus der Aktion: Abweichung vom Hook-Zustand -> kein prepare, kein Job, kein XDR', async () => {
     const { result } = renderMultisig();
     for (const [mode, overrides] of [['job', { network: 'TESTNET' }], ['xdr', { network: 'TESTNET' }], ['job', { accountId: OTHER }], ['xdr', { accountId: OTHER }]]) {

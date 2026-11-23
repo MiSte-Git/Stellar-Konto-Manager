@@ -343,6 +343,44 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
     expect(x).not.toHaveAttribute('aria-disabled');
   });
 
+  // Review DF-1: Abbrechen im Key-Dialog beendet das Warten am Sende-Lock; danach wird nichts gesendet.
+  it('DF-1: Key-Dialog wartet am Sende-Lock, Abbrechen: nichts gesendet, keine Meldung, nichts gemerkt', async () => {
+    const LOCK_KEY = 'skm_batch_send_lock_v1:skm-batch-send-PUBLIC';
+    window.localStorage.setItem(LOCK_KEY, JSON.stringify({ owner: 'tab-a', at: Date.now() }));
+    try {
+      const limitSection = await openLimitOrder();
+      await sendLimitOrder(limitSection);
+      const modal = screen.getByTestId('secret-key-modal');
+      await within(modal).findByTestId('send-lock-waiting');
+      const cancel = within(modal).getByRole('button', { name: 'Abbrechen' });
+      expect(cancel).not.toHaveAttribute('aria-disabled');
+      fireEvent.click(cancel);
+      expect(screen.queryByTestId('secret-key-modal')).toBeNull();
+      // Lock frei: ein noch wartender Ablauf wuerde jetzt senden (Abfrage alle 500 ms).
+      window.localStorage.removeItem(LOCK_KEY);
+      await act(async () => { await new Promise((r) => setTimeout(r, 1200)); });
+      expect(hoisted.submitTransactionMock).not.toHaveBeenCalled();
+      expect(screen.queryByText(/Warten abgebrochen/)).toBeNull();
+      expect(hasSessionSecrets(ACCOUNT.publicKey)).toBe(false);
+    } finally {
+      window.localStorage.removeItem(LOCK_KEY);
+    }
+  });
+
+  it('DF-1: Token-Ansicht beim Warten am Lock schliessbar (Gegenprobe waehrend des Submits gesperrt: Test B2c)', async () => {
+    const LOCK_KEY = 'skm_batch_send_lock_v1:skm-batch-send-PUBLIC';
+    window.localStorage.setItem(LOCK_KEY, JSON.stringify({ owner: 'tab-a', at: Date.now() }));
+    try {
+      const limitSection = await openLimitOrder();
+      await sendLimitOrder(limitSection);
+      await within(screen.getByTestId('secret-key-modal')).findByTestId('send-lock-waiting');
+      const dialog = screen.getByTestId('trading-asset-dialog');
+      expect(within(dialog).getAllByTestId('dialog-x')[0]).not.toHaveAttribute('aria-disabled');
+    } finally {
+      window.localStorage.removeItem(LOCK_KEY);
+    }
+  });
+
   it('Doppelklick auf "Senden" im Signatur-Dialog (zweiter Aufruf vor dem Neuzeichnen): genau ein Submit', async () => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });

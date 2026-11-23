@@ -171,3 +171,56 @@ describe('MultisigConfigForm signer warnings', () => {
   });
 });
 
+
+// Review DF-6/DF-7: Escape in einer offenen Liste (Historie oder Konten-Liste) schliesst nur die Liste, nicht den
+// umgebenden Dialog (DialogShell, z. B. Sammelzahlung). Echte Komponenten, kein Stub.
+describe('AddressDropdown im Dialog: Escape', () => {
+  beforeAll(async () => {
+    await i18n.changeLanguage('de');
+  });
+  beforeEach(() => localStorage.clear());
+  afterEach(() => localStorage.clear());
+
+  async function renderInDialog(onClose) {
+    const { default: DialogShell } = await import('../ui/DialogShell.jsx');
+    return renderWithI18n(
+      <DialogShell title="Sammelzahlung" onClose={onClose}>
+        <AddressDropdown
+          value=""
+          onChange={() => {}}
+          options={[{ value: ADDR_OLD, label: 'Alt' }]}
+          accountPicker
+          inputProps={{ 'data-testid': 'addr-input' }}
+        />
+      </DialogShell>,
+    );
+  }
+
+  it('offene Historie: Escape schliesst nur die Historie; danach schliesst Escape den Dialog', async () => {
+    const onClose = vi.fn();
+    await renderInDialog(onClose);
+    const input = screen.getByTestId('addr-input');
+    fireEvent.focus(input);
+    expect(screen.getByText('Alt')).toBeTruthy();
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByText('Alt')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    // Gegenprobe: Historie zu, Escape gilt wieder dem Dialog.
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('offene Konten-Liste (echter AccountListPicker): Escape schliesst nur die Liste', async () => {
+    seedWallets([{ address: ADDR_MAIN, label: 'Hauptkonto', isTestnet: false }]);
+    const onClose = vi.fn();
+    await renderInDialog(onClose);
+    const button = screen.getByRole('button', { name: 'Aus Konten-Liste wählen' });
+    fireEvent.click(button);
+    expect(screen.getByTestId('account-list-picker')).toBeTruthy();
+    fireEvent.keyDown(button, { key: 'Escape' });
+    expect(screen.queryByTestId('account-list-picker')).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.keyDown(button, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});

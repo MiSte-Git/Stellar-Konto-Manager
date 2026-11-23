@@ -276,18 +276,7 @@ function ListTrustlines({
     console.log('[DEBUG] Komponente ListTrustlines wurde geladen.');
   }, []); // <-- keine Abhängigkeit
 
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      // Uebersicht und Auswahl laufen ueber DialogShell (eigenes Escape). Bleibt nur der alte Secret-Key-Dialog (B3):
-      // wie Abbrechen (pendingAction zuruecksetzen) und nicht, waehrend geloescht oder angelegt wird (Review DD-5).
-      if (e.key === 'Escape' && showSecretModal && !isProcessing) {
-        setShowSecretModal(false);
-        setPendingAction(null);
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showSecretModal, isProcessing]);
+  // Escape: alle Dialoge dieser Seite laufen ueber DialogShell (Secret-Key-Dialog seit B3), kein eigener Listener mehr.
 
   // kind 'delete': ausgewaehlte Trustlines loeschen; 'add': Trustline aus pendingAdd anlegen.
   // Job anlegen laeuft (wie Review DC-3 in Multisig verwalten): Knoepfe und Schliessen gesperrt, kein zweiter Job.

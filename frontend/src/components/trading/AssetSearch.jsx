@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { useTranslation } from 'react-i18next';
 import DialogShell from '../ui/DialogShell.jsx';
@@ -6,6 +6,7 @@ import { Asset } from '@stellar/stellar-sdk';
 import { getHorizonServerForNetwork, loadTrustlines } from '../../utils/stellar/stellarUtils.js';
 import { assertTxMatchesFlow } from '../../utils/multisig/unsignedTx.js';
 import SecretKeyModal from '../SecretKeyModal.jsx';
+import SendLockWaiting from '../wallet/SendLockWaiting.jsx';
 import { getLockEpoch, rememberAfterSuccess, SESSION_LOCKED_EVENT } from '../../utils/sessionSecrets.js';
 import { formatErrorForUi } from '../../utils/formatErrorForUi.js';
 import { apiUrl } from '../../utils/apiBase.js';
@@ -166,6 +167,15 @@ export default function AssetSearch() {
   const [showSwapConfirm, setShowSwapConfirm] = useState(false);
   const [modalError, setModalError] = useState('');
   const [isSubmittingTrustline, setIsSubmittingTrustline] = useState(false);
+  // Laufendes Senden (submitSignedTx): Abbruch, Warten am Lock und ob der Nutzer abgebrochen hat.
+  const submitAbortRef = useRef(null);
+  const tradeCancelledRef = useRef(false);
+  const [tradeLockWaiting, setTradeLockWaiting] = useState(false);
+  const cancelTradeSubmit = useCallback(() => {
+    tradeCancelledRef.current = true;
+    submitAbortRef.current?.abort();
+  }, []);
+  useEffect(() => () => { submitAbortRef.current?.abort(); }, []);
   const [isSubmittingSwap, setIsSubmittingSwap] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
   const swapTargetRequestRef = useRef(0);
@@ -855,6 +865,19 @@ export default function AssetSearch() {
   // actionText: Beschreibung der Aktion fuer die Anzeige des unklaren Eintrags.
   const submitSignedTx = async (type, prepare, collectedSigners, flow, actionText = '') => {
     if (!flow?.network || !flow?.accountId) throw new Error('submitTransaction.failed:trustlines.invalidInput');
+    // Ein AbortController je Ablauf (wie Liquidity): Abbrechen beendet das Warten am Lock und
+    // ein Laden, das noch nicht fertig ist. Ein Submit, der schon unterwegs ist, laeuft zu Ende.
+    const controller = new AbortController();
+    submitAbortRef.current = controller;
+    try {
+      return await runSignedSubmit(type, prepare, collectedSigners, flow, actionText, controller.signal);
+    } finally {
+      if (submitAbortRef.current === controller) submitAbortRef.current = null;
+      setTradeLockWaiting(false);
+    }
+  };
+
+  const runSignedSubmit = async (type, prepare, collectedSigners, flow, actionText, signal) => {
     const server = getHorizonServerForNetwork(flow.network);
     const signers = Array.isArray(collectedSigners) ? collectedSigners : [];
     const checkAccount = (account) => {
@@ -872,7 +895,10 @@ export default function AssetSearch() {
       networkPassphrase: passphraseFor(flow.network),
       // Trading hat kein fremdes Ziel (Swap sendet an das eigene Konto): keine Memo-Pruefung (SEP-29).
       skipMemoRequiredCheck: true,
+      signal,
+      onWaiting: () => setTradeLockWaiting(true),
       buildTx: async ({ adjustAccount }) => {
+        setTradeLockWaiting(false);
         const { tx } = await prepare({ server, flow, checkAccount, adjustAccount, timeoutSeconds: TRADING_SUBMIT_TIMEOUT_SECONDS });
         // Nach den Horizon-Aufrufen: passt die Transaktion zur Aktion, gilt das Netz noch?
         assertTxMatchesFlow(tx, flow, 'createAccount:networkChanged.funderAborted');
@@ -899,6 +925,8 @@ export default function AssetSearch() {
       return;
     }
     if (error instanceof SendBlockedError) {
+      // Vom Nutzer abgebrochen (Key-Dialog oder Token-Ansicht geschlossen): nichts gesendet, keine Meldung.
+      if (error.reason === 'lockCancelled' && tradeCancelledRef.current) return;
       const msg = t(`common:payment.send.ambiguousResult.blockedReason.${error.reason}`);
       setModalError(msg);
       setActionMessage(msg);
@@ -1423,8 +1451,8 @@ export default function AssetSearch() {
         // oder ein Job-/XDR-Vorgang laufen (vorher war Schliessen dabei moeglich und das Ergebnis ging verloren).
         <DialogShell
           title={selectedAsset.assetCode}
-          onClose={() => setSelectedAsset(null)}
-          closeDisabled={assetViewBusy && !assetViewStalled}
+          onClose={() => { cancelTradeSubmit(); multisig.cancelUnsigned?.(); setSelectedAsset(null); }}
+          closeDisabled={assetViewBusy && !assetViewStalled && !tradeLockWaiting && !multisig.waitingForLock}
           size="5xl"
           zClass="z-40"
           testId="trading-asset-dialog"
@@ -1438,6 +1466,9 @@ export default function AssetSearch() {
           {assetViewStalled && (
             <p className="mb-2 text-sm text-amber-700 dark:text-amber-300" role="status" data-testid="trading-asset-stalled">{t('common:option.confirm.stalled')}</p>
           )}
+          {/* Warten am Lock: Job/XDR bauen oder direktes Senden mit gemerktem Key (ohne Key-Dialog). */}
+          <SendLockWaiting waiting={!!multisig.waitingForLock} onCancel={multisig.cancelUnsigned} />
+          <SendLockWaiting waiting={tradeLockWaiting && !showSecretModal} onCancel={cancelTradeSubmit} />
           {multisig.error && (
             <p role="alert" data-testid="trading-job-error" className="mb-2 rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
               {multisig.error}
@@ -1752,9 +1783,11 @@ export default function AssetSearch() {
           onConfirm={async (collected, remember) => {
             if (pendingAction?.execute) {
               const lockEpoch = getLockEpoch();
+              tradeCancelledRef.current = false;
               const done = await pendingAction.execute(collected);
-              // Merken (Haken im Dialog) erst nach erfolgreichem Senden, wie bei Claimable Balances.
-              if (done === true && await rememberAfterSuccess(flowRef.current?.accountId || accountId, collected, remember, flowRef.current?.network || network, lockEpoch) === 'insecure') {
+              // Merken (Haken im Dialog) erst nach erfolgreichem Senden, wie bei Claimable Balances;
+              // nach Abbrechen nicht.
+              if (done === true && !tradeCancelledRef.current && await rememberAfterSuccess(flowRef.current?.accountId || accountId, collected, remember, flowRef.current?.network || network, lockEpoch) === 'insecure') {
                 setActionMessage((prev) => `${prev} ${t('secretKey:remember.insecureContextError')}`.trim());
               }
               return done;
@@ -1768,6 +1801,7 @@ export default function AssetSearch() {
             return undefined;
           }}
           onCancel={() => {
+            cancelTradeSubmit();
             setShowSecretModal(false);
             setPendingAction(null);
             setModalError('');
@@ -1775,6 +1809,7 @@ export default function AssetSearch() {
           }}
           errorMessage={modalError}
           isProcessing={isSubmittingTrustline || isSubmittingSwap || isSubmittingOffer}
+          waitingForLock={tradeLockWaiting}
           thresholds={accountInfo?.thresholds || null}
           signers={accountInfo?.signers || []}
           accountId={accountId}

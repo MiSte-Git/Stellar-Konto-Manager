@@ -75,7 +75,9 @@ export default function AccountListPicker({
   const title = t('common:accountPicker.button', 'Aus Konten-Liste wählen');
 
   return (
-    <div ref={rootRef} className="shrink-0 self-stretch flex">
+    // data-escape-owner: offenes Popover behandelt Escape selbst; DialogShell laesst es dann durch (schliesst nur das
+    // Popover, nicht den Dialog).
+    <div ref={rootRef} className="shrink-0 self-stretch flex" data-escape-owner={open ? '' : undefined}>
       <button
         type="button"
         disabled={disabled}
