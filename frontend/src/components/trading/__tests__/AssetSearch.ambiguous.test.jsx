@@ -325,6 +325,24 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
     expect(readAccountEntry('PUBLIC', ACCOUNT.publicKey)).toMatchObject({ status: 'success' });
   });
 
+  it('B2c: Token-Ansicht ist waehrend des Sendens nicht schliessbar (X, Escape), danach wieder (Gegenprobe vorher frei)', async () => {
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    hoisted.submitTransactionMock.mockReset().mockImplementation(async () => { await gate; return { hash: 'submittedhash123' }; });
+    const limitSection = await openLimitOrder();
+    const dialog = screen.getByTestId('trading-asset-dialog');
+    const x = within(dialog).getAllByTestId('dialog-x')[0];
+    expect(x).not.toBeDisabled();
+    await sendLimitOrder(limitSection);
+    await waitFor(() => expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1));
+    expect(x).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('trading-asset-dialog')).toBeInTheDocument();
+    await act(async () => { release(); });
+    await screen.findByText(/Limit-Order wurde platziert/);
+    expect(x).not.toBeDisabled();
+  });
+
   it('Doppelklick auf "Senden" im Signatur-Dialog (zweiter Aufruf vor dem Neuzeichnen): genau ein Submit', async () => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });

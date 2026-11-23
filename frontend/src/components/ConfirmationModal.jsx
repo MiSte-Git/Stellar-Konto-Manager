@@ -9,8 +9,10 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DialogShell from './ui/DialogShell.jsx';
 import { btnClass } from './ui/buttonStyles.js';
+import { STALL_RELEASE_MS, useStallRelease } from './ui/useStallRelease.js';
 
-export const CONFIRM_STALL_MS = 60000;
+// Freigabe nach Zeit ueber den gemeinsamen Hook (Review DE-8).
+export const CONFIRM_STALL_MS = STALL_RELEASE_MS;
 const MAX_LISTED = 10;
 
 function ConfirmationModal({
@@ -26,17 +28,12 @@ function ConfirmationModal({
   const { t } = useTranslation(['common', 'secretKey']);
   const cancelRef = useRef(null);
   const [running, setRunning] = useState(false);
-  const [stalled, setStalled] = useState(false);
   const mountedRef = useRef(true);
   // Sofortige Sperre gegen einen zweiten Klick, bevor React neu rendert.
   const runningRef = useRef(false);
   useEffect(() => () => { mountedRef.current = false; }, []);
 
-  useEffect(() => {
-    if (!running) { setStalled(false); return undefined; }
-    const timer = setTimeout(() => { if (mountedRef.current) setStalled(true); }, CONFIRM_STALL_MS);
-    return () => clearTimeout(timer);
-  }, [running]);
+  const stalled = useStallRelease(running);
 
   const cancel = () => {
     setShowConfirm(false);

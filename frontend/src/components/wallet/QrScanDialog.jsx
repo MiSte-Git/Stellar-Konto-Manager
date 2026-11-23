@@ -1,5 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../ui/DialogShell.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 import jsQR from 'jsqr';
 
 const SCAN_INTERVAL_MS = 250;
@@ -105,11 +107,30 @@ export default function QrScanDialog({ onResult, onClose }) {
     };
   }, [handleText, stopCamera]);
 
+  // QR-Code lesen (B2c): fuellt nur das Formular, sendet nichts. Escape und X wie Abbrechen (die Kamera stoppt beim
+  // Entfernen des Dialogs).
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/60 p-4" role="dialog" aria-modal="true" aria-labelledby="qr-scan-title">
-      <div className="my-auto w-full max-w-md rounded-2xl bg-white p-5 text-left shadow-xl dark:bg-gray-800">
-        <h2 id="qr-scan-title" className="text-lg font-semibold text-gray-900 dark:text-white">{t('wallet:qrScan.title')}</h2>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">{t('wallet:qrScan.intro')}</p>
+    <DialogShell
+      title={t('wallet:qrScan.title')}
+      onClose={onClose}
+      testId="qr-scan-dialog"
+      actions={(
+        <>
+          <button type="button" onClick={onClose} className={btnClass('secondary')}>
+            {t('common:option.cancel', 'Abbrechen')}
+          </button>
+          <button
+            type="button"
+            onClick={() => handleText(pasteValue)}
+            disabled={!pasteValue.trim()}
+            className={btnClass('primary')}
+          >
+            {t('wallet:qrScan.apply')}
+          </button>
+        </>
+      )}
+    >
+        <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:qrScan.intro')}</p>
 
         <div className={`mt-3 overflow-hidden rounded-xl bg-black ${camState === 'denied' || camState === 'unavailable' ? 'hidden' : 'block'}`}>
           <video ref={videoRef} className="block h-auto w-full" playsInline muted aria-label={t('wallet:qrScan.videoLabel')} />
@@ -131,20 +152,6 @@ export default function QrScanDialog({ onResult, onClose }) {
           autoComplete="off"
         />
         {error && <p role="alert" className="mt-2 text-sm text-red-700 dark:text-red-300">{error}</p>}
-        <div className="mt-3 flex justify-end gap-2">
-          <button type="button" onClick={onClose} className="rounded-lg border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100">
-            {t('common:option.cancel', 'Abbrechen')}
-          </button>
-          <button
-            type="button"
-            onClick={() => handleText(pasteValue)}
-            disabled={!pasteValue.trim()}
-            className="rounded-lg border-0 bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {t('wallet:qrScan.apply')}
-          </button>
-        </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 }

@@ -1,5 +1,7 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../ui/DialogShell.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 import { formatValidUntil } from '../../utils/multisig/formatValidUntil.js';
 import JobSubmitStatusNotice from './JobSubmitStatusNotice.jsx';
 import { isBackendSentStatus } from '../../utils/multisig/submitReason.js';
@@ -70,6 +72,7 @@ export default function MultisigResultDialog({
   const [copiedJobId, setCopiedJobId] = useState(false);
   const [copiedDetails, setCopiedDetails] = useState(false);
   const [showJobInfo, setShowJobInfo] = useState(false);
+  const resultCloseRef = useRef(null);
   const hasDeadline = (type === 'job' || type === 'xdr') && validUntil !== undefined && validUntil !== null;
   const unbounded = hasDeadline && (!validUntil || String(validUntil) === '0');
   // Genug Gewicht gesammelt: weiteres Signieren aendert nichts mehr.
@@ -88,24 +91,35 @@ export default function MultisigResultDialog({
   const backendSent = type === 'job' && isBackendSentStatus(jobStatus);
   const showSignNow = !!onSignNow && !backendSent;
 
+  // Ergebnis (B2c): Rahmen aus ui/DialogShell.jsx, z-55 wie bisher. Schliessen unten rechts mit Fokus, optional
+  // Zurueck links daneben. "Jetzt signieren" im Inhalt schliesst diesen Dialog selbst, bevor der Key abgefragt wird.
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-55 overflow-y-auto p-4" role="dialog" aria-modal="true" data-testid="multisig-result-dialog">
-      <div className="bg-white dark:bg-gray-800 rounded-sm p-4 w-full max-w-2xl my-auto max-h-[calc(100svh-2rem)] overflow-y-auto">
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <h3 className="text-lg font-semibold">
-            {type === 'job' && t('multisig:confirm.result.job.title')}
-            {type === 'xdr' && t('multisig:confirm.result.xdr.title')}
-            {type === 'sent' && t('multisig:confirm.result.sent.title')}
-          </h3>
-          <button
-            type="button"
-            className="p-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
-            onClick={onClose}
-            aria-label={t('common:close')}
-          >
-            ×
+    <DialogShell
+      title={(
+        <>
+          {type === 'job' && t('multisig:confirm.result.job.title')}
+          {type === 'xdr' && t('multisig:confirm.result.xdr.title')}
+          {type === 'sent' && t('multisig:confirm.result.sent.title')}
+        </>
+      )}
+      onClose={onClose}
+      size="2xl"
+      zClass="z-55"
+      initialFocusRef={resultCloseRef}
+      testId="multisig-result-dialog"
+      actions={(
+        <>
+          {onBack && (
+            <button type="button" className={btnClass('secondary')} onClick={onBack}>
+              {t('common:option.back', 'Zurück')}
+            </button>
+          )}
+          <button type="button" ref={resultCloseRef} className={btnClass('primary')} onClick={onClose}>
+            {t('common:close')}
           </button>
-        </div>
+        </>
+      )}
+    >
 
         {type === 'sent' && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-green-700 dark:text-green-300 mb-3">
@@ -305,18 +319,6 @@ export default function MultisigResultDialog({
           </div>
         )}
 
-        {/* Schliessen immer unten rechts, ein optionaler Rueckweg links daneben */}
-        <div className="mt-4 flex justify-end gap-2">
-          {onBack && (
-            <button type="button" className="px-3 py-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700" onClick={onBack}>
-              {t('common:option.back', 'Zurück')}
-            </button>
-          )}
-          <button type="button" className="px-4 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-700" onClick={onClose}>
-            {t('common:close')}
-          </button>
-        </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 }

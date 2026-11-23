@@ -105,16 +105,16 @@ function horizonAccount(sequence = '100', lowThreshold = 1) {
   });
 }
 
-function renderPage() {
+function renderPage(extra = {}) {
   return render(
     <I18nextProvider i18n={i18n}>
-      <MultisigJobDetail jobId="job-1" accessToken="tok" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+      <MultisigJobDetail jobId="job-1" accessToken="tok" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} {...extra} />
     </I18nextProvider>
   );
 }
 
-async function openSecretModal() {
-  renderPage();
+async function openSecretModal(extra) {
+  renderPage(extra);
   fireEvent.click(await screen.findByRole('button', { name: 'Job widerrufen' }));
   const confirm = await screen.findByRole('alertdialog');
   fireEvent.click(within(confirm).getByRole('button', { name: 'Weiter zum Signieren' }));
@@ -320,6 +320,42 @@ describe('Multisig-Job widerrufen (P2.3)', () => {
     await screen.findByText(/gehört nicht zum Netzwerk dieses Jobs/);
     expect(hoisted.submitMock).not.toHaveBeenCalled();
     errSpy.mockRestore();
+  });
+
+  it('B2c: meldet dem umgebenden Dialog, solange der Widerruf laeuft (onBusyChange), und danach wieder frei', async () => {
+    let release;
+    const onBusyChange = vi.fn();
+    hoisted.submitMock.mockImplementation(() => new Promise((resolve) => { release = () => resolve({ hash: 'revokehash' }); }));
+    renderPage({ onBusyChange });
+    // Laden der Anzeige zaehlt nicht als busy (erst die Vorbereitung des Widerrufs).
+    const revokeBtn = await screen.findByRole('button', { name: 'Job widerrufen' });
+    expect(onBusyChange.mock.calls.some(([v]) => v === true)).toBe(false);
+    fireEvent.click(revokeBtn);
+    const confirm = await screen.findByRole('alertdialog');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Weiter zum Signieren' }));
+    await waitFor(() => expect(document.querySelectorAll('input[type="password"]').length).toBeGreaterThan(0));
+    typeSecrets(SIGNER_A.secret);
+    submitSecretModal();
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    expect(onBusyChange).toHaveBeenLastCalledWith(true);
+    await act(async () => { release(); });
+    await screen.findByText(/Job widerrufen\. Transaktion revokehash/);
+    expect(onBusyChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('B2c: auch beim Signieren mit gemerktem Key und Zusammenfuehren meldet das Detail busy (Review DE-6)', async () => {
+    let release;
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    hoisted.mergeMock.mockImplementation(() => new Promise((resolve) => { release = () => resolve(makeJob()); }));
+    const onBusyChange = vi.fn();
+    renderPage({ onBusyChange });
+    const signButton = (await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0];
+    await waitFor(() => expect(signButton).not.toBeDisabled());
+    fireEvent.click(signButton);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    expect(onBusyChange).toHaveBeenLastCalledWith(true);
+    await act(async () => { release(); });
+    await waitFor(() => expect(onBusyChange).toHaveBeenLastCalledWith(false));
   });
 
   it('sendet bei Doppelklick nur einmal', async () => {

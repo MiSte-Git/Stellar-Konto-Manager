@@ -319,6 +319,20 @@ describe('useTradingMultisig - start mit gemerktem Session-Key', () => {
     expect(beginAction).not.toHaveBeenCalled();
   });
 
+  it('DE-2: starting ist true, solange der Key gelesen und execute gestartet wird, danach false', async () => {
+    await setSessionSecrets(ACC, { [ACC]: master.secret() });
+    const { result } = render(single);
+    let finish;
+    const action = act1({ execute: vi.fn(() => new Promise((resolve) => { finish = resolve; })) });
+    expect(result.current.starting).toBe(false);
+    await act(async () => { result.current.start(action); });
+    expect(result.current.starting).toBe(true);
+    await waitFor(() => expect(action.execute).toHaveBeenCalledTimes(1));
+    expect(result.current.starting).toBe(true);
+    await act(async () => { finish(true); });
+    await waitFor(() => expect(result.current.starting).toBe(false));
+  });
+
   it('Doppelstart waehrend der Key gelesen wird: genau ein execute', async () => {
     await setSessionSecrets(ACC, { [ACC]: master.secret() });
     const { result } = render(single);

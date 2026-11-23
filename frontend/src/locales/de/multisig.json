@@ -502,7 +502,8 @@
       "success": "Im Ledger gefunden, nicht über diesen Job gesendet. Die Transaktion ist erfolgreich ausgeführt.",
       "failed": "Im Ledger gefunden, nicht über diesen Job gesendet. Die Transaktion ist im Ledger fehlgeschlagen.",
       "ledger": "Laut Horizon: Ledger {{ledger}}, {{time}}"
-    }
+    },
+    "stalledClose": "Das dauert ungewöhnlich lange. Du kannst den Dialog schliessen, der Vorgang läuft im Hintergrund weiter. Den aktuellen Stand zeigt die Job-Liste beim nächsten Laden."
   },
   "secretModal": {
     "options": {

@@ -3,6 +3,7 @@ import './i18n'; // Initialisiert die Sprachunterstützung
 import { useTranslation } from 'react-i18next';
 import DialogShell from './components/ui/DialogShell.jsx';
 import { btnClass } from './components/ui/buttonStyles.js';
+import JobDetailDialog from './components/multisig/JobDetailDialog.jsx';
 import { horizonUrlFor, readStoredNetworkId } from './config/networks.js';
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
@@ -69,7 +70,6 @@ function migrateLegacyStorageKeys() {
 
 import App from './App.jsx';
 import { confirmAutoClear } from './utils/confirmAutoClear.js';
-import ActivateAccountPrompt from './components/ActivateAccountPrompt.jsx';
 import AccountGate from './components/AccountGate.jsx';
 import { ACCOUNT_FREE_PAGES, MAIN_MENU_NAV } from './config/mainNavigation.js';
 import { isAssetDetailPath } from './utils/assetDetailRoute.js';
@@ -111,7 +111,6 @@ const SendPaymentPage    = lazy(() => import('./pages/SendPaymentPage.jsx'));
 const FeedbackPage       = lazy(() => import('./pages/FeedbackPage.jsx'));
 const MuxedAccountsPage  = lazy(() => import('./pages/MuxedAccountsPage.jsx'));
 const MultisigJobList    = lazy(() => import('./pages/MultisigJobList.jsx'));
-const MultisigJobDetail  = lazy(() => import('./pages/MultisigJobDetail.jsx'));
 const TradingAssetsPage  = lazy(() => import('./pages/TradingAssetsPage.jsx'));
 const LiquidityPoolsPage = lazy(() => import('./pages/LiquidityPoolsPage.jsx'));
 const AssetDetailPage = lazy(() => import('./pages/AssetDetailPage.jsx'));
@@ -140,10 +139,7 @@ try {
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <>
-      <ActivateAccountPrompt />
-      <App />
-    </>
+    <App />
   </React.StrictMode>
 );
 
@@ -273,6 +269,11 @@ function Main() {
   const [confirmAction, setConfirmAction] = useState(null);
   const [identityGuard, setIdentityGuard] = useState({ open: false, nextAction: '' });
   const identityGuardConfirmRef = useRef(null);
+  // Job-Detail-Dialog (components/multisig/JobDetailDialog.jsx) schliessen. Die Liste laedt der Effekt unten neu,
+  // auch wenn das Detail ueber Browser-Zurueck zugeht (Review DE-5).
+  const closeActiveJob = () => {
+    setActiveJobId(null); setActiveJobToken(null); setActiveJobListStatus(''); setActiveJobListLedgerCheckPending(false);
+  };
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [showSecretInfo, setShowSecretInfo] = useState(false);
   const [activeJobId, setActiveJobId] = useState(() => readMenuStateFromUrl().activeJobId);
@@ -282,6 +283,12 @@ function Main() {
   const [activeJobListLedgerCheckPending, setActiveJobListLedgerCheckPending] = useState(false);
   // Erhoeht beim Schliessen eines Jobs, damit die Jobliste den neuen Status laedt.
   const [jobListRefresh, setJobListRefresh] = useState(0);
+  // Job-Detail ging zu (Schliessen oder Browser-Zurueck): Job-Liste neu laden (Review DE-5).
+  const prevActiveJobIdRef = useRef(activeJobId);
+  useEffect(() => {
+    if (prevActiveJobIdRef.current && !activeJobId) setJobListRefresh((n) => n + 1);
+    prevActiveJobIdRef.current = activeJobId;
+  }, [activeJobId]);
   // Dev/Testnet toggle state synced with localStorage
   // Gleich beim ersten Render aus dem gespeicherten Netz, nicht erst im Effekt: sonst
   // laden ListTrustlines und andere kurz aus dem Mainnet, obwohl Testnet gewaehlt ist.
@@ -1401,23 +1408,15 @@ function Main() {
         </DialogShell>
       )}
       {activeJobId && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-40 p-4">
-          <div className="bg-white dark:bg-gray-900 rounded-sm shadow-lg max-w-4xl w-full max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b px-4 py-3">
-              <div className="text-sm font-semibold">{t('multisig:detail.title')}</div>
-              <button
-                type="button"
-                className="text-sm px-3 py-1 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-800"
-                onClick={() => { setActiveJobId(null); setActiveJobToken(null); setActiveJobListStatus(''); setActiveJobListLedgerCheckPending(false); setJobListRefresh((n) => n + 1); }}
-              >
-                {t('common:close', 'Schliessen')}
-              </button>
-            </div>
-            <div className="p-4">
-              <MultisigJobDetail key={activeJobId} jobId={activeJobId} accessToken={activeJobToken} currentPublicKey={sourcePublicKey} listStatus={activeJobListStatus} listLedgerCheckPending={activeJobListLedgerCheckPending} />
-            </div>
-          </div>
-        </div>
+        <JobDetailDialog
+          key={activeJobId}
+          jobId={activeJobId}
+          accessToken={activeJobToken}
+          currentPublicKey={sourcePublicKey}
+          listStatus={activeJobListStatus}
+          listLedgerCheckPending={activeJobListLedgerCheckPending}
+          onClose={closeActiveJob}
+        />
       )}
     </>
     </Suspense>

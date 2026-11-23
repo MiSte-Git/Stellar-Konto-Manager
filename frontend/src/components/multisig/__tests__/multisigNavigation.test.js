@@ -77,7 +77,10 @@ describe('main.jsx: Verdrahtung #10', () => {
   it('leert die Tokens beim Kontowechsel und gibt dem Job-Detail key={activeJobId}', async () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(`${globalThis.process.cwd()}/src/main.jsx`, 'utf8');
-    expect(src).toContain('<MultisigJobDetail key={activeJobId} jobId={activeJobId}');
+    // Seit B2c im Dialog components/multisig/JobDetailDialog.jsx: Dialog und Detail je Job neu.
+    expect(src).toContain('<JobDetailDialog\n          key={activeJobId}\n          jobId={activeJobId}');
+    const dialogSrc = readFileSync(`${globalThis.process.cwd()}/src/components/multisig/JobDetailDialog.jsx`, 'utf8');
+    expect(dialogSrc).toContain('<MultisigJobDetail\n        key={jobId}\n        jobId={jobId}');
     const effect = src.slice(src.indexOf('const tokenAccountRef'), src.indexOf('}, [sourcePublicKey]);', src.indexOf('const tokenAccountRef')));
     expect(effect).toContain('clearMultisigJobTokens();');
   });

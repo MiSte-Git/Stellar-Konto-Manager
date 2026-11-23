@@ -52,10 +52,13 @@ const INTEGRITY_ISSUE_TEXTS = {
   fee_bump: 'multisig:detail.integrity.feeBump',
 };
 
-function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listStatus = '', listLedgerCheckPending = false }) {
+function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listStatus = '', listLedgerCheckPending = false, onBusyChange }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(false);
+  // Schreibender Vorgang laeuft (Signieren, Zusammenfuehren, Widerruf, Entsperren, Ablehnen): der umgebende Dialog
+  // sperrt sein Schliessen (B2c, AGENTS.md Regel 10). Laden der Anzeige zaehlt nicht.
+  const [signing, setSigning] = useState(false);
   const [error, setError] = useState('');
   const [info, setInfo] = useState('');
   const [importXdr, setImportXdr] = useState('');
@@ -694,6 +697,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     }
     try {
       setLoading(true);
+      setSigning(true);
       // Frisch dekodiert: tx.sign() veraendert das Objekt, decodedTx dient der Anzeige.
       const tx = decodeJobTransaction(job);
       if (!verifyJobTransaction(job, tx).ok) {
@@ -769,6 +773,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       }
     } finally {
       setLoading(false);
+      setSigning(false);
     }
   }, [job, jobId, canCurrentSign, signingBlocked, t, resolveToken, liquiditySubmitText, forgetUnlockedKey, currentPublicKey, jobNetwork]);
 
@@ -800,6 +805,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const [declineNeedsKey, setDeclineNeedsKey] = useState(false);
   const [declining, setDeclining] = useState(false);
   const [declineError, setDeclineError] = useState('');
+  // Busy-Stand an den umgebenden Dialog melden (B2c).
+  const writeBusy = signing || importing || revoking || unlocking || declining;
+  const onBusyChangeRef = useRef(onBusyChange);
+  useEffect(() => { onBusyChangeRef.current = onBusyChange; });
+  useEffect(() => { onBusyChangeRef.current?.(writeBusy); }, [writeBusy]);
+  useEffect(() => () => { onBusyChangeRef.current?.(false); }, []);
   // Sofortige Sperre gegen Doppelklick: der State greift erst nach dem naechsten Render.
   const declineInFlightRef = useRef(false);
   // Sperren leert auch eingetippte Keys in den Eingabefeldern dieser Ansicht (wie im Key-Dialog, Review M-2).

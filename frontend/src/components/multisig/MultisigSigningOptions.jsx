@@ -1,5 +1,7 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../ui/DialogShell.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 
 /**
  * Dialog "Option waehlen" fuer Multisig-Konten: Multisig-Job erstellen
@@ -23,6 +25,7 @@ export default function MultisigSigningOptions({
 }) {
   const { t } = useTranslation(['multisig', 'common']);
   const [showInfo, setShowInfo] = useState(false);
+  const cancelRef = useRef(null);
   // Geschlossen: Erklaerdialog nicht beim naechsten Oeffnen wieder anzeigen.
   useEffect(() => {
     if (!open) setShowInfo(false);
@@ -39,21 +42,34 @@ export default function MultisigSigningOptions({
     onCancel();
   };
 
+  // Wahl des Signierwegs vor dem Senden (B2c, Regel 10): Fokus auf Abbrechen. Weiter fuehrt zum Senden bzw. Anlegen
+  // und schliesst diesen Dialog dabei selbst. Der Erklaerdialog liegt darueber (z-60) und bekommt Escape zuerst.
   return (
     <>
-      <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 overflow-y-auto p-4">
-        <div className="bg-white dark:bg-gray-800 rounded-sm p-4 w-full max-w-md my-auto max-h-[calc(100svh-2rem)] overflow-y-auto">
-          <div className="flex items-start justify-between gap-3 mb-3">
-            <h3 className="text-lg font-semibold">{t('multisig:confirm.options.selectTitle', 'Option wählen')}</h3>
+      <DialogShell
+        title={t('multisig:confirm.options.selectTitle', 'Option wählen')}
+        onClose={cancel}
+        initialFocusRef={cancelRef}
+        testId="multisig-signing-options"
+        actions={(
+          <>
+            <button type="button" ref={cancelRef} className={btnClass('secondary')} onClick={cancel}>
+              {t('common:option.cancel', 'Abbrechen')}
+            </button>
             <button
               type="button"
-              className="px-2 py-1 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700"
-              onClick={cancel}
-              aria-label={t('common:option.cancel', 'Abbrechen')}
+              className={btnClass('primary')}
+              disabled={proceedDisabled || disabledOptions.includes(choice)}
+              onClick={() => {
+                setShowInfo(false);
+                onProceed();
+              }}
             >
-              ×
+              {t('multisig:confirm.options.proceed')}
             </button>
-          </div>
+          </>
+        )}
+      >
 
           {children}
 
@@ -97,28 +113,7 @@ export default function MultisigSigningOptions({
             </button>
           </div>
 
-          <div className="mt-4 flex justify-end gap-2">
-            <button
-              type="button"
-              className="px-3 py-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700"
-              onClick={cancel}
-            >
-              {t('common:option.cancel', 'Abbrechen')}
-            </button>
-            <button
-              type="button"
-              className="px-4 py-2 rounded-sm bg-blue-600 text-white disabled:opacity-50"
-              disabled={proceedDisabled || disabledOptions.includes(choice)}
-              onClick={() => {
-                setShowInfo(false);
-                onProceed();
-              }}
-            >
-              {t('multisig:confirm.options.proceed')}
-            </button>
-          </div>
-        </div>
-      </div>
+      </DialogShell>
 
       {showInfo && <SigningOptionsInfo onClose={() => setShowInfo(false)} />}
     </>
@@ -162,20 +157,18 @@ function SigningOptionsInfo({ onClose }) {
     },
   ];
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-60 overflow-y-auto p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-sm p-4 w-full max-w-2xl my-auto max-h-[calc(100svh-2rem)] overflow-y-auto">
-        <div className="flex items-start justify-between gap-3 mb-3">
-          <h3 className="text-lg font-semibold">{t('multisig:confirm.options.infoDialog.title')}</h3>
-          <button
-            type="button"
-            className="p-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
-            onClick={onClose}
-            aria-label={t('common:close')}
-          >
-            ×
-          </button>
-        </div>
-
+    <DialogShell
+      title={t('multisig:confirm.options.infoDialog.title')}
+      onClose={onClose}
+      size="2xl"
+      zClass="z-60"
+      testId="multisig-signing-options-info"
+      actions={(
+        <button type="button" className={btnClass('secondary')} onClick={onClose}>
+          {t('common:close')}
+        </button>
+      )}
+    >
         <div className="space-y-3 text-sm">
           {sections.map((section) => (
             <div key={section.key} className="border rounded-sm p-3">
@@ -190,16 +183,6 @@ function SigningOptionsInfo({ onClose }) {
           ))}
         </div>
 
-        <div className="mt-4 flex justify-end">
-          <button
-            type="button"
-            className="px-4 py-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700"
-            onClick={onClose}
-          >
-            {t('common:close')}
-          </button>
-        </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 }

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../ui/DialogShell.jsx';
 import { Asset } from '@stellar/stellar-sdk';
 import { getHorizonServerForNetwork, loadTrustlines } from '../../utils/stellar/stellarUtils.js';
 import { assertTxMatchesFlow } from '../../utils/multisig/unsignedTx.js';
@@ -16,6 +17,8 @@ import {
 } from '../../utils/stellar/tradingTransactions.js';
 import { AmbiguousSubmitResultError } from '../../utils/stellar/submitTransactionSafely.js';
 import { guardedSubmit, SendBlockedError } from '../../utils/submitGuard/guardedSubmit.js';
+import { LOAD_IN_LOCK_TIMEOUT_MS } from '../../utils/submitGuard/loadTimeout.js';
+import { useStallRelease } from '../ui/useStallRelease.js';
 import { useAccountSendBlock } from '../../utils/submitGuard/useAccountSendBlock.js';
 import AccountSendGuardNotice from '../wallet/AccountSendGuardNotice.jsx';
 import {
@@ -206,6 +209,11 @@ export default function AssetSearch() {
   const parsedQuery = useMemo(() => parseAssetSearchQuery(assetQuery), [assetQuery]);
   const parsedSwapTarget = useMemo(() => parseAssetSearchQuery(swapTargetQuery), [swapTargetQuery]);
   // Swap ist pathPaymentStrictSend (Medium), nicht payment (siehe TRADING_OPERATION_TYPES).
+  // Token-Ansicht nicht schliessbar, solange gesendet, ein Job vorbereitet oder der gemerkte Key gelesen wird
+  // (B2c, Review DE-2). Haengt das laenger als STALL_RELEASE_MS (z. B. Warten am Sende-Lock eines anderen Tabs), darf
+  // man schliessen, der Vorgang laeuft weiter (Review DE-1).
+  const assetViewBusy = isSubmittingTrustline || isSubmittingSwap || isSubmittingOffer || !!multisig.processing || !!multisig.starting;
+  const assetViewStalled = useStallRelease(assetViewBusy);
   const modalOperationType = (pendingAction?.type === 'swap' || pendingAction?.type === 'trustlineSwap')
     ? 'pathPaymentStrictSend'
     : (pendingAction?.type === 'offer' || pendingAction?.type === 'cancelOffer')
@@ -875,6 +883,8 @@ export default function AssetSearch() {
         return { tx: attachSignatures(tx, signers) };
       },
       entryData: () => ({ origin: 'trade', summary: { action: actionText } }),
+      // Laden und Bauen im Lock mit Zeitlimit wie Liquidity und Sammel-Tausch (Review DE-1).
+      buildTimeoutMs: LOAD_IN_LOCK_TIMEOUT_MS,
     });
     return res;
   };
@@ -1408,25 +1418,26 @@ export default function AssetSearch() {
       )}
 
       {selectedAsset && (
-        <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/50 p-4">
-          <div className="my-6 w-full max-w-5xl rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm shadow-lg dark:border-blue-900 dark:bg-blue-950">
-            <div className="mb-2 flex items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-semibold">
-                  {selectedAsset.assetCode}
-                </h2>
-                <span className="rounded-sm bg-white px-2 py-1 text-xs text-blue-800 dark:bg-blue-900 dark:text-blue-100">
-                  {t('trading:assetSearch.detail.status.ledgerKnown', 'Known in Horizon')}
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setSelectedAsset(null)}
-                className="rounded-sm border border-blue-300 px-3 py-1 text-xs font-semibold text-blue-900 hover:bg-white dark:border-blue-800 dark:text-blue-100 dark:hover:bg-blue-900"
-              >
-                {t('common:close', 'Close')}
-              </button>
-            </div>
+        // Token-Ansicht mit Handel (B2c): Rahmen aus ui/DialogShell.jsx, z-40 (Pruefansicht z-50 und Secret-Key-Dialog
+        // liegen darueber). X statt Text-Knopf, Escape wie Schliessen; gesperrt, solange Trustline, Tausch, Order
+        // oder ein Job-/XDR-Vorgang laufen (vorher war Schliessen dabei moeglich und das Ergebnis ging verloren).
+        <DialogShell
+          title={selectedAsset.assetCode}
+          onClose={() => setSelectedAsset(null)}
+          closeDisabled={assetViewBusy && !assetViewStalled}
+          size="5xl"
+          zClass="z-40"
+          testId="trading-asset-dialog"
+          panelClass="border border-blue-200 bg-blue-50 text-gray-900 dark:border-blue-900 dark:bg-blue-950 dark:text-gray-100"
+        >
+          <div className="text-sm">
+          {/* Badge nicht im Titel, damit der Name des Dialogs nur der Code ist (Review DE-7). */}
+          <span className="mb-2 inline-block rounded-sm bg-white px-2 py-1 text-xs text-blue-800 dark:bg-blue-900 dark:text-blue-100">
+            {t('trading:assetSearch.detail.status.ledgerKnown', 'Known in Horizon')}
+          </span>
+          {assetViewStalled && (
+            <p className="mb-2 text-sm text-amber-700 dark:text-amber-300" role="status" data-testid="trading-asset-stalled">{t('common:option.confirm.stalled')}</p>
+          )}
           {multisig.error && (
             <p role="alert" data-testid="trading-job-error" className="mb-2 rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
               {multisig.error}
@@ -1644,7 +1655,7 @@ export default function AssetSearch() {
             </>
           )}
           </div>
-        </div>
+        </DialogShell>
       )}
       {showTrustlineConfirm && selectedAsset && (
         <ConfirmActionModal

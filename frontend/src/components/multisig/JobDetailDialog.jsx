@@ -1,0 +1,50 @@
+// Job-Detail als Dialog im Hauptfenster (B2c). X, Escape und Schliessen wie Schliessen; gesperrt, solange
+// MultisigJobDetail einen schreibenden Vorgang meldet (onBusyChange: Signieren, Zusammenfuehren, Widerruf, Entsperren,
+// Ablehnen). Haengt er laenger als STALL_RELEASE_MS, darf man schliessen (Hinweis, der Vorgang laeuft weiter, Review
+// DE-3: den Stand zeigt die Job-Liste beim naechsten Laden). Liegt der alte Secret-Key-Dialog des Widerrufs darueber,
+// tut Escape nichts. Eigene Komponente, damit die Sperre ohne main.jsx testbar ist (Review DE-6).
+import React, { lazy, Suspense, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import DialogShell from '../ui/DialogShell.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
+import { useStallRelease } from '../ui/useStallRelease.js';
+
+// Wie vorher in main.jsx nachgeladen (eigener Chunk).
+const MultisigJobDetail = lazy(() => import('../../pages/MultisigJobDetail.jsx'));
+
+export default function JobDetailDialog({ jobId, accessToken, currentPublicKey, listStatus, listLedgerCheckPending, onClose }) {
+  const { t } = useTranslation(['multisig', 'common']);
+  const [busy, setBusy] = useState(false);
+  const stalled = useStallRelease(busy);
+  const locked = busy && !stalled;
+  return (
+    <DialogShell
+      title={t('multisig:detail.title')}
+      onClose={onClose}
+      closeDisabled={locked}
+      size="4xl"
+      zClass="z-40"
+      testId="job-detail-dialog"
+      actions={(
+        <button type="button" className={btnClass('secondary')} onClick={onClose} disabled={locked}>
+          {t('common:close', 'Schliessen')}
+        </button>
+      )}
+    >
+      {stalled && (
+        <p className="mb-3 text-sm text-amber-700 dark:text-amber-300" role="status" data-testid="job-detail-stalled">{t('multisig:detail.stalledClose')}</p>
+      )}
+      <Suspense fallback={<div className="flex min-h-[200px] items-center justify-center text-sm text-gray-400"><span className="animate-pulse">...</span></div>}>
+      <MultisigJobDetail
+        key={jobId}
+        jobId={jobId}
+        accessToken={accessToken}
+        currentPublicKey={currentPublicKey}
+        listStatus={listStatus}
+        listLedgerCheckPending={listLedgerCheckPending}
+        onBusyChange={setBusy}
+      />
+      </Suspense>
+    </DialogShell>
+  );
+}

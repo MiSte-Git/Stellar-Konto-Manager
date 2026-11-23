@@ -44,10 +44,13 @@ describe('MultisigSigningOptions', () => {
     expect(onChoiceChange).toHaveBeenCalledWith('xdr');
     fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
     expect(onProceed).toHaveBeenCalledTimes(1);
-    const [closeX, cancelButton] = screen.getAllByRole('button', { name: 'Abbrechen' });
-    fireEvent.click(closeX);
+    // Seit B2c: X aus DialogShell (Name Schliessen), Abbrechen unten mit Fokus, Escape wie Abbrechen.
+    const cancelButton = screen.getByRole('button', { name: 'Abbrechen' });
+    expect(document.activeElement).toBe(cancelButton);
+    fireEvent.click(screen.getByTestId('dialog-x'));
     fireEvent.click(cancelButton);
-    expect(onCancel).toHaveBeenCalledTimes(2);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onCancel).toHaveBeenCalledTimes(3);
   });
 
   it('sperrt Weiter per proceedDisabled und bei gewaehlter gesperrter Option', () => {

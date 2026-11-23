@@ -30,7 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { DIALOG_CLOSE_CLASS } from './buttonStyles.js';
 
 const SIZES = {
-  sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl', '2xl': 'max-w-2xl', '3xl': 'max-w-3xl', '4xl': 'max-w-4xl',
+  sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl', '2xl': 'max-w-2xl', '3xl': 'max-w-3xl', '4xl': 'max-w-4xl', '5xl': 'max-w-5xl',
 };
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -119,6 +119,8 @@ export default function DialogShell({
   closeTestId,
   ariaDescribedBy,
   closeOnOverlay = false,
+  // Farben des Panels ersetzen (nur Hintergrund, Rahmen, Textfarbe; z. B. die blaue Token-Ansicht im Trading).
+  panelClass = 'bg-white text-gray-900 dark:bg-gray-800 dark:text-gray-100',
 }) {
   const { t } = useTranslation(['common']);
   const titleId = useId();
@@ -189,7 +191,7 @@ export default function DialogShell({
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         aria-describedby={ariaDescribedBy}
-        className={`relative my-auto w-full ${SIZES[size] || SIZES.md} max-h-[calc(100svh-2rem)] overflow-y-auto rounded-lg bg-white p-6 text-left text-gray-900 shadow-lg outline-none dark:bg-gray-800 dark:text-gray-100`}
+        className={`relative my-auto w-full ${SIZES[size] || SIZES.md} max-h-[calc(100svh-2rem)] overflow-y-auto rounded-lg p-6 text-left shadow-lg outline-none ${panelClass}`}
       >
         {onClose && (
           <button

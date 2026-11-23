@@ -12,6 +12,7 @@ import { formatErrorForUi } from '../../../utils/formatErrorForUi.js';
 import { findSessionSigner } from '../../../utils/sessionSigner.js';
 import { getUsableSignerKeys } from '../../../utils/sessionSecrets.js';
 import { SendBlockedError, guardedUnsignedBuild } from '../../../utils/submitGuard/guardedSubmit.js';
+import { LOAD_IN_LOCK_TIMEOUT_MS } from '../../../utils/submitGuard/loadTimeout.js';
 
 // Aktionen des Trading und ihre Operationen (Namen wie im SDK). changeTrust,
 // pathPaymentStrictSend und manageSellOffer sind laut Protokoll Medium-Operationen;
@@ -100,6 +101,9 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
   // Key-Dialog (die Bestaetigung der Aktion ist schon erfolgt). Kein solcher Key: Dialog wie bisher.
   // Nur der direkte Weg: Auswahl, "Alle Signaturen lokal", Job und XDR bleiben wie sie sind.
   const startingRef = useRef(false);
+  // Fuer die Oberflaeche (Review DE-2): Waehrend der gemerkte Key gelesen wird, gilt die Aktion schon als laufend;
+  // die Token-Ansicht sperrt ihr Schliessen, sonst wuerde danach ohne sichtbares Ergebnis gesendet.
+  const [starting, setStarting] = useState(false);
   const start = useCallback((action) => {
     setError('');
     setLocalAction(null);
@@ -122,6 +126,7 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
       return;
     }
     startingRef.current = true;
+    setStarting(true);
     void (async () => {
       try {
         let signer = [];
@@ -145,6 +150,7 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
         if (mountedRef.current) setError(formatErrorForUi(t, err));
       } finally {
         startingRef.current = false;
+        if (mountedRef.current) setStarting(false);
       }
     })();
   }, [accountInfo, beginAction, contextMatches, openOptions, t]);
@@ -176,6 +182,8 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
         network: flow.network,
         account: flow.accountId,
         build: ({ adjustAccount }) => action.prepare({ server, flow, deferred: true, timeoutSeconds, adjustAccount }),
+        // Laden und Bauen im Lock mit Zeitlimit wie Liquidity und Sammel-Tausch (Review DE-1).
+        buildTimeoutMs: LOAD_IN_LOCK_TIMEOUT_MS,
       });
       if (!mountedRef.current) return;
       // Quelle und Netz der gebauten Transaktion gegen die Aktion, globales Netz unveraendert
@@ -247,6 +255,7 @@ export default function useTradingMultisig({ network, accountId, accountInfo, be
     localModalProps,
     clearLocal: () => setLocalAction(null),
     processing,
+    starting,
     error,
     preparedJob,
     clearPreparedJob: () => setPreparedJob(null),
