@@ -1,0 +1,308 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { describe, expect, it, vi } from 'vitest';
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { I18nextProvider } from 'react-i18next';
+import i18n from '../../../i18n.js';
+import DialogShell from '../DialogShell.jsx';
+import { btnClass, DIALOG_CLOSE_CLASS } from '../buttonStyles.js';
+
+const wrap = (ui) => render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>);
+const esc = (o = {}) => fireEvent.keyDown(window, { key: 'Escape', ...o });
+
+// Zwei verschachtelte Dialoge, die sich per Zustand schliessen (wie echte Aufrufer).
+function Nested({ onOuter = () => {}, onInner = () => {}, innerDisabled = false }) {
+  const [outer, setOuter] = useState(true);
+  const [inner, setInner] = useState(true);
+  if (!outer) return null;
+  return (
+    <DialogShell title="Aussen" onClose={() => { onOuter(); setOuter(false); }}>
+      {inner && <DialogShell title="Innen" closeDisabled={innerDisabled} onClose={() => { onInner(); setInner(false); }}>i</DialogShell>}
+    </DialogShell>
+  );
+}
+
+describe('DialogShell: Aufbau und Schliessen', () => {
+  it('Dialog-Rolle mit Titel, X oben rechts, Aktionen unten rechts', () => {
+    wrap(<DialogShell title="Titel" onClose={() => {}} actions={<button type="button">OK</button>}>Inhalt</DialogShell>);
+    const dialog = screen.getByRole('dialog', { name: 'Titel' });
+    expect(dialog).toHaveAttribute('aria-modal', 'true');
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-label', 'Schließen');
+    expect(screen.getByTestId('dialog-actions').className).toContain('justify-end');
+  });
+
+  it('X und Escape rufen onClose', () => {
+    const onClose = vi.fn();
+    wrap(<DialogShell title="T" onClose={onClose}>x</DialogShell>);
+    fireEvent.click(screen.getByTestId('dialog-x'));
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('closeDisabled in beide Richtungen: frei -> gesperrt -> frei', () => {
+    const onClose = vi.fn();
+    const ui = (disabled) => <I18nextProvider i18n={i18n}><DialogShell title="T" onClose={onClose} closeDisabled={disabled}>x</DialogShell></I18nextProvider>;
+    const { rerender } = render(ui(false));
+    rerender(ui(true));
+    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('dialog-x'));
+    esc();
+    expect(onClose).not.toHaveBeenCalled();
+    rerender(ui(false));
+    esc();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('ohne onClose: kein X, Escape tut nichts', () => {
+    wrap(<DialogShell title="T">x</DialogShell>);
+    expect(screen.queryByTestId('dialog-x')).toBeNull();
+    esc();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
+
+  it('Escape waehrend einer IME-Eingabe zaehlt nicht (DA-6)', () => {
+    const onClose = vi.fn();
+    wrap(<DialogShell title="T" onClose={onClose}>x</DialogShell>);
+    esc({ isComposing: true });
+    esc({ keyCode: 229 });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('DialogShell: oberster Dialog (DA-1 bis DA-3)', () => {
+  // DA-1 selbst (Microtask-Checkpoint zwischen zwei Listenern) entsteht nur bei echter Nutzereingabe im Browser und ist
+  // in jsdom nicht nachstellbar. Der Fix ist baulich: ein einziger Listener fuer alle Dialoge bedient nur den obersten
+  // und stoppt das Ereignis. Der Test prueft das Ergebnis mit einem echten Ereignis ohne act-Klammer.
+  it('ein Escape schliesst nur den inneren Dialog (DA-1)', async () => {
+    const outer = vi.fn();
+    const inner = vi.fn();
+    wrap(<Nested onOuter={outer} onInner={inner} />);
+    // Echtes Ereignis ohne act-Klammer, danach Microtasks laufen lassen.
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await act(async () => { await Promise.resolve(); });
+    expect(inner).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: 'Aussen' })).toBeInTheDocument();
+    // Gegenprobe: das naechste Escape schliesst den aeusseren.
+    esc();
+    expect(outer).toHaveBeenCalledTimes(1);
+  });
+
+  it('gesperrter oberer Dialog schluckt Escape, der untere schliesst nicht', () => {
+    const outer = vi.fn();
+    wrap(<Nested onOuter={outer} innerDisabled />);
+    esc();
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it('alter Dialog-Listener am window sieht kein Escape, wenn ein DialogShell oben ist (DA-2)', () => {
+    const legacy = vi.fn();
+    window.addEventListener('keydown', legacy);
+    try {
+      const onClose = vi.fn();
+      wrap(<DialogShell title="T" onClose={onClose}>x</DialogShell>);
+      esc();
+      expect(onClose).toHaveBeenCalledTimes(1);
+      expect(legacy).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('keydown', legacy);
+    }
+  });
+
+  it('alter Dialog ueber dem DialogShell: dieser bleibt offen, der alte behandelt Escape selbst (Gegenprobe ohne alten)', () => {
+    const onClose = vi.fn();
+    const legacy = vi.fn();
+    window.addEventListener('keydown', legacy);
+    try {
+      function Host({ withLegacy }) {
+        return (
+          <>
+            <DialogShell title="T" onClose={onClose}>x</DialogShell>
+            {withLegacy && <div className="fixed inset-0" data-testid="legacy">alt</div>}
+          </>
+        );
+      }
+      const { rerender } = wrap(<Host withLegacy />);
+      esc();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(legacy).toHaveBeenCalledTimes(1);
+      rerender(<I18nextProvider i18n={i18n}><Host withLegacy={false} /></I18nextProvider>);
+      esc();
+      expect(onClose).toHaveBeenCalledTimes(1);
+    } finally {
+      window.removeEventListener('keydown', legacy);
+    }
+  });
+
+  it('nebeneinander: der spaeter gerenderte ist oben; per Portal am Ende von body ebenso', () => {
+    const a = vi.fn();
+    const b = vi.fn();
+    const c = vi.fn();
+    function Host({ portal }) {
+      return (
+        <>
+          {portal && createPortal(<DialogShell title="Portal" onClose={c}>p</DialogShell>, document.body)}
+          <DialogShell title="A" onClose={a}>a</DialogShell>
+          <DialogShell title="B" onClose={b}>b</DialogShell>
+        </>
+      );
+    }
+    const { rerender, unmount } = wrap(<Host portal={false} />);
+    esc();
+    expect(b).toHaveBeenCalledTimes(1);
+    expect(a).not.toHaveBeenCalled();
+    unmount();
+    rerender;
+    wrap(<Host portal />);
+    esc();
+    expect(c).toHaveBeenCalledTimes(1);
+  });
+
+  it('verschachtelt gewinnt der innere auch bei hoeherem z-index des aeusseren', () => {
+    const outer = vi.fn();
+    const inner = vi.fn();
+    wrap(
+      <DialogShell title="Aussen" zClass="z-[60]" onClose={outer}>
+        <DialogShell title="Innen" onClose={inner}>i</DialogShell>
+      </DialogShell>,
+    );
+    const [outerOverlay] = document.querySelectorAll('[data-dialog-shell]');
+    outerOverlay.style.zIndex = '60';
+    esc();
+    expect(inner).toHaveBeenCalledTimes(1);
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it('hoeherer z-index gewinnt bei Geschwistern', () => {
+    const a = vi.fn();
+    const b = vi.fn();
+    wrap(<><DialogShell title="A" onClose={a}>a</DialogShell><DialogShell title="B" onClose={b}>b</DialogShell></>);
+    document.querySelectorAll('[data-dialog-shell]')[0].style.zIndex = '57';
+    esc();
+    expect(a).toHaveBeenCalledTimes(1);
+    expect(b).not.toHaveBeenCalled();
+  });
+});
+
+describe('DialogShell: Fokus (DA-4)', () => {
+  function Host({ withRef, autoFocusChild }) {
+    const [open, setOpen] = useState(false);
+    const ref = useRef(null);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>oeffnen</button>
+        {open && (
+          <DialogShell title="T" onClose={() => setOpen(false)} initialFocusRef={withRef ? ref : undefined}>
+            <button type="button" ref={ref}>Abbrechen</button>
+            {autoFocusChild && <input aria-label="Feld" autoFocus />}
+          </DialogShell>
+        )}
+      </>
+    );
+  }
+
+  it('Anfangsfokus auf initialFocusRef, danach zurueck zum Ausloeser', () => {
+    wrap(<Host withRef />);
+    const opener = screen.getByText('oeffnen');
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(screen.getByText('Abbrechen'));
+    esc();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('ohne Ref auf dem Dialog selbst; Kind mit autoFocus behaelt den Fokus, Rueckgabe trotzdem an den Ausloeser', () => {
+    const { unmount } = wrap(<Host />);
+    fireEvent.click(screen.getByText('oeffnen'));
+    expect(document.activeElement).toBe(screen.getByRole('dialog'));
+    unmount();
+    wrap(<Host autoFocusChild />);
+    const opener = screen.getByText('oeffnen');
+    opener.focus();
+    fireEvent.click(opener);
+    expect(document.activeElement).toBe(screen.getByLabelText('Feld'));
+    esc();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it('aeusserer schliesst zuerst: Fokus bleibt im noch offenen inneren, nicht beim Ausloeser ausserhalb', () => {
+    function Host2() {
+      const [outer, setOuter] = useState(false);
+      const [inner, setInner] = useState(false);
+      useEffect(() => { if (outer) setInner(true); }, [outer]);
+      return (
+        <>
+          <button type="button" onClick={() => setOuter(true)}>oeffnen</button>
+          <button type="button" onClick={() => setOuter(false)} data-testid="close-outer-from-outside">x</button>
+          {outer && <DialogShell title="Aussen" onClose={() => setOuter(false)}>a</DialogShell>}
+          {inner && createPortal(<DialogShell title="Innen" onClose={() => setInner(false)}>i</DialogShell>, document.body)}
+        </>
+      );
+    }
+    wrap(<Host2 />);
+    const opener = screen.getByText('oeffnen');
+    opener.focus();
+    fireEvent.click(opener);
+    act(() => { fireEvent.click(screen.getByTestId('close-outer-from-outside')); });
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'Innen' }));
+  });
+
+  it('Ausloeser verschwunden: kein Fehler, Fokus nicht auf einem entfernten Element', () => {
+    function Host3() {
+      const [open, setOpen] = useState(false);
+      const [showOpener, setShowOpener] = useState(true);
+      return (
+        <>
+          {showOpener && <button type="button" onClick={() => { setOpen(true); }}>oeffnen</button>}
+          <button type="button" onClick={() => setShowOpener(false)}>weg</button>
+          {open && <DialogShell title="T" onClose={() => setOpen(false)}>x</DialogShell>}
+        </>
+      );
+    }
+    wrap(<Host3 />);
+    const opener = screen.getByText('oeffnen');
+    opener.focus();
+    fireEvent.click(opener);
+    act(() => { screen.getByText('weg').click(); });
+    esc();
+    expect(document.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).not.toBe(opener);
+  });
+
+  it('Tab bleibt im obersten Dialog (Fokusfalle)', () => {
+    wrap(
+      <>
+        <button type="button">draussen</button>
+        <DialogShell title="T" onClose={() => {}} actions={<><button type="button">Eins</button><button type="button">Zwei</button></>}>x</DialogShell>
+      </>,
+    );
+    const x = screen.getByTestId('dialog-x');
+    const zwei = screen.getByText('Zwei');
+    zwei.focus();
+    fireEvent.keyDown(window, { key: 'Tab' });
+    expect(document.activeElement).toBe(x);
+    fireEvent.keyDown(window, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(zwei);
+  });
+});
+
+describe('buttonStyles', () => {
+  it('jede Variante: Hover, Tastaturfokus, gesperrt halb transparent ohne Hover-Wechsel', () => {
+    for (const v of ['primary', 'secondary', 'danger']) {
+      const classes = btnClass(v).split(/\s+/);
+      expect(classes).toContain('disabled:opacity-50');
+      expect(classes).toContain('disabled:cursor-not-allowed');
+      expect(classes).toContain('focus-visible:outline-2');
+      const hovers = classes.filter((c) => c.startsWith('hover:bg-'));
+      expect(hovers.length).toBeGreaterThan(0);
+      // Zu jedem Hover-Hintergrund gibt es den gesperrten Gegenwert.
+      expect(classes.some((c) => c.startsWith('disabled:hover:bg-'))).toBe(true);
+    }
+    expect(btnClass('gibtsnicht')).toBe(btnClass('secondary'));
+    expect(btnClass('primary', 'sm').split(/\s+/)).toContain('text-xs');
+  });
+  it('gesperrtes X aendert beim Hover die Farbe nicht, auch im Dunkelmodus (DA-9)', () => {
+    expect(DIALOG_CLOSE_CLASS).toContain('disabled:hover:text-gray-500');
+    expect(DIALOG_CLOSE_CLASS).toContain('dark:disabled:hover:text-gray-300');
+  });
+});

@@ -787,7 +787,7 @@ export default function MultisigCreatePage() {
     if (network !== 'PUBLIC') return true;
     const bal = parseFloat(startingBalance || '0');
     if (bal >= requiredReserve) return true;
-    return confirm({ message: t('multisigCreate:confirmLowBalance', { bal: bal.toFixed(7), req: requiredReserve.toFixed(7), count: Math.max(0, Number(signerCount)||0) }) });
+    return confirm({ risky: true, message: t('multisigCreate:confirmLowBalance', { bal: bal.toFixed(7), req: requiredReserve.toFixed(7), count: Math.max(0, Number(signerCount)||0) }) });
   }
 
   // "Aktivieren und Multisig setzen": aktiviert, falls noetig, und setzt danach Multisig.

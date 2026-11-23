@@ -154,13 +154,18 @@ select:-webkit-autofill:focus {
     color: var(--color-gray-400);
   }
 
-  /* v3-Preflight-Kompatibilität: Pointer auch für role="button", Default bei disabled */
+  /* v3-Preflight-Kompatibilität: Pointer auch für role="button". Gesperrte Knöpfe app-weit mit
+     not-allowed (Dialog-Buttons vereinheitlichen, 23.11.), auch bei aria-disabled und bei Links, die als
+     gesperrter Knopf dienen. Bewusst auch während eines laufenden Vorgangs (gesperrt heisst: jetzt nicht klickbar).
+     Base-Layer: eine eigene cursor-Klasse am Knopf (cursor-pointer, cursor-wait) geht vor (Review DA-8). */
   [role="button"] {
     cursor: pointer;
   }
   button:disabled,
-  [role="button"]:disabled {
-    cursor: default;
+  button[aria-disabled="true"],
+  [role="button"][aria-disabled="true"],
+  a[aria-disabled="true"] {
+    cursor: not-allowed;
   }
 }
 

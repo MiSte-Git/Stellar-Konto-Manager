@@ -51,6 +51,11 @@ Vor einem Security-Review ist `docs/SECURITY.md` Pflicht. Dort steht, was gewoll
 9. **E2E-Tests pflegen** ([docs/testing.md](docs/testing.md)). Ein von Hand gefundener Fehler bekommt zuerst einen
    Regressionstest. Ändert sich ein Ablauf oder UI-Text, den ein Spec in `e2e/specs/` benutzt, wird das Spec im selben
    Commit angepasst. Neue Funktion mit Geld- oder Schlüsselbezug: Eintrag in der Abdeckungstabelle und mindestens ein Spec.
+10. **Dialoge** über `components/ui/DialogShell.jsx` (X oben rechts, Aktionen unten rechts: Abbrechen links,
+   Hauptaktion rechts), Knöpfe über `btnClass` aus `components/ui/buttonStyles.js`, Bestätigungen über
+   `useConfirmDialog` statt `window.confirm`. Sendet, signiert oder löscht ein Dialog, liegt der Anfangsfokus auf
+   Abbrechen (`risky`/`danger` bzw. `initialFocusRef`), und während ein Vorgang läuft, sind X und Escape gesperrt
+   (`closeDisabled`). Bestehende Dialoge werden schrittweise umgestellt (Backlog).
 
 ## Befehle
 
