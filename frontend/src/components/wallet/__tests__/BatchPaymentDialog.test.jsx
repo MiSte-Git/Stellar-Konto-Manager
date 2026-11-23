@@ -711,6 +711,137 @@ describe('BatchPaymentDialog', () => {
   });
 });
 
+describe('BatchPaymentDialog: CSV-Export', () => {
+  // Download abfangen: Inhalt aus dem Blob, Dateiname aus dem Link, keine Navigation in jsdom.
+  function captureDownloads() {
+    const files = [];
+    let pending = null;
+    if (!URL.createObjectURL) URL.createObjectURL = () => '';
+    if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {};
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => { pending = blob; return 'blob:test'; });
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click() {
+      files.push({ name: this.download, blob: pending });
+    });
+    return files;
+  }
+  const textOf = (blob) => new Promise((resolve) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result));
+    r.readAsText(blob);
+  });
+
+  it('Liste als CSV: ausgefuellte Zeilen im Importformat, gesperrt bei leerer Liste', async () => {
+    const files = captureDownloads();
+    renderDialog();
+    const btn = screen.getByTestId('batch-csv-export-list');
+    expect(btn).toBeDisabled();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Sender' }), { target: { value: SENDER.publicKey() } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Empfänger' }), { target: { value: DEST_A } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Betrag' }), { target: { value: '7' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Memo' }), { target: { value: 'Runde' } });
+    expect(btn).not.toBeDisabled();
+    fireEvent.click(btn);
+    expect(files).toHaveLength(1);
+    expect(files[0].name).toMatch(/^skm-sammelzahlung-public-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/);
+    const text = await textOf(files[0].blob);
+    expect(text).toContain('Sender;Empfaenger;Asset;Betrag;Memo Typ;Memo');
+    expect(text).toContain(`${SENDER.publicKey()};${DEST_A};XLM;7;text;Runde`);
+    // CE-6: Hinweis auf Tabellenprogramme nach dem Download, keine Fehlermeldung.
+    expect(screen.getByTestId('batch-csv-export-info').textContent).toContain('007 zu 7');
+    expect(screen.queryByTestId('batch-csv-export-error')).toBeNull();
+  });
+
+  it('Liste als CSV: Download nicht moeglich ergibt eine Meldung, Link wird aufgeraeumt', () => {
+    if (!URL.createObjectURL) URL.createObjectURL = () => '';
+    vi.spyOn(URL, 'createObjectURL').mockImplementation(() => 'blob:test');
+    const revoke = vi.fn();
+    if (!URL.revokeObjectURL) URL.revokeObjectURL = () => {};
+    vi.spyOn(URL, 'revokeObjectURL').mockImplementation(revoke);
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => { throw new Error('blocked'); });
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    fireEvent.click(screen.getByTestId('batch-csv-export-list'));
+    expect(screen.getByTestId('batch-csv-export-error').textContent).toContain('konnte nicht erstellt werden');
+    expect(revoke).toHaveBeenCalledWith('blob:test');
+    expect(document.querySelector('a[download]')).toBeNull();
+  });
+
+  it('Liste als CSV: kein Download, wenn eine Zeile wie ein Secret Key aussieht (Gegenprobe ohne Secret)', async () => {
+    const files = captureDownloads();
+    // Gespeichert wird nie ein Secret (saveBatchRows leert es), deshalb von Hand eintippen.
+    saveBatchRows('PUBLIC', [rowA(), rowB()]);
+    renderDialog();
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'Memo' })[1], { target: { value: `x ${SENDER.secret()}` } });
+    fireEvent.click(screen.getByTestId('batch-csv-export-list'));
+    expect(files).toHaveLength(0);
+    expect(screen.getByTestId('batch-csv-export-error').textContent).toContain('Es wurde keine Datei erstellt');
+    // Gegenprobe: Secret entfernt, Meldung weg, Download moeglich.
+    fireEvent.change(screen.getAllByRole('textbox', { name: 'Memo' })[1], { target: { value: 'b' } });
+    expect(screen.queryByTestId('batch-csv-export-error')).toBeNull();
+    fireEvent.click(screen.getByTestId('batch-csv-export-list'));
+    expect(files).toHaveLength(1);
+    expect(await textOf(files[0].blob)).not.toContain(SENDER.secret());
+  });
+
+  it('Ergebnis als CSV: Status, Hash und Netz je Zahlung, ohne Secret', async () => {
+    const files = captureDownloads();
+    saveBatchRows('PUBLIC', [rowA(), rowB()]);
+    renderDialog();
+    await checkAndWait(2);
+    fireEvent.click(screen.getByRole('button', { name: '2 Zahlungen senden' }));
+    await waitFor(() => expect(screen.getByTestId('batch-summary').textContent).toContain('2 von 2'));
+    fireEvent.click(screen.getByTestId('batch-csv-export-result'));
+    expect(files).toHaveLength(1);
+    expect(files[0].name).toMatch(/^skm-sammelzahlung-ergebnis-public-/);
+    const lines = (await textOf(files[0].blob)).split('\r\n');
+    expect(lines[0]).toContain('Netz;Senderkonto;Empfaengerkonto;Federation;Asset;Zahlungsbetrag;Memo Typ;Memo;Status;Status-Code;Hinweis;Hash (nur bei success bestaetigt);Meldung;Stand (UTC)');
+    const hashA = hashOf(hoisted.submitMock.mock.calls[0][1]);
+    expect(lines[1]).toContain(`PUBLIC;${SENDER.publicKey()};${DEST_A};;XLM;5;text;a;Gesendet;success;;${hashA};`);
+    expect(lines[2]).toContain(`;${DEST_B};`);
+    expect(lines.join('\n')).not.toContain(SENDER.secret());
+  });
+
+  it('CE-2: Ergebnis als CSV mit unklarer und nicht versuchter Zahlung: Codes getrennt, Hinweis nicht erneut senden', async () => {
+    const files = captureDownloads();
+    hoisted.submitMock.mockImplementationOnce(async (_s, tx) => { throw new AmbiguousSubmitResultError(hashOf(tx), new Error('timeout')); });
+    saveBatchRows('PUBLIC', [rowA(), rowB()]);
+    renderDialog();
+    await checkAndWait(2);
+    fireEvent.click(screen.getByRole('button', { name: '2 Zahlungen senden' }));
+    await waitFor(() => expect(screen.getByText(/gestoppt wegen unklarem Status/)).toBeInTheDocument());
+    fireEvent.click(screen.getByTestId('batch-csv-export-result'));
+    const lines = (await textOf(files[0].blob)).split('\r\n');
+    const unclear = lines.find((l) => l.includes(DEST_A));
+    const other = lines.find((l) => l.includes(DEST_B));
+    expect(unclear).toContain(';ambiguous;');
+    expect(unclear).toContain('Nicht erneut senden');
+    expect(unclear).toContain(hashOf(hoisted.submitMock.mock.calls[0][1]));
+    // Gegenprobe: die zweite Zahlung hat einen anderen Code, ihr Hinweis rät nicht zum Senden ohne Pruefung.
+    expect(other).not.toContain(';ambiguous;');
+    expect(other).toMatch(/;(skipped|notSent);/);
+    expect(other).toContain('Liste neu prüfen');
+  });
+
+  it('Ergebnis als CSV: fehlgeschlagene Zahlung mit Status-Code und Meldung', async () => {
+    const files = captureDownloads();
+    hoisted.submitMock.mockImplementationOnce(async () => {
+      const e = new Error('bad');
+      e.response = { data: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded'] } } } };
+      throw e;
+    });
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    await checkAndWait(1);
+    fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
+    await waitFor(() => expect(screen.getByTestId('batch-summary').textContent).toContain('0 von 1'));
+    fireEvent.click(screen.getByTestId('batch-csv-export-result'));
+    const line = (await textOf(files[0].blob)).split('\r\n')[1];
+    expect(line).toContain(';Fehlgeschlagen;failed;');
+    expect(line).toContain('op_underfunded');
+  });
+});
+
 describe('BatchPaymentDialog: Netzwechsel', () => {
   const renderWith = (props) => render(
     <I18nextProvider i18n={i18n}>

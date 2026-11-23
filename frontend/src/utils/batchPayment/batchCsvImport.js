@@ -199,8 +199,9 @@ export function parseBatchCsv(bytes) {
     const amountCode = amountProblem(amount) || (looksLikeThousandsSeparator(amount) ? 'importAmountAmbiguous' : null);
     if (amountCode) { errors.push({ line: rec.line, code: amountCode }); continue; }
     const memoVal = get('memoVal');
-    // Rueckstand des Formelschutzes eines Exports ('=, '+, '-, '@): nicht still mit Apostroph senden (CI-2.5).
-    if (/^'[=+\-@]/.test(memoVal.trim())) { errors.push({ line: rec.line, code: 'importMemoFormulaPrefix' }); continue; }
+    // Rueckstand des Formelschutzes eines Exports ('=, '+, '-, '@, auch mit Leerzeichen dazwischen wie csvEscape
+    // FORMULA_START): nicht still mit Apostroph senden (CI-2.5, CE-1).
+    if (/^'\s*[=+\-@]/.test(memoVal.trim())) { errors.push({ line: rec.line, code: 'importMemoFormulaPrefix' }); continue; }
     const memoType = parseMemoType(get('memoType'), memoVal);
     if (!memoType) { errors.push({ line: rec.line, code: 'importMemoTypeInvalid' }); continue; }
     const row = createEmptyRow({

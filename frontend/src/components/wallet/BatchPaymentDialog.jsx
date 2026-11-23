@@ -26,6 +26,7 @@ import {
 } from '../../utils/batchPayment/batchPaymentStore.js';
 import { containsSecretKey } from '../../utils/secretKeyDetection.js';
 import BatchCsvImport from './BatchCsvImport.jsx';
+import { buildListCsv, buildResultCsv, downloadCsvText, exportFileName } from '../../utils/batchPayment/batchCsvExport.js';
 import {
   AMBIGUOUS_LEDGER_BUFFER_SECONDS, ambiguousClearAt, assetDisplay, buildSignedRowTx,
   checkRowOnNetwork, checkSourceAccount, computeSourceTotals, describeSubmitError, findAnyTransaction,
@@ -234,6 +235,10 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
   const [secretError, setSecretError] = useState('');
   const [generalError, setGeneralError] = useState('');
   const [copied, setCopied] = useState(false);
+  // Fehlercode des letzten CSV-Exports (Liste oder Ergebnis), je Ansicht getrennt angezeigt.
+  const [exportError, setExportError] = useState(null);
+  // Alte Meldung nicht stehen lassen, wenn sich Liste oder Ansicht aendern.
+  useEffect(() => { setExportError(null); }, [rows, phase]);
   const [waitingForLock, setWaitingForLock] = useState(false);
   // Pruefung unklarer Zahlungen pro Zeile: { state: checking | pending | unknown | notSent | success }
   const [ambiguousChecks, setAmbiguousChecks] = useState({});
@@ -1070,6 +1075,46 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
     return f ? `${i}.${f}` : `${i}`;
   };
 
+  // CSV-Export (batchCsvExport.js). Liste: ausgefuellte Zeilen im Importformat. Ergebnis: Stand im Moment des
+  // Klicks, Status mit demselben Text wie in der Anzeige, Meldung wie bei Details kopieren bereinigt.
+  const STATUS_KEYS = ['pending', 'sending', 'success', 'failed', 'ambiguous', 'maybeSent', 'logMissing', 'notSent', 'skipped'];
+  const EXPORT_ERRORS = { containsSecret: 'exportContainsSecret', fieldTooLong: 'exportFieldTooLong' };
+  const runExport = (view, kind, out) => {
+    if (!out.ok) { setExportError({ view, code: EXPORT_ERRORS[out.code] || 'exportFailed' }); return; }
+    const ok = downloadCsvText(exportFileName(kind, network), out.text);
+    // Nach dem Download der Liste: Hinweis, dass Tabellenprogramme Werte veraendern koennen (CE-6).
+    setExportError(ok ? (kind === 'list' ? { view, code: 'exportSpreadsheetHint', info: true } : null) : { view, code: 'exportFailed' });
+  };
+  // Hinweis je Zeile im Bericht (CE-2): unklare Zahlungen nie erneut senden, Freigabezeit, nicht ausgefuehrt.
+  const exportHint = (r) => {
+    if (r.status === 'ambiguous' || r.status === 'maybeSent') {
+      const clear = ambiguousClearAt(r);
+      return [t('batchPayment:export.unclearHint'), clear ? t('batchPayment:ambiguous.clearAt', { time: formatClearTime(clear) }) : ''].filter(Boolean).join(' ');
+    }
+    if (r.status === 'logMissing') return t('batchPayment:ambiguous.logMissing');
+    if (r.status === 'notSent') return t('batchPayment:ambiguous.notSentHint');
+    if (r.status === 'skipped') return t('batchPayment:export.skippedHint');
+    return '';
+  };
+  const exportList = () => runExport('edit', 'list', buildListCsv(rows.filter(isFilledRow)));
+  const exportResult = () => runExport('done', 'result', buildResultCsv(doneItems.map((i) => {
+    const r = results[i.row.id] || {};
+    return {
+      source: i.row.source,
+      dest: i.destination || i.row.dest,
+      federation: i.federation || '',
+      assetKey: i.row.assetKey,
+      amount: normalizeAmount(i.row.amount) || i.row.amount,
+      memoType: i.row.memoType,
+      memoVal: i.row.memoVal,
+      status: t(`batchPayment:status.${STATUS_KEYS.includes(r.status) ? r.status : 'pending'}`),
+      statusCode: STATUS_KEYS.includes(r.status) ? r.status : 'pending',
+      hint: exportHint(r),
+      hash: r.hash || '',
+      message: r.message ? safeDiagText(r.message) : '',
+    };
+  }), { network }));
+
   const detailsText = () => doneItems.map((i) => {
     const r = results[i.row.id];
     return [
@@ -1204,7 +1249,17 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
               onApply={applyImport}
               btnCls={btnCls}
               primaryBtnCls={primaryBtnCls}
+              extraActions={(
+                <button type="button" className={btnCls} onClick={exportList} disabled={locked || !rows.some(isFilledRow)} data-testid="batch-csv-export-list">
+                  {t('batchPayment:actions.exportList')}
+                </button>
+              )}
             />
+            {exportError?.view === 'edit' && (
+              <div className={`text-xs ${exportError.info ? 'text-amber-700 dark:text-amber-300' : 'text-red-600'}`} role={exportError.info ? 'status' : 'alert'} data-testid={exportError.info ? 'batch-csv-export-info' : 'batch-csv-export-error'}>
+                {t(exportError.info ? `batchPayment:export.${exportError.code}` : `batchPayment:errors.${exportError.code}`)}
+              </div>
+            )}
             <div className="flex flex-wrap justify-between gap-2">
               <button type="button" className={btnCls} onClick={addRow} disabled={locked || rows.length >= MAX_ROWS}>{t('batchPayment:actions.addRow')}</button>
               <div className="flex gap-2">
@@ -1381,7 +1436,13 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                 }}>
                   {copied ? t('batchPayment:actions.copied') : t('batchPayment:actions.copyDetails')}
                 </button>
+                <button type="button" className={`${smallBtnCls} ml-2`} onClick={exportResult} data-testid="batch-csv-export-result">
+                  {t('batchPayment:actions.exportResult')}
+                </button>
               </div>
+              {exportError?.view === 'done' && (
+                <div className="mt-1 text-xs text-red-600" role="alert" data-testid="batch-csv-export-error">{t(`batchPayment:errors.${exportError.code}`)}</div>
+              )}
             </div>
 
             <div className="space-y-2">

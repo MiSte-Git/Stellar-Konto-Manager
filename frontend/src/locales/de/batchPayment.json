@@ -45,7 +45,9 @@
     "checkStatusNow": "Status jetzt prüfen",
     "checkingStatus": "Prüfe Status …",
     "resend": "Erneut senden",
-    "stopAfterCurrent": "Anhalten"
+    "stopAfterCurrent": "Anhalten",
+    "exportList": "Liste als CSV",
+    "exportResult": "Ergebnis als CSV"
   },
   "review": {
     "include": "Senden",
@@ -151,7 +153,10 @@
     "importHeaderInvalid": "Die Kopfzeile ist ungültig (Spaltenname zu lang).",
     "importFieldTooLong": "Ein Feld ist länger als 200 Zeichen.",
     "importInvalidCharacters": "Ein Feld enthält Steuer- oder unsichtbare Zeichen.",
-    "importMemoFormulaPrefix": "Das Memo beginnt mit einem Apostroph vor =, +, - oder @ (Formelschutz eines Exports). Bitte das Apostroph entfernen, falls es nicht gemeint ist."
+    "importMemoFormulaPrefix": "Das Memo beginnt mit einem Apostroph vor =, +, - oder @ (Formelschutz eines Exports). Bitte das Apostroph entfernen, falls es nicht gemeint ist.",
+    "exportContainsSecret": "In den Zeilen steht etwas, das wie ein Secret Key aussieht. Es wurde keine Datei erstellt.",
+    "exportFailed": "Die CSV-Datei konnte nicht erstellt werden.",
+    "exportFieldTooLong": "Ein Feld ist länger als 200 Zeichen und liesse sich nicht wieder importieren. Es wurde keine Datei erstellt."
   },
   "flags": {
     "compromised": "Warnung: Dieser Empfänger ist in der Vertrauensliste als kompromittiert markiert.",
@@ -212,5 +217,10 @@
     "capHintReplace": "Beim Ersetzen wird ab Dateizeile {{line}} nichts übernommen.",
     "noAssetColumn": "Keine Asset-Spalte: alle Zeilen werden als XLM übernommen.",
     "duplicates": "{{count}} Zeilen haben dieselben Angaben wie eine andere Zeile (Liste oder Datei). Beim Prüfen werden doppelte Zahlungen nicht vorgewählt."
+  },
+  "export": {
+    "exportSpreadsheetHint": "Tabellenprogramme wie Excel können beim Speichern Werte verändern (z. B. Memo 007 zu 7, lange Memo-IDs, Beträge). Nach einem Import die Zeilen in der Prüfansicht vergleichen.",
+    "unclearHint": "Stand zum Zeitpunkt des Exports. Nicht erneut senden, erst im Explorer oder mit Status jetzt prüfen klären.",
+    "skippedHint": "Von diesem Lauf nicht gesendet, Grund siehe Meldung. Vor einem neuen Versuch die Liste neu prüfen, der Sendeschutz erkennt bereits gesendete Zahlungen."
   }
 }

@@ -11,9 +11,10 @@ const dupKey = (row) => [row.source, row.dest, row.assetKey, normalizeAmount(row
  * CSV-Import fuer die Sammelzahlung: Datei waehlen, Vorschau mit Fehlerliste, dann an die Liste anhaengen oder sie
  * ersetzen. Nur lokale Pruefung; gesendet wird erst nach dem normalen Pruefen. Die Datei verlaesst den Browser nicht.
  * existingRows: nicht leere Zeilen der Liste. onApply(rows, mode) mit mode 'append' oder 'replace'. disabled sperrt
- * auch die Knoepfe einer offenen Vorschau (z. B. waehrend Pruefen, Review CI-9).
+ * auch die Knoepfe einer offenen Vorschau (z. B. waehrend Pruefen, Review CI-9). extraActions: weitere Knoepfe neben
+ * CSV importieren (Liste exportieren), ausgeblendet waehrend einer offenen Vorschau.
  */
-export default function BatchCsvImport({ existingRows, disabled, onApply, btnCls, primaryBtnCls }) {
+export default function BatchCsvImport({ existingRows, disabled, onApply, btnCls, primaryBtnCls, extraActions = null }) {
   const existingCount = existingRows.length;
   const { t } = useTranslation(['batchPayment']);
   const inputRef = useRef(null);
@@ -57,9 +58,12 @@ export default function BatchCsvImport({ existingRows, disabled, onApply, btnCls
     <div className="space-y-2">
       <input ref={inputRef} type="file" accept=".csv,text/csv,text/plain" className="hidden" onChange={onFile} data-testid="batch-csv-input" />
       {!preview && (
-        <button type="button" className={btnCls} onClick={() => inputRef.current?.click()} disabled={disabled} data-testid="batch-csv-open">
-          {t('batchPayment:import.button')}
-        </button>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className={btnCls} onClick={() => inputRef.current?.click()} disabled={disabled} data-testid="batch-csv-open">
+            {t('batchPayment:import.button')}
+          </button>
+          {extraActions}
+        </div>
       )}
       {preview && (
         <div className="space-y-2 rounded-sm border border-gray-300 p-3 text-sm dark:border-gray-600" data-testid="batch-csv-preview">
