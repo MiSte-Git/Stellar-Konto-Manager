@@ -62,8 +62,9 @@ export function buildMemo(memoType, memoVal) {
     case 'return': {
       const hex = value.replace(/^0x/i, '');
       if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('memoInvalid');
-      const buf = Buffer.from(hex, 'hex');
-      return memoType === 'hash' ? Memo.hash(buf) : Memo.return(buf);
+      // Hex-String statt Buffer: Das SDK erkennt nur seinen eigenen Buffer; ein Buffer aus dem Polyfill-Paket
+      // galt dort (z. B. in Vitest) als ungueltig. Den Hex-String nimmt es in jeder Umgebung gleich an.
+      return memoType === 'hash' ? Memo.hash(hex) : Memo.return(hex);
     }
     default: return undefined;
   }

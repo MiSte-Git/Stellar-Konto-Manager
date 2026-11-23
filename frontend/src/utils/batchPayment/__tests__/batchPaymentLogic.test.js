@@ -281,6 +281,20 @@ describe('buildSignedRowTx', () => {
     expect(parsed.signatures).toHaveLength(1);
     expect(Number(parsed.timeBounds.maxTime)).toBeGreaterThan(0);
   });
+  it('builds memo hash and return from hex, also with 0x and upper case (ran into memoInvalid under jsdom before)', () => {
+    const h = 'Ab'.repeat(32);
+    for (const [memoType, xdrType] of [['hash', 'hash'], ['return', 'return']]) {
+      expect(validateRowInput(row({ memoType, memoVal: `0x${h}` }))).toBeNull();
+      const account = new Account(SRC.publicKey(), '10');
+      const tx = buildSignedRowTx({ account, row: row({ memoType, memoVal: `0x${h}` }), destination: DST, fee: 100, networkPassphrase: Networks.TESTNET, keypair: SRC });
+      const parsed = TransactionBuilder.fromXDR(tx.toXDR(), Networks.TESTNET);
+      expect(parsed.memo.type).toBe(xdrType);
+      expect(Buffer.from(parsed.memo.value).toString('hex')).toBe(h.toLowerCase());
+    }
+    // Gegenprobe: falsche Laenge und Nicht-Hex bleiben ungueltig.
+    expect(validateRowInput(row({ memoType: 'hash', memoVal: 'ab'.repeat(31) }))).toBe('memoInvalid');
+    expect(validateRowInput(row({ memoType: 'return', memoVal: 'zz'.repeat(32) }))).toBe('memoInvalid');
+  });
   it('refuses a key that is not the source', () => {
     const account = new Account(SRC.publicKey(), '10');
     expect(() => buildSignedRowTx({ account, row: row(), destination: DST, fee: 100, networkPassphrase: Networks.TESTNET, keypair: Keypair.random() }))

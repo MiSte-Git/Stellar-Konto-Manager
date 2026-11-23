@@ -1,5 +1,3 @@
-// Node-Umgebung: unter jsdom erkennt das SDK den Buffer-Polyfill nicht, Memo hash/return waere dort memoInvalid (CE-7).
-// @vitest-environment node
 import { Keypair } from '@stellar/stellar-sdk';
 import { buildListCsv, buildResultCsv, exportFileName, LIST_HEADER, RESULT_HEADER } from '../batchCsvExport.js';
 import { parseBatchCsv } from '../batchCsvImport.js';

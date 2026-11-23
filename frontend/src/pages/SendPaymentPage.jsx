@@ -501,14 +501,15 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         case 'id':
           return { memo: Memo.id(value), display: value };
         case 'hash': {
+          // Hex-String statt Buffer (wie buildMemo in der Sammelzahlung): gleich in jeder Umgebung.
           const hex = value.replace(/^0x/i, '');
           if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('invalid');
-          return { memo: Memo.hash(Buffer.from(hex, 'hex')), display: value };
+          return { memo: Memo.hash(hex), display: value };
         }
         case 'return': {
           const hex = value.replace(/^0x/i, '');
           if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('invalid');
-          return { memo: Memo.return(Buffer.from(hex, 'hex')), display: value };
+          return { memo: Memo.return(hex), display: value };
         }
         default:
           return { memo: undefined, display: '' };

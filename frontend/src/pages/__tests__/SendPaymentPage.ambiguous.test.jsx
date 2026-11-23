@@ -1,3 +1,4 @@
+import { Buffer } from 'buffer';
 import React from 'react';
 import { act, render, screen, waitFor, fireEvent } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
@@ -359,6 +360,22 @@ describe('Zahlung senden: unklarer Status wie in der Sammelzahlung', () => {
 });
 
 // Nachbesserung review_zahlung_unklar_sonnet.md (F2, F5, F6, F8)
+describe('Zahlung senden: Memo hash und return', () => {
+  // Frueher Memo.hash(Buffer aus dem Polyfill): unter jsdom lehnte das SDK den Buffer ab. Jetzt Hex-String.
+  it.each([['hash'], ['return']])('sendet Memo %s mit genau den eingegebenen 32 Byte', async (memoType) => {
+    const hex = 'Ab'.repeat(32);
+    renderFor();
+    fillForm();
+    fireEvent.change(screen.getByText('Memo Typ', { selector: 'label' }).parentElement.querySelector('select'), { target: { value: memoType } });
+    fireEvent.change(inputAfterLabel('Memo'), { target: { value: `0x${hex}` } });
+    await confirmSend();
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    const tx = hoisted.submitMock.mock.calls[0][1];
+    expect(tx.memo.type).toBe(memoType);
+    expect(Buffer.from(tx.memo.value).toString('hex')).toBe(hex.toLowerCase());
+  });
+});
+
 describe('Zahlung senden: Texte je Zustand, Sperre durch die Sammelzahlung, Vermerk, Fee-Bump', () => {
   it('F5: Text je Zustand: mit Ursache gesendet, ohne Ursache moeglicherweise gesendet, erneut geprueft ohne Ursache', () => {
     writeAccountEntry('PUBLIC', SENDER.publicKey(), storedEntry());
