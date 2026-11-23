@@ -1,29 +1,28 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import OperationBlocks from '../multisig/OperationBlocks.jsx';
+import DialogShell from '../ui/DialogShell.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 
-export const BTN_PRIMARY = 'rounded-sm bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50';
-export const BTN_SECONDARY = 'rounded-sm border border-gray-300 bg-white px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 disabled:opacity-50 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100';
+// Knopf-Klassen aus ui/buttonStyles.js (Dialog-Buttons vereinheitlichen, B2b).
+export const BTN_PRIMARY = btnClass('primary');
+export const BTN_SECONDARY = btnClass('secondary');
 export const NOTE_NEUTRAL = 'rounded-sm border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200';
 export const NOTE_WARN = 'rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100';
 export const NOTE_ERROR = 'rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200';
 export const INPUT = 'w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900';
 
-/** Rahmen fuer Einzahlen/Abheben (unter dem SecretKeyModal, das ebenfalls z-50 nutzt und spaeter gerendert wird). */
+/**
+ * Rahmen fuer Einzahlen/Abheben auf ui/DialogShell.jsx (B2b): X oben rechts statt Text-Knopf, Escape wie Schliessen,
+ * beides gesperrt mit closeDisabled (Signieren und Senden laufen). z-40, damit der alte SecretKeyModal (z-50, spaeter
+ * gerendert) darueber liegt; solange er offen ist, tut Escape nichts (DialogShell ueberlaesst es ihm, er wertet es nicht
+ * aus, DD-6). Aktionen bleiben im Inhalt der Dialoge.
+ */
 export default function LiquidityDialogShell({ title, onClose, closeDisabled = false, children, testId }) {
-  const { t } = useTranslation(['liquidity']);
   return (
-    <div className="fixed inset-0 z-40 flex items-start justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-label={title} data-testid={testId}>
-      <div className="w-full max-w-xl rounded-sm bg-white p-4 text-left shadow-lg dark:bg-gray-900">
-        <div className="mb-3 flex items-start justify-between gap-3">
-          <h3 className="text-lg font-semibold">{title}</h3>
-          <button type="button" onClick={onClose} disabled={closeDisabled} className="text-sm text-gray-600 hover:underline disabled:cursor-not-allowed disabled:opacity-50 dark:text-gray-300">
-            {t('liquidity:dialog.close')}
-          </button>
-        </div>
-        <div className="space-y-3 text-sm">{children}</div>
-      </div>
-    </div>
+    <DialogShell title={title} onClose={onClose} closeDisabled={closeDisabled} size="xl" zClass="z-40" testId={testId}>
+      <div className="space-y-3 text-sm">{children}</div>
+    </DialogShell>
   );
 }
 

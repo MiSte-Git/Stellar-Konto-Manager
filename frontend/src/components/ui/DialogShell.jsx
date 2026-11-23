@@ -11,8 +11,9 @@
 // Tastatur (Review DA-1, DA-2, DA-6): Ein einziger Listener fuer alle Dialoge in der Capture-Phase am window. Ist ein
 // DialogShell der oberste offene Dialog, bedient er Escape und Tab und stoppt das Ereignis, sodass weder ein anderer
 // DialogShell noch ein alter Dialog mit eigenem Escape-Listener dasselbe Escape verarbeitet: ein Escape schliesst
-// hoechstens einen Dialog. Liegt ein alter Dialog (Overlay fixed inset-0) darueber, wird nichts angefasst und der alte
-// Dialog behandelt das Ereignis selbst (Uebergangszeit bis Stufe B). Escape waehrend einer IME-Eingabe zaehlt nicht.
+// hoechstens einen Dialog. Liegt ein alter Dialog (Overlay fixed inset-0) darueber, wird nichts angefasst: das Ereignis
+// geht an dessen eigene Listener, falls er welche hat (viele alte Dialoge werten Escape gar nicht aus, dann passiert
+// nichts; Uebergangszeit bis Stufe B3). Escape waehrend einer IME-Eingabe zaehlt nicht.
 // Tab bleibt im obersten Dialog (Fokusfalle).
 //
 // Oberster Dialog (DA-3): hoeherer z-index gewinnt, bei gleichem der in Dokumentreihenfolge spaetere (verschachtelt,
@@ -29,7 +30,7 @@ import { useTranslation } from 'react-i18next';
 import { DIALOG_CLOSE_CLASS } from './buttonStyles.js';
 
 const SIZES = {
-  sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl', '2xl': 'max-w-2xl', '3xl': 'max-w-3xl',
+  sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl', '2xl': 'max-w-2xl', '3xl': 'max-w-3xl', '4xl': 'max-w-4xl',
 };
 
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';

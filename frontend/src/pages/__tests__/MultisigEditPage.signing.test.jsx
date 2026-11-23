@@ -3,7 +3,8 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
-import MultisigEditPage, { JOB_CREATE_TIMEOUT_MS } from '../MultisigEditPage.jsx';
+import MultisigEditPage from '../MultisigEditPage.jsx';
+import { JOB_CREATE_TIMEOUT_MS } from '../../utils/multisig/jobCreateTimeout.js';
 
 // Signieren in MultisigEditPage (ADR 0012, Teilschritt 3):
 // - Stelle 9: Die Erstsignatur beim Job-Anlegen mit dem gemerkten Key bleibt optional.

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../ui/DialogShell.jsx';
 import { StrKey } from '@stellar/stellar-sdk';
 import AddressDropdown from '../AddressDropdown.jsx';
 import SecretKeyModal from '../SecretKeyModal.jsx';
@@ -1134,20 +1135,25 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
     ].filter(Boolean).join('\n');
   }).join('\n\n');
 
+  // Rahmen aus ui/DialogShell.jsx (B2b), z-40 wie bisher (Secret-Key-Dialog z-50 darueber; solange er offen ist, tut
+  // Escape nichts, DD-6). X statt Text-Knopf, gesperrt waehrend Pruefen und Senden wie vorher; Escape wirkt gleich.
+  // Die Key-Abfrage liegt in der Phase sending (gesperrt). Die Aktionen bleiben je Phase im Inhalt.
   return (
-    <div className="fixed inset-0 bg-black/50 flex justify-center items-start z-40 overflow-y-auto p-2 sm:p-4" role="dialog" aria-modal="true" aria-labelledby="batch-payment-title" data-testid="batch-payment-dialog">
-      <div className="bg-white dark:bg-gray-800 rounded-lg w-full max-w-4xl my-4 p-4 space-y-4">
-        <div className="flex items-start justify-between gap-2">
-          <div>
-            <h2 id="batch-payment-title" className="text-xl font-semibold">{t('batchPayment:title')}</h2>
-            <p className="text-sm text-gray-600 dark:text-gray-400">{t('batchPayment:subtitle')}</p>
-            <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
-              {t('batchPayment:network', { network: network === 'TESTNET' ? 'Testnet' : 'Mainnet' })}
-            </p>
-          </div>
-          <button type="button" className={btnCls} onClick={onClose} disabled={phase === 'sending' || phase === 'checking'}>
-            {t('batchPayment:actions.close')}
-          </button>
+    <DialogShell
+      title={t('batchPayment:title')}
+      onClose={onClose}
+      closeDisabled={phase === 'sending' || phase === 'checking'}
+      size="4xl"
+      zClass="z-40"
+      testId="batch-payment-dialog"
+      closeTestId="batch-payment-x"
+    >
+      <div className="space-y-4">
+        <div>
+          <p className="text-sm text-gray-600 dark:text-gray-400">{t('batchPayment:subtitle')}</p>
+          <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
+            {t('batchPayment:network', { network: network === 'TESTNET' ? 'Testnet' : 'Mainnet' })}
+          </p>
         </div>
 
         {networkStopped && (
@@ -1498,6 +1504,6 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
           onlySignerKey={secretPrompt.source}
         />
       )}
-    </div>
+    </DialogShell>
   );
 }

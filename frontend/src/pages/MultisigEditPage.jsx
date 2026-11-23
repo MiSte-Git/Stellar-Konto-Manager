@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { assertFlowNetwork, useGlobalNetwork } from '../utils/globalNetwork.js';
 import { useTranslation } from 'react-i18next';
+import { JOB_CREATE_TIMEOUT_MS } from '../utils/multisig/jobCreateTimeout.js';
 import DialogShell from '../components/ui/DialogShell.jsx';
 import { btnClass } from '../components/ui/buttonStyles.js';
 import SecretKeyModal from '../components/SecretKeyModal.jsx';
@@ -63,9 +64,6 @@ function NetworkInfo({ value }) {
     </div>
   );
 }
-
-// Zeitlimit fuer das Anlegen eines Jobs (Review DC-3).
-export const JOB_CREATE_TIMEOUT_MS = 30000;
 
 export default function MultisigEditPage({ defaultPublicKey = '' }) {
   const { t, i18n } = useTranslation(['network', 'common', 'multisigConfig', 'publicKey', 'multisig', 'glossary']);

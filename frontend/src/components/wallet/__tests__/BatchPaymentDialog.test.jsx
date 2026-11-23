@@ -711,6 +711,54 @@ describe('BatchPaymentDialog', () => {
   });
 });
 
+describe('BatchPaymentDialog: Rahmen (B2b)', () => {
+  it('X und Escape schliessen in der Liste; waehrend des Sendens gesperrt (Gegenprobe nach dem Senden frei)', async () => {
+    const onClose = vi.fn();
+    let release;
+    hoisted.submitMock.mockImplementationOnce((_s, tx) => new Promise((resolve) => { release = () => resolve({ hash: hashOf(tx) }); }));
+    saveBatchRows('PUBLIC', [rowA()]);
+    render(<I18nextProvider i18n={i18n}><BatchPaymentDialog onClose={onClose} /></I18nextProvider>);
+    expect(screen.getByRole('dialog', { name: i18n.t('batchPayment:title') })).toBeInTheDocument();
+    await checkAndWait(1);
+    fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('batch-payment-x')).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
+    expect(screen.getByTestId('batch-payment-x')).not.toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('BatchPaymentDialog: Rahmen beim Pruefen und bei der Key-Abfrage (DD-7)', () => {
+  it('beim Pruefen gesperrt; bei der Key-Abfrage gesperrt, Escape schliesst den Dialog nicht', async () => {
+    const onClose = vi.fn();
+    saveBatchRows('PUBLIC', [rowA()]);
+    render(<I18nextProvider i18n={i18n}><BatchPaymentDialog onClose={onClose} /></I18nextProvider>);
+    let releaseLoad;
+    hoisted.loadAccountMock.mockImplementationOnce((id) => new Promise((resolve) => { releaseLoad = () => resolve(account(id)); }));
+    fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
+    await waitFor(() => expect(releaseLoad).toBeTypeOf('function'));
+    expect(screen.getByTestId('batch-payment-x')).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => { releaseLoad(); });
+    await waitFor(() => expect(screen.getAllByText('Bereit')).toHaveLength(1));
+    expect(screen.getByTestId('batch-payment-x')).not.toBeDisabled();
+    // Kein gemerkter Key: Key-Abfrage (alter Dialog darueber). Rahmen gesperrt, Escape aendert nichts.
+    hoisted.getSessionSecretMock.mockImplementation(async () => '');
+    fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
+    await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
+    expect(screen.getByTestId('batch-payment-x')).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(hoisted.submitMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('BatchPaymentDialog: CSV-Export', () => {
   // Download abfangen: Inhalt aus dem Blob, Dateiname aus dem Link, keine Navigation in jsdom.
   function captureDownloads() {

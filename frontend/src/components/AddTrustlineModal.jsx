@@ -1,5 +1,7 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import DialogShell from './ui/DialogShell.jsx';
+import { btnClass } from './ui/buttonStyles.js';
 
 function AddTrustlineModal({ onSubmit, onCancel, initialCode = '', initialIssuer = '' }) {
   const { t } = useTranslation(['trustline', 'errors']);
@@ -9,10 +11,7 @@ function AddTrustlineModal({ onSubmit, onCancel, initialCode = '', initialIssuer
   const [error, setError] = useState('');
   const assetCodeInputRef = useRef(null);
 
-  useEffect(() => {
-    assetCodeInputRef.current?.focus();
-  }, []);
-
+  // Anfangsfokus im Feld Asset-Code setzt DialogShell (initialFocusRef). Eingabe, noch nichts signiert.
   const handleSubmit = () => {
     const trimmedCode = String(code ?? '').trim();
     const trimmedIssuer = String(issuer ?? '').trim();
@@ -43,9 +42,22 @@ function AddTrustlineModal({ onSubmit, onCancel, initialCode = '', initialIssuer
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50 overflow-y-auto p-4">
-      <div className="bg-white dark:bg-gray-800 p-6 rounded-lg w-full max-w-md my-auto max-h-[calc(100svh-2rem)] overflow-y-auto">
-        <h3 className="text-lg font-semibold mb-4 text-black dark:text-white">{t('trustline:add.title')}</h3>
+    <DialogShell
+      title={t('trustline:add.title')}
+      onClose={onCancel}
+      initialFocusRef={assetCodeInputRef}
+      testId="add-trustline-modal"
+      actions={(
+        <>
+          <button type="button" onClick={onCancel} className={btnClass('secondary')}>
+            {t('trustline:add.cancel')}
+          </button>
+          <button type="button" onClick={handleSubmit} className={btnClass('primary')}>
+            {t('trustline:add.submit')}
+          </button>
+        </>
+      )}
+    >
         {error && <div className="mb-2 text-xs text-red-700">{error}</div>}
         <div className="space-y-3">
           <div>
@@ -85,17 +97,7 @@ function AddTrustlineModal({ onSubmit, onCancel, initialCode = '', initialIssuer
             <p className="text-xs text-gray-600 dark:text-gray-400 mt-1">{t('trustline:add.limitHelp')}</p>
           </div>
         </div>
-
-        <div className="flex justify-end gap-2 mt-4">
-          <button onClick={onCancel} className="px-4 py-2 bg-gray-400 text-black rounded-sm hover:bg-gray-500">
-            {t('trustline:add.cancel')}
-          </button>
-          <button onClick={handleSubmit} className="px-4 py-2 bg-blue-600 text-white rounded-sm hover:bg-blue-700">
-            {t('trustline:add.submit')}
-          </button>
-        </div>
-      </div>
-    </div>
+    </DialogShell>
   );
 }
 

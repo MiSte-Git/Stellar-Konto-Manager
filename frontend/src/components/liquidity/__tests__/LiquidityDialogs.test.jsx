@@ -345,6 +345,9 @@ describe('DepositDialog', () => {
     await act(async () => { fireEvent.click(await screen.findByText('keys-ok')); });
     await waitFor(() => expect(hoisted.submit).toHaveBeenCalledTimes(1));
     expect(screen.getByRole('button', { name: 'Schließen' })).toBeDisabled();
+    // B2b: auch Escape schliesst nicht, waehrend gesendet wird.
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
     await act(async () => { resolveSubmit({ hash: 'h' }); });
     await screen.findByTestId('liquidity-success');
     expect(screen.getAllByRole('button', { name: 'Schließen' })[0]).toBeEnabled();

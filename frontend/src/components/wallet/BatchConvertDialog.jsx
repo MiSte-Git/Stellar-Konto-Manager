@@ -1,6 +1,7 @@
 import React from 'react';
 import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../ui/DialogShell.jsx';
 
 import SecretKeyModal from '../SecretKeyModal.jsx';
 import MultisigPrepareDialog from '../MultisigPrepareDialog.jsx';
@@ -84,6 +85,12 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
   const [quotedAt, setQuotedAt] = React.useState(0);
   const [quotedSlippage, setQuotedSlippage] = React.useState('');
   const inFlightRef = React.useRef(false);
+  // Laeuft Pruefen, Warten am Lock, Bauen oder Senden (runLocal, prepareJob): Schliessen gesperrt (Review DD-1, DD-2).
+  // inFlightRef verhindert den zweiten Start, busy zeigt es der Oberflaeche.
+  const [busy, setBusy] = React.useState(false);
+  // Wird der Dialog trotzdem entfernt (Netzwechsel, Seitenwechsel): Warten am Lock abbrechen, danach nichts mehr starten.
+  const unmountedRef = React.useRef(false);
+  React.useEffect(() => () => { unmountedRef.current = true; lockAbortRef.current?.abort(); }, []);
   // Warten am Sende-Lock (anderer Tab sendet): Anzeige und Abbruch. Ein Controller je Lauf bzw. Job.
   const [lockWaiting, setLockWaiting] = React.useState(false);
   const lockAbortRef = React.useRef(null);
@@ -229,6 +236,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
     const lockEpoch = getLockEpoch();
     if (inFlightRef.current || !chunks.length) return;
     inFlightRef.current = true;
+    setBusy(true);
     const controller = new AbortController();
     lockAbortRef.current = controller;
     setError('');
@@ -238,8 +246,8 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
       const server = getHorizonServerForNetwork(network);
       await assertHorizonNetwork(server, networkPassphrase);
       const check = await verifyFresh(server, selectedQuotes);
-      // "Abbrechen" im Secret-Key-Dialog waehrend der Pruefung: nichts signieren, nichts senden.
-      if (controller.signal.aborted) return;
+      // "Abbrechen" im Secret-Key-Dialog waehrend der Pruefung oder Dialog entfernt: nichts signieren, nichts senden.
+      if (controller.signal.aborted || unmountedRef.current) return;
       if (check.problem) {
         setShowSecretModal(false);
         setError(t(`wallet:batchConvert.${check.problem}`));
@@ -331,6 +339,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
       if (lockAbortRef.current === controller) lockAbortRef.current = null;
       setLockWaiting(false);
       inFlightRef.current = false;
+      setBusy(false);
       setProgress(null);
       guard.bump();
       // Teilerfolge nie verwerfen: sobald gesendet wurde, Ergebnis zeigen und neu laden
@@ -347,6 +356,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
   const prepareJob = async () => {
     if (inFlightRef.current || !chunks.length || jobCreated) return;
     inFlightRef.current = true;
+    setBusy(true);
     const controller = new AbortController();
     lockAbortRef.current = controller;
     setError('');
@@ -387,6 +397,8 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
         },
       });
       assertFlowNetwork(network);
+      // Dialog inzwischen entfernt: keinen Job mehr anlegen, dessen ID niemand sieht.
+      if (unmountedRef.current) return;
       const job = await createMultisigJobFromXdr({ network: getNetworkConfig(network).backendId, accountId: publicKey, txXdr: tx.toXDR() });
       setJobCreated(true);
       const chunkMin = chunk.reduce((acc, q) => acc + Number(q.destMin || 0), 0);
@@ -425,6 +437,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
       if (lockAbortRef.current === controller) lockAbortRef.current = null;
       setLockWaiting(false);
       inFlightRef.current = false;
+      setBusy(false);
     }
   };
 
@@ -437,11 +450,19 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
     return t(`wallet:batchConvert.status.${q.status}`);
   };
 
+  // Rahmen aus ui/DialogShell.jsx (B2b). Gesperrt sind X und Escape, solange Pruefen, Warten am Lock, Bauen,
+  // Job anlegen oder der Lauf laufen (busy, Review DD-1/DD-2); ein Vorgang wird nie ueber Schliessen abgebrochen,
+  // fuer den Lauf gibt es Anhalten. Die Aktionen bleiben je Phase im Inhalt. Liegt der alte Secret-Key-Dialog oder der
+  // Job-Dialog darueber, tut Escape nichts (DialogShell ueberlaesst es ihnen, sie werten es nicht aus, DD-6).
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/50 p-4" role="dialog" aria-modal="true" aria-labelledby="batch-convert-title">
-      <div className="my-auto w-full max-w-2xl rounded-2xl bg-white p-5 text-left shadow-xl dark:bg-gray-800">
-        <h2 id="batch-convert-title" className="text-lg font-semibold text-gray-900 dark:text-white">{t('wallet:batchConvert.title')}</h2>
-        <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">{t('wallet:batchConvert.intro')}</p>
+    <DialogShell
+      title={t('wallet:batchConvert.title')}
+      onClose={onClose}
+      closeDisabled={phase === 'running' || busy}
+      size="2xl"
+      testId="batch-convert-dialog"
+    >
+        <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:batchConvert.intro')}</p>
         <div className="mt-3 empty:hidden"><AccountSendGuardNotice guard={guard} network={network} /></div>
         <div className="mt-3 empty:hidden"><SendLockWaiting waiting={lockWaiting} onCancel={cancelWaiting} /></div>
 
@@ -661,7 +682,6 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
         )}
 
         {error && <p role="alert" className="mt-3 text-sm text-red-700 dark:text-red-300">{error}</p>}
-      </div>
 
       {showSecretModal && (
         <SecretKeyModal
@@ -692,7 +712,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
           submitReason={preparedJob.submitReason}
         />
       )}
-    </div>
+    </DialogShell>
   );
 }
 

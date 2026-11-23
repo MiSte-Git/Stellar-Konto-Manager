@@ -3,6 +3,10 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { assertFlowNetwork, isFlowNetworkCurrent } from '../utils/globalNetwork.js';
 import { useTranslation } from 'react-i18next';
+import DialogShell from './ui/DialogShell.jsx';
+import { btnClass } from './ui/buttonStyles.js';
+import { JOB_CREATE_TIMEOUT_MS } from '../utils/multisig/jobCreateTimeout.js';
+import { LOAD_IN_LOCK_TIMEOUT_MS, runWithLoadTimeout } from '../utils/submitGuard/loadTimeout.js';
 import { 
   validateSecretKey, 
   loadTrustlines, 
@@ -39,15 +43,17 @@ import { collectEffectiveSigners } from '../utils/multisig/jobRevocation.js';
 // import { refreshSinceCursor } from '../utils/stellar/syncUtils';
 
 // Auswahl fuer Multisig: alle Signaturen lokal sammeln und senden oder nur einen Job anlegen.
-function SignModeChoice({ t, onDirect, onPrepare }) {
+function SignModeChoice({ t, onDirect, onPrepare, busy = false }) {
   return (
     <div className="grid gap-3">
       <div className="border rounded-sm p-3">
         <div className="font-semibold mb-1">{t('multisig:confirm.testModeTitle')}</div>
         <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">{t('multisig:confirm.testModeDescription')}</p>
         <button
+          type="button"
           onClick={onDirect}
-          className="w-full px-4 py-2 bg-red-600 text-white rounded-sm hover:bg-red-700"
+          disabled={busy}
+          className={`w-full ${btnClass('danger')}`}
         >
           {t('multisig:confirm.testModeButton')}
         </button>
@@ -56,8 +62,10 @@ function SignModeChoice({ t, onDirect, onPrepare }) {
         <div className="font-semibold mb-1">{t('multisig:confirm.prepareTitle')}</div>
         <p className="text-sm text-gray-700 dark:text-gray-300 mb-2">{t('multisig:confirm.prepareDescription')}</p>
         <button
+          type="button"
           onClick={onPrepare}
-          className="w-full px-4 py-2 rounded-sm border border-blue-200 text-blue-700 dark:text-blue-200 dark:border-blue-700 hover:bg-blue-50 dark:hover:bg-blue-900"
+          disabled={busy}
+          className={`w-full ${btnClass('secondary')}`}
         >
           {t('multisig:confirm.prepareButton')}
         </button>
@@ -270,18 +278,38 @@ function ListTrustlines({
 
   useEffect(() => {
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') {
-        if (showOverviewModal) setShowOverviewModal(false);
-        if (showSecretModal) setShowSecretModal(false);
-        if (showAddChoice) { setShowAddChoice(false); setPendingAdd(null); setPendingAction(null); }
+      // Uebersicht und Auswahl laufen ueber DialogShell (eigenes Escape). Bleibt nur der alte Secret-Key-Dialog (B3):
+      // wie Abbrechen (pendingAction zuruecksetzen) und nicht, waehrend geloescht oder angelegt wird (Review DD-5).
+      if (e.key === 'Escape' && showSecretModal && !isProcessing) {
+        setShowSecretModal(false);
+        setPendingAction(null);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showOverviewModal, showSecretModal, showAddChoice]);
+  }, [showSecretModal, isProcessing]);
 
   // kind 'delete': ausgewaehlte Trustlines loeschen; 'add': Trustline aus pendingAdd anlegen.
+  // Job anlegen laeuft (wie Review DC-3 in Multisig verwalten): Knoepfe und Schliessen gesperrt, kein zweiter Job.
+  const [prepareBusy, setPrepareBusy] = useState(false);
+  const prepareBusyRef = useRef(false);
+  const overviewCancelRef = useRef(null);
+  const addChoiceCancelRef = useRef(null);
+  const cancelOverview = () => { setShowOverviewModal(false); setPendingAction(null); };
+  const cancelAddChoice = () => { setShowAddChoice(false); setPendingAdd(null); setPendingAction(null); };
   const handlePrepareMultisig = async (kind = 'delete') => {
+    if (prepareBusyRef.current) return;
+    prepareBusyRef.current = true;
+    setPrepareBusy(true);
+    try {
+      await prepareMultisigJob(kind);
+    } finally {
+      prepareBusyRef.current = false;
+      setPrepareBusy(false);
+    }
+  };
+
+  const prepareMultisigJob = async (kind = 'delete') => {
     const isAdd = kind === 'add';
     try {
       if (isAdd && !pendingAdd) return;
@@ -294,9 +322,12 @@ function ListTrustlines({
       const addLimit = isAdd ? String(pendingAdd.limit ?? '').trim() : '';
       const net = viewNetwork;
       const server = getHorizonServerForNetwork(net);
-      const account = await server.loadAccount(publicKey);
-      // Multisig-Job: wird erst spaeter eingereicht
-      const fee = await resolveFeePerOp(server, { deferred: true });
+      // Laden mit Zeitlimit: haengt Horizon, waere der Dialog sonst dauerhaft gesperrt.
+      const { account, fee } = await runWithLoadTimeout(async () => ({
+        account: await server.loadAccount(publicKey),
+        // Multisig-Job: wird erst spaeter eingereicht
+        fee: await resolveFeePerOp(server, { deferred: true }),
+      }), null, LOAD_IN_LOCK_TIMEOUT_MS);
       const txb = new TransactionBuilder(account, {
         fee,
         networkPassphrase: passphraseFor(net),
@@ -327,9 +358,12 @@ function ListTrustlines({
       // Kein Job mit einer Transaktion aus einem inzwischen verlassenen Netz.
       assertFlowNetwork(net);
       let job = null;
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), JOB_CREATE_TIMEOUT_MS);
       try {
         const r = await fetch(apiUrl('multisig/jobs'), {
           method: 'POST',
+          signal: controller.signal,
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             network: net === 'TESTNET' ? 'testnet' : 'public',
@@ -342,8 +376,10 @@ function ListTrustlines({
         if (!r.ok) throw new Error(backendErrorMessage(data?.error, 'multisig.jobs.create_failed'));
         job = data;
       } catch (e) {
-        setErrorMessage(formatErrorForUi(t, e));
+        setErrorMessage(controller.signal.aborted ? t('multisig:errors.jobCreateTimeout') : formatErrorForUi(t, e));
         return;
+      } finally {
+        clearTimeout(timer);
       }
       const jobId = job?.id || job?.jobId || '';
       const jobHash = job?.txHash || job?.tx_hash || hashHex;
@@ -778,13 +814,21 @@ function ListTrustlines({
       )}
 
       {showOverviewModal && (
-        <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 p-6 rounded-lg w-full max-w-3xl max-h-[80vh] overflow-y-auto overflow-x-hidden">
-            <div className="flex justify-between items-center mb-4">
-              <h2 className="text-xl font-semibold text-black dark:text-white">
-                {t('common:option.confirm.action.title', 'Confirm action')}
-              </h2>
-            </div>
+        // Loeschen bestaetigen (Regel 10): Fokus auf Abbrechen unten rechts; die zwei Wege bleiben als Karten im Inhalt.
+        // Waehrend ein Job angelegt wird, sind Schliessen und beide Wege gesperrt.
+        <DialogShell
+          title={t('common:option.confirm.action.title', 'Confirm action')}
+          onClose={cancelOverview}
+          closeDisabled={prepareBusy}
+          size="3xl"
+          initialFocusRef={overviewCancelRef}
+          testId="trustline-delete-overview"
+          actions={(
+            <button type="button" ref={overviewCancelRef} onClick={cancelOverview} disabled={prepareBusy} className={btnClass('secondary')}>
+              {t('common:option.cancel', 'Abbrechen')}
+            </button>
+          )}
+        >
             <p className="mb-4 text-sm text-gray-700 dark:text-gray-300">
               {t('common:trustlines.deleteConfirm', 'Ausgewählte Trustlines löschen?')}
             </p>
@@ -812,8 +856,10 @@ function ListTrustlines({
                     <td className="px-2 py-1 font-mono text-xs break-all">{tl.assetIssuer}</td>
                     <td className="px-2 py-1">
                       <button
-                        className="text-red-600 hover:underline"
+                        type="button"
+                        className="text-red-600 hover:underline disabled:opacity-50 disabled:no-underline"
                         onClick={() => handleToggleFromOverview(tl)}
+                        disabled={prepareBusy}
                       >
                         {t('common:option.delete', 'Delete')}
                       </button>
@@ -826,16 +872,9 @@ function ListTrustlines({
               <p className="text-sm text-red-700 dark:text-red-300 mb-3">
                 {t('common:trustlines.deleteConfirm', 'Ausgewählte Trustlines löschen?')}
               </p>
-              <div className="flex justify-end mb-3">
-                <button
-                  onClick={() => { setShowOverviewModal(false); setPendingAction(null); }}
-                  className="px-4 py-2 bg-gray-400 text-black rounded-sm hover:bg-gray-500"
-                >
-                  {t('common:option.cancel', 'Abbrechen')}
-                </button>
-              </div>
               <SignModeChoice
                 t={t}
+                busy={prepareBusy}
                 onDirect={() => {
                   setShowOverviewModal(false);
                   setPendingAction('delete');
@@ -844,8 +883,7 @@ function ListTrustlines({
                 onPrepare={() => handlePrepareMultisig('delete')}
               />
             </div>
-          </div>
-        </div>
+        </DialogShell>
       )}
 
       {showAddModal && (
@@ -865,26 +903,27 @@ function ListTrustlines({
       )}
 
       {showAddChoice && pendingAdd && (
-        <div className="fixed inset-0 bg-black/50 flex justify-center items-center z-50 p-4">
-          <div className="bg-white dark:bg-gray-800 p-6 rounded-lg w-full max-w-xl max-h-[80vh] overflow-y-auto">
-            <h2 className="text-xl font-semibold text-black dark:text-white mb-2">
-              {t('trustline:add.title')}
-            </h2>
+        <DialogShell
+          title={t('trustline:add.title')}
+          onClose={cancelAddChoice}
+          closeDisabled={prepareBusy}
+          size="xl"
+          initialFocusRef={addChoiceCancelRef}
+          testId="trustline-add-choice"
+          actions={(
+            <button type="button" ref={addChoiceCancelRef} onClick={cancelAddChoice} disabled={prepareBusy} className={btnClass('secondary')}>
+              {t('common:option.cancel', 'Abbrechen')}
+            </button>
+          )}
+        >
             <p className="mb-4 text-sm text-gray-700 dark:text-gray-300 break-all">
               <span className="font-semibold">{String(pendingAdd.code ?? '').trim()}</span>
               {' '}
               <span className="font-mono text-xs">{String(pendingAdd.issuer ?? '').trim()}</span>
             </p>
-            <div className="flex justify-end mb-3">
-              <button
-                onClick={() => { setShowAddChoice(false); setPendingAdd(null); setPendingAction(null); }}
-                className="px-4 py-2 bg-gray-400 text-black rounded-sm hover:bg-gray-500"
-              >
-                {t('common:option.cancel', 'Abbrechen')}
-              </button>
-            </div>
             <SignModeChoice
               t={t}
+              busy={prepareBusy}
               onDirect={() => {
                 setShowAddChoice(false);
                 setPendingAction('add');
@@ -892,8 +931,7 @@ function ListTrustlines({
               }}
               onPrepare={() => handlePrepareMultisig('add')}
             />
-          </div>
-        </div>
+        </DialogShell>
       )}
 
       {showSecretModal && (

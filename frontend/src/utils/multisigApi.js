@@ -2,6 +2,7 @@ import { Buffer } from 'buffer';
 import { apiUrl } from './apiBase.js';
 import { backendErrorMessage } from './multisigErrors.js';
 import { submitReasonText } from './multisig/submitReason.js';
+import { JOB_CREATE_TIMEOUT_MS } from './multisig/jobCreateTimeout.js';
 import { keypairFromSecret, signChallengeMessage } from './signers/keyMaterial.js';
 
 function ensureOk(res) {
@@ -161,13 +162,27 @@ export async function mergeSignedXdr(payload) {
 
 // Legt einen Multisig-Job aus einem unsignierten XDR an (gleicher Request wie in
 // ListTrustlines/SendPaymentPage). network: 'testnet' | 'public'.
+// Mit Zeitlimit (Review DD-2, DD-3): ohne Antwort Fehler mit Code job_create_timeout und dem Text-Schluessel
+// multisig:errors.jobCreateTimeout als message (formatErrorForUi uebersetzt ihn), Ausgang offen.
 export async function createMultisigJobFromXdr({ network, accountId, txXdr }) {
-  const r = await fetch(apiUrl('multisig/jobs'), {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ network, accountId, txXdr, createdBy: 'local' }),
-  });
-  const data = await r.json().catch(() => ({}));
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), JOB_CREATE_TIMEOUT_MS);
+  let r;
+  let data;
+  try {
+    r = await fetch(apiUrl('multisig/jobs'), {
+      method: 'POST',
+      signal: controller.signal,
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ network, accountId, txXdr, createdBy: 'local' }),
+    });
+    data = await r.json().catch(() => ({}));
+  } catch (e) {
+    if (controller.signal.aborted) throw Object.assign(new Error('multisig:errors.jobCreateTimeout'), { code: 'job_create_timeout' });
+    throw e;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!r.ok) throw new Error(backendErrorMessage(data?.error, 'multisig.jobs.create_failed'));
   const id = data?.id || data?.jobId || '';
   if (!id) throw new Error('multisig.jobs.create_failed');

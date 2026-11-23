@@ -4,6 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
 import { AmbiguousSubmitResultError } from '../../../utils/stellar/submitTransactionSafely.js';
 import i18n from '../../../i18n.js';
+import { JOB_CREATE_TIMEOUT_MS } from '../../../utils/multisig/jobCreateTimeout.js';
 import BatchConvertDialog from '../BatchConvertDialog.jsx';
 import { resetServerNetworkCalls, serverNetworkCalls } from '../../../test/horizonMock.js';
 import { readAccountEntry, resetAccountSendGuardMemory, writeAccountEntry } from '../../../utils/submitGuard/accountSendGuard.js';
@@ -130,6 +131,26 @@ beforeEach(() => {
 });
 
 describe('BatchConvertDialog', () => {
+  it('B2b: Escape schliesst vor dem Lauf; waehrend des Laufs sind X und Escape gesperrt (Gegenprobe danach frei)', async () => {
+    let release;
+    hoisted.submitMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ hash: 'first' }); }));
+    const first = renderDialog();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(first.onClose).toHaveBeenCalledTimes(1);
+    cleanup();
+    const { onClose } = renderDialog();
+    await loadPreview();
+    await startAndSign();
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    const x = within(screen.getByTestId('batch-convert-dialog')).getAllByTestId('dialog-x')[0];
+    expect(x).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 0)); });
+    await screen.findByText(/Transaktion 1: \d+ Einträge umgewandelt/);
+    expect(x).not.toBeDisabled();
+  });
+
   it('waehlt alle umwandelbaren vor und markiert Token ohne Markt', async () => {
     renderDialog();
     await loadPreview();
@@ -262,6 +283,62 @@ describe('BatchConvertDialog', () => {
     await loadPreview();
     expect(screen.getByText(/Nicht genug verfügbares XLM/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /einlösen & umwandeln/ })).toBeDisabled();
+  });
+
+  it('DD-1: schon vor dem Lauf (Pruefung nach der Key-Eingabe) sind X und Escape gesperrt; Gegenprobe in der Vorschau frei', async () => {
+    const { onClose } = renderDialog();
+    await loadPreview();
+    const x = () => within(screen.getByTestId('batch-convert-dialog')).getAllByTestId('dialog-x')[0];
+    expect(x()).not.toBeDisabled();
+    // Ab jetzt haengt das Laden (Frischepruefung nach der Key-Eingabe).
+    let releaseLoad;
+    hoisted.loadAccountMock.mockImplementation(() => new Promise((resolve) => { releaseLoad = () => resolve(makeAccount()); }));
+    await startAndSign();
+    await waitFor(() => expect(releaseLoad).toBeTypeOf('function'));
+    expect(x()).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('DD-1: wird der Dialog waehrend der Pruefung entfernt, wird danach nichts gesendet', async () => {
+    const view = renderDialog();
+    await loadPreview();
+    let releaseLoad;
+    hoisted.loadAccountMock.mockImplementation(() => new Promise((resolve) => { releaseLoad = () => resolve(makeAccount()); }));
+    await startAndSign();
+    await waitFor(() => expect(releaseLoad).toBeTypeOf('function'));
+    cleanup();
+    hoisted.loadAccountMock.mockImplementation(async (pk) => (pk === ME.publicKey ? makeAccount() : { flags: {} }));
+    await act(async () => { releaseLoad(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(hoisted.submitMock).not.toHaveBeenCalled();
+    expect(view.onClose).not.toHaveBeenCalled();
+  });
+
+  it('DD-2: Job vorbereiten sperrt X und Escape bis zur Antwort; ohne Antwort Zeitlimit mit Hinweis auf die Job-Liste', async () => {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => (pk === ME.publicKey ? makeAccount({ multisig: true }) : { flags: {} }));
+    const fetchMock = vi.fn((_url, opts) => new Promise((_resolve, reject) => {
+      opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      const { onClose } = renderDialog({ multisig: true, account: makeAccount({ multisig: true }) });
+      await loadPreview();
+      // Fake-Uhr fuer das Zeitlimit des POST; echte Zeit laeuft mit, damit waitFor weiter funktioniert.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true });
+      fireEvent.click(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      const x = within(screen.getByTestId('batch-convert-dialog')).getAllByTestId('dialog-x')[0];
+      expect(x).toBeDisabled();
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(onClose).not.toHaveBeenCalled();
+      await act(async () => { vi.advanceTimersByTime(JOB_CREATE_TIMEOUT_MS); });
+      vi.useRealTimers();
+      expect(await screen.findByText(i18n.t('multisig:errors.jobCreateTimeout'))).toBeInTheDocument();
+      expect(x).not.toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
   });
 
   it('legt bei Multisig nur die erste Transaktion als Job an', async () => {
