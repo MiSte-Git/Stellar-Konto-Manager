@@ -21,6 +21,7 @@ import TestnetOnlyHint from './components/TestnetOnlyHint.jsx';
 import { useTrustedWallets } from './utils/useTrustedWallets.js';
 import { createWalletInfoMap, findWalletInfo } from './utils/walletInfo.js';
 import AddressDropdown from './components/AddressDropdown.jsx';
+import ClearInputButton from './components/ClearInputButton.jsx';
 import { isTestnetAccount } from './utils/stellar/accountUtils.js';
 import { requiresGAccount, isIdentityMode } from './utils/accountMode.js';
 import { confirmNavigation } from './utils/navigationGuard.js';
@@ -957,7 +958,7 @@ function Main() {
               accountPicker
               onRemoveOption={(entry) => handleRecentRemove(entry.value)}
               onClearOptions={handleRecentClear}
-              inputClassName={`wallet-input w-full border ${notFound ? 'border-red-500 ring-1 ring-red-400' : (devTestnet ? 'border-yellow-500 ring-1 ring-yellow-400' : 'border-gray-300')} rounded-sm p-2 pr-8 font-mono text-base md:text-sm`}
+              inputClassName={`wallet-input w-full border ${notFound ? 'border-red-500 ring-1 ring-red-400' : (devTestnet ? 'border-yellow-500 ring-1 ring-yellow-400' : 'border-gray-300')} rounded-sm p-2 pr-9 font-mono text-base md:text-sm`}
               inputProps={{
                 spellCheck: false,
                 autoCorrect: 'off',
@@ -966,15 +967,7 @@ function Main() {
                 inputMode: 'text',
               }}
               rightAdornment={walletHeaderInput ? (
-                <button
-                  type="button"
-                  onClick={() => { setWalletHeaderInput(''); unloadActiveWallet(); leaveAccountView(); }}
-                  title={t('common:clear')}
-                  aria-label={t('common:clear')}
-                  className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 md:w-6 md:h-6 rounded-full bg-gray-300 hover:bg-red-500 text-gray-600 hover:text-white text-sm flex items-center justify-center"
-                >
-                  ×
-                </button>
+                <ClearInputButton onClick={() => { setWalletHeaderInput(''); unloadActiveWallet(); leaveAccountView(); }} />
               ) : null}
             />
             <div className="mt-2 text-xs text-gray-700 dark:text-gray-300">

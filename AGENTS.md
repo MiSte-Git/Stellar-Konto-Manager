@@ -64,6 +64,8 @@ Vor einem Security-Review ist `docs/SECURITY.md` Pflicht. Dort steht, was gewoll
    Abbruch-Merker geprüft (kein Folgedialog, nichts gemerkt). Was schon beim Netz oder Backend angekommen ist, wird
    noch angezeigt. Schliessen per Klick auf den Hintergrund (`closeOnOverlay`) nur bei Dialogen, die nichts senden oder
    signieren. Bestehende Dialoge werden schrittweise umgestellt (Backlog).
+   Ein Löschen-X in Eingabefeldern nur über `components/ClearInputButton.jsx` (Feld in `relative`-Rahmen, rechts
+   `pr-9`), keine eigenen Knöpfe; neue Stellen in der Liste im Test `ClearInputButton.test.jsx` ergänzen.
 
 ## Befehle
 

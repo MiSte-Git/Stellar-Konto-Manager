@@ -17,6 +17,7 @@ import { readHideDust, writeHideDust } from '../utils/stellar/dustPreference.js'
 import { ActivityNotices, DustBadge, FakeNativeBadge, LookalikeBadge, UrlBadge } from '../components/wallet/ActivityWarnings.jsx';
 import AddressKindTag from '../components/AddressKindTag.jsx';
 import { loadClaimableActivity, mergeActivityRecords } from '../utils/stellar/claimableActivity.js';
+import ClearInputButton from '../components/ClearInputButton.jsx';
 
 
 export default function BalancePage({ publicKey, muxedAddress }) {
@@ -452,21 +453,12 @@ const muxedId = useMemo(() => {
                       <div className="relative flex-1">
                         <input
                           type="text"
-                          className="border rounded-sm px-2 py-1 pr-7 w-full"
+                          className="border rounded-sm px-2 py-1 pr-9 w-full"
                           value={paymentsMemoQuery}
                           placeholder={t('common:balance.payments.filter.memoPlaceholder')}
                           onChange={(e)=>setPaymentsMemoQuery(e.target.value)}
                         />
-                        {paymentsMemoQuery ? (
-                          <button
-                            type="button"
-                            className="absolute right-1 top-1/2 -translate-y-1/2 h-5 w-5 rounded-full text-sm border bg-white hover:bg-gray-100 dark:bg-gray-800 dark:hover:bg-gray-700 flex items-center justify-center leading-none"
-                            onClick={clearMemoFilter}
-                            aria-label={t('common:balance.payments.filter.clear', 'Leeren')}
-                          >
-                            ×
-                          </button>
-                        ) : null}
+                        {paymentsMemoQuery ? <ClearInputButton onClick={clearMemoFilter} /> : null}
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
@@ -474,21 +466,12 @@ const muxedId = useMemo(() => {
                       <div className="relative flex-1">
                         <input
                           type="text"
-                          className="border rounded-sm px-2 py-1 pr-7 w-full"
+                          className="border rounded-sm px-2 py-1 pr-9 w-full"
                           value={paymentsCounterpartyQuery}
                           placeholder={t('common:balance.payments.filter.counterpartyPlaceholder')}
                           onChange={(e) => setPaymentsCounterpartyQuery(e.target.value)}
                         />
-                        {paymentsCounterpartyQuery ? (
-                          <button
-                            type="button"
-                            className="absolute right-1 top-1/2 -translate-y-1/2 h-5 w-5 rounded-full text-sm border bg-white hover:bg-gray-100 dark:bg-gray-800 dark:hover:bg-gray-700 flex items-center justify-center leading-none"
-                            onClick={clearCounterpartyFilter}
-                            aria-label={t('common:balance.payments.filter.clear', 'Leeren')}
-                          >
-                            ×
-                          </button>
-                        ) : null}
+                        {paymentsCounterpartyQuery ? <ClearInputButton onClick={clearCounterpartyFilter} /> : null}
                       </div>
                     </div>
                   </div>

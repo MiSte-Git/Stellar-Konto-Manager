@@ -2438,17 +2438,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             placeholder="G... oder user*domain"
             options={recipientSuggestions}
             accountPicker
-            inputClassName="border rounded-sm w-full pr-8 px-2 py-1 text-base md:text-sm font-mono"
+            inputClassName="border rounded-sm w-full pr-9 px-2 py-1 text-base md:text-sm font-mono"
             rightAdornment={dest ? (
-              <button
-                type="button"
-                onClick={()=>{ clearSuccess(); setDest(''); }}
-                title={t('common:clear', 'Clear')}
-                aria-label={t('common:clear', 'Clear')}
-                className="absolute right-1 top-1/2 -translate-y-1/2 w-7 h-7 md:w-6 md:h-6 rounded-full bg-gray-300 hover:bg-red-500 text-gray-600 hover:text-white text-sm flex items-center justify-center"
-              >
-                ×
-              </button>
+              <ClearInputButton onClick={() => { clearSuccess(); setDest(''); }} />
             ) : null}
           />
           <div className="mt-1 text-xs text-gray-700 dark:text-gray-300">
@@ -2525,7 +2517,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           <HistoryInput
             value={amountFocused ? amount : (amount ? amountFmt.format(Number(amount) || 0) : '')}
             suggestions={historyAmounts}
-            className="border rounded-sm pr-8 px-2 py-1 text-base md:text-sm w-full appearance-none [-moz-appearance:textfield]"
+            className="border rounded-sm pr-9 px-2 py-1 text-base md:text-sm w-full appearance-none [-moz-appearance:textfield]"
             inputProps={{ type: 'text', inputMode: 'decimal' }}
             onFocus={() => setAmountFocused(true)}
             onBlur={() => { setAmountFocused(false); pushHistory(PAYMENT_AMOUNT_HISTORY_KEY, amount, setHistoryAmounts); }}
@@ -2615,7 +2607,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               <HistoryInput
                 value={memoVal}
                 suggestions={historyMemos}
-                className="border rounded-sm w-full pr-8 px-2 py-1 text-base md:text-sm"
+                className="border rounded-sm w-full pr-9 px-2 py-1 text-base md:text-sm"
                 onChange={(e)=>{ clearSuccess(); markMemoManuallyEdited(); setMemoVal(e.target.value); }}
                 onBlur={()=>pushHistory(PAYMENT_MEMO_HISTORY_KEY, memoVal, setHistoryMemos)}
                 onSelect={(next) => {

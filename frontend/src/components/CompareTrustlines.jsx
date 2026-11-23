@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import MenuHeader from './MenuHeader';
 import AddressDropdown from './AddressDropdown.jsx';
+import ClearInputButton from './ClearInputButton.jsx';
 import { useRecentWalletOptions } from '../utils/useRecentWalletOptions.js';
 import { resolveOrValidatePublicKey } from '../utils/stellar/stellarUtils.js';
 import { StrKey } from '@stellar/stellar-sdk';
@@ -113,7 +114,7 @@ function CompareTrustlines({
         accountPicker
         onRemoveOption={(entry) => removeRecentWalletOption(entry.value)}
         onClearOptions={clearRecentWalletOptions}
-        inputClassName={`wallet-input w-full p-2 border rounded-sm pr-8 font-mono text-sm ${destNotFound ? 'border-red-500 ring-1 ring-red-400' : 'border-gray-300'}`}
+        inputClassName={`wallet-input w-full p-2 border rounded-sm pr-9 font-mono text-sm ${destNotFound ? 'border-red-500 ring-1 ring-red-400' : 'border-gray-300'}`}
         inputProps={{
           spellCheck: false,
           autoCorrect: 'off',
@@ -122,15 +123,7 @@ function CompareTrustlines({
           inputMode: 'text',
         }}
         rightAdornment={destinationPublicKey ? (
-          <button
-            type="button"
-            onClick={() => setDestinationPublicKey('')}
-            title={t('common:common.clear')}
-            aria-label={t('common:common.clear')}
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-5 h-5 rounded-full bg-gray-300 hover:bg-red-500 text-gray-600 hover:text-white text-xs flex items-center justify-center"
-          >
-            ×
-          </button>
+          <ClearInputButton onClick={() => setDestinationPublicKey('')} />
         ) : null}
       />
       <button
