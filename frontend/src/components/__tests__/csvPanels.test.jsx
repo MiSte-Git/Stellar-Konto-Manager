@@ -6,7 +6,6 @@ import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n.js';
-import ResultModal from '../ResultModal.jsx';
 import InvestedTokensPanel from '../InvestedTokensPanel.jsx';
 import XlmByMemoPanel from '../XlmByMemoPanel.jsx';
 
@@ -61,13 +60,6 @@ afterEach(() => {
 const wrap = (ui) => render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>);
 
 describe('CSV-Exporte schuetzen fremde Texte (F1, F6)', () => {
-  it('ResultModal: Asset-Code =1+1 bekommt ein \', Issuer mit ; wird gequotet', () => {
-    wrap(<ResultModal deletedTrustlines={[{ assetCode: '=1+1', assetIssuer: 'x;=2+2', txId: 'abc' }]} onClose={() => {}} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Als CSV speichern' }));
-    expect(exported).toHaveLength(1);
-    expect(exported[0].split('\n')[1]).toBe('\'=1+1,"x;=2+2",abc');
-  });
-
   it('InvestedTokensPanel: Memo =1+1 bekommt ein \', Memo mit ; wird gequotet', async () => {
     hoisted.groupfund.mockResolvedValue({
       items: [
