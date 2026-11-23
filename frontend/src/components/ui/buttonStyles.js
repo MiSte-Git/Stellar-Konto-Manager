@@ -15,9 +15,13 @@ const VARIANT = {
   secondary: 'border border-gray-300 bg-white text-gray-800 hover:bg-gray-100 disabled:hover:bg-white '
     + 'dark:border-gray-600 dark:bg-gray-700 dark:text-gray-100 dark:hover:bg-gray-600 dark:disabled:hover:bg-gray-700',
   danger: 'bg-red-600 text-white hover:bg-red-700 disabled:hover:bg-red-600',
+  // Bewusst ungewoehnliche Wahl (z. B. trotz Hinweis senden): Rahmen in Amber, keine gefuellte Flaeche.
+  warning: 'border border-amber-500 bg-white text-amber-800 hover:bg-amber-50 disabled:hover:bg-white '
+    + 'dark:bg-gray-800 dark:text-amber-300 dark:hover:bg-amber-900/30 dark:disabled:hover:bg-gray-800',
 };
 
-/** Klassen fuer einen Knopf: btnClass('primary'), btnClass('secondary', 'sm'). Unbekannte Werte fallen auf secondary/md. */
+/** Klassen fuer einen Knopf: btnClass('primary'), btnClass('secondary', 'sm'). Varianten primary, secondary, danger,
+ * warning. Unbekannte Werte fallen auf secondary/md. */
 export function btnClass(variant = 'secondary', size = 'md') {
   return `${BASE} ${SIZE[size] || SIZE.md} ${VARIANT[variant] || VARIANT.secondary}`;
 }

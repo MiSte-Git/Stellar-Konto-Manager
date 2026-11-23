@@ -1,6 +1,8 @@
 import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { getNetworkConfig, isNetworkEnabled, normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../components/ui/DialogShell.jsx';
+import { btnClass } from '../components/ui/buttonStyles.js';
 import { getHorizonServerForNetwork, resolveOrValidateAccount, isValidAccountId, extractBasePublicKeyFromMuxed, reverseFederationLookup } from '../utils/stellar/stellarUtils';
 import { Asset, Operation, TransactionBuilder, Memo, StrKey } from '@stellar/stellar-sdk';
 import { Buffer } from 'buffer';
@@ -247,6 +249,20 @@ async function destinationExists(server, accountId, unreachableMessage) {
     if (isNotFoundError(e) || isAccountNotFoundError(e)) return false;
     console.warn('[SKM] destination account could not be loaded', e);
     throw new Error(unreachableMessage);
+  }
+}
+
+// Zeitlimit je Vorpruefung vor dem Senden (Trustline, Memo-Pflicht, Federation-Memo; Review DC-4). Waehrend sie laufen,
+// ist der Pruefdialog gesperrt; ohne Limit saesse man bei einem haengenden Horizon fest. Abgelaufen heisst: nicht
+// senden (fail-closed), Hinweis, erneut versuchen. Die Abfrage selbst laeuft im Hintergrund zu Ende und aendert nichts.
+export const PRECHECK_TIMEOUT_MS = 20000;
+const PRECHECK_TIMED_OUT = Symbol('precheckTimedOut');
+async function withPrecheckTimeout(promise) {
+  let timer;
+  try {
+    return await Promise.race([promise, new Promise((resolve) => { timer = setTimeout(() => resolve(PRECHECK_TIMED_OUT), PRECHECK_TIMEOUT_MS); })]);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -786,6 +802,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     if (res === 'insecure') setError(t('secretKey:remember.insecureContextError'));
   }, [t]);
 
+  const reviewCancelRef = useRef(null);
+  const memoMismatchCancelRef = useRef(null);
   const closeReviewDialog = useCallback(() => {
     pendingRememberRef.current = null;
     setReviewDialog({ open: false, signers: [], preflight: null, snapshot: null });
@@ -1007,7 +1025,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // still observe the pre-update value, so silently resubmitting here risks sending with the
   // very state the user just changed on screen. Requiring an explicit second click on Send
   // is safer for a money-movement action, and now the mismatch check will pass.
+  // Review DC-1: Auch der Pruefdialog schliesst. Er zeigte sonst noch das alte Memo, und der Fokus kaeme auf seinen
+  // Bestaetigen-Knopf zurueck. Gesendet wird erst nach einem neuen Senden mit neuer Pruefansicht (AGENTS.md Regel 3).
   const acceptExpectedFederationMemo = useCallback(() => {
+    closeReviewDialog();
     setMemoMismatchDialog((dlg) => {
       if (dlg?.mappable) {
         setMemoType(dlg.expectedMemoType);
@@ -1018,7 +1039,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return null;
     });
     pendingMemoActionRef.current = null;
-  }, []);
+  }, [closeReviewDialog]);
 
   // "Send anyway": safe to resume the exact action that was paused, even though it was
   // captured in an earlier render's closure - nothing relevant (dest/memo state) has changed
@@ -1131,7 +1152,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // resume later - callers must give `proceed` its own try/catch/finally, since it may run
   // from that later, unguarded call instead of from here.
   const runPreSubmitChecks = useCallback(async (proceed, onHardBlock) => {
-    const trustlineStatus = await checkRecipientTrustlineStatus();
+    const timedOut = () => { onHardBlock(t('common:payment.send.precheckTimeout')); return false; };
+    const trustlineStatus = await withPrecheckTimeout(checkRecipientTrustlineStatus());
+    if (trustlineStatus === PRECHECK_TIMED_OUT) return timedOut();
     if (trustlineStatus.status === 'no_trustline') {
       onHardBlock(t('common:payment.send.trustlineError.noTrustline', { asset: trustlineStatus.assetLabel }));
       return false;
@@ -1141,7 +1164,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return false;
     }
 
-    const memoRequiredStatus = await checkRecipientMemoRequired();
+    const memoRequiredStatus = await withPrecheckTimeout(checkRecipientMemoRequired());
+    if (memoRequiredStatus === PRECHECK_TIMED_OUT) return timedOut();
     if (memoRequiredStatus.status === 'memo_required') {
       onHardBlock(t('common:payment.send.memoRequired.error'));
       return false;
@@ -1151,7 +1175,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return false;
     }
 
-    const memoOk = await checkFederationMemoMismatch();
+    const memoOk = await withPrecheckTimeout(checkFederationMemoMismatch());
+    if (memoOk === PRECHECK_TIMED_OUT) return timedOut();
     if (!memoOk) {
       pendingMemoActionRef.current = proceed;
       return false;
@@ -2627,20 +2652,38 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       </MultisigSigningOptions>
 
       {reviewDialog.open && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-54 overflow-y-auto p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-sm p-4 w-full max-w-2xl my-auto max-h-[calc(100svh-2rem)] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3 mb-3">
-              <h3 className="text-lg font-semibold">{t('common:payment.send.reviewTitle', 'Transaktion bestätigen')}</h3>
+        // Pruefansicht vor dem Senden (AGENTS.md Regel 10): Fokus auf Abbrechen; waehrend des Sendens sind X, Escape und
+        // Abbrechen gesperrt (reviewProcessing, wie bisher beim X).
+        <DialogShell
+          title={t('common:payment.send.reviewTitle', 'Transaktion bestätigen')}
+          onClose={closeReviewDialog}
+          closeDisabled={reviewProcessing}
+          size="2xl"
+          zClass="z-54"
+          initialFocusRef={reviewCancelRef}
+          testId="send-review-dialog"
+          actions={(
+            <>
               <button
                 type="button"
-                className="p-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300 disabled:opacity-50"
+                ref={reviewCancelRef}
+                className={btnClass('secondary')}
                 onClick={closeReviewDialog}
                 disabled={reviewProcessing}
-                aria-label={t('common:close')}
               >
-                ×
+                {t('common:option.cancel', 'Abbrechen')}
               </button>
-            </div>
+              <button
+                type="button"
+                className={btnClass('primary')}
+                onClick={handleReviewConfirm}
+                disabled={reviewProcessing || sendBlocked}
+              >
+                {reviewProcessing ? t('common:main.processing') : t('common:payment.send.reviewConfirm')}
+              </button>
+            </>
+          )}
+        >
 
             <div className="space-y-2 text-sm mb-3">
               <div className="flex items-start justify-between gap-2">
@@ -2739,43 +2782,47 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             {reviewError && (
               <div className="text-xs text-red-600 mb-2">{reviewError}</div>
             )}
+        </DialogShell>
+      )}
 
-            <div className="mt-4 flex justify-end gap-2">
+      {memoMismatchDialog && (
+        // Memo weicht von der Federation ab: Fokus auf Abbrechen, Trotzdem senden als Warn-Knopf (Regel 10).
+        <DialogShell
+          title={t('common:payment.send.memoMismatch.title', 'Check federation memo')}
+          onClose={closeMemoMismatchDialog}
+          size="lg"
+          zClass="z-57"
+          initialFocusRef={memoMismatchCancelRef}
+          testId="send-memo-mismatch-dialog"
+          actions={(
+            <>
               <button
                 type="button"
-                className="px-3 py-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700 disabled:opacity-50"
-                onClick={closeReviewDialog}
-                disabled={reviewProcessing}
+                ref={memoMismatchCancelRef}
+                className={btnClass('secondary')}
+                onClick={closeMemoMismatchDialog}
               >
                 {t('common:option.cancel', 'Abbrechen')}
               </button>
               <button
                 type="button"
-                className="px-4 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                onClick={handleReviewConfirm}
-                disabled={reviewProcessing || sendBlocked}
+                className={btnClass('warning')}
+                onClick={sendAnywayDespiteMemoMismatch}
               >
-                {reviewProcessing ? t('common:main.processing') : t('common:option.confirm.action.text', 'Bestätigen')}
+                {t('common:payment.send.memoMismatch.sendAnyway', 'Send anyway')}
               </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {memoMismatchDialog && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-57 overflow-y-auto p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-sm p-4 w-full max-w-lg my-auto max-h-[calc(100svh-2rem)] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3 mb-3">
-              <h3 className="text-lg font-semibold">{t('common:payment.send.memoMismatch.title', 'Check federation memo')}</h3>
-              <button
-                type="button"
-                className="p-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-600 dark:text-gray-300"
-                onClick={closeMemoMismatchDialog}
-                aria-label={t('common:close')}
-              >
-                ×
-              </button>
-            </div>
+              {memoMismatchDialog.mappable && (
+                <button
+                  type="button"
+                  className={btnClass('primary')}
+                  onClick={acceptExpectedFederationMemo}
+                >
+                  {t('common:payment.send.memoMismatch.applyExpected', 'Apply federation memo')}
+                </button>
+              )}
+            </>
+          )}
+        >
 
             <p className="text-sm text-gray-700 dark:text-gray-300 mb-3">
               {memoMismatchDialog.mappable
@@ -2788,33 +2835,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   })}
             </p>
 
-            <div className="flex flex-wrap justify-end gap-2">
-              <button
-                type="button"
-                className="px-3 py-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700"
-                onClick={closeMemoMismatchDialog}
-              >
-                {t('common:option.cancel', 'Abbrechen')}
-              </button>
-              <button
-                type="button"
-                className="px-3 py-2 rounded-sm border border-amber-500 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-900/30"
-                onClick={sendAnywayDespiteMemoMismatch}
-              >
-                {t('common:payment.send.memoMismatch.sendAnyway', 'Send anyway')}
-              </button>
-              {memoMismatchDialog.mappable && (
-                <button
-                  type="button"
-                  className="px-3 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-700"
-                  onClick={acceptExpectedFederationMemo}
-                >
-                  {t('common:payment.send.memoMismatch.applyExpected', 'Apply federation memo')}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
+        </DialogShell>
       )}
 
       {resultDialog && (

@@ -1,5 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../ui/DialogShell.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 import { formatAssetLabel, formatAssetLabelWithIssuer, formatAssetPath, formatDetailedAssetPath, getAssetCode, getAssetIssuer, normalizeAmount } from './assetSearchUtils.js';
 
 // Asset mit vollem Issuer fuer die Pruefansicht. XLM hat keinen Issuer.
@@ -57,7 +59,7 @@ export default function ConfirmActionModal({
   let title;
   let body;
   let confirmLabel;
-  let confirmClassName = 'rounded-sm bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700';
+  const cancelRef = React.useRef(null);
 
   if (kind === 'trustline') {
     title = t('trading:assetSearch.trustlineConfirm.title');
@@ -104,7 +106,6 @@ export default function ConfirmActionModal({
   } else if (kind === 'trustlineSwap') {
     title = t('trading:assetSearch.trustlineFlow.combinedConfirmTitle');
     confirmLabel = t('trading:assetSearch.trustlineFlow.combinedContinue');
-    confirmClassName = 'rounded-sm bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700';
     body = (
       <>
         <dl className="grid gap-3 text-sm text-gray-800 dark:text-gray-100">
@@ -251,30 +252,27 @@ export default function ConfirmActionModal({
     );
   }
 
+  // Pruefansicht vor dem Signieren: Fokus auf Abbrechen (AGENTS.md Regel 10). onConfirm schliesst den Dialog selbst,
+  // bevor gesendet wird; X und Escape wirken wie Abbrechen.
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/50 p-4">
-      <div className="my-auto w-full max-w-2xl rounded-lg bg-white p-5 shadow-lg dark:bg-gray-800">
-        <h2 className="mb-4 text-lg font-semibold text-gray-900 dark:text-white">
-          {title}
-        </h2>
-        {body}
-        <div className="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-sm border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-800 hover:bg-gray-50 dark:border-gray-700 dark:text-gray-100 dark:hover:bg-gray-700"
-          >
+    <DialogShell
+      title={title}
+      onClose={onCancel}
+      size="2xl"
+      initialFocusRef={cancelRef}
+      testId="trading-confirm-modal"
+      actions={(
+        <>
+          <button type="button" ref={cancelRef} onClick={onCancel} className={btnClass('secondary')}>
             {t('common:option.cancel', 'Abbrechen')}
           </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            className={confirmClassName}
-          >
+          <button type="button" onClick={onConfirm} className={btnClass('primary')}>
             {confirmLabel}
           </button>
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    >
+      {body}
+    </DialogShell>
   );
 }

@@ -4,7 +4,7 @@ import { act, render, screen, waitFor, fireEvent } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
-import SendPaymentPage from '../SendPaymentPage.jsx';
+import SendPaymentPage, { PRECHECK_TIMEOUT_MS } from '../SendPaymentPage.jsx';
 import { clearSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
 import { clearAllSessionSecrets } from '../../utils/sessionSecrets.js';
 import { AmbiguousSubmitResultError } from '../../utils/stellar/submitTransactionSafely.js';
@@ -89,7 +89,7 @@ const fillForm = (amount = '10') => {
 const confirmSend = async () => {
   fireEvent.click(sendButton());
   await screen.findByText('Transaktion bestätigen');
-  fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
 };
 const nf = () => { const e = new Error('nf'); e.response = { status: 404 }; return e; };
 const nowSec = () => Math.floor(Date.now() / 1000);
@@ -360,6 +360,56 @@ describe('Zahlung senden: unklarer Status wie in der Sammelzahlung', () => {
 });
 
 // Nachbesserung review_zahlung_unklar_sonnet.md (F2, F5, F6, F8)
+describe('Zahlung senden: Pruefdialog auf DialogShell (B2a)', () => {
+  it('Fokus auf Abbrechen, Escape schliesst ohne Senden; waehrend des Sendens sind X und Escape gesperrt', async () => {
+    renderFor();
+    fillForm();
+    fireEvent.click(sendButton());
+    await screen.findByText('Transaktion bestätigen');
+    const dialog = screen.getByTestId('send-review-dialog');
+    expect(document.activeElement.textContent).toBe('Abbrechen');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('send-review-dialog')).toBeNull();
+    expect(hoisted.submitMock).not.toHaveBeenCalled();
+
+    // Gegenprobe: waehrend das Senden laeuft, bleibt der Dialog offen.
+    let release;
+    hoisted.submitMock.mockImplementationOnce((_s, tx) => new Promise((resolve) => { release = () => resolve({ hash: txHashHex(tx) }); }));
+    fireEvent.click(sendButton());
+    await screen.findByText('Transaktion bestätigen');
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeDisabled();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.getByTestId('send-review-dialog')).toBeInTheDocument();
+    await act(async () => { release(); });
+  });
+
+  it('DC-4: haengt eine Vorpruefung, wird nach dem Zeitlimit nicht gesendet und der Dialog ist wieder frei', async () => {
+    renderFor();
+    fillForm();
+    fireEvent.click(sendButton());
+    await screen.findByText('Transaktion bestätigen');
+    // Ab jetzt haengt jedes Laden eines Kontos (Trustline-Vorpruefung des Empfaengers).
+    hoisted.loadAccountMock.mockImplementation(() => new Promise(() => {}));
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' })); });
+      expect(screen.getByTestId('dialog-x')).toBeDisabled();
+      await act(async () => { vi.advanceTimersByTime(PRECHECK_TIMEOUT_MS - 1); });
+      expect(screen.getByTestId('dialog-x')).toBeDisabled();
+      await act(async () => { vi.advanceTimersByTime(1); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await screen.findByText(i18n.t('common:payment.send.precheckTimeout'))).toBeInTheDocument();
+    expect(screen.getByTestId('dialog-x')).not.toBeDisabled();
+    expect(hoisted.submitMock).not.toHaveBeenCalled();
+  });
+});
+
 describe('Zahlung senden: Memo hash und return', () => {
   // Frueher Memo.hash(Buffer aus dem Polyfill): unter jsdom lehnte das SDK den Buffer ab. Jetzt Hex-String.
   it.each([['hash'], ['return']])('sendet Memo %s mit genau den eingegebenen 32 Byte', async (memoType) => {

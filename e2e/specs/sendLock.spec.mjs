@@ -23,7 +23,7 @@ test('Warten auf belegte Sendesperre abbrechen sendet nichts', async ({ page }) 
   await page.getByRole('button', { name: 'Senden', exact: true }).click();
   // Ohne geladenen Secret Key fragt die App zuerst nach dem Key, danach folgt "Transaktion bestaetigen".
   await signWithKey(page, fx.main.secret);
-  await page.getByRole('button', { name: 'Bist du sicher?' }).click();
+  await page.getByRole('button', { name: 'Jetzt senden' }).click();
 
   await expect(page.getByText(/Wartet auf einen anderen Sendevorgang/)).toBeVisible();
   await page.getByRole('button', { name: 'Warten abbrechen' }).click();

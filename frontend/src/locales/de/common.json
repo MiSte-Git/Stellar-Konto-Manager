@@ -282,7 +282,10 @@
       "action": {
         "text": "Bist du sicher?",
         "title": "Aktion bestätigen"
-      }
+      },
+      "stalled": "Das dauert ungewöhnlich lange. Du kannst den Dialog schliessen, die Aktion läuft im Hintergrund weiter. Das Ergebnis erscheint danach auf der Seite.",
+      "affectedTrustlines": "Betroffene Trustlines ({{count}}):",
+      "affectedMore": "… und {{count}} weitere"
     },
     "copy": "Kopieren",
     "delete": "Löschen",
@@ -555,7 +558,9 @@
         "aborted": "Abgebrochen: Das Netz wurde gewechselt, seit die Zahlung vorbereitet wurde. Es wurde nichts gesendet.",
         "jobOtherNetwork": "Dieser Multisig-Job gehört zu einem anderen Netz als dem aktuell gewählten. Signieren ist hier gesperrt; bitte im passenden Netz über die Job-Liste signieren."
       },
-      "feeBumpHash": "Fee-Bump-Hash (eine andere Partei hat die Gebühr für diese Transaktion übernommen): {{hash}}"
+      "feeBumpHash": "Fee-Bump-Hash (eine andere Partei hat die Gebühr für diese Transaktion übernommen): {{hash}}",
+      "reviewConfirm": "Jetzt senden",
+      "precheckTimeout": "Die Prüfung vor dem Senden hat zu lange gedauert. Es wurde nichts gesendet. Bitte erneut versuchen."
     }
   },
   "activation": {

@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
-import MultisigEditPage from '../MultisigEditPage.jsx';
+import MultisigEditPage, { JOB_CREATE_TIMEOUT_MS } from '../MultisigEditPage.jsx';
 
 // Signieren in MultisigEditPage (ADR 0012, Teilschritt 3):
 // - Stelle 9: Die Erstsignatur beim Job-Anlegen mit dem gemerkten Key bleibt optional.
@@ -146,6 +146,54 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
     expect(screen.queryByText(i18n.t('errors:submitTransaction.failed.signingFailed'), { exact: false })).toBeNull();
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it('B2a: Pruefdialog mit Fokus auf Abbrechen; Escape schliesst ohne Key-Abfrage', async () => {
+    await renderAndChangeLow();
+    const dialog = screen.getByTestId('multisig-edit-confirm');
+    expect(dialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement.textContent).toBe(i18n.t('common:option.cancel'));
+    await act(async () => { fireEvent.keyDown(window, { key: 'Escape' }); });
+    expect(screen.queryByTestId('multisig-edit-confirm')).toBeNull();
+    expect(document.querySelector('input[type="password"]')).toBeNull();
+    expect(hoisted.submits).toHaveLength(0);
+  });
+
+  it('DC-3: Doppelklick auf Job anlegen legt einen Job an; waehrenddessen sind Schliessen und beide Wege gesperrt', async () => {
+    let release;
+    globalThis.fetch = vi.fn(() => new Promise((resolve) => { release = () => resolve({ ok: true, json: async () => ({ id: 'job-1' }) }); }));
+    await renderAndChangeLow();
+    const jobBtn = screen.getByRole('button', { name: i18n.t('multisig:actions.createMultisigJob') });
+    await act(async () => { fireEvent.click(jobBtn); fireEvent.click(jobBtn); });
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
+    expect(jobBtn).toBeDisabled();
+    expect(screen.getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') })).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    await act(async () => { fireEvent.keyDown(window, { key: 'Escape' }); });
+    expect(screen.getByTestId('multisig-edit-confirm')).toBeInTheDocument();
+    await act(async () => { release(); });
+    await screen.findByTestId('prepared-hash');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('DC-3: ohne Antwort bricht das Anlegen nach dem Zeitlimit ab, Dialog zu, Hinweis auf die Job-Liste', async () => {
+    globalThis.fetch = vi.fn((_url, opts) => new Promise((_resolve, reject) => {
+      opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+    }));
+    await renderAndChangeLow();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:actions.createMultisigJob') })); });
+      await act(async () => { await Promise.resolve(); });
+      expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+      await act(async () => { vi.advanceTimersByTime(JOB_CREATE_TIMEOUT_MS - 1); });
+      expect(screen.getByTestId('dialog-x')).toBeDisabled();
+      await act(async () => { vi.advanceTimersByTime(1); });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(await screen.findByText(i18n.t('multisig:errors.jobCreateTimeout'))).toBeInTheDocument();
+    expect(screen.queryByTestId('multisig-edit-confirm')).toBeNull();
   });
 
   it('K3: Signierfehler beim direkten Speichern wird angezeigt, nichts wird gesendet', async () => {

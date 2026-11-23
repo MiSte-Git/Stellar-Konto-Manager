@@ -366,9 +366,8 @@ describe('federation memo mismatch confirmation before sending (M1+M2)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     // Review dialog appears (cached secret -> straight past the SecretKeyModal).
     await screen.findByText('Transaktion bestätigen');
-    // NB: this button's translated label ("Bist du sicher?") looks like a pre-existing
-    // content mismatch unrelated to this fix; asserted as literally rendered today.
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    // Eigener Text seit Review DC-5 (vorher "Bist du sicher?" aus common:option.confirm.action.text).
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
   }
 
   it('blocks the send and shows the mismatch dialog instead of submitting', async () => {
@@ -396,10 +395,30 @@ describe('federation memo mismatch confirmation before sending (M1+M2)', () => {
     expect(memoInput().value).toBe('999');
     // Applying the fix must not silently resend with the just-changed state.
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+    // Review DC-1: Auch der Pruefdialog mit dem alten Memo ist zu (Regel 3: Signer sehen, was sie signieren).
+    expect(screen.queryByText('Transaktion bestätigen')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Jetzt senden' })).toBeNull();
 
-    // A second, explicit send now passes the check (memo matches) and goes straight through.
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    // Neues Senden mit neuer Pruefansicht: sie zeigt das uebernommene Memo, die Pruefung passt, gesendet wird.
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('Transaktion bestätigen');
+    expect(screen.getByTestId('send-review-dialog').textContent).toContain('999');
+    expect(screen.getByTestId('send-review-dialog').textContent).not.toContain('111');
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('B2a: Memo-Dialog mit Fokus auf Abbrechen; Escape schliesst nur ihn, ohne zu senden', async () => {
+    await fillFormWithMismatch();
+    await screen.findByText('Federation-Memo prüfen');
+    const memoDialog = screen.getByTestId('send-memo-mismatch-dialog');
+    expect(memoDialog.contains(document.activeElement)).toBe(true);
+    expect(document.activeElement.textContent).toBe('Abbrechen');
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('send-memo-mismatch-dialog')).toBeNull();
+    // Gegenprobe: der Pruefdialog darunter bleibt offen, nichts gesendet.
+    expect(screen.getByTestId('send-review-dialog')).toBeInTheDocument();
+    expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
   });
 
   it('offers only "Send anyway" when the federation memo could not be mapped automatically', async () => {
@@ -411,7 +430,7 @@ describe('federation memo mismatch confirmation before sending (M1+M2)', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     await screen.findByText('Transaktion bestätigen');
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
 
     await screen.findByText('Federation-Memo prüfen');
     expect(screen.getByText(/nicht automatisch übernommen werden konnte/)).toBeInTheDocument();
@@ -446,7 +465,7 @@ describe('recipient trustline preflight before sending (a5)', () => {
     fireEvent.change(destInput(), { target: { value: dest } });
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     await screen.findByText('Transaktion bestätigen');
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
   }
 
   it('blocks sending when the recipient has no trustline for the asset', async () => {
@@ -529,7 +548,7 @@ describe('recipient trustline preflight before sending (a5)', () => {
     });
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
     expect(warnSpy).toHaveBeenCalled();
     warnSpy.mockRestore();
@@ -563,7 +582,7 @@ describe('recipient trustline preflight before sending (a5)', () => {
     // If reviewProcessing stayed stuck at true, the button would still read "Verarbeite..."
     // (and every button in the dialog, including Cancel, would stay disabled) - this query
     // only succeeds if the busy state was actually released.
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Bist du sicher?' })).not.toBeDisabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Jetzt senden' })).not.toBeDisabled());
   });
 });
 
@@ -657,14 +676,14 @@ describe('pre-submit checks also cover the collect-locally multisig path (M1)', 
       return makeFundedAccount(pk);
     });
     await driveToCollectLocallyReview();
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
   });
 
   it('trustline check (now run from the review dialog) blocks the send', async () => {
     // DEST_PK carries no FOO balance (default makeFundedAccount) -> no_trustline.
     await driveToCollectLocallyReview();
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await screen.findByText(/hat noch keine Trustline für FOO/);
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
   });
@@ -685,7 +704,7 @@ describe('pre-submit checks also cover the collect-locally multisig path (M1)', 
     });
 
     await driveToCollectLocallyReview();
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await screen.findByText('Federation-Memo prüfen');
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
 
@@ -704,7 +723,7 @@ describe('pre-submit checks also cover the collect-locally multisig path (M1)', 
       return makeFundedAccount(pk);
     });
     await driveToCollectLocallyReview();
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
   });
 
@@ -719,7 +738,7 @@ describe('pre-submit checks also cover the collect-locally multisig path (M1)', 
       return makeFundedAccount(pk);
     });
     await driveToCollectLocallyReview();
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
 
     const { getSessionSecrets } = await import('../../utils/sessionSecrets.js');
@@ -916,7 +935,7 @@ describe('muxedActivationCapture hint surfaces on every result path (G4)', () =>
     fireEvent.change(destInput(), { target: { value: MUXED_DEST } });
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     await screen.findByText('Transaktion bestätigen');
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
     // Renders both in the standalone success card and inside the result dialog - either is
     // proof the hint made it through, so assert on presence rather than a single match.
@@ -936,7 +955,7 @@ describe('muxedActivationCapture hint surfaces on every result path (G4)', () =>
     fireEvent.change(destInput(), { target: { value: DEST_PK } });
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     await screen.findByText('Transaktion bestätigen');
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
     expect(await screen.findByText('Das Zielkonto wurde aktiviert.')).toBeInTheDocument();
     expect(screen.queryByText(/Muxed-ID ebenfalls on-chain/)).not.toBeInTheDocument();
@@ -1029,7 +1048,7 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
     if (memo) fireEvent.change(memoInput(), { target: { value: memo } });
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     await screen.findByText('Transaktion bestätigen');
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
   }
 
   it('zeigt den Hinweis am Memo-Feld, solange kein Memo eingetragen ist', async () => {
@@ -1079,7 +1098,7 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     await screen.findByText('Transaktion bestätigen');
     armed = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     const msgs = await screen.findAllByText(/Nichts gesendet: Der Empfänger konnte nicht auf Memo-Pflicht/, {}, { timeout: 10000 });
     expect(msgs.length).toBeGreaterThan(0);
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
@@ -1114,7 +1133,7 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
     hoisted.feeStatsHook.fn = () => { building = true; };
     hoisted.resolveOrValidateAccountMock.mockImplementation(async (input) => {
       if (input === FED) {
-        // Formularpruefung (vor "Bist du sicher?") gelingt, die Vorpruefungen des Sendens scheitern, das Bauen gelingt.
+        // Formularpruefung (vor "Jetzt senden") gelingt, die Vorpruefungen des Sendens scheitern, das Bauen gelingt.
         if (armed && !building) throw new Error('error.noFederationId');
         return { accountId: DEST_PK, muxedAddress: null, address: input };
       }
@@ -1127,7 +1146,7 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     await screen.findByText('Transaktion bestätigen');
     armed = true;
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(building).toBe(true));
     await waitFor(() => expect(screen.getAllByText(MEMO_REQUIRED_ERROR).length).toBeGreaterThan(0));
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
@@ -1500,7 +1519,7 @@ describe('form draft survives an account switch', () => {
     expect(screen.queryByTestId('send-sent-before')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     await screen.findByText('Transaktion bestätigen');
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent('bereits gesendet'));
     first.unmount();
@@ -1595,7 +1614,7 @@ describe('Netzwechsel bei offener Seite', () => {
       if (pk === DEST_PK && !switched) { switched = true; window.localStorage.setItem('SKM_NETWORK', 'TESTNET'); }
       return base(pk);
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(switched).toBe(true));
     expect((await screen.findAllByText(new RegExp(i18n.t('common:payment.send.networkChanged.aborted')))).length).toBeGreaterThan(0);
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
@@ -1607,7 +1626,7 @@ describe('Netzwechsel bei offener Seite', () => {
     fillForm();
     await openReview();
     window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     expect((await screen.findAllByText(new RegExp(i18n.t('common:payment.send.networkChanged.aborted')))).length).toBeGreaterThan(0);
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
   });
@@ -1648,7 +1667,7 @@ describe('Netzwechsel bei offener Seite', () => {
     renderFor(SENDER.publicKey);
     fillForm();
     await openReview();
-    fireEvent.click(screen.getByRole('button', { name: 'Bist du sicher?' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
 
     await switchTo('TESTNET');
@@ -1880,7 +1899,7 @@ describe('spaete Ablaeufe nach dem Netzwechsel (N4)', () => {
     await switchTo('TESTNET');
     await act(async () => { releaseSecret(); await new Promise((r) => setTimeout(r, 0)); });
     expect(screen.queryByText('Transaktion bestätigen')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Bist du sicher?' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Jetzt senden' })).toBeNull();
   });
 
   it('Key-Abfrage: merkt nicht schon beim Bestaetigen; Netzwechsel danach: nichts gesendet, nichts gemerkt (Review M-6)', async () => {

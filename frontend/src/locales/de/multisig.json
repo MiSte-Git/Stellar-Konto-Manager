@@ -129,7 +129,8 @@
     "mismatchedHash": "Die signierte XDR gehört nicht zu dieser Transaktion.",
     "signersUnavailable": "Die Signer-Liste des Kontos ist bei Horizon gerade nicht abrufbar. Die Signatur wurde nicht übernommen. Bitte in ein paar Sekunden erneut versuchen.",
     "timeboundTooLong": "Das Zeitfenster ist zu lang. Bitte die Multisig-Timeout-Einstellung auf maximal {{maxDays}} Tage reduzieren.",
-    "txNotViable": "Die Transaktion kann nicht mehr ausgeführt werden: Die Sequence des Kontos ist schon verbraucht oder das Zeitfenster abgelaufen. Es wurde kein Job angelegt. Bitte die Transaktion neu erstellen."
+    "txNotViable": "Die Transaktion kann nicht mehr ausgeführt werden: Die Sequence des Kontos ist schon verbraucht oder das Zeitfenster abgelaufen. Es wurde kein Job angelegt. Bitte die Transaktion neu erstellen.",
+    "jobCreateTimeout": "Keine Antwort beim Anlegen des Jobs. Ob er angelegt wurde, ist offen. Bitte zuerst die Job-Liste prüfen, bevor du ihn erneut anlegst."
   },
   "prepare": {
     "title": "Transaktion für Multisig vorbereitet",

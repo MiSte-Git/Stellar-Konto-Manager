@@ -2,6 +2,8 @@ import React, { useEffect, useMemo, useState, useCallback, useRef } from 'react'
 import { passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { assertFlowNetwork, useGlobalNetwork } from '../utils/globalNetwork.js';
 import { useTranslation } from 'react-i18next';
+import DialogShell from '../components/ui/DialogShell.jsx';
+import { btnClass } from '../components/ui/buttonStyles.js';
 import SecretKeyModal from '../components/SecretKeyModal.jsx';
 import MultiSigHelpDialog from '../components/multisig/MultiSigHelpDialog.jsx';
 import MultisigPrepareDialog from '../components/MultisigPrepareDialog.jsx';
@@ -62,6 +64,9 @@ function NetworkInfo({ value }) {
   );
 }
 
+// Zeitlimit fuer das Anlegen eines Jobs (Review DC-3).
+export const JOB_CREATE_TIMEOUT_MS = 30000;
+
 export default function MultisigEditPage({ defaultPublicKey = '' }) {
   const { t, i18n } = useTranslation(['network', 'common', 'multisigConfig', 'publicKey', 'multisig', 'glossary']);
   const { recentWalletOptions, removeRecentWalletOption, clearRecentWalletOptions } = useRecentWalletOptions();
@@ -79,6 +84,11 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
   const [info, setInfo] = useState('');
   const [showSecretModal, setShowSecretModal] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
+  const confirmCancelRef = useRef(null);
+  // Job anlegen laeuft (Review DC-3): Knoepfe und Schliessen gesperrt, ein zweiter Klick legt keinen zweiten Job an.
+  const [jobBusy, setJobBusy] = useState(false);
+  const jobBusyRef = useRef(false);
+  const cancelConfirmModal = () => { setShowConfirmModal(false); setPendingAction(null); };
   const [preparedTx, setPreparedTx] = useState(null);
   const [riskAcknowledged, setRiskAcknowledged] = useState(false);
   const [pendingAction, setPendingAction] = useState(null);
@@ -433,7 +443,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
     setShowSecretModal(true);
   }, [hasSafetyErrors, saveBlockedByRisk, t]);
 
-  const handlePrepareMultisig = useCallback(async () => {
+  const prepareMultisigJob = useCallback(async () => {
     if (hasSafetyErrors) {
       setError(t('common:multisigEdit.error.safetyBlocked'));
       return;
@@ -464,9 +474,13 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
       }
       const xdr = preparedTx.toXDR();
       let job = null;
+      // Zeitlimit (DC-3): Ohne Antwort ist offen, ob der Job angelegt wurde; Hinweis auf die Job-Liste statt still neu.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), JOB_CREATE_TIMEOUT_MS);
       try {
         const r = await fetch(apiUrl('multisig/jobs'), {
           method: 'POST',
+          signal: controller.signal,
           headers: { 'content-type': 'application/json' },
           body: JSON.stringify({
             network: network === 'TESTNET' ? 'testnet' : 'public',
@@ -490,8 +504,10 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
         }
         job = data;
       } catch (err) {
-        setError(formatErrorForUi(t, err));
+        setError(controller.signal.aborted ? t('multisig:errors.jobCreateTimeout') : formatErrorForUi(t, err));
         return;
+      } finally {
+        clearTimeout(timer);
       }
       const jobId = job?.id || job?.jobId || '';
       const jobHash = job?.txHash || job?.tx_hash || hashHex;
@@ -530,6 +546,18 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
       setShowConfirmModal(false);
     }
   }, [buildSetOptionsTx, defaultPublicKey, getSessionSecretForAccount, hasSafetyErrors, i18n.language, network, saveBlockedByRisk, t]);
+
+  const handlePrepareMultisig = useCallback(async () => {
+    if (jobBusyRef.current) return;
+    jobBusyRef.current = true;
+    setJobBusy(true);
+    try {
+      await prepareMultisigJob();
+    } finally {
+      jobBusyRef.current = false;
+      setJobBusy(false);
+    }
+  }, [prepareMultisigJob]);
 
   const buildPlannedChanges = useCallback(() => {
     const pk = (defaultPublicKey || '').trim();
@@ -669,18 +697,21 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
       {showConfirmModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 overflow-y-auto p-4">
-          <div className="bg-white dark:bg-gray-800 rounded-sm p-4 w-full max-w-xl my-auto max-h-[calc(100svh-2rem)] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3 mb-3">
-              <h3 className="text-lg font-semibold">{t('common:option.confirm.action.title', 'Confirm action')}</h3>
-              <button
-                type="button"
-                className="px-3 py-1 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-700"
-                onClick={() => { setShowConfirmModal(false); setPendingAction(null); }}
-              >
-                {t('common:option.cancel', 'Abbrechen')}
-              </button>
-            </div>
+        // Pruefansicht vor dem Aendern der Signer und Schwellen (Regel 10): Fokus auf Abbrechen, das jetzt unten rechts
+        // steht statt oben; die zwei Wege (Direkt, Job) bleiben als Karten im Inhalt.
+        <DialogShell
+          title={t('common:option.confirm.action.title', 'Confirm action')}
+          onClose={cancelConfirmModal}
+          closeDisabled={jobBusy}
+          size="xl"
+          initialFocusRef={confirmCancelRef}
+          testId="multisig-edit-confirm"
+          actions={(
+            <button type="button" ref={confirmCancelRef} className={btnClass('secondary')} onClick={cancelConfirmModal} disabled={jobBusy}>
+              {t('common:option.cancel', 'Abbrechen')}
+            </button>
+          )}
+        >
             <div className="text-sm space-y-1 mb-4">
               <div className="flex items-center gap-2">
                 <span className="text-gray-700 dark:text-gray-300">{t('multisigConfig:masterWeight')}</span>
@@ -748,8 +779,8 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
                 <button
                   type="button"
                   onClick={handleConfirmTestMode}
-                  className="w-full px-3 py-2 rounded-sm bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-                  disabled={hasSafetyErrors || saveBlockedByRisk}
+                  className={`w-full ${btnClass('primary')}`}
+                  disabled={hasSafetyErrors || saveBlockedByRisk || jobBusy}
                 >
                   {t('multisig:confirm.testModeButton')}
                 </button>
@@ -760,15 +791,14 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
                 <button
                   type="button"
                   onClick={handlePrepareMultisig}
-                  className="w-full px-3 py-2 rounded-sm border border-blue-200 text-blue-700 dark:text-blue-200 dark:border-blue-700 hover:bg-blue-50 dark:hover:bg-blue-900 disabled:opacity-50"
-                  disabled={hasSafetyErrors || saveBlockedByRisk}
+                  className={`w-full ${btnClass('secondary')}`}
+                  disabled={hasSafetyErrors || saveBlockedByRisk || jobBusy}
                 >
                   {t('multisig:actions.createMultisigJob')}
                 </button>
               </div>
             </div>
-          </div>
-        </div>
+        </DialogShell>
       )}
 
       {showSecretModal && (

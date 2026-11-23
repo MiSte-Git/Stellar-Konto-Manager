@@ -1358,7 +1358,8 @@ function Main() {
           setShowSecretKey={setShowSecretKey}
           setIsLoading={setIsLoading}
           setResults={setResults}
-          isLoading={isLoading}
+          // Betroffene Trustlines (DeleteByIssuer und CompareTrustlines legen sie vor dem Oeffnen in results ab).
+          items={Array.isArray(results) ? results.filter((r) => r && typeof r === 'object' && r.assetCode) : []}
         />
       )}
 
