@@ -344,13 +344,16 @@ describe('DepositDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Signieren und senden' }));
     await act(async () => { fireEvent.click(await screen.findByText('keys-ok')); });
     await waitFor(() => expect(hoisted.submit).toHaveBeenCalledTimes(1));
-    expect(screen.getByRole('button', { name: 'Schließen' })).toBeDisabled();
+    // Seit 23.11.: X klickbar, schliesst aber nicht und zeigt den Hinweis.
+    expect(screen.getByRole('button', { name: 'Schließen' })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Schließen' }));
+    expect(screen.getByTestId('dialog-busy-hint')).toBeInTheDocument();
     // B2b: auch Escape schliesst nicht, waehrend gesendet wird.
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await act(async () => { resolveSubmit({ hash: 'h' }); });
     await screen.findByTestId('liquidity-success');
-    expect(screen.getAllByRole('button', { name: 'Schließen' })[0]).toBeEnabled();
+    expect(screen.getAllByRole('button', { name: 'Schließen' })[0]).not.toHaveAttribute('aria-disabled');
   });
 
   it.each([

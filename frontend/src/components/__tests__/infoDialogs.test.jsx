@@ -105,10 +105,10 @@ describe('SmallAdminLink', () => {
       fireEvent.change(input, { target: { value: 'geheim' } });
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('common:bugReport.admin.confirm') })); });
       expect(fetchMock).toHaveBeenCalledTimes(1);
-      expect(screen.getByTestId('dialog-x')).toBeDisabled();
+      expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
       esc();
       pressOn(screen.getByTestId('admin-login-dialog'));
-      expect(screen.getByRole('button', { name: i18n.t('common:bugReport.admin.cancel') })).toBeDisabled();
+      expect(screen.getByRole('button', { name: i18n.t('common:bugReport.admin.cancel') })).toHaveAttribute('aria-disabled', 'true');
       expect(screen.getByRole('dialog')).toBeInTheDocument();
       // Gegenprobe: nach fehlgeschlagener Anmeldung schliesst Escape wieder.
       await act(async () => { finish({ ok: false, json: async () => ({ ok: false }) }); });
@@ -153,12 +153,12 @@ describe('SmallAdminLink: Zeitlimit, Erfolg, Secret geleert', () => {
     // Fake-Uhr erst nach dem Oeffnen (findBy wartet mit echter Zeit).
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await act(async () => { fireEvent.click(confirmBtn()); });
-    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     // Gegenprobe: kurz vor dem Limit noch gesperrt.
     await act(async () => { vi.advanceTimersByTime(ADMIN_LOGIN_TIMEOUT_MS - 1); });
-    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     await act(async () => { vi.advanceTimersByTime(1); });
-    expect(screen.getByTestId('dialog-x')).not.toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).not.toHaveAttribute('aria-disabled');
     expect(screen.getByRole('dialog').textContent).toContain(i18n.t('common:bugReport.admin.timeout'));
   });
 

@@ -49,8 +49,8 @@ describe('ConfirmationModal (Trustlines loeschen)', () => {
     const yes = screen.getByRole('button', { name: i18n.t('common:option.yes') });
     await act(async () => { fireEvent.click(yes); fireEvent.click(yes); });
     expect(props.confirmAction).toHaveBeenCalledTimes(1);
-    expect(screen.getByTestId('dialog-x')).toBeDisabled();
-    expect(screen.getByRole('button', { name: i18n.t('common:option.cancel') })).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: i18n.t('common:option.cancel') })).toHaveAttribute('aria-disabled', 'true');
     esc();
     expect(props.setShowConfirm).not.toHaveBeenCalled();
     expect(props.setSourceSecret).not.toHaveBeenCalled();
@@ -65,11 +65,11 @@ describe('ConfirmationModal (Trustlines loeschen)', () => {
       wrap(<ConfirmationModal {...props} />);
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('common:option.yes') })); });
       await act(async () => { vi.advanceTimersByTime(CONFIRM_STALL_MS - 1); });
-      expect(screen.getByTestId('dialog-x')).toBeDisabled();
+      expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
       expect(screen.queryByTestId('confirmation-stalled')).toBeNull();
       await act(async () => { vi.advanceTimersByTime(1); });
       expect(screen.getByTestId('confirmation-stalled')).toBeInTheDocument();
-      expect(screen.getByTestId('dialog-x')).not.toBeDisabled();
+      expect(screen.getByTestId('dialog-x')).not.toHaveAttribute('aria-disabled');
       expect(screen.getByRole('button', { name: i18n.t('common:option.yes') })).toBeDisabled();
       esc();
       expect(props.setShowConfirm).toHaveBeenCalledWith(false);

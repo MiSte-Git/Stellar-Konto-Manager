@@ -83,8 +83,8 @@ describe('ListTrustlines: Dialoge auf DialogShell (B2b)', () => {
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
     expect(prepare).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') })).toBeDisabled();
-    expect(within(dialog).getByRole('button', { name: i18n.t('common:option.cancel') })).toBeDisabled();
-    expect(within(dialog).getByTestId('dialog-x')).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: i18n.t('common:option.cancel') })).toHaveAttribute('aria-disabled', 'true');
+    expect(within(dialog).getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('trustline-add-choice')).toBeInTheDocument();
     await act(async () => { release(); });
@@ -102,11 +102,11 @@ describe('ListTrustlines: Dialoge auf DialogShell (B2b)', () => {
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     await act(async () => { vi.advanceTimersByTime(JOB_CREATE_TIMEOUT_MS - 1); });
-    expect(within(dialog).getByTestId('dialog-x')).toBeDisabled();
+    expect(within(dialog).getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     await act(async () => { vi.advanceTimersByTime(1); });
     vi.useRealTimers();
     expect(await screen.findByText(i18n.t('multisig:errors.jobCreateTimeout'))).toBeInTheDocument();
-    expect(within(screen.getByTestId('trustline-add-choice')).getByTestId('dialog-x')).not.toBeDisabled();
+    expect(within(screen.getByTestId('trustline-add-choice')).getByTestId('dialog-x')).not.toHaveAttribute('aria-disabled');
   });
 
   it('Ladezeitlimit 20 s: haengt Horizon beim Bauen des Jobs, Fehlermeldung und Auswahl wieder frei, kein POST', async () => {
@@ -115,11 +115,11 @@ describe('ListTrustlines: Dialoge auf DialogShell (B2b)', () => {
     // Ab jetzt haengt loadAccount.
     hoisted.hang = true;
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('multisig:confirm.prepareButton') })); });
-    expect(within(dialog).getByTestId('dialog-x')).toBeDisabled();
+    expect(within(dialog).getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     await act(async () => { vi.advanceTimersByTime(LOAD_IN_LOCK_TIMEOUT_MS); });
     vi.useRealTimers();
     expect(await screen.findByText(i18n.t('errors:submitTransaction.failed.loadTimeout'), { exact: false })).toBeInTheDocument();
-    expect(within(screen.getByTestId('trustline-add-choice')).getByTestId('dialog-x')).not.toBeDisabled();
+    expect(within(screen.getByTestId('trustline-add-choice')).getByTestId('dialog-x')).not.toHaveAttribute('aria-disabled');
     expect(globalThis.fetch).not.toHaveBeenCalled();
     hoisted.hang = false;
   });
@@ -143,7 +143,7 @@ describe('ListTrustlines: Dialoge auf DialogShell (B2b)', () => {
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('multisig:confirm.prepareButton') })); });
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
     expect(rowDelete).toBeDisabled();
-    expect(within(dialog).getByTestId('dialog-x')).toBeDisabled();
+    expect(within(dialog).getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('trustline-delete-overview')).toBeInTheDocument();
     await act(async () => { release(); });

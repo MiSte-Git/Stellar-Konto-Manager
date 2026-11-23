@@ -169,7 +169,7 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
     await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
     expect(jobBtn).toBeDisabled();
     expect(screen.getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') })).toBeDisabled();
-    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     await act(async () => { fireEvent.keyDown(window, { key: 'Escape' }); });
     expect(screen.getByTestId('multisig-edit-confirm')).toBeInTheDocument();
     await act(async () => { release(); });
@@ -188,7 +188,7 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
       await act(async () => { await Promise.resolve(); });
       expect(globalThis.fetch).toHaveBeenCalledTimes(1);
       await act(async () => { vi.advanceTimersByTime(JOB_CREATE_TIMEOUT_MS - 1); });
-      expect(screen.getByTestId('dialog-x')).toBeDisabled();
+      expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
       await act(async () => { vi.advanceTimersByTime(1); });
     } finally {
       vi.useRealTimers();

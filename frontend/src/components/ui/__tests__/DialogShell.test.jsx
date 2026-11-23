@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../../i18n.js';
-import DialogShell from '../DialogShell.jsx';
+import DialogShell, { DialogCloseButton } from '../DialogShell.jsx';
 import { btnClass, DIALOG_CLOSE_CLASS } from '../buttonStyles.js';
 
 const wrap = (ui) => render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>);
@@ -44,13 +44,47 @@ describe('DialogShell: Aufbau und Schliessen', () => {
     const ui = (disabled) => <I18nextProvider i18n={i18n}><DialogShell title="T" onClose={onClose} closeDisabled={disabled}>x</DialogShell></I18nextProvider>;
     const { rerender } = render(ui(false));
     rerender(ui(true));
-    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
+    // X bleibt klickbar, schliesst aber nicht: Hinweis statt Schliessen (Entscheidung Michael 23.11.).
+    expect(screen.getByTestId('dialog-x')).not.toBeDisabled();
+    expect(screen.queryByTestId('dialog-busy-hint')).toBeNull();
     fireEvent.click(screen.getByTestId('dialog-x'));
+    expect(screen.getByTestId('dialog-busy-hint').textContent).toBe(i18n.t('common:dialog.busyHint'));
     esc();
     expect(onClose).not.toHaveBeenCalled();
+    // Gegenprobe: Vorgang fertig, Hinweis weg, Schliessen wirkt.
     rerender(ui(false));
+    expect(screen.queryByTestId('dialog-busy-hint')).toBeNull();
+    expect(screen.getByTestId('dialog-x')).not.toHaveAttribute('aria-disabled');
     esc();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('DialogCloseButton: schliesst ohne Vorgang; waehrend eines Vorgangs Hinweis, Dialog bleibt', () => {
+    const onClose = vi.fn();
+    const ui = (busy) => (
+      <I18nextProvider i18n={i18n}>
+        <DialogShell title="T" onClose={onClose} closeDisabled={busy} actions={<DialogCloseButton>Abbrechen</DialogCloseButton>}>x</DialogShell>
+      </I18nextProvider>
+    );
+    const { rerender } = render(ui(true));
+    const cancel = screen.getByRole('button', { name: 'Abbrechen' });
+    expect(cancel).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(cancel);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('dialog-busy-hint')).toBeInTheDocument();
+    rerender(ui(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('closeOnOverlay waehrend eines Vorgangs: Hinweis statt Schliessen', () => {
+    const onClose = vi.fn();
+    wrap(<DialogShell title="T" onClose={onClose} closeOnOverlay closeDisabled testId="ov">x</DialogShell>);
+    const ov = screen.getByTestId('ov');
+    fireEvent.mouseDown(ov); fireEvent.mouseUp(ov); fireEvent.click(ov);
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('dialog-busy-hint')).toBeInTheDocument();
   });
 
   // Ein Klick mit Druecken und Loslassen auf el1 bzw. el2, Klick-Ziel wie im Browser (gemeinsamer Vorfahr).

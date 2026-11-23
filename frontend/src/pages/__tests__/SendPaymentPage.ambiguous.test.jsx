@@ -380,8 +380,8 @@ describe('Zahlung senden: Pruefdialog auf DialogShell (B2a)', () => {
     await screen.findByText('Transaktion bestätigen');
     fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId('dialog-x')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Abbrechen' })).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByRole('button', { name: 'Abbrechen' })).toHaveAttribute('aria-disabled', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('send-review-dialog')).toBeInTheDocument();
     await act(async () => { release(); });
@@ -397,15 +397,15 @@ describe('Zahlung senden: Pruefdialog auf DialogShell (B2a)', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     try {
       await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' })); });
-      expect(screen.getByTestId('dialog-x')).toBeDisabled();
+      expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
       await act(async () => { vi.advanceTimersByTime(PRECHECK_TIMEOUT_MS - 1); });
-      expect(screen.getByTestId('dialog-x')).toBeDisabled();
+      expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
       await act(async () => { vi.advanceTimersByTime(1); });
     } finally {
       vi.useRealTimers();
     }
     expect(await screen.findByText(i18n.t('common:payment.send.precheckTimeout'))).toBeInTheDocument();
-    expect(screen.getByTestId('dialog-x')).not.toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).not.toHaveAttribute('aria-disabled');
     expect(hoisted.submitMock).not.toHaveBeenCalled();
   });
 });

@@ -332,15 +332,15 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
     const limitSection = await openLimitOrder();
     const dialog = screen.getByTestId('trading-asset-dialog');
     const x = within(dialog).getAllByTestId('dialog-x')[0];
-    expect(x).not.toBeDisabled();
+    expect(x).not.toHaveAttribute('aria-disabled');
     await sendLimitOrder(limitSection);
     await waitFor(() => expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1));
-    expect(x).toBeDisabled();
+    expect(x).toHaveAttribute('aria-disabled', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('trading-asset-dialog')).toBeInTheDocument();
     await act(async () => { release(); });
     await screen.findByText(/Limit-Order wurde platziert/);
-    expect(x).not.toBeDisabled();
+    expect(x).not.toHaveAttribute('aria-disabled');
   });
 
   it('Doppelklick auf "Senden" im Signatur-Dialog (zweiter Aufruf vor dem Neuzeichnen): genau ein Submit', async () => {

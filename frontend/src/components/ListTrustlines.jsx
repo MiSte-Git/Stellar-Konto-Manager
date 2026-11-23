@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { assertFlowNetwork, isFlowNetworkCurrent } from '../utils/globalNetwork.js';
 import { useTranslation } from 'react-i18next';
-import DialogShell from './ui/DialogShell.jsx';
+import DialogShell, { DialogCloseButton } from './ui/DialogShell.jsx';
 import { btnClass } from './ui/buttonStyles.js';
 import { JOB_CREATE_TIMEOUT_MS } from '../utils/multisig/jobCreateTimeout.js';
 import { LOAD_IN_LOCK_TIMEOUT_MS, runWithLoadTimeout } from '../utils/submitGuard/loadTimeout.js';
@@ -824,9 +824,9 @@ function ListTrustlines({
           initialFocusRef={overviewCancelRef}
           testId="trustline-delete-overview"
           actions={(
-            <button type="button" ref={overviewCancelRef} onClick={cancelOverview} disabled={prepareBusy} className={btnClass('secondary')}>
+            <DialogCloseButton buttonRef={overviewCancelRef}>
               {t('common:option.cancel', 'Abbrechen')}
-            </button>
+            </DialogCloseButton>
           )}
         >
             <p className="mb-4 text-sm text-gray-700 dark:text-gray-300">
@@ -911,9 +911,9 @@ function ListTrustlines({
           initialFocusRef={addChoiceCancelRef}
           testId="trustline-add-choice"
           actions={(
-            <button type="button" ref={addChoiceCancelRef} onClick={cancelAddChoice} disabled={prepareBusy} className={btnClass('secondary')}>
+            <DialogCloseButton buttonRef={addChoiceCancelRef}>
               {t('common:option.cancel', 'Abbrechen')}
-            </button>
+            </DialogCloseButton>
           )}
         >
             <p className="mb-4 text-sm text-gray-700 dark:text-gray-300 break-all">

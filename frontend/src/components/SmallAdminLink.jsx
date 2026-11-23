@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
-import DialogShell from './ui/DialogShell.jsx';
+import DialogShell, { DialogCloseButton } from './ui/DialogShell.jsx';
 import { btnClass } from './ui/buttonStyles.js';
 import { buildPath } from '../utils/basePath.js';
 import { apiUrl } from '../utils/apiBase.js';
@@ -116,7 +116,7 @@ export default function SmallAdminLink() {
       </a>
 
       {isOpen && portalRoot && createPortal(
-        // Waehrend der Anmeldung laeuft, sind X, Escape und Hintergrund gesperrt.
+        // Waehrend der Anmeldung laeuft, schliessen X, Escape, Hintergrund und Abbrechen nicht (Hinweis des Rahmens).
         <DialogShell
           title={t('common:bugReport.admin.enterSecret')}
           onClose={closeDialog}
@@ -128,15 +128,9 @@ export default function SmallAdminLink() {
           testId="admin-login-dialog"
           actions={(
             <>
-              <button
-                type="button"
-                className={btnClass('secondary')}
-                onClick={closeDialog}
-                disabled={isLoggingIn}
-                title={t('common:bugReport.admin.cancel')}
-              >
+              <DialogCloseButton title={t('common:bugReport.admin.cancel')}>
                 {t('common:bugReport.admin.cancel')}
-              </button>
+              </DialogCloseButton>
               <button
                 type="button"
                 className={btnClass('primary')}

@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { getNetworkConfig, isNetworkEnabled, normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
-import DialogShell from '../components/ui/DialogShell.jsx';
+import DialogShell, { DialogCloseButton } from '../components/ui/DialogShell.jsx';
 import { btnClass } from '../components/ui/buttonStyles.js';
 import { getHorizonServerForNetwork, resolveOrValidateAccount, isValidAccountId, extractBasePublicKeyFromMuxed, reverseFederationLookup } from '../utils/stellar/stellarUtils';
 import { Asset, Operation, TransactionBuilder, Memo, StrKey } from '@stellar/stellar-sdk';
@@ -2652,8 +2652,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       </MultisigSigningOptions>
 
       {reviewDialog.open && (
-        // Pruefansicht vor dem Senden (AGENTS.md Regel 10): Fokus auf Abbrechen; waehrend des Sendens sind X, Escape und
-        // Abbrechen gesperrt (reviewProcessing, wie bisher beim X).
+        // Pruefansicht vor dem Senden (AGENTS.md Regel 10): Fokus auf Abbrechen; waehrend des Sendens schliessen X, Escape
+        // und Abbrechen nicht, sondern zeigen den Hinweis des Rahmens (reviewProcessing).
         <DialogShell
           title={t('common:payment.send.reviewTitle', 'Transaktion bestätigen')}
           onClose={closeReviewDialog}
@@ -2664,15 +2664,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           testId="send-review-dialog"
           actions={(
             <>
-              <button
-                type="button"
-                ref={reviewCancelRef}
-                className={btnClass('secondary')}
-                onClick={closeReviewDialog}
-                disabled={reviewProcessing}
-              >
+              <DialogCloseButton buttonRef={reviewCancelRef}>
                 {t('common:option.cancel', 'Abbrechen')}
-              </button>
+              </DialogCloseButton>
               <button
                 type="button"
                 className={btnClass('primary')}

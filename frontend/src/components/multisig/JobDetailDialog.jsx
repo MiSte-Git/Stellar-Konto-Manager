@@ -5,8 +5,7 @@
 // tut Escape nichts. Eigene Komponente, damit die Sperre ohne main.jsx testbar ist (Review DE-6).
 import React, { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import DialogShell from '../ui/DialogShell.jsx';
-import { btnClass } from '../ui/buttonStyles.js';
+import DialogShell, { DialogCloseButton } from '../ui/DialogShell.jsx';
 import { useStallRelease } from '../ui/useStallRelease.js';
 
 // Wie vorher in main.jsx nachgeladen (eigener Chunk).
@@ -26,9 +25,9 @@ export default function JobDetailDialog({ jobId, accessToken, currentPublicKey, 
       zClass="z-40"
       testId="job-detail-dialog"
       actions={(
-        <button type="button" className={btnClass('secondary')} onClick={onClose} disabled={locked}>
+        <DialogCloseButton>
           {t('common:close', 'Schliessen')}
-        </button>
+        </DialogCloseButton>
       )}
     >
       {stalled && (

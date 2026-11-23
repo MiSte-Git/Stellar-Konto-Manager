@@ -1371,5 +1371,8 @@
   "resolveOrValidatePublicKey": {
     "invalid": "Ungültige Adresse. Erwartet wird ein Public Key (G…), eine Muxed-Adresse (M…) oder eine Federation-Adresse (name*domain).",
     "empty": "Bitte eine Adresse eingeben."
+  },
+  "dialog": {
+    "busyHint": "Der laufende Vorgang muss erst abgeschlossen werden. Danach kannst du den Dialog schliessen."
   }
 }

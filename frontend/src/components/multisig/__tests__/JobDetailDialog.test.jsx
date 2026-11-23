@@ -50,14 +50,14 @@ describe('JobDetailDialog', () => {
     const busyBtn = await screen.findByText('busy');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     fireEvent.click(busyBtn);
-    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     esc();
     expect(onClose).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(STALL_RELEASE_MS - 1); });
-    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     act(() => { vi.advanceTimersByTime(1); });
     expect(screen.getByTestId('job-detail-stalled').textContent).toBe(i18n.t('multisig:detail.stalledClose'));
-    expect(screen.getByTestId('dialog-x')).not.toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).not.toHaveAttribute('aria-disabled');
     fireEvent.click(screen.getByText('idle'));
     expect(screen.queryByTestId('job-detail-stalled')).toBeNull();
     esc();

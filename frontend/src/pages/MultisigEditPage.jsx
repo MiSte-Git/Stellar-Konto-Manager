@@ -3,7 +3,7 @@ import { passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { assertFlowNetwork, useGlobalNetwork } from '../utils/globalNetwork.js';
 import { useTranslation } from 'react-i18next';
 import { JOB_CREATE_TIMEOUT_MS } from '../utils/multisig/jobCreateTimeout.js';
-import DialogShell from '../components/ui/DialogShell.jsx';
+import DialogShell, { DialogCloseButton } from '../components/ui/DialogShell.jsx';
 import { btnClass } from '../components/ui/buttonStyles.js';
 import SecretKeyModal from '../components/SecretKeyModal.jsx';
 import MultiSigHelpDialog from '../components/multisig/MultiSigHelpDialog.jsx';
@@ -705,9 +705,9 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
           initialFocusRef={confirmCancelRef}
           testId="multisig-edit-confirm"
           actions={(
-            <button type="button" ref={confirmCancelRef} className={btnClass('secondary')} onClick={cancelConfirmModal} disabled={jobBusy}>
+            <DialogCloseButton buttonRef={confirmCancelRef}>
               {t('common:option.cancel', 'Abbrechen')}
-            </button>
+            </DialogCloseButton>
           )}
         >
             <div className="text-sm space-y-1 mb-4">

@@ -722,12 +722,12 @@ describe('BatchPaymentDialog: Rahmen (B2b)', () => {
     await checkAndWait(1);
     fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
     await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId('batch-payment-x')).toBeDisabled();
+    expect(screen.getByTestId('batch-payment-x')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => { release(); });
     await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
-    expect(screen.getByTestId('batch-payment-x')).not.toBeDisabled();
+    expect(screen.getByTestId('batch-payment-x')).not.toHaveAttribute('aria-disabled');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
@@ -742,17 +742,17 @@ describe('BatchPaymentDialog: Rahmen beim Pruefen und bei der Key-Abfrage (DD-7)
     hoisted.loadAccountMock.mockImplementationOnce((id) => new Promise((resolve) => { releaseLoad = () => resolve(account(id)); }));
     fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
     await waitFor(() => expect(releaseLoad).toBeTypeOf('function'));
-    expect(screen.getByTestId('batch-payment-x')).toBeDisabled();
+    expect(screen.getByTestId('batch-payment-x')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => { releaseLoad(); });
     await waitFor(() => expect(screen.getAllByText('Bereit')).toHaveLength(1));
-    expect(screen.getByTestId('batch-payment-x')).not.toBeDisabled();
+    expect(screen.getByTestId('batch-payment-x')).not.toHaveAttribute('aria-disabled');
     // Kein gemerkter Key: Key-Abfrage (alter Dialog darueber). Rahmen gesperrt, Escape aendert nichts.
     hoisted.getSessionSecretMock.mockImplementation(async () => '');
     fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
     await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
-    expect(screen.getByTestId('batch-payment-x')).toBeDisabled();
+    expect(screen.getByTestId('batch-payment-x')).toHaveAttribute('aria-disabled', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     expect(hoisted.submitMock).not.toHaveBeenCalled();

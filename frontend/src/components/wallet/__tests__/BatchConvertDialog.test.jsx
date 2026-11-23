@@ -143,12 +143,12 @@ describe('BatchConvertDialog', () => {
     await startAndSign();
     await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
     const x = within(screen.getByTestId('batch-convert-dialog')).getAllByTestId('dialog-x')[0];
-    expect(x).toBeDisabled();
+    expect(x).toHaveAttribute('aria-disabled', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => { release(); await new Promise((r) => setTimeout(r, 0)); });
     await screen.findByText(/Transaktion 1: \d+ Einträge umgewandelt/);
-    expect(x).not.toBeDisabled();
+    expect(x).not.toHaveAttribute('aria-disabled');
   });
 
   it('waehlt alle umwandelbaren vor und markiert Token ohne Markt', async () => {
@@ -289,13 +289,13 @@ describe('BatchConvertDialog', () => {
     const { onClose } = renderDialog();
     await loadPreview();
     const x = () => within(screen.getByTestId('batch-convert-dialog')).getAllByTestId('dialog-x')[0];
-    expect(x()).not.toBeDisabled();
+    expect(x()).not.toHaveAttribute('aria-disabled');
     // Ab jetzt haengt das Laden (Frischepruefung nach der Key-Eingabe).
     let releaseLoad;
     hoisted.loadAccountMock.mockImplementation(() => new Promise((resolve) => { releaseLoad = () => resolve(makeAccount()); }));
     await startAndSign();
     await waitFor(() => expect(releaseLoad).toBeTypeOf('function'));
-    expect(x()).toBeDisabled();
+    expect(x()).toHaveAttribute('aria-disabled', 'true');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
   });
@@ -328,13 +328,13 @@ describe('BatchConvertDialog', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' }));
       await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
       const x = within(screen.getByTestId('batch-convert-dialog')).getAllByTestId('dialog-x')[0];
-      expect(x).toBeDisabled();
+      expect(x).toHaveAttribute('aria-disabled', 'true');
       fireEvent.keyDown(window, { key: 'Escape' });
       expect(onClose).not.toHaveBeenCalled();
       await act(async () => { vi.advanceTimersByTime(JOB_CREATE_TIMEOUT_MS); });
       vi.useRealTimers();
       expect(await screen.findByText(i18n.t('multisig:errors.jobCreateTimeout'))).toBeInTheDocument();
-      expect(x).not.toBeDisabled();
+      expect(x).not.toHaveAttribute('aria-disabled');
     } finally {
       vi.useRealTimers();
       vi.unstubAllGlobals();
@@ -465,7 +465,8 @@ describe('BatchConvertDialog', () => {
     await loadPreview();
     fireEvent.click(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' }));
     await screen.findByText('job-8');
-    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    // Seit B2c heisst der Knopf im Job-Dialog Schliessen (statt Abbrechen).
+    fireEvent.click(within(screen.getByTestId('multisig-prepare-dialog')).getByTestId('dialog-actions').querySelector('button'));
     expect(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' })).toBeDisabled();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     vi.unstubAllGlobals();

@@ -55,8 +55,9 @@ Vor einem Security-Review ist `docs/SECURITY.md` Pflicht. Dort steht, was gewoll
    Hauptaktion rechts), Knöpfe über `btnClass` aus `components/ui/buttonStyles.js`, Bestätigungen über
    `useConfirmDialog` statt `window.confirm`. Sendet, signiert oder löscht ein Dialog, liegt der Anfangsfokus auf
    Abbrechen (`risky`/`danger` bzw. `initialFocusRef`); sonst darf er auf der Hauptaktion liegen. Während ein Vorgang
-   läuft, sind X und Escape gesperrt (`closeDisabled`), und der Vorgang braucht ein Zeitlimit, damit niemand im Dialog
-   festsitzt. Schliessen per Klick auf den Hintergrund (`closeOnOverlay`) nur bei Dialogen, die nichts senden oder
+   läuft (`closeDisabled`), bleiben X, Escape und Abbrechen (`DialogCloseButton`) bedienbar, schliessen aber nicht:
+   Der Dialog zeigt, dass der laufende Vorgang erst abgeschlossen werden muss, und lässt sich danach schliessen. Der
+   Vorgang braucht ein Zeitlimit oder eine Freigabe nach Zeit (`useStallRelease`), damit niemand im Dialog festsitzt. Schliessen per Klick auf den Hintergrund (`closeOnOverlay`) nur bei Dialogen, die nichts senden oder
    signieren. Bestehende Dialoge werden schrittweise umgestellt (Backlog).
 
 ## Befehle

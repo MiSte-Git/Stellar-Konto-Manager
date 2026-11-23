@@ -23,7 +23,7 @@ describe('LiquidityDialogShell', () => {
   it('closeDisabled sperrt X und Escape', () => {
     const onClose = vi.fn();
     wrap(<LiquidityDialogShell title="Einzahlen" onClose={onClose} closeDisabled>x</LiquidityDialogShell>);
-    expect(screen.getByTestId('dialog-x')).toBeDisabled();
+    expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
     esc();
     expect(onClose).not.toHaveBeenCalled();
   });

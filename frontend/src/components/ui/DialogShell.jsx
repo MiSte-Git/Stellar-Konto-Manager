@@ -1,9 +1,11 @@
 // Gemeinsamer Rahmen fuer Dialoge (Dialog-Buttons vereinheitlichen, Stufe A).
 // Aufbau wie ConfirmDialog: X oben rechts, Titel, Inhalt, Aktionen unten rechts (Abbrechen links, Hauptaktion rechts).
 //
-// Schliessen (X, Escape) ruft onClose. Waehrend closeDisabled (z. B. Senden laeuft, Antwort des Netzes offen) ist das X
-// gesperrt und Escape wirkungslos (Entscheidung Michael 23.11.): Ein laufender Vorgang wird nie ueber Schliessen
-// abgebrochen. Ohne onClose gibt es kein X und Escape tut nichts. closeOnOverlay: ein Klick auf den Hintergrund schliesst
+// Schliessen (X, Escape, DialogCloseButton) ruft onClose. Waehrend closeDisabled (z. B. Senden laeuft, Antwort des
+// Netzes offen) bleiben X und Abbrechen klickbar, schliessen aber nicht: Der Dialog zeigt einen Hinweis, dass der
+// laufende Vorgang erst fertig werden muss, und laesst sich danach schliessen (Entscheidung Michael 23.11.: Abbrechen
+// immer moeglich, mit Hinweis, Dialog bleibt). Ein laufender Vorgang wird nie ueber Schliessen abgebrochen. Die Knoepfe
+// tragen dabei aria-disabled. Ohne onClose gibt es kein X und Escape tut nichts. closeOnOverlay: ein Klick auf den Hintergrund schliesst
 // ebenfalls, nur fuer Dialoge, die nichts senden oder signieren (Hilfe, Infos, Admin-Anmeldung). Gezaehlt wird nur,
 // wenn Druecken und Loslassen beide auf dem Hintergrund waren (in beide Richtungen, Review DB-2) und nicht auf seiner
 // Scrollleiste.
@@ -25,9 +27,9 @@
 // der Aufrufer per initialFocusRef und nur, wenn der Dialog nichts sendet, signiert oder loescht (AGENTS.md Regel 10,
 // Review DB-3). Beim Schliessen geht der Fokus an den Ausloeser zurueck; bleibt ein anderer Dialog offen und liegt der
 // Ausloeser nicht in ihm, an diesen Dialog; fehlt der Ausloeser, an den naechsten offenen Dialog, sonst nirgends.
-import React, { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import React, { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { DIALOG_CLOSE_CLASS } from './buttonStyles.js';
+import { btnClass, DIALOG_CLOSE_CLASS } from './buttonStyles.js';
 
 const SIZES = {
   sm: 'max-w-sm', md: 'max-w-md', lg: 'max-w-lg', xl: 'max-w-xl', '2xl': 'max-w-2xl', '3xl': 'max-w-3xl', '4xl': 'max-w-4xl', '5xl': 'max-w-5xl',
@@ -85,10 +87,10 @@ function onKeyCapture(e) {
     else if (!e.shiftKey && (!inside || active === last)) { e.preventDefault(); first.focus(); }
     return;
   }
-  // Escape: der oberste Dialog bedient es allein, auch wenn er gesperrt ist (dann passiert nichts).
+  // Escape: der oberste Dialog bedient es allein. Laeuft ein Vorgang, zeigt er den Hinweis statt zu schliessen.
   e.preventDefault();
   e.stopImmediatePropagation();
-  if (!top.handle.disabled()) top.handle.close?.();
+  top.handle.request?.();
 }
 
 function register(entry) {
@@ -99,6 +101,30 @@ function unregister(entry) {
   const i = openDialogs.indexOf(entry);
   if (i >= 0) openDialogs.splice(i, 1);
   if (!openDialogs.length && typeof window !== 'undefined') window.removeEventListener('keydown', onKeyCapture, true);
+}
+
+// Schliessen-Anfrage fuer Knoepfe im Dialog (DialogCloseButton): schliesst oder zeigt den Hinweis.
+const DialogCloseContext = createContext({ requestClose: () => {}, busy: false });
+
+/**
+ * Abbrechen bzw. Schliessen im Dialog: immer klickbar. Laeuft ein Vorgang (closeDisabled), zeigt der Dialog den
+ * Hinweis und bleibt offen (aria-disabled). variant und Klassen wie btnClass.
+ */
+export function DialogCloseButton({ children, variant = 'secondary', className = '', testId, buttonRef, ...rest }) {
+  const { requestClose, busy } = useContext(DialogCloseContext);
+  return (
+    <button
+      type="button"
+      ref={buttonRef}
+      onClick={requestClose}
+      aria-disabled={busy ? 'true' : undefined}
+      className={`${btnClass(variant)} ${className}`}
+      data-testid={testId}
+      {...rest}
+    >
+      {children}
+    </button>
+  );
 }
 
 /** Aktionsleiste unten rechts. Kinder in der Reihenfolge Nebenaktion(en), dann Hauptaktion. */
@@ -146,12 +172,22 @@ export default function DialogShell({
     closeRef.current = onClose;
     disabledRef.current = closeDisabled;
   });
+  // Hinweis nach einem Schliessversuch waehrend eines Vorgangs; verschwindet, sobald er fertig ist.
+  const [busyHint, setBusyHint] = useState(false);
+  useEffect(() => { if (!closeDisabled) setBusyHint(false); }, [closeDisabled]);
+  const requestClose = () => {
+    if (!closeRef.current) return;
+    if (disabledRef.current) { setBusyHint(true); return; }
+    closeRef.current();
+  };
+  const requestRef = useRef(requestClose);
+  useLayoutEffect(() => { requestRef.current = requestClose; });
 
   useEffect(() => {
     const entry = {
       overlay: overlayRef.current,
       panel: panelRef.current,
-      handle: { close: () => closeRef.current?.(), disabled: () => disabledRef.current || !closeRef.current },
+      handle: { request: () => requestRef.current() },
     };
     register(entry);
     const panel = panelRef.current;
@@ -181,7 +217,7 @@ export default function DialogShell({
         const ok = downOnOverlayRef.current && upOnOverlayRef.current && e.target === overlayRef.current;
         downOnOverlayRef.current = false;
         upOnOverlayRef.current = false;
-        if (ok && !closeDisabled && onClose) onClose();
+        if (ok) requestClose();
       } : undefined}
     >
       <div
@@ -196,8 +232,8 @@ export default function DialogShell({
         {onClose && (
           <button
             type="button"
-            onClick={() => { if (!closeDisabled) onClose(); }}
-            disabled={closeDisabled}
+            onClick={requestClose}
+            aria-disabled={closeDisabled ? 'true' : undefined}
             aria-label={t('common:close')}
             title={t('common:close')}
             className={DIALOG_CLOSE_CLASS}
@@ -207,8 +243,15 @@ export default function DialogShell({
           </button>
         )}
         {title && <h2 id={titleId} className="mb-3 pr-8 text-lg font-semibold">{title}</h2>}
-        {children}
-        {actions && <DialogActions>{actions}</DialogActions>}
+        {busyHint && closeDisabled && (
+          <p className="mb-3 rounded-sm border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status" data-testid="dialog-busy-hint">
+            {t('common:dialog.busyHint')}
+          </p>
+        )}
+        <DialogCloseContext.Provider value={{ requestClose, busy: !!closeDisabled }}>
+          {children}
+          {actions && <DialogActions>{actions}</DialogActions>}
+        </DialogCloseContext.Provider>
       </div>
     </div>
   );

@@ -1,13 +1,14 @@
 // src/components/ConfirmationModal.jsx
 // Bestaetigung vor dem Loeschen von Trustlines (DeleteByIssuer, CompareTrustlines). Rahmen aus ui/DialogShell.jsx.
-// Loescht: Fokus auf Abbrechen, Hauptaktion rot. Waehrend die Aktion laeuft, sind X, Escape und Abbrechen gesperrt
-// (vorher konnte Abbrechen den Dialog schliessen, waehrend das Loeschen weiterlief).
+// Loescht: Fokus auf Abbrechen, Hauptaktion rot. Waehrend die Aktion laeuft, schliessen X, Escape und Abbrechen nicht,
+// sondern zeigen den Hinweis des Rahmens (vorher konnte Abbrechen den Dialog schliessen, waehrend das Loeschen
+// weiterlief).
 // Review DC-2: Die Sperre haengt an diesem Dialog (nicht am app-weiten isLoading), und nach CONFIRM_STALL_MS darf man
 // schliessen, damit niemand bei haengendem Horizon festsitzt. Die Aktion laeuft dann weiter, Ja bleibt gesperrt.
 // Review DC-6: Der Dialog nennt, welche Trustlines betroffen sind (items).
 import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import DialogShell from './ui/DialogShell.jsx';
+import DialogShell, { DialogCloseButton } from './ui/DialogShell.jsx';
 import { btnClass } from './ui/buttonStyles.js';
 import { STALL_RELEASE_MS, useStallRelease } from './ui/useStallRelease.js';
 
@@ -71,9 +72,9 @@ function ConfirmationModal({
       testId="confirmation-modal"
       actions={(
         <>
-          <button type="button" ref={cancelRef} onClick={cancel} disabled={locked} className={btnClass('secondary')}>
+          <DialogCloseButton buttonRef={cancelRef}>
             {t('common:option.cancel', 'Abbrechen')}
-          </button>
+          </DialogCloseButton>
           <button type="button" onClick={confirm} className={btnClass('danger')} disabled={running}>
             {t('common:option.yes', 'Yes')}
           </button>
