@@ -23,6 +23,7 @@ vi.mock('../../utils/stellar/fees.js', async (orig) => ({ ...(await orig()), res
 
 function multisigAccount() {
   return Object.assign(new Account(PK, '100'), {
+    balances: [],
     signers: [{ key: PK, weight: 1 }, { key: SECOND, weight: 1 }],
     thresholds: { low_threshold: 1, med_threshold: 2, high_threshold: 2 },
   });

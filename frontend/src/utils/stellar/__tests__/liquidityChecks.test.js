@@ -195,6 +195,20 @@ describe('checkRemovePoolTrustPreconditions (LP Stufe 3)', () => {
     expect(r).toMatchObject({ problems: [], shareBalance: 0n, feeStroops: 100n });
   });
 
+  it('wertet einen unlesbaren Bestand nie als 0 (TO-2) und erkennt eine gesponserte Trustline (TO-7)', () => {
+    // mehr als 7 Nachkommastellen werden abgeschnitten (toStroops), der Wert bleibt lesbar und ist nicht 0
+    expect(checkRemovePoolTrustPreconditions({ account: account({ lines: [poolLine('1.00000001')] }), poolId: POOL_ID, feePerOp: 100 }).problems)
+      .toEqual([{ code: 'hasShares' }]);
+    for (const balance of ['', 'abc', '-1', undefined]) {
+      const r = checkRemovePoolTrustPreconditions({ account: account({ lines: [poolLine(balance)] }), poolId: POOL_ID, feePerOp: 100 });
+      expect(r.problems).toEqual([{ code: 'unreadableShares' }]);
+      expect(r.shareBalance).toBeNull();
+    }
+    const sponsored = { ...poolLine('0'), sponsor: 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM' };
+    expect(checkRemovePoolTrustPreconditions({ account: account({ lines: [sponsored] }), poolId: POOL_ID, feePerOp: 100 }).sponsored).toBe(true);
+    expect(checkRemovePoolTrustPreconditions({ account: account({ lines: [poolLine('0')] }), poolId: POOL_ID, feePerOp: 100 }).sponsored).toBe(false);
+  });
+
   it('meldet Shares, fehlende Trustline und fehlende Fee', () => {
     expect(checkRemovePoolTrustPreconditions({ account: account({ lines: [poolLine('0.0000001')] }), poolId: POOL_ID, feePerOp: 100 }).problems)
       .toEqual([{ code: 'hasShares' }]);

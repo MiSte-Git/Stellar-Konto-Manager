@@ -187,9 +187,22 @@ function ListTrustlines({
     // Bei Netzwechsel neu laden: Signer und Thresholds gehoeren zum Netz.
   }, [publicKey, viewNetwork]);
 
+  // Konto und Netz der aktuellen Ansicht und ob sie noch steht: ein Ablauf, der vor einem Konto- oder Netzwechsel
+  // begonnen hat, schreibt danach nichts mehr in die Liste (Review TO-9, AGENTS.md Regel 10).
+  const viewKeyRef = useRef('');
+  viewKeyRef.current = `${viewNetwork}:${publicKey}`;
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
+  const flowStillCurrent = (flowKey) => mountedRef.current && viewKeyRef.current === flowKey;
+
   const reloadTrustlinesForCurrentAccount = async () => {
+    const flowKey = `${viewNetwork}:${publicKey}`;
     // Mit dem Netz der Ansicht, nicht ueber den Default-Pfad (gespeichertes Netz)
     const refreshed = await loadTrustlines(publicKey, getHorizonServerForNetwork(viewNetwork), { includeOps: true, ttlMs: 0 });
+    if (!flowStillCurrent(flowKey)) return;
     setTrustlines(refreshed);
     setUsageToken((v) => v + 1);
   };
@@ -424,6 +437,8 @@ function ListTrustlines({
             isAdd
               ? { label: t('trustline:add.title'), value: `${addCode}:${addIssuer}` }
               : { label: t('trustline:delete'), value: `${deletableOverview.length}` },
+            // Die Pool-Pruefung gilt fuer den Zeitpunkt des Anlegens (Review TO-4).
+            !isAdd ? { label: t('trustline:pool.jobHintLabel'), value: t('trustline:pool.jobHint') } : null,
             { label: t('common:networkLabel', 'Netzwerk'), value: net },
             jobId ? { label: t('multisig:detail.idLabel', 'Job-ID'), value: jobId } : null,
           ].filter(Boolean),
@@ -446,6 +461,7 @@ function ListTrustlines({
    */
   const handleDeleteReal = async (signerKeypairs, { collected = [], remember = false } = {}) => {
     const lockEpoch = getLockEpoch();
+    const flowKey = `${viewNetwork}:${publicKey}`;
     try {
       delStartedAtRef.current = Date.now();
       const signerList = Array.isArray(signerKeypairs) ? signerKeypairs : [signerKeypairs];
@@ -537,6 +553,8 @@ function ListTrustlines({
         setInfoMessage(t('secretKey:remember.insecureContextError'));
       }
       await reloadTrustlinesForCurrentAccount();
+      // Konto oder Netz inzwischen gewechselt: keine Meldung und keine Auswahl des alten Kontos (Review TO-9).
+      if (!flowStillCurrent(flowKey)) return;
 
       // Erfolgsmeldung: die tatsaechlich geloeschten, dazu die ausgelassenen gebundenen (Review TP-1).
       const count = Number(deleted?.length || 0);
@@ -584,8 +602,10 @@ function ListTrustlines({
       if (partialDeleted.length) {
         const total = Number(err.total) || partialDeleted.length;
         const isDeleted = (tl) => partialDeleted.some((d) => sameTrustline(d, tl));
-        setTrustlines((prev) => (Array.isArray(prev) ? prev.filter((tl) => !isDeleted(tl)) : prev));
-        setSelectedTrustlines((prev) => prev.filter((tl) => !isDeleted(tl)));
+        if (flowStillCurrent(`${viewNetwork}:${publicKey}`)) {
+          setTrustlines((prev) => (Array.isArray(prev) ? prev.filter((tl) => !isDeleted(tl)) : prev));
+          setSelectedTrustlines((prev) => prev.filter((tl) => !isDeleted(tl)));
+        }
         setDeleteProgress?.(null);
         const partialText = t('trustline:deleted.partial', { done: partialDeleted.length, total, open: Math.max(0, total - partialDeleted.length) });
         setModalError([partialText, errorText, skippedBoundText].filter(Boolean).join(' '));
@@ -608,6 +628,14 @@ function ListTrustlines({
 
       if (errorText !== formatted) {
         // Pool-Bindung, nicht ladbare Pool-Nutzung oder op_cannot_delete: fester Hinweis, nichts weiter.
+        // "Nichts geloescht" nur hier, nicht beim Teilerfolg (Review TO-3).
+        if (cannotDelete) {
+          const text = `${errorText} ${t('trustline:pool.cannotDeleteNothing')}`;
+          setModalError(text);
+          setStatusMessages([text]);
+          setResults([]);
+          return;
+        }
         setStatusMessages([errorText]);
         setResults([]);
         return;

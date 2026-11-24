@@ -12,7 +12,8 @@ const assetLine = (code) => ({ asset_type: 'credit_alphanum4', asset_code: code,
 const poolLine = { asset_type: 'liquidity_pool_shares', liquidity_pool_id: POOL, balance: '0.0000000' };
 const poolRecord = { id: POOL, fee_bp: 30, total_shares: '0', total_trustlines: '1', reserves: [{ asset: 'native', amount: '0.0000000' }, { asset: `USDC:${issuer}`, amount: '0.0000000' }] };
 
-function makeServer({ balancesSeq, poolFails = false }) {
+function makeServer({ balancesSeq, poolFails = false, poolFailsAfter = Infinity }) {
+  let poolCalls = 0;
   const submitted = [];
   let loads = 0;
   return {
@@ -23,7 +24,11 @@ function makeServer({ balancesSeq, poolFails = false }) {
       loads += 1;
       return Object.assign(new Account(pk, '1'), { balances });
     },
-    liquidityPools: () => ({ liquidityPoolId: () => ({ call: async () => { if (poolFails) throw new Error('offline'); return poolRecord; } }) }),
+    liquidityPools: () => ({ liquidityPoolId: () => ({ call: async () => {
+      poolCalls += 1;
+      if (poolFails || poolCalls > poolFailsAfter) throw new Error('offline');
+      return poolRecord;
+    } }) }),
     operations: () => ({ forAccount: () => ({ order: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) }) }),
     feeStats: async () => ({ last_ledger_base_fee: '100', fee_charged: { mode: '100', p95: '100' } }),
     submitTransaction: async (tx) => { submitted.push(tx); return { hash: `h${submitted.length}` }; },
@@ -76,6 +81,20 @@ describe('deleteTrustlinesInChunks mit Pool-Trustlines', () => {
     expect(deleted.some((d) => d.assetCode === 'USDC')).toBe(false);
     // ausgelassen und gemeldet (Review TP-1)
     expect(skipped.map((tl) => tl.assetCode)).toEqual(['USDC']);
+  });
+
+  it('Ladefehler der Pool-Nutzung nach einem gesendeten Block: Abbruch mit den schon geloeschten (TO-5)', async () => {
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    const kp = Keypair.random();
+    const free = Array.from({ length: 101 }, (_, i) => assetLine(`G${i}`));
+    // Pool-Trustline mit einem anderen Asset, damit die Nutzung den Pool laedt; zweites Laden scheitert.
+    const server = makeServer({ balancesSeq: [[...free, poolLine]], poolFailsAfter: 1 });
+    const err = await deleteTrustlinesInChunks({
+      signerKeypairs: [kp], trustlines: free.map(asTrustline), accountPublicKey: kp.publicKey(), network: 'TESTNET', server, validateLiveEvery: 1,
+    }).catch((e) => e);
+    expect(err).toMatchObject({ code: 'pool_usage_unavailable', message: 'trustline:pool.deleteBlocked', total: 101 });
+    expect(err.deleted).toHaveLength(100);
+    expect(server.submitted).toHaveLength(1);
   });
 
   it('ist alles Gewaehlte gebunden, wirft es pool_bound statt nicht gefunden (TP-1)', async () => {

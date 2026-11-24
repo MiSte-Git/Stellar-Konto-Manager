@@ -19,9 +19,13 @@ function assetKeyOf(asset) {
   return asset.isNative() ? '' : trustlineAssetKey(asset.getCode(), asset.getIssuer());
 }
 
-/** Pool-Share-Zeilen eines Horizon-Kontos: [{ poolId, shares (Stroops) }]. Unlesbare Zeilen werfen. */
+/**
+ * Pool-Share-Zeilen eines Horizon-Kontos: [{ poolId, shares (Stroops) }]. Unlesbare Zeilen werfen, ebenso ein
+ * Konto ohne balances-Liste: das hiesse sonst "nichts gebunden", die freizuegigste Auslegung (Review TO-1).
+ */
 export function poolShareLines(account) {
-  const balances = Array.isArray(account?.balances) ? account.balances : [];
+  if (!Array.isArray(account?.balances)) throw new Error('poolTrustlineUsage.invalidAccount');
+  const balances = account.balances;
   return balances
     .filter((b) => b?.asset_type === 'liquidity_pool_shares')
     .map((b) => {

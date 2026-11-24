@@ -1,6 +1,7 @@
 // Liquidity Pools: Pool per ID laden, einzahlen, Pool-Ansicht /trading/pools/<id> mit Position und Gebuehren,
 // dort abheben (100 %, Pool-Trustline bleibt), dann in Meine Trustlines die an den Pool gebundene
-// SKMA-Trustline sehen und die Pool-Trustline mit 0 Shares entfernen (LP Stufe 3).
+// SKMA-Trustline sehen und die Pool-Trustline mit 0 Shares entfernen (LP Stufe 3). Zweite Runde: erneut
+// einzahlen und mit 100 % abheben, Pool-Trustline in derselben Transaktion entfernen (kombinierter Weg).
 import { test, expect } from '@playwright/test';
 import { readFixtures, accountBalances } from '../setup/fixtures.mjs';
 import { openApp, loadAccount, openMenuItem, signWithKey, pollUntil } from '../helpers.mjs';
@@ -74,4 +75,28 @@ test('Einzahlen und Abheben im Pool XLM/SKMA', async ({ page }) => {
   await page.getByRole('button', { name: 'Schließen' }).first().click();
   // Danach ist SKMA nicht mehr gebunden.
   await expect(page.getByTestId('trustline-row-bound').filter({ hasText: 'SKMA' })).toHaveCount(0, { timeout: 30000 });
+
+  // Zweite Runde (Review TO-5): einzahlen, dann 100 % abheben mit Pool-Trustline entfernen in einer Transaktion.
+  await openMenuItem(page, 'Liquidity Pools');
+  await page.getByRole('tab', { name: 'Pool-ID', exact: true }).click();
+  await page.getByLabel(/Pool-ID \(64/).fill(fx.poolId);
+  await page.getByRole('button', { name: 'Pool laden' }).click();
+  await expect(page.getByText(/Pool-Fakten: XLM \/ SKMA/)).toBeVisible({ timeout: 20000 });
+  await page.getByRole('button', { name: 'Einzahlen', exact: true }).last().click();
+  await page.getByLabel(/^Betrag XLM/).fill('5');
+  await page.getByRole('button', { name: 'Operationen prüfen' }).click();
+  await page.getByRole('button', { name: 'Signieren und senden' }).click();
+  await signWithKey(page, fx.lp.secret);
+  await expect(page.getByText('Transaktion erfolgreich gesendet.')).toBeVisible({ timeout: 40000 });
+  await pollUntil(async () => poolShares(await accountBalances(fx.lp.public)).some((b) => Number(b.balance) > 0));
+  await page.getByRole('button', { name: 'Schließen' }).first().click();
+  await page.getByRole('button', { name: 'Abheben', exact: true }).first().click();
+  await page.getByRole('button', { name: '100 %' }).click();
+  await expect(page.getByLabel(/Pool-Trustline danach entfernen/)).toBeChecked();
+  await page.getByRole('button', { name: 'Operationen prüfen' }).click();
+  await expect(page.getByText(/Trustline für Pool .* entfernen/)).toBeVisible();
+  await page.getByRole('button', { name: 'Signieren und senden' }).click();
+  await signWithKey(page, fx.lp.secret);
+  await expect(page.getByText('Transaktion erfolgreich gesendet.')).toBeVisible({ timeout: 40000 });
+  await pollUntil(async () => poolShares(await accountBalances(fx.lp.public)).length === 0);
 });

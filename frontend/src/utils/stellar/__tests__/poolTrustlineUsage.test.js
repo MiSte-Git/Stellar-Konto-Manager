@@ -73,6 +73,24 @@ describe('poolTrustlineUsage', () => {
     await expect(loadPoolTrustlineUsage(server({ balances: lines, records: { [XLM_USDC]: RECORDS[USDC_EURC] } }), PK)).rejects.toThrow('poolIdMismatch');
   });
 
+  it('fail-closed: Konto ohne balances-Liste wirft, leere Liste ist leere Nutzung (TO-1)', async () => {
+    expect(() => poolShareLines({})).toThrow('invalidAccount');
+    expect(() => poolShareLines({ balances: 'x' })).toThrow('invalidAccount');
+    expect(poolShareLines({ balances: [] })).toEqual([]);
+    const s = server({ balances: undefined });
+    await expect(loadPoolTrustlineUsage(s, PK)).rejects.toThrow('invalidAccount');
+  });
+
+  it('wirft bei unlesbarem Bestand und bei Abbruch mitten im Laden', async () => {
+    await expect(loadPoolTrustlineUsage(server({ balances: [{ asset_type: 'liquidity_pool_shares', liquidity_pool_id: XLM_USDC, balance: 'abc' }] }), PK))
+      .rejects.toThrow('invalidAmount');
+    const lines = [
+      { asset_type: 'liquidity_pool_shares', liquidity_pool_id: XLM_USDC, balance: '0' },
+      { asset_type: 'liquidity_pool_shares', liquidity_pool_id: USDC_EURC, balance: '0' },
+    ];
+    await expect(loadPoolTrustlineUsage(server({ balances: lines }), PK, { isCancelled: () => true })).rejects.toThrow('incomplete');
+  });
+
   it('boundAssetMap fuehrt ein Token mit allen Pools', () => {
     const pool = (a, b) => ({ assetA: a, assetB: b });
     const map = boundAssetMap([{ poolId: 'p1', pool: pool(Asset.native(), usdc) }, { poolId: 'p2', pool: pool(eurc, usdc) }]);

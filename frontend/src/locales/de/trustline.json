@@ -56,10 +56,15 @@
     "boundTo": "Gebunden an",
     "boundTitle": "Diese Trustline wird von einer Pool-Trustline genutzt und lässt sich erst löschen, wenn die Pool-Trustline entfernt ist.",
     "boundCheckbox": "{{code}}: an einen Liquidity Pool gebunden, nicht löschbar",
-    "boundSkipped": "{{count}} ausgewählte Trustlines sind an einen Liquidity Pool gebunden und werden nicht gelöscht.",
+    "boundSkipped_one": "{{count}} ausgewählte Trustline ist an einen Liquidity Pool gebunden und wird nicht gelöscht.",
+    "boundSkipped_other": "{{count}} ausgewählte Trustlines sind an einen Liquidity Pool gebunden und werden nicht gelöscht.",
     "boundChanged": "Eine ausgewählte Trustline ist inzwischen an einen Liquidity Pool gebunden. Es wurde kein Job angelegt. Bitte die Auswahl prüfen.",
-    "cannotDelete": "Das Netz hat das Löschen abgelehnt, weil eine Trustline noch von einer Pool-Trustline genutzt wird (op_cannot_delete). Es wurde nichts gelöscht. Entferne zuerst die Pool-Trustline (bei 0 Pool Shares) oder hebe die Pool Shares ab.",
+    "cannotDelete": "Das Netz hat das Löschen abgelehnt, weil eine Trustline noch von einer Pool-Trustline genutzt wird (op_cannot_delete). Hebe zuerst alle Pool Shares ab und entferne dann die Pool-Trustline; beim Abheben von 100 % geht beides in einem Schritt.",
     "boundNow": "Die ausgewählten Trustlines sind inzwischen an einen Liquidity Pool gebunden. Es wurde nichts gelöscht.",
-    "boundSkippedLive": "{{count}} Trustlines waren beim Senden inzwischen an einen Liquidity Pool gebunden und wurden nicht gelöscht."
+    "boundSkippedLive_one": "{{count}} Trustline war beim Senden inzwischen an einen Liquidity Pool gebunden und wurde nicht gelöscht.",
+    "boundSkippedLive_other": "{{count}} Trustlines waren beim Senden inzwischen an einen Liquidity Pool gebunden und wurden nicht gelöscht.",
+    "cannotDeleteNothing": "Es wurde nichts gelöscht.",
+    "jobHintLabel": "Hinweis",
+    "jobHint": "Geprüft wurde beim Anlegen, dass keine dieser Trustlines an einen Liquidity Pool gebunden ist. Entsteht bis zur letzten Signatur eine Pool-Trustline mit einem dieser Token, lehnt das Netz die ganze Transaktion ab (op_cannot_delete)."
   }
 }

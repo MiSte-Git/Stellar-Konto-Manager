@@ -20,7 +20,10 @@ const hoisted = vi.hoisted(() => ({ poolCall: vi.fn(), balances: [], deleteMock:
 vi.mock('../../utils/stellar/stellarUtils.js', async (orig) => (await import('../../test/horizonMock.js')).withNetworkServer({
   ...(await orig()),
   getHorizonServer: () => ({
-    loadAccount: async () => ({ balances: hoisted.balances }),
+    loadAccount: async (id) => {
+      const { Account } = await import('@stellar/stellar-sdk');
+      return Object.assign(new Account(id, '1'), { balances: hoisted.balances });
+    },
     liquidityPools: () => ({ liquidityPoolId: (id) => ({ call: () => hoisted.poolCall(id) }) }),
   }),
   deleteTrustlinesInChunks: hoisted.deleteMock,
@@ -52,6 +55,7 @@ function Harness({ initialSelected = [], initialTrustlines = [TL_USDC, TL_FREE],
   const [selected, setSelected] = useState(initialSelected);
   const [processing, setProcessing] = useState(false);
   state.selected = selected;
+  state.trustlines = trustlines;
   return (
     <ListTrustlines
       network="PUBLIC"
@@ -132,7 +136,7 @@ describe('ListTrustlines: Trustlines mit Pool-Bindung (LP Stufe 3)', () => {
   it('eine schon gewaehlte gebundene Trustline wird nicht gesendet und als gebunden genannt', async () => {
     hoisted.deleteMock.mockResolvedValue([{ ...TL_FREE, txId: 'h1' }]);
     renderPage({ initialSelected: [TL_USDC, TL_FREE] });
-    expect(await screen.findByTestId('trustline-bound-skipped')).toHaveTextContent('1 ausgewählte Trustlines sind an einen Liquidity Pool gebunden');
+    expect(await screen.findByTestId('trustline-bound-skipped')).toHaveTextContent('1 ausgewählte Trustline ist an einen Liquidity Pool gebunden');
     await waitFor(() => expect(screen.getAllByRole('button', { name: i18n.t('trustline:delete') })[0]).toBeEnabled());
     fireEvent.click(screen.getAllByRole('button', { name: i18n.t('trustline:delete') })[0]);
     const overview = await screen.findByTestId('trustline-delete-overview');
@@ -155,6 +159,50 @@ describe('ListTrustlines: Trustlines mit Pool-Bindung (LP Stufe 3)', () => {
     fireEvent.click(await screen.findByRole('button', { name: i18n.t('multisig:confirm.testModeButton') }));
     await act(async () => { fireEvent.click(await screen.findByTestId('secret-confirm')); });
     expect((await screen.findAllByText(/noch von einer Pool-Trustline genutzt wird \(op_cannot_delete\)/)).length).toBeGreaterThan(0);
+    // Richtige Reihenfolge statt oder (TO-3); ohne Teilerfolg: nichts geloescht
+    expect(screen.getAllByText(/Hebe zuerst alle Pool Shares ab und entferne dann die Pool-Trustline/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Es wurde nichts gelöscht/).length).toBeGreaterThan(0);
+  });
+
+  it('op_cannot_delete nach einem gesendeten Block: Teilerfolg ohne nichts geloescht (TO-3)', async () => {
+    hoisted.balances = [];
+    hoisted.deleteMock.mockRejectedValue(Object.assign(new Error('Transaction failed'), {
+      response: { status: 400, data: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_cannot_delete'] } } } },
+      deleted: [{ ...TL_FREE, txId: 'h1' }], total: 2,
+    }));
+    renderPage({ initialSelected: [TL_FREE] });
+    const overview = await openOverview();
+    fireEvent.click(within(overview).getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') }));
+    await act(async () => { fireEvent.click(await screen.findByTestId('secret-confirm')); });
+    const partial = i18n.t('trustline:deleted.partial', { done: 1, total: 2, open: 1 });
+    expect((await screen.findAllByText(partial)).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/noch von einer Pool-Trustline genutzt wird/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Es wurde nichts gelöscht/)).toBeNull();
+  });
+
+  it('Multisig-Job zum Loeschen: Zusammenfassung nennt, dass die Pool-Pruefung beim Anlegen gilt (TO-4)', async () => {
+    hoisted.balances = [];
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-7', txHash: 'h7', status: 'pending' }) }));
+    renderPage({ initialSelected: [TL_FREE] });
+    const overview = await openOverview();
+    await act(async () => { fireEvent.click(within(overview).getByRole('button', { name: i18n.t('multisig:confirm.prepareButton') })); });
+    expect(await screen.findByText(/Geprüft wurde beim Anlegen, dass keine dieser Trustlines an einen Liquidity Pool gebunden ist/)).toBeInTheDocument();
+  });
+
+  it('Kontowechsel waehrend des Loeschens: keine Liste und Meldung des alten Kontos (TO-9)', async () => {
+    hoisted.balances = [];
+    let finish;
+    hoisted.deleteMock.mockImplementation(() => new Promise((r) => { finish = r; }));
+    hoisted.loadTrustlinesMock.mockResolvedValue([{ ...TL_FREE, assetCode: 'OLD' }]);
+    const view = renderPage({ initialSelected: [TL_FREE] });
+    const overview = await openOverview();
+    fireEvent.click(within(overview).getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') }));
+    await act(async () => { fireEvent.click(await screen.findByTestId('secret-confirm')); });
+    rerenderPage(view, { initialSelected: [TL_FREE], publicKey: OTHER_PK });
+    await act(async () => { finish([{ ...TL_FREE, txId: 'h1' }]); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
+    expect(state.trustlines.map((tl) => tl.assetCode)).toEqual(['USDC', 'FREE']);
+    expect(screen.queryByText(i18n.t('trustline:deleted.success', { count: 1 }))).toBeNull();
   });
 
   it('Multisig-Job: inzwischen gebunden, kein Job und Hinweis (TP-2)', async () => {
@@ -215,7 +263,7 @@ describe('ListTrustlines: Trustlines mit Pool-Bindung (LP Stufe 3)', () => {
     fireEvent.click(within(overview).getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') }));
     await act(async () => { fireEvent.click(await screen.findByTestId('secret-confirm')); });
     expect(await screen.findByText(i18n.t('trustline:deleted.success', { count: 1 }))).toBeInTheDocument();
-    expect(screen.getByText(/1 Trustlines waren beim Senden inzwischen an einen Liquidity Pool gebunden/)).toBeInTheDocument();
+    expect(screen.getByText(/1 Trustline war beim Senden inzwischen an einen Liquidity Pool gebunden/)).toBeInTheDocument();
   });
 
   it('alles beim Senden gebunden: Grund statt nicht gefunden (TP-1)', async () => {

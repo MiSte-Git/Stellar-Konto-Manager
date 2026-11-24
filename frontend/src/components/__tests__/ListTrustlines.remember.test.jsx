@@ -12,7 +12,7 @@ const TL_A = { assetCode: 'AAA', assetIssuer: ISSUER, assetType: 'credit_alphanu
 const hoisted = vi.hoisted(() => ({ deleteMock: vi.fn(), loadTrustlinesMock: vi.fn(), rememberMock: vi.fn(), remember: true, collected: null }));
 vi.mock('../../utils/stellar/stellarUtils.js', async (orig) => (await import('../../test/horizonMock.js')).withNetworkServer({
   ...(await orig()),
-  getHorizonServer: () => ({ loadAccount: async () => ({}) }),
+  getHorizonServer: () => ({ loadAccount: async () => ({ balances: [] }) }),
   deleteTrustlinesInChunks: hoisted.deleteMock,
   loadTrustlines: hoisted.loadTrustlinesMock,
 }));

@@ -14,7 +14,7 @@ const ISO = '2026-11-13T09:11:22Z';
 
 vi.mock('../../utils/stellar/stellarUtils.js', async (orig) => (await import('../../test/horizonMock.js')).withNetworkServer({
   ...(await orig()),
-  getHorizonServer: () => ({ loadAccount: async () => ({}) }),
+  getHorizonServer: () => ({ loadAccount: async () => ({ balances: [] }) }),
 }));
 
 function renderList(trustlines, sortDirection = 'asc') {

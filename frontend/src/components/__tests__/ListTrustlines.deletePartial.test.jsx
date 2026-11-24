@@ -15,7 +15,7 @@ const hoisted = vi.hoisted(() => ({ deleteMock: vi.fn(), loadTrustlinesMock: vi.
 vi.mock('../../utils/stellar/stellarUtils.js', async (orig) => (await import('../../test/horizonMock.js')).withNetworkServer({
   ...(await orig()),
   // Ohne Signer-Daten ueberspringt ListTrustlines die Gewichtspruefung (Test-Keypair ist zufaellig).
-  getHorizonServer: () => ({ loadAccount: async () => ({}) }),
+  getHorizonServer: () => ({ loadAccount: async () => ({ balances: [] }) }),
   deleteTrustlinesInChunks: hoisted.deleteMock,
   loadTrustlines: hoisted.loadTrustlinesMock,
 }));

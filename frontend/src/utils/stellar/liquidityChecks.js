@@ -172,17 +172,24 @@ export function checkWithdrawPreconditions({ account, pool, poolId, shares, amou
 }
 
 /**
- * Prueft das Entfernen einer Pool-Share-Trustline (LP Stufe 3): Trustline vorhanden, Bestand genau 0,
+ * Prueft das Entfernen einer Pool-Share-Trustline (LP Stufe 3): Trustline vorhanden, Bestand lesbar und genau 0,
  * genug XLM fuer die Fee. Die Reserve sinkt dadurch (eine Pool-Trustline zaehlt als 2 Subentries).
- * Ergebnis: { shareBalance, feeStroops, problems: [{ code: 'noPoolTrust'|'hasShares'|'insufficientXlmFee' }] }.
+ * Der Bestand wird streng gelesen: ein unlesbarer Wert zaehlt nie als 0 (Review TO-2).
+ * Ergebnis: { shareBalance (null, wenn unlesbar oder keine Trustline), feeStroops, sponsored,
+ * problems: [{ code: 'noPoolTrust'|'unreadableShares'|'hasShares'|'insufficientXlmFee' }] }.
+ * sponsored: die Trustline ist gesponsert, die frei werdende Reserve geht dann an den Sponsor (Review TO-7).
  */
 export function checkRemovePoolTrustPreconditions({ account, poolId, feePerOp, baseReserve = BASE_RESERVE_STROOPS }) {
   const problems = [];
   const shareLine = findPoolShareLine(account, poolId);
-  const shareBalance = big(shareLine?.balance);
+  let shareBalance = null;
+  if (shareLine) {
+    try { shareBalance = toStroops(shareLine.balance); } catch { shareBalance = null; }
+  }
   if (!shareLine) problems.push({ code: 'noPoolTrust' });
+  else if (shareBalance === null) problems.push({ code: 'unreadableShares' });
   else if (shareBalance !== 0n) problems.push({ code: 'hasShares' });
   const feeStroops = BigInt(Math.max(0, Math.trunc(Number(feePerOp) || 0)));
   if (availableXlmStroops(account, { feeStroops, baseReserve }) < 0n) problems.push({ code: 'insufficientXlmFee' });
-  return { shareBalance, feeStroops, problems };
+  return { shareBalance, feeStroops, sponsored: !!shareLine?.sponsor, problems };
 }

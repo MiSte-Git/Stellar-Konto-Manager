@@ -254,14 +254,17 @@
   "removeTrust": {
     "title": "Pool-Trustline entfernen",
     "button": "Pool-Trustline entfernen",
-    "intro": "Dein Konto hält keine Pool Shares mehr in diesem Pool, die Pool-Trustline besteht aber noch. Wird sie entfernt, wird 1 XLM Reserve frei, und die Trustlines der beiden Token lassen sich danach löschen, sofern kein anderer Pool sie nutzt.",
+    "intro": "Dein Konto hält keine Pool Shares mehr in diesem Pool, die Pool-Trustline besteht aber noch. Wird sie entfernt, wird ihre Reserve frei, und die Trustlines der beiden Token lassen sich danach löschen, sofern kein anderer Pool sie nutzt.",
     "shares": "Pool Shares",
     "freedReserve": "Frei werdende Reserve",
     "changed": "Die Pool-Trustline hat inzwischen wieder Pool Shares oder besteht nicht mehr. Es wurde nichts gesendet.",
     "jobHint": "Die Pool-Trustline wird nur entfernt, wenn bei der Ausführung keine Pool Shares darauf liegen. Wird bis zur letzten Signatur eingezahlt, scheitert die Transaktion.",
     "problems": {
       "noPoolTrust": "Dieses Konto hat keine Pool-Trustline für diesen Pool.",
-      "hasShares": "Auf der Pool-Trustline liegen Pool Shares. Entfernen ist erst möglich, wenn alles abgehoben ist (Abheben, 100 %)."
-    }
+      "hasShares": "Auf der Pool-Trustline liegen Pool Shares. Entfernen ist erst möglich, wenn alles abgehoben ist (Abheben, 100 %).",
+      "unreadableShares": "Der Bestand der Pool-Trustline ließ sich nicht lesen. Entfernen ist deshalb nicht möglich."
+    },
+    "sharesUnreadable": "nicht lesbar",
+    "freedToSponsor": "geht an den Sponsor dieser Trustline"
   }
 }

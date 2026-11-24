@@ -161,8 +161,13 @@ export default function RemovePoolTrustDialog({ poolId, publicKey, network, onCl
         <p className="text-xs">{t('liquidity:removeTrust.intro')}</p>
         <FactList rows={[
           [t('liquidity:job.pool'), pairLabel],
-          [t('liquidity:removeTrust.shares'), formatAmountWithUnit(check?.shareBalance ?? 0n, t('liquidity:units.shares'), locale)],
-          [t('liquidity:removeTrust.freedReserve'), formatAmountWithUnit(FREED_RESERVE_STROOPS, 'XLM', locale)],
+          [t('liquidity:removeTrust.shares'), check && check.shareBalance === null
+            ? t('liquidity:removeTrust.sharesUnreadable')
+            : formatAmountWithUnit(check?.shareBalance ?? 0n, t('liquidity:units.shares'), locale)],
+          // Gesponserte Trustline: die Reserve geht an den Sponsor, nicht an dieses Konto (Review TO-7).
+          [t('liquidity:removeTrust.freedReserve'), check?.sponsored
+            ? t('liquidity:removeTrust.freedToSponsor')
+            : formatAmountWithUnit(FREED_RESERVE_STROOPS, 'XLM', locale)],
           check && [t('liquidity:dialog.fee'), formatAmountWithUnit(check.feeStroops, 'XLM', locale), { hint: t('liquidity:dialog.feeHint') }],
         ]} />
         {removeProblems.map((p) => (
