@@ -5,6 +5,7 @@ import { assetFromSearchResult } from '../trading/assetSearchUtils.js';
 import useAssetPickerSearch from '../trading/hooks/useAssetPickerSearch.js';
 import PoolAssetInput from './PoolAssetInput.jsx';
 import PoolFacts from './PoolFacts.jsx';
+import { liquidityPoolDetailPath } from '../../utils/liquidityPoolRoute.js';
 
 const NOTICE = 'rounded-sm border px-3 py-2 text-xs';
 const NEUTRAL = `${NOTICE} border-gray-200 bg-gray-50 text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200`;
@@ -34,6 +35,7 @@ export default function PoolFinder({
   firstAsset,
   hasAccount = false,
   onDeposit,
+  onOpenPoolView,
 }) {
   const { t } = useTranslation(['liquidity', 'trading', 'common']);
   const [kindFirst, setKindFirst] = useState('native');
@@ -182,7 +184,22 @@ export default function PoolFinder({
           </div>
         )}
         {lookup.status === 'found' && lookup.pool && (
-          <PoolFacts pool={lookup.pool} firstAsset={firstAsset} network={network} hasAccount={hasAccount} onDeposit={onDeposit} />
+          <>
+            {onOpenPoolView && (
+              <a
+                href={liquidityPoolDetailPath(lookup.pool.poolId)}
+                onClick={(event) => {
+                  event.preventDefault();
+                  onOpenPoolView(lookup.pool.poolId);
+                }}
+                className="text-sm text-blue-700 underline hover:no-underline dark:text-blue-300"
+                data-testid="pool-open-view"
+              >
+                {t('liquidity:finder.openView')}
+              </a>
+            )}
+            <PoolFacts pool={lookup.pool} firstAsset={firstAsset} network={network} hasAccount={hasAccount} onDeposit={onDeposit} />
+          </>
         )}
       </div>
     </section>

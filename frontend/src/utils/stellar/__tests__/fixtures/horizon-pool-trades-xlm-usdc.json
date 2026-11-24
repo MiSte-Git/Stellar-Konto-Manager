@@ -1,0 +1,91 @@
+{
+  "_comment": "Echte Antworten von horizon.stellar.org, Pool XLM/USDC a468d41d...0088, 24.11.2026, ohne _links. records: /trades?order=desc&limit=3, Pool ist die Counter-Seite, das Konto gibt USDC hinein (laut Effekt liquidity_pool_trade der Operation 281944532600303617 hat der Pool 3904,9669885 XLM verkauft und 501,5752362 USDC gekauft). poolAsBase: /trades?cursor=281948750258778114&order=desc&limit=1, Pool ist die Base-Seite (base_is_seller true), das Konto gibt XLM hinein (laut Effekt 281948750258778113-5 hat der Pool 140,8123729 USDC verkauft und 1112,4477730 XLM gekauft).",
+  "records": [
+    {
+      "id": "281944532600303617-0",
+      "paging_token": "281944532600303617-0",
+      "ledger_close_time": "2026-11-24T09:31:27Z",
+      "trade_type": "liquidity_pool",
+      "liquidity_pool_fee_bp": 30,
+      "base_offer_id": "4893630551027691521",
+      "base_account": "GDPKM5P4633CMSVDTPQAS327D5UBSMHLE3STM7J6S5F3SPADB5DLXSQX",
+      "base_amount": "501.5752362",
+      "base_asset_type": "credit_alphanum4",
+      "base_asset_code": "USDC",
+      "base_asset_issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "counter_liquidity_pool_id": "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088",
+      "counter_amount": "3904.9669885",
+      "counter_asset_type": "native",
+      "base_is_seller": false,
+      "price": {
+        "n": "39049669885",
+        "d": "5015752362"
+      }
+    },
+    {
+      "id": "281944528305270787-0",
+      "paging_token": "281944528305270787-0",
+      "ledger_close_time": "2026-11-24T09:31:22Z",
+      "trade_type": "liquidity_pool",
+      "liquidity_pool_fee_bp": 30,
+      "base_offer_id": "4893630546732658691",
+      "base_account": "GCQN6GZ4ATLRCYPBQB5ZBZEF5WUWYKO76CB7SOSSQXTCDBZPMVOGM7DT",
+      "base_amount": "83.6834160",
+      "base_asset_type": "credit_alphanum4",
+      "base_asset_code": "USDC",
+      "base_asset_issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "counter_liquidity_pool_id": "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088",
+      "counter_amount": "651.7539777",
+      "counter_asset_type": "native",
+      "base_is_seller": false,
+      "price": {
+        "n": "6517539777",
+        "d": "836834160"
+      }
+    },
+    {
+      "id": "281944524010676225-5",
+      "paging_token": "281944524010676225-5",
+      "ledger_close_time": "2026-11-24T09:31:17Z",
+      "trade_type": "liquidity_pool",
+      "liquidity_pool_fee_bp": 30,
+      "base_offer_id": "4893630542438064129",
+      "base_account": "GC2IXXCFV5LN7YF732GZ353J22F3G2BZWUM4U4BCSF2WYGTW4QIX2X7M",
+      "base_amount": "0.0094669",
+      "base_asset_type": "credit_alphanum4",
+      "base_asset_code": "USDC",
+      "base_asset_issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "counter_liquidity_pool_id": "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088",
+      "counter_amount": "0.0737350",
+      "counter_asset_type": "native",
+      "base_is_seller": false,
+      "price": {
+        "n": "737350",
+        "d": "94669"
+      }
+    }
+  ],
+  "poolAsBase": [
+    {
+      "id": "281948750258778113-1",
+      "paging_token": "281948750258778113-1",
+      "ledger_close_time": "2026-11-24T10:53:17Z",
+      "trade_type": "liquidity_pool",
+      "liquidity_pool_fee_bp": 30,
+      "base_liquidity_pool_id": "a468d41d8e9b8f3c7209651608b74b7db7ac9952dcae0cdf24871d1d9c7b0088",
+      "base_amount": "140.8123729",
+      "base_asset_type": "credit_alphanum4",
+      "base_asset_code": "USDC",
+      "base_asset_issuer": "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN",
+      "counter_offer_id": "4893634768686166017",
+      "counter_account": "GCQN6GZ4ATLRCYPBQB5ZBZEF5WUWYKO76CB7SOSSQXTCDBZPMVOGM7DT",
+      "counter_amount": "1112.4477730",
+      "counter_asset_type": "native",
+      "base_is_seller": true,
+      "price": {
+        "n": "11124477730",
+        "d": "1408123729"
+      }
+    }
+  ]
+}

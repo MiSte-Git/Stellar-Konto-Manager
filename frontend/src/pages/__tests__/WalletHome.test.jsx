@@ -117,7 +117,7 @@ describe('WalletHome', () => {
     fireEvent.click(buttons[0]);
     expect(onOpenRoute).toHaveBeenCalledWith(`assets/LDEX-${PK}`);
   });
-  it('Pool-Anteile zeigen Paar, Shares und Gegenwert beider Assets, Details fuehrt zur Liquidity-Seite', async () => {
+  it('Pool-Anteile zeigen Paar, Shares und Gegenwert beider Assets, Details fuehrt zur Pool-Ansicht', async () => {
     const xlm = parseHorizonPoolAsset('native');
     const ldex = parseHorizonPoolAsset(`LDEX:${PK}`);
     const poolId = poolIdFor(xlm, ldex);
@@ -146,7 +146,7 @@ describe('WalletHome', () => {
     expect(poolCall).toHaveBeenCalledTimes(1);
     expect(poolCall).toHaveBeenCalledWith(poolId);
     fireEvent.click(screen.getByTestId('wallet-home-pool-details'));
-    expect(onOpenRoute).toHaveBeenCalledWith(`trading/pools?pool=${poolId}`);
+    expect(onOpenRoute).toHaveBeenCalledWith(`trading/pools/${poolId}`);
   });
 
   it('Pool-Karte ist auch bei eingeklappten Assets sichtbar (Entscheidung 13.11.)', async () => {

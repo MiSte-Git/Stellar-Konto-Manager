@@ -1,0 +1,104 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import DepositDialog from './DepositDialog.jsx';
+import WithdrawDialog from './WithdrawDialog.jsx';
+import BackgroundResultNote from './BackgroundResultNote.jsx';
+import AccountSendGuardNotice from '../wallet/AccountSendGuardNotice.jsx';
+import { useAccountSendBlock } from '../../utils/submitGuard/useAccountSendBlock.js';
+import { useNavigationGuard } from '../../utils/navigationGuard.js';
+
+/**
+ * Gemeinsamer Rahmen fuer Einzahlen und Abheben auf der Liste (/trading/pools) und in der
+ * Pool-Ansicht (/trading/pools/<id>): offener Dialog, Sendeschutz des Kontos mit Hinweiskasten
+ * und das Ergebnis eines Submits, dessen Dialog schon abgebaut war.
+ *
+ * Konto- oder Netzwechsel und ein neuer resetKey (die Pool-Ansicht gibt die Pool-ID, Review PV-10)
+ * schliessen einen offenen Dialog (laufende Schritte verwirft der Dialog beim Unmount). Solange ein
+ * Dialog signiert oder sendet (onBusyChange), fragt der Navigationswaechter vor dem Verlassen der Seite
+ * (Seitenleiste, Browser-Zurueck, Konto- oder Netzwechsel), denn danach liesse sich das Ergebnis nicht
+ * mehr anzeigen (AGENTS.md Regel 10, Review PV-10).
+ * onDone(poolId) ruft die Seite nach einem erfolgreichen Abschluss im Dialog; refreshToken zaehlt
+ * bei jedem Abschluss und bei der Klaerung eines unklaren Sendestatus hoch.
+ */
+export default function useLiquidityDialogHost({ publicKey, network, hasAccount, onDone, resetKey = '' }) {
+  const { t } = useTranslation(['liquidity']);
+  // Offener Dialog: { type: 'deposit'|'withdraw', poolId, firstAsset }
+  const [dialog, setDialog] = useState(null);
+  const [refreshToken, setRefreshToken] = useState(0);
+  // Ergebnis eines Submits, dessen Dialog schon abgebaut war: { type, hash?, message?, network, publicKey }
+  const [backgroundResult, setBackgroundResult] = useState(null);
+  const onDoneRef = useRef(onDone);
+  onDoneRef.current = onDone;
+  // Unklarer Sendestatus des Kontos (auch aus anderen Sendewegen oder vor einem Neuladen): Sperre
+  // und Hinweiskasten der Seite, die Dialoge teilen sie (sendGuard).
+  const sendGuard = useAccountSendBlock({
+    network,
+    account: hasAccount ? publicKey : '',
+    onApplied: () => setRefreshToken((v) => v + 1),
+    onNotApplied: () => setRefreshToken((v) => v + 1),
+  });
+
+  const [busy, setBusy] = useState(false);
+  useNavigationGuard(busy, t('liquidity:dialog.leaveGuard'));
+
+  useEffect(() => {
+    setDialog(null);
+    setBusy(false);
+  }, [publicKey, network, resetKey]);
+
+  const closeDialog = useCallback(() => {
+    setDialog(null);
+    setBusy(false);
+  }, []);
+
+  const openDeposit = useCallback((poolId, firstAsset) => setDialog({ type: 'deposit', poolId, firstAsset }), []);
+  const openWithdraw = useCallback((poolId) => setDialog({ type: 'withdraw', poolId }), []);
+
+  const handleDone = (poolId) => {
+    setRefreshToken((v) => v + 1);
+    onDoneRef.current?.(poolId);
+  };
+
+  // Nur die Positionen neu laden: Netz oder Konto koennen inzwischen gewechselt
+  // haben, eine Pool-Suche liefe dann im falschen Netz.
+  const handleBackgroundResult = (res) => {
+    setBackgroundResult(res);
+    setRefreshToken((v) => v + 1);
+  };
+
+  const notice = hasAccount && !dialog ? <AccountSendGuardNotice guard={sendGuard} network={network} /> : null;
+  const background = backgroundResult
+    ? <BackgroundResultNote result={backgroundResult} onDismiss={() => setBackgroundResult(null)} />
+    : null;
+  const dialogs = (
+    <>
+      {dialog?.type === 'deposit' && hasAccount && (
+        <DepositDialog
+          poolId={dialog.poolId}
+          firstAsset={dialog.firstAsset}
+          publicKey={publicKey}
+          network={network}
+          onClose={closeDialog}
+          onDone={() => handleDone(dialog.poolId)}
+          onBackgroundResult={handleBackgroundResult}
+          onBusyChange={setBusy}
+          sendGuard={sendGuard}
+        />
+      )}
+      {dialog?.type === 'withdraw' && hasAccount && (
+        <WithdrawDialog
+          poolId={dialog.poolId}
+          publicKey={publicKey}
+          network={network}
+          onClose={closeDialog}
+          onDone={() => handleDone(dialog.poolId)}
+          onBackgroundResult={handleBackgroundResult}
+          onBusyChange={setBusy}
+          sendGuard={sendGuard}
+        />
+      )}
+    </>
+  );
+
+  return { openDeposit, openWithdraw, refreshToken, notice, background, dialogs };
+}

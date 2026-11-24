@@ -184,12 +184,6 @@ export function isLiquidityPoolsPath(pathname) {
   return normalizePath(current) === normalizePath(target) || normalizePath(current).endsWith('/trading/pools');
 }
 
-/** Pfad zur Liquidity-Pool-Ansicht, optional mit vorausgewaehltem Pool (?pool=<id>). */
-export function liquidityPoolsPath(poolId) {
-  const base = buildPath('trading/pools');
-  return poolId ? `${base}?pool=${encodeURIComponent(poolId)}` : base;
-}
-
 /**
  * Pfad zum Job-Detail (/multisig/jobs/:id). Das Zugriffstoken gehoert nicht in
  * diesen Pfad, siehe openMultisigJob in multisigNavigation.js.

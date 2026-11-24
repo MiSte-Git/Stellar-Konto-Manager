@@ -69,6 +69,17 @@ export function formatSlippage(bps, locale) {
   }
 }
 
+/** Anteil (0.0123 = 1,23 %) als Prozent mit 3 signifikanten Stellen; 0 bleibt 0. */
+export function formatSharePercentSig(value, locale) {
+  if (value == null || !Number.isFinite(value)) return '–';
+  const pct = value * 100;
+  try {
+    return new Intl.NumberFormat(locale, pct === 0 ? { maximumFractionDigits: 0 } : { maximumSignificantDigits: 3 }).format(pct);
+  } catch {
+    return String(pct);
+  }
+}
+
 const AMOUNT_INPUT_RE = /^\d+(?:\.\d{1,7})?$/;
 
 /** Nutzereingabe ('1,5' oder '1.5', max. 7 Nachkommastellen) -> Stroop-BigInt oder null. */

@@ -16,7 +16,8 @@ const IDLE = { status: 'idle', pool: null, error: '' };
  * notFound (404 bzw. leere Liste) und error (Netzwerk/Horizon) bleiben
  * getrennt, damit die UI "kein Pool fuer dieses Paar" neutral anzeigen kann.
  * Beim Netzwechsel wird der Zustand zurueckgesetzt und laufende Antworten
- * werden verworfen.
+ * werden verworfen. Ein gefundener Pool traegt das Netz seiner Abfrage (network), damit eine Seite
+ * im Render direkt nach dem Wechsel nicht den Pool des alten Netzes fuer das neue haelt (Review PV-3).
  */
 export default function usePoolLookup(network) {
   const [state, setState] = useState(IDLE);
@@ -40,7 +41,7 @@ export default function usePoolLookup(network) {
         setState({ status: 'notFound', pool: null, error: '' });
         return;
       }
-      setState({ status: 'found', pool: normalizeNativePool(record, expectedId), error: '' });
+      setState({ status: 'found', pool: normalizeNativePool(record, expectedId), error: '', network });
     } catch (err) {
       if (isStale()) return;
       if (isHorizonNotFound(err)) setState({ status: 'notFound', pool: null, error: '' });

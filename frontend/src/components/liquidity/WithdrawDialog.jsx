@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { resolveFeePerOp } from '../../utils/stellar/fees.js';
@@ -46,12 +46,17 @@ function buildWithdrawTx({ account, pool, quote, shares, removePoolTrust, feePer
  * entfernen (Default an). Vor dem Bauen wird neu geladen; liegen die neuen
  * Betraege unter den bestaetigten Mindestbetraegen, wird abgebrochen.
  */
-export default function WithdrawDialog({ poolId, publicKey, network, onClose, onDone, onBackgroundResult, sendGuard = null }) {
+export default function WithdrawDialog({ poolId, publicKey, network, onClose, onDone, onBackgroundResult, onBusyChange, sendGuard = null }) {
   const { t, i18n } = useTranslation(['liquidity', 'errors', 'submitTransaction', 'common']);
   const { t: tOps } = useTranslation('multisig');
   const locale = i18n.language;
   const { multisigTimeoutSeconds } = useSettings();
   const action = useLiquidityAction({ publicKey, network, poolId, operationType: 'liquidityPoolWithdraw', t, onDone, onBackgroundResult, sendGuard });
+  // Signieren oder Senden laeuft: die Seite meldet einen Navigationswaechter an (useLiquidityDialogHost).
+  const onBusyChangeRef = useRef(onBusyChange);
+  onBusyChangeRef.current = onBusyChange;
+  useEffect(() => { onBusyChangeRef.current?.(action.processing); }, [action.processing]);
+  useEffect(() => () => onBusyChangeRef.current?.(false), []);
   const { data } = action;
   const pool = data.pool;
   // Optionsauswahl (Job/lokal/XDR) nur, wenn kein einzelner Signer die Schwelle allein erreicht.

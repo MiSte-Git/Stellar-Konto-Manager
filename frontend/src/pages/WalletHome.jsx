@@ -13,6 +13,7 @@ import { useSettings } from '../utils/useSettings.js';
 import { loadGroupfundPrefs, saveGroupfundPrefs } from '../utils/groupfundPrefs.js';
 import { useXlmPriceData } from '../utils/xlmPriceContext.js';
 import { assetDetailSubpath } from '../utils/assetDetailRoute.js';
+import { liquidityPoolDetailSubpath } from '../utils/liquidityPoolRoute.js';
 import useWalletPoolValues from '../components/wallet/useWalletPoolValues.js';
 import { matchesAssetQuery } from '../utils/stellar/assetFilter.js';
 import ClearInputButton from '../components/ClearInputButton.jsx';
@@ -465,7 +466,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                   {onOpenRoute && (
                     <button
                       type="button"
-                      onClick={() => onOpenRoute(`trading/pools?pool=${encodeURIComponent(asset.issuer)}`)}
+                      onClick={() => onOpenRoute(liquidityPoolDetailSubpath(asset.issuer))}
                       className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
                     >
                       {t('wallet:home.assetDetails', 'Details')}
@@ -607,7 +608,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                 {asset.isPool && onOpenRoute && (
                   <button
                     type="button"
-                    onClick={() => onOpenRoute(`trading/pools?pool=${encodeURIComponent(asset.issuer)}`)}
+                    onClick={() => onOpenRoute(liquidityPoolDetailSubpath(asset.issuer))}
                     data-testid="wallet-home-pool-details"
                     className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
                   >

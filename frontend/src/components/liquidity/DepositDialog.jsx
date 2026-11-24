@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getNetworkConfig, horizonUrlFor, passphraseFor } from '../../config/networks.js';
 import { getHorizonServer } from '../../utils/stellar/stellarUtils.js';
@@ -57,12 +57,17 @@ function buildDepositTx({ account, pool, check, quote, feePerOp, network, timeou
  * Direkt vor dem Bauen werden Konto und Pool neu geladen; liegt der Preis dann
  * ausserhalb der bestaetigten Grenzen, wird abgebrochen und neu angezeigt.
  */
-export default function DepositDialog({ poolId, firstAsset, publicKey, network, onClose, onDone, onBackgroundResult, sendGuard = null }) {
+export default function DepositDialog({ poolId, firstAsset, publicKey, network, onClose, onDone, onBackgroundResult, onBusyChange, sendGuard = null }) {
   const { t, i18n } = useTranslation(['liquidity', 'errors', 'submitTransaction', 'common']);
   const { t: tOps } = useTranslation('multisig');
   const locale = i18n.language;
   const { multisigTimeoutSeconds } = useSettings();
   const action = useLiquidityAction({ publicKey, network, poolId, operationType: 'liquidityPoolDeposit', t, onDone, onBackgroundResult, sendGuard });
+  // Signieren oder Senden laeuft: die Seite meldet einen Navigationswaechter an (useLiquidityDialogHost).
+  const onBusyChangeRef = useRef(onBusyChange);
+  onBusyChangeRef.current = onBusyChange;
+  useEffect(() => { onBusyChangeRef.current?.(action.processing); }, [action.processing]);
+  useEffect(() => () => onBusyChangeRef.current?.(false), []);
   const { data } = action;
   const pool = data.pool;
   // Optionsauswahl (Job/lokal/XDR) nur, wenn kein einzelner Signer die Schwelle allein erreicht.

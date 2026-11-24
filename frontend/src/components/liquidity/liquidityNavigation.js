@@ -1,14 +1,13 @@
-import { liquidityPoolsPath } from '../../utils/basePath.js';
+import { liquidityPoolDetailPath } from '../../utils/liquidityPoolRoute.js';
 import { isValidPoolId } from '../../utils/stellar/liquidityPools.js';
 
 /**
- * Oeffnet die Liquidity-Pool-Ansicht (optional mit Pool-ID als Query-Param).
- * Laeuft ueber pushState + popstate, damit main.jsx die Ansicht wie bei
- * Vor/Zurueck aus der URL uebernimmt.
+ * Oeffnet die Ansicht eines einzelnen Pools (/trading/pools/<id>), ueber pushState + popstate,
+ * damit main.jsx die Ansicht wie bei Vor/Zurueck aus der URL uebernimmt.
  */
-export function openLiquidityPoolsView(poolId) {
+export function openLiquidityPoolDetail(poolId) {
   try {
-    window.history.pushState({}, '', liquidityPoolsPath(poolId));
+    window.history.pushState({}, '', liquidityPoolDetailPath(poolId));
     window.dispatchEvent(new PopStateEvent('popstate'));
   } catch { /* noop */ }
 }

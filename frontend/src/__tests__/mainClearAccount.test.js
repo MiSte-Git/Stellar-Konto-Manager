@@ -5,6 +5,8 @@ describe('main.jsx: Konto entfernen fuehrt zur Startseite', () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(`${globalThis.process.cwd()}/src/main.jsx`, 'utf8');
     expect(src).toContain("onClick={() => { setWalletHeaderInput(''); unloadActiveWallet(); leaveAccountView(); }}");
-    expect(src).toMatch(/HOME_ON_ACCOUNT_CHANGE = Object\.freeze\(\[\s*'tradingAssets', 'assetDetail'/);
+    expect(src).toContain('HOME_ON_ACCOUNT_CHANGE.includes(menuSelectionRef.current)');
+    const { HOME_ON_ACCOUNT_CHANGE } = await import('../utils/mainMenuRoutes.js');
+    expect(HOME_ON_ACCOUNT_CHANGE).toEqual(expect.arrayContaining(['tradingAssets', 'assetDetail', 'liquidityPools', 'liquidityPool']));
   });
 });

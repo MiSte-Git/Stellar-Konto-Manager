@@ -54,7 +54,8 @@
     "notFoundPair": "Für dieses Asset-Paar existiert noch kein Liquidity Pool.",
     "notFoundId": "Unter dieser Pool-ID existiert kein Liquidity Pool.",
     "loadFailed": "Pool-Daten konnten nicht geladen werden (Netzwerk- oder Horizon-Fehler).",
-    "retry": "Erneut versuchen"
+    "retry": "Erneut versuchen",
+    "openView": "Pool-Ansicht öffnen"
   },
   "facts": {
     "title": "Pool-Fakten",
@@ -98,7 +99,8 @@
     "ambiguousTitle": "Status unklar – nicht erneut senden",
     "ambiguousBody": "Die Transaktion konnte nicht eindeutig bestätigt werden (Zeitüberschreitung oder Serverfehler). Das Konto ist in diesem Browser gesperrt, bis Horizon den Ausgang zeigt (siehe Hinweis). Ein neuer Versuch ist erst danach möglich. Sende nicht von einem anderen Gerät oder aus einer anderen Wallet erneut, bevor Horizon geprüft ist.",
     "feeHint": "Höchstbetrag",
-    "signingSummary": "Zusammenfassung"
+    "signingSummary": "Zusammenfassung",
+    "leaveGuard": "Ein Einzahlen oder Abheben läuft gerade. Wenn du die Seite jetzt verlässt, läuft der Vorgang weiter, sein Ergebnis wird hier aber nicht mehr angezeigt. Seite trotzdem verlassen?"
   },
   "background": {
     "success": "Eine Pool-Transaktion wurde nach dem Schließen des Dialogs erfolgreich gesendet.",
@@ -187,5 +189,66 @@
   },
   "units": {
     "shares": "Pool Shares"
+  },
+  "poolView": {
+    "title": "Pool-Ansicht",
+    "titlePair": "Pool {{a}} / {{b}}",
+    "back": "Zurück zu Liquidity Pools",
+    "refresh": "Aktualisieren",
+    "invalid": "Dieser Link enthält keine gültige Pool-ID (64 Hex-Zeichen erwartet).",
+    "notFound": "Unter dieser Pool-ID gibt es im Netz {{network}} keinen Liquidity Pool.",
+    "position": {
+      "title": "Meine Position",
+      "loading": "Position wird geladen …",
+      "noAccount": "Kein Konto geladen. Lade ein Konto, um deine Position in diesem Pool zu sehen.",
+      "accountNotFound": "Dieses Konto existiert in diesem Netz noch nicht.",
+      "loadFailed": "Die Position konnte nicht geladen werden (Netzwerk- oder Horizon-Fehler).",
+      "none": "Dein Konto hat keine Anteile an diesem Pool."
+    },
+    "refreshHint": "Die Gebühren werden höchstens einmal pro Minute neu geladen."
+  },
+  "feeStats": {
+    "title": "Gebühren im Pool",
+    "intro": "In diesem Pool liegen zwei Token zusammen. Wer über den Pool tauscht, zahlt {{percent}} % Gebühr auf den Betrag, den er hineingibt. Die Gebühr bleibt im Pool und gehört allen Einzahlern im Verhältnis ihrer Pool Shares. Einen festen Zins gibt es nicht, und ausgezahlt wird nichts: Die Gebühren-Einnahmen des Pools stecken im Wert der Shares und hängen davon ab, wie viel über den Pool gehandelt wird.",
+    "howShown": "Unten steht, was in den letzten 7 und 30 Tagen in den Pool getauscht wurde, welche Gebühren daraus in den Pool flossen und wie viel Prozent der heutigen Pool-Reserven das sind.",
+    "loading": "Trades des Pools werden geladen … ({{pages}} von höchstens {{max}} Seiten)",
+    "loadFailed": "Die Trades des Pools konnten nicht geladen werden (Netzwerk- oder Horizon-Fehler).",
+    "rateLimited": "Horizon meldet zu viele Anfragen. Bitte später erneut versuchen.",
+    "retry": "Erneut versuchen",
+    "period": {
+      "7d": "Letzte 7 Tage",
+      "30d": "Letzte 30 Tage",
+      "loadedDays": "Geladen: letzte {{value}} Tage",
+      "loadedHours": "Geladen: letzte {{value}} Stunden",
+      "loadedMinutes": "Geladen: letzte {{value}} Minuten"
+    },
+    "rows": {
+      "label": "Zeitraum",
+      "trades": "Trades über den Pool",
+      "swappedIn": "In den Pool getauscht ({{asset}})",
+      "fee": "Gebühren ({{asset}})",
+      "reserveShare": "Gebühren in % der heutigen Pool-Reserven",
+      "annualized": "Rechnerisch aufs Jahr (keine Prognose)"
+    },
+    "atLeast": "mindestens {{value}}",
+    "percent": "{{value}} %",
+    "percentAtLeast": "mindestens {{value}} %",
+    "notAvailable": "nicht verfügbar",
+    "noProjection": "keine Hochrechnung",
+    "notes": {
+      "partial": "{{period}}: Geladen wurden die letzten {{count}} Trades, sie reichen bis {{since}} zurück. Die Werte sind deshalb Mindestwerte, eine Hochrechnung gibt es nicht.",
+      "unreadable": "{{period}}: {{count}} Einträge konnten nicht sicher gelesen werden. Die Werte sind deshalb Mindestwerte, eine Hochrechnung gibt es nicht.",
+      "historyStarts": "{{period}}: Horizon kennt Trades über diesen Pool erst ab {{date}}. Der Pool kann jünger sein als der Zeitraum, oder Horizon hält ältere Trades nicht mehr. Eine Hochrechnung gibt es deshalb nicht.",
+      "emptyPool": "Der Pool enthält keine Liquidität, ein Verhältnis zu den Reserven lässt sich nicht berechnen.",
+      "loaded": "Die geladenen {{count}} Trades (höchstens {{max}}) reichen nur bis {{since}} zurück, also nicht über 7 Tage. Bei sehr aktiven Pools sind das nur wenige Stunden. Gezeigt wird deshalb nur dieser Zeitraum, ohne Hochrechnung aufs Jahr.",
+      "deviceClock": "Die aktuelle Ledger-Zeit war bei Horizon nicht abrufbar. Die Zeiträume richten sich deshalb nach der Uhr dieses Geräts, eine Hochrechnung gibt es nicht.",
+      "interrupted": "Das Laden wurde nach {{count}} Trades wegen eines Fehlers bei Horizon abgebrochen. Die Werte sind unvollständig.",
+      "interruptedRateLimited": "Horizon meldete nach {{count}} Trades zu viele Anfragen, das Laden wurde abgebrochen. Die Werte sind unvollständig. Bitte später aktualisieren."
+    },
+    "asOf": "Stand: {{date}}",
+    "disclaimerPast": "Das sind Werte aus der Vergangenheit, keine Zusage für die Zukunft. Ein einzelner Tag mit viel Handel kann die Zahlen stark verzerren, und die Hochrechnung nimmt an, dass das ganze Jahr so gehandelt wird.",
+    "disclaimerLoss": "Nicht enthalten ist, wie sich die Kurse der beiden Token verändern. Steigt oder fällt einer, ändert sich die Zusammensetzung deines Anteils (Impermanent Loss). Das kann die Gebühren-Einnahmen übersteigen, und der Wert deines Anteils kann trotz Gebühren sinken.",
+    "glossaryLink": "Impermanent Loss im Glossar",
+    "retryWait": "Erneut versuchen (gleich möglich)"
   }
 }

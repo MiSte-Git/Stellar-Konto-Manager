@@ -32,14 +32,7 @@ import {
   removeRecentWallet,
   writeHistoryArray,
 } from './utils/inputHistory.js';
-import {
-  buildPath,
-  getMultisigJobId,
-  isMultisigJobsListPath,
-  isSettingsPath,
-  isTradingAssetsPath,
-  isLiquidityPoolsPath,
-} from './utils/basePath.js';
+import { buildPath } from './utils/basePath.js';
 
 function migrateLegacyStorageKeys() {
   if (typeof window === 'undefined') return;
@@ -73,11 +66,11 @@ import App from './App.jsx';
 import { confirmAutoClear } from './utils/confirmAutoClear.js';
 import AccountGate from './components/AccountGate.jsx';
 import { ACCOUNT_FREE_PAGES, MAIN_MENU_NAV } from './config/mainNavigation.js';
-import { isAssetDetailPath } from './utils/assetDetailRoute.js';
+import { HOME_ON_ACCOUNT_CHANGE, MANAGED_MENU_SELECTIONS, pathForMenuState, readMenuStateFromUrl } from './utils/mainMenuRoutes.js';
 import { installCrossTabNetworkSync, networkFromEvent, setGlobalNetwork } from './utils/globalNetwork.js';
 import { emitAccountSelected } from './utils/accountBus.js';
 
-import { clearMultisigJobTokens, takeMultisigJobToken } from './components/multisig/multisigNavigation.js';
+import { clearMultisigJobTokens } from './components/multisig/multisigNavigation.js';
 import IdentityHeaderRows from './components/groupfund/IdentityHeaderRows.jsx';
 import { consumePendingMainView, consumePendingTradingAsset, consumePendingTrustlineAsset, navigateToPath, setPendingTradingAsset, publishActiveAccount, publishActiveMainView, setMainMounted } from './utils/appNavigation.js';
 import ListTrustlines from './components/ListTrustlines';
@@ -114,6 +107,7 @@ const MuxedAccountsPage  = lazy(() => import('./pages/MuxedAccountsPage.jsx'));
 const MultisigJobList    = lazy(() => import('./pages/MultisigJobList.jsx'));
 const TradingAssetsPage  = lazy(() => import('./pages/TradingAssetsPage.jsx'));
 const LiquidityPoolsPage = lazy(() => import('./pages/LiquidityPoolsPage.jsx'));
+const LiquidityPoolDetailPage = lazy(() => import('./pages/LiquidityPoolDetailPage.jsx'));
 const AssetDetailPage = lazy(() => import('./pages/AssetDetailPage.jsx'));
 
 
@@ -145,62 +139,6 @@ ReactDOM.createRoot(document.getElementById('root')).render(
 );
 
 const isDev = import.meta.env.MODE !== 'production';
-
-// Navigation consolidation (finding #8): settings, trading assets and
-// multisig jobs used to be reachable through two entirely separate
-// mechanisms - App.jsx's URL-pathname routing (rendering standalone pages,
-// unmounting Main and losing all of its in-memory wallet state) and this
-// component's own menuSelection state (keeping Main mounted, no URL
-// reflection at all). This component is now the single source of truth for
-// those 3 features; the URL is only mirrored for deep-linking/back-forward/
-// bookmarking, never a second place that independently decides what to render.
-const MANAGED_MENU_SELECTIONS = ['settings', 'tradingAssets', 'liquidityPools', 'multisigJobs', 'assetDetail'];
-
-// Ansichten, die nur das geladene Konto zeigen: Konto laden (auch dasselbe erneut) oder ein
-// Netzwechsel fuehrt von dort zur Wallet-Startseite (Entscheidung 13.11.). Zahlung senden,
-// Sammelzahlung und die uebrigen Seiten behalten Ansicht und Eingaben wie bisher.
-const HOME_ON_ACCOUNT_CHANGE = Object.freeze([
-  'tradingAssets', 'assetDetail', 'liquidityPools', 'balance', 'listAll', 'compare', 'deleteAll', 'deleteByIssuer',
-]);
-
-function readMenuStateFromUrl() {
-  if (typeof window === 'undefined') return { menuSelection: null, activeJobId: null, activeJobToken: null };
-  const pathname = window.location.pathname;
-  const jobId = getMultisigJobId(pathname);
-  if (jobId) {
-    return { menuSelection: 'multisigJobs', activeJobId: jobId, activeJobToken: takeMultisigJobToken(jobId) };
-  }
-  if (isMultisigJobsListPath(pathname)) {
-    return { menuSelection: 'multisigJobs', activeJobId: null, activeJobToken: null };
-  }
-  if (isSettingsPath(pathname)) {
-    return { menuSelection: 'settings', activeJobId: null, activeJobToken: null };
-  }
-  if (isTradingAssetsPath(pathname)) {
-    return { menuSelection: 'tradingAssets', activeJobId: null, activeJobToken: null };
-  }
-  if (isLiquidityPoolsPath(pathname)) {
-    return { menuSelection: 'liquidityPools', activeJobId: null, activeJobToken: null };
-  }
-  if (isAssetDetailPath(pathname)) {
-    return { menuSelection: 'assetDetail', activeJobId: null, activeJobToken: null };
-  }
-  return { menuSelection: null, activeJobId: null, activeJobToken: null };
-}
-
-function pathForMenuState(menuSelection, activeJobId) {
-  if (activeJobId) return buildPath(`multisig/jobs/${activeJobId}`);
-  if (menuSelection === 'settings') return buildPath('settings');
-  if (menuSelection === 'tradingAssets') return buildPath('trading/assets');
-  if (menuSelection === 'liquidityPools') return buildPath('trading/pools');
-  if (menuSelection === 'multisigJobs') return buildPath('multisig/jobs');
-  // Das Asset steht nur im Pfad: aktuellen Pfad behalten, solange er eine Asset-Detailseite ist
-  if (menuSelection === 'assetDetail') {
-    const current = typeof window !== 'undefined' ? window.location.pathname : '';
-    return isAssetDetailPath(current) ? current : buildPath('');
-  }
-  return null;
-}
 
 function Main() {
 	//console.log('main.jsx In function Main');
@@ -1235,6 +1173,16 @@ function Main() {
           />
         </div>
       )}
+      {menuSelection === 'liquidityPool' && (
+        <div className="max-w-6xl mx-auto px-3">
+          <LiquidityPoolDetailPage
+            publicKey={sourcePublicKey}
+            notFound={notFound}
+            accountLoading={isLoading && !sourcePublicKey}
+            network={devTestnet ? 'TESTNET' : 'PUBLIC'}
+          />
+        </div>
+      )}
       {menuSelection === 'assetDetail' && (
         <AssetDetailPage
           publicKey={sourcePublicKey}
@@ -1316,7 +1264,7 @@ function Main() {
       )}
        
        {menuSelection &&
-       !['listAll','compare','deleteAll','deleteByIssuer','xlmByMemo','groupfund','payments','tradingAssets','liquidityPools','assetDetail','settings','createAccount','multisigEdit','multisigJobs','balance','sendPayment','receive','feedback','muxed'].includes(menuSelection) && (
+       !['listAll','compare','deleteAll','deleteByIssuer','xlmByMemo','groupfund','payments','tradingAssets','liquidityPools','liquidityPool','assetDetail','settings','createAccount','multisigEdit','multisigJobs','balance','sendPayment','receive','feedback','muxed'].includes(menuSelection) && (
          <div className="p-3 text-sm text-red-600">
            {t('menu:unknown', { value: String(menuSelection) }, 'Unbekannte Menüauswahl')}
          </div>

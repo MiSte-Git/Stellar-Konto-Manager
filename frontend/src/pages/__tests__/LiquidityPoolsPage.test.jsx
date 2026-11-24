@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { Account, Asset, Keypair, Networks } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
@@ -186,6 +186,25 @@ describe('LiquidityPoolsPage', () => {
     });
     expect(screen.queryByTestId('pool-position')).toBeNull();
     expect(hoisted.poolByIdCall).not.toHaveBeenCalled();
+  });
+
+  it('Pool-Details anzeigen und der Link im Finder fuehren zur Pool-Ansicht /trading/pools/<id>', async () => {
+    hoisted.accountCall.mockResolvedValue({
+      balances: [{ asset_type: 'liquidity_pool_shares', liquidity_pool_id: POOL_ID, balance: '25.0000000' }],
+    });
+    hoisted.poolByIdCall.mockResolvedValue(poolRecord());
+    renderPage({ publicKey: PK });
+    const row = await screen.findByTestId('pool-position');
+    fireEvent.click(within(row).getByRole('button', { name: 'Pool-Details anzeigen' }));
+    expect(window.location.pathname).toBe(`/trading/pools/${POOL_ID}`);
+
+    window.history.replaceState({}, '', `/trading/pools?pool=${POOL_ID}`);
+    act(() => { window.dispatchEvent(new PopStateEvent('popstate')); });
+    const link = await screen.findByTestId('pool-open-view');
+    expect(link).toHaveAttribute('href', `/trading/pools/${POOL_ID}`);
+    fireEvent.click(link);
+    expect(window.location.pathname).toBe(`/trading/pools/${POOL_ID}`);
+    expect(window.location.search).toBe('');
   });
 
   it('waehlt einen gueltigen Pool aus dem Query-Param vor', async () => {

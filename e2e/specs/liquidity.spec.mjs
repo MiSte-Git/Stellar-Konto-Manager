@@ -1,4 +1,5 @@
-// Liquidity Pools: Pool per ID laden, einzahlen, abheben (100 %), Pool-Trustline wird entfernt.
+// Liquidity Pools: Pool per ID laden, einzahlen, Pool-Ansicht /trading/pools/<id> mit Position und Gebuehren,
+// dort abheben (100 %), Pool-Trustline wird entfernt.
 import { test, expect } from '@playwright/test';
 import { readFixtures, accountBalances } from '../setup/fixtures.mjs';
 import { openApp, loadAccount, openMenuItem, signWithKey, pollUntil } from '../helpers.mjs';
@@ -31,9 +32,17 @@ test('Einzahlen und Abheben im Pool XLM/SKMA', async ({ page }) => {
   await pollUntil(async () => poolShares(await accountBalances(fx.lp.public)).length === 1);
   await page.getByRole('button', { name: 'Schließen' }).first().click();
 
-  // Danach ist die Seite nicht gesperrt: Position sichtbar, Abheben moeglich.
+  // Danach ist die Seite nicht gesperrt: Position sichtbar.
   await expect(page.getByText('Meine Positionen')).toBeVisible();
-  await page.getByRole('button', { name: 'Abheben', exact: true }).first().click();
+
+  // Pool-Ansicht (24.11.): Details fuehrt nach /trading/pools/<id> mit Position, Gebuehren und Abheben.
+  await page.getByRole('button', { name: 'Pool-Details anzeigen' }).first().click();
+  await expect(page).toHaveURL(new RegExp(`/trading/pools/${fx.poolId}$`));
+  await expect(page.getByRole('heading', { level: 1, name: 'Pool XLM / SKMA' })).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId('pool-view-position')).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId('pool-fee-disclaimer')).toContainText('keine Zusage');
+  await expect(page.getByTestId('pool-fee-stats-table')).toBeVisible({ timeout: 60000 });
+  await page.getByTestId('pool-view-own').getByRole('button', { name: 'Abheben', exact: true }).click();
   await page.getByRole('button', { name: '100 %' }).click();
   await page.getByRole('button', { name: 'Operationen prüfen' }).click();
   await expect(page.getByText(/Trustline für Pool .* entfernen/)).toBeVisible();

@@ -2,15 +2,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PoolPositions from '../components/liquidity/PoolPositions.jsx';
 import PoolFinder from '../components/liquidity/PoolFinder.jsx';
-import DepositDialog from '../components/liquidity/DepositDialog.jsx';
-import WithdrawDialog from '../components/liquidity/WithdrawDialog.jsx';
-import { NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN } from '../components/liquidity/LiquidityDialogShell.jsx';
 import usePoolLookup from '../components/liquidity/hooks/usePoolLookup.js';
+import useLiquidityDialogHost from '../components/liquidity/useLiquidityDialogHost.jsx';
 import { readPoolIdFromSearch } from '../components/liquidity/liquidityNavigation.js';
 import { NETWORKS } from '../config/networks.js';
-import { shortenKey } from '../components/trading/assetSearchUtils.js';
-import AccountSendGuardNotice from '../components/wallet/AccountSendGuardNotice.jsx';
-import { useAccountSendBlock } from '../utils/submitGuard/useAccountSendBlock.js';
+import { navigateToPath } from '../utils/appNavigation.js';
+import { liquidityPoolDetailSubpath } from '../utils/liquidityPoolRoute.js';
 
 /**
  * Liquidity Pools: eigene Positionen und Pool-Suche fuer native Stellar Pools,
@@ -21,10 +18,11 @@ import { useAccountSendBlock } from '../utils/submitGuard/useAccountSendBlock.js
  * Konto; "Pool finden" funktioniert auch ohne.
  *
  * ?pool=<64 hex> waehlt beim Oeffnen einen Pool vor; ungueltige Werte werden
- * ignoriert.
+ * ignoriert. Die Ansicht eines einzelnen Pools liegt unter /trading/pools/<id>
+ * (LiquidityPoolDetailPage), "Pool-Details anzeigen" und der Link im Finder fuehren dorthin.
  *
- * Wird ein Dialog waehrend eines laufenden Submits abgebaut (Konto-/Netzwechsel),
- * meldet er das Ergebnis ueber onBackgroundResult; die Seite zeigt es als Hinweis.
+ * Dialoge, Sendeschutz und Hintergrund-Ergebnis teilt die Seite mit der Pool-Ansicht
+ * (useLiquidityDialogHost).
  */
 export default function LiquidityPoolsPage({ publicKey = '', notFound = false, accountLoading = false, network = 'PUBLIC' }) {
   const { t } = useTranslation(['liquidity']);
@@ -33,28 +31,16 @@ export default function LiquidityPoolsPage({ publicKey = '', notFound = false, a
   const [poolIdInput, setPoolIdInput] = useState('');
   const [lastLookupMode, setLastLookupMode] = useState('pair');
   const [firstAsset, setFirstAsset] = useState(null);
-  const finderRef = useRef(null);
-  // Offener Einzahlen-/Abheben-Dialog: { type: 'deposit'|'withdraw', poolId, firstAsset }
-  const [dialog, setDialog] = useState(null);
-  const [refreshToken, setRefreshToken] = useState(0);
-  // Ergebnis eines Submits, dessen Dialog schon abgebaut war: { type, hash?, message?, network, publicKey }
-  const [backgroundResult, setBackgroundResult] = useState(null);
   const hasAccount = !!publicKey && !notFound && !accountLoading;
-  // Unklarer Sendestatus des Kontos (auch aus anderen Sendewegen oder vor einem Neuladen): Sperre
-  // und Hinweiskasten der Seite, die Dialoge teilen sie (sendGuard).
-  const sendGuard = useAccountSendBlock({
-    network,
-    account: hasAccount ? publicKey : '',
-    onApplied: () => setRefreshToken((v) => v + 1),
-    onNotApplied: () => setRefreshToken((v) => v + 1),
-  });
-
-  // Konto- oder Netzwechsel: offenen Dialog schliessen (laufende Schritte verwirft der Dialog beim Unmount).
-  useEffect(() => {
-    setDialog(null);
-  }, [publicKey, network]);
-
   const { lookupById, lookupByAssets } = lookup;
+  const lookupPoolIdRef = useRef('');
+  lookupPoolIdRef.current = lookup.pool?.poolId || '';
+  const host = useLiquidityDialogHost({
+    publicKey,
+    network,
+    hasAccount,
+    onDone: (poolId) => { if (lookupPoolIdRef.current === poolId) lookupById(poolId); },
+  });
 
   const showPoolById = useCallback((poolId) => {
     setMode('id');
@@ -81,22 +67,7 @@ export default function LiquidityPoolsPage({ publicKey = '', notFound = false, a
     return () => window.removeEventListener('popstate', applyFromUrl);
   }, []);
 
-  const handleDone = (poolId) => {
-    setRefreshToken((v) => v + 1);
-    if (lookup.pool?.poolId === poolId) lookupById(poolId);
-  };
-
-  // Nur die Positionen neu laden: Netz oder Konto koennen inzwischen gewechselt
-  // haben, eine Pool-Suche liefe dann im falschen Netz.
-  const handleBackgroundResult = (res) => {
-    setBackgroundResult(res);
-    setRefreshToken((v) => v + 1);
-  };
-
-  const handleShowDetails = (poolId) => {
-    showPoolById(poolId);
-    try { finderRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } catch { /* noop */ }
-  };
+  const openPoolView = (poolId) => navigateToPath(liquidityPoolDetailSubpath(poolId));
 
   return (
     <div className="max-w-4xl mx-auto p-4 space-y-4 text-left">
@@ -107,98 +78,41 @@ export default function LiquidityPoolsPage({ publicKey = '', notFound = false, a
           {t('liquidity:page.network')}: {NETWORKS[network]?.label || network}
         </p>
       </div>
-      {hasAccount && !dialog && <AccountSendGuardNotice guard={sendGuard} network={network} />}
-      {backgroundResult && <BackgroundResultNote result={backgroundResult} onDismiss={() => setBackgroundResult(null)} />}
+      {host.notice}
+      {host.background}
       <PoolPositions
         publicKey={publicKey}
         notFound={notFound}
         accountLoading={accountLoading}
         network={network}
-        onShowDetails={handleShowDetails}
-        onWithdraw={(poolId) => setDialog({ type: 'withdraw', poolId })}
-        refreshToken={refreshToken}
+        onShowDetails={openPoolView}
+        onWithdraw={host.openWithdraw}
+        refreshToken={host.refreshToken}
       />
-      <div ref={finderRef}>
-        <PoolFinder
-          network={network}
-          lookup={lookup}
-          mode={mode}
-          onModeChange={setMode}
-          poolIdInput={poolIdInput}
-          onPoolIdInputChange={setPoolIdInput}
-          onLookupId={() => {
-            setLastLookupMode('id');
-            setFirstAsset(null);
-            lookupById(poolIdInput);
-          }}
-          onLookupPair={(a, b) => {
-            setLastLookupMode('pair');
-            setFirstAsset(a);
-            lookupByAssets(a, b);
-          }}
-          lastLookupMode={lastLookupMode}
-          firstAsset={firstAsset}
-          hasAccount={hasAccount}
-          onDeposit={(pool, first) => setDialog({ type: 'deposit', poolId: pool.poolId, firstAsset: first })}
-        />
-      </div>
-      {dialog?.type === 'deposit' && hasAccount && (
-        <DepositDialog
-          poolId={dialog.poolId}
-          firstAsset={dialog.firstAsset}
-          publicKey={publicKey}
-          network={network}
-          onClose={() => setDialog(null)}
-          onDone={() => handleDone(dialog.poolId)}
-          onBackgroundResult={handleBackgroundResult}
-          sendGuard={sendGuard}
-        />
-      )}
-      {dialog?.type === 'withdraw' && hasAccount && (
-        <WithdrawDialog
-          poolId={dialog.poolId}
-          publicKey={publicKey}
-          network={network}
-          onClose={() => setDialog(null)}
-          onDone={() => handleDone(dialog.poolId)}
-          onBackgroundResult={handleBackgroundResult}
-          sendGuard={sendGuard}
-        />
-      )}
-    </div>
-  );
-}
-
-function BackgroundResultNote({ result, onDismiss }) {
-  const { t } = useTranslation(['liquidity']);
-  let className = NOTE_NEUTRAL;
-  let content;
-  if (result.type === 'ambiguous') {
-    className = NOTE_WARN;
-    content = (
-      <>
-        <div className="font-semibold">{t('liquidity:dialog.ambiguousTitle')}</div>
-        <div>{t('liquidity:dialog.ambiguousBody')}</div>
-      </>
-    );
-  } else if (result.type === 'error') {
-    className = NOTE_ERROR;
-    content = <div>{t('liquidity:background.failed')} {result.message}</div>;
-  } else if (result.type === 'jobCreated') {
-    content = <div className="font-semibold">{t('liquidity:background.jobCreated')}</div>;
-  } else {
-    content = <div className="font-semibold">{t('liquidity:background.success')}</div>;
-  }
-  return (
-    <div className={className} role={result.type === 'success' || result.type === 'jobCreated' ? 'status' : 'alert'} data-testid="liquidity-background-result">
-      {content}
-      {result.hash && <div className="mt-1 break-all font-mono">{result.hash}</div>}
-      <div className="mt-1">
-        {result.type === 'jobCreated'
-          ? t('liquidity:background.jobContext', { network: NETWORKS[result.network]?.label || result.network, account: shortenKey(result.publicKey), jobId: result.jobId })
-          : t('liquidity:background.context', { network: NETWORKS[result.network]?.label || result.network, account: shortenKey(result.publicKey) })}
-      </div>
-      <button type="button" className="mt-2 text-xs underline" onClick={onDismiss}>{t('liquidity:background.dismiss')}</button>
+      <PoolFinder
+        network={network}
+        lookup={lookup}
+        mode={mode}
+        onModeChange={setMode}
+        poolIdInput={poolIdInput}
+        onPoolIdInputChange={setPoolIdInput}
+        onLookupId={() => {
+          setLastLookupMode('id');
+          setFirstAsset(null);
+          lookupById(poolIdInput);
+        }}
+        onLookupPair={(a, b) => {
+          setLastLookupMode('pair');
+          setFirstAsset(a);
+          lookupByAssets(a, b);
+        }}
+        lastLookupMode={lastLookupMode}
+        firstAsset={firstAsset}
+        hasAccount={hasAccount}
+        onDeposit={(pool, first) => host.openDeposit(pool.poolId, first)}
+        onOpenPoolView={openPoolView}
+      />
+      {host.dialogs}
     </div>
   );
 }

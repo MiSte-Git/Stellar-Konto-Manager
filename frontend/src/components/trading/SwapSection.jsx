@@ -6,8 +6,8 @@ import HelpLabel from './HelpLabel.jsx';
 import TokenFactsSummary from './TokenFactsSummary.jsx';
 import AssetPickerField from './AssetPickerField.jsx';
 import { isValidPoolId } from '../../utils/stellar/liquidityPools.js';
-import { liquidityPoolsPath } from '../../utils/basePath.js';
-import { openLiquidityPoolsView } from '../liquidity/liquidityNavigation.js';
+import { liquidityPoolDetailPath } from '../../utils/liquidityPoolRoute.js';
+import { openLiquidityPoolDetail } from '../liquidity/liquidityNavigation.js';
 
 /**
  * Market-swap section: direction picker, token-to-token target search +
@@ -322,10 +322,10 @@ export default function SwapSection({
                     <span className="font-mono">{shortenKey(pool.id || '')}</span>
                     {isValidPoolId(pool.id) && (
                       <a
-                        href={liquidityPoolsPath(pool.id)}
+                        href={liquidityPoolDetailPath(pool.id)}
                         onClick={(event) => {
                           event.preventDefault();
-                          openLiquidityPoolsView(pool.id);
+                          openLiquidityPoolDetail(pool.id);
                         }}
                         className="text-blue-700 underline hover:no-underline dark:text-blue-300"
                       >
