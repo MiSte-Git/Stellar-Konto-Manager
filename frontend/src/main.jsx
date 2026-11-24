@@ -76,8 +76,6 @@ import { consumePendingMainView, consumePendingTradingAsset, consumePendingTrust
 import ListTrustlines from './components/ListTrustlines';
 import ResultDisplay from './components/ResultDisplay';
 import CompareTrustlines from './components/CompareTrustlines';
-import DeleteAllTrustlines from './components/DeleteAllTrustlines';
-import DeleteByIssuer from './components/DeleteByIssuer';
 import ConfirmationModal from './components/ConfirmationModal';
 import './index.css'; // Enthält @tailwind + dein echtes Styling
 import { isForeignScriptError } from './utils/opaqueScriptError.js';
@@ -96,7 +94,7 @@ const InvestedTokensPage = lazy(() => import('./pages/InvestedTokensPage'));
 const SettingsPage       = lazy(() => import('./pages/SettingsPage.jsx'));
 const MultisigCreatePage = lazy(() => import('./pages/MultisigCreatePage.jsx'));
 // Menues, die ein existierendes (geladenes) Konto voraussetzen.
-const ACCOUNT_REQUIRED_MENUS = new Set(['listAll', 'compare', 'deleteAll', 'deleteByIssuer', 'xlmByMemo', 'groupfund', 'payments', 'balance', 'sendPayment', 'muxed', 'multisigEdit']);
+const ACCOUNT_REQUIRED_MENUS = new Set(['listAll', 'compare', 'xlmByMemo', 'groupfund', 'payments', 'balance', 'sendPayment', 'muxed', 'multisigEdit']);
 const MultisigEditPage   = lazy(() => import('./pages/MultisigEditPage.jsx'));
 const BalancePage        = lazy(() => import('./pages/BalancePage.jsx'));
 const WalletHome         = lazy(() => import('./pages/WalletHome.jsx'));
@@ -178,7 +176,6 @@ function Main() {
   const [sourceMuxedAddress, setSourceMuxedAddress] = useState('');
   const [sourceSecret, setSourceSecret] = useState('');
   const [destinationPublicKey, setDestinationPublicKey] = useState('');
-  const [issuerAddress, setIssuerAddress] = useState('');
   // Globaler Header: Wallet-Selector (Komfortvariante)
   const [recentWallets, setRecentWallets] = useState(() => loadRecentWalletsFromStorage());
   
@@ -638,7 +635,7 @@ function Main() {
 
   // Lazy-load trustlines when needed by specific views
   useEffect(() => {
-    const needsTrustlines = ['listAll','compare','deleteAll','deleteByIssuer'].includes(menuSelection);
+    const needsTrustlines = ['listAll','compare'].includes(menuSelection);
     if (!needsTrustlines) return;
     if (!sourcePublicKey) return;
     if (trustlinesOwner === sourcePublicKey && trustlines.length >= 0) {
@@ -680,7 +677,6 @@ function Main() {
     setSelectedTrustlines([]);
     setResults([]);
     setDestinationPublicKey('');
-    setIssuerAddress('');
     setError('', 'all');
     setXlmBalance(null);
   }, [setError]);
@@ -1097,43 +1093,6 @@ function Main() {
           </div>
         )
       )}
-      {menuSelection === 'deleteAll' && !accountGateActive && (
-        <DeleteAllTrustlines
-          key={refreshToken}
-          sourcePublicKey={sourcePublicKey}
-          sourceSecret={sourceSecret}
-          setSourceSecret={setSourceSecret}
-          setShowSecretKey={setShowSecretKey}
-          setTrustlines={setTrustlines}
-          setResults={setResults}
-          setError={setError}
-          backendUrl={BACKEND_URL}
-          setShowConfirm={setShowConfirm}
-          setConfirmAction={setConfirmAction}
-          loadTrustlines={loadTrustlines}
-          setIsLoading={setIsLoading}
-        />
-      )}
-      {menuSelection === 'deleteByIssuer' && !accountGateActive && (
-        <DeleteByIssuer
-          key={refreshToken}
-          issuerAddress={issuerAddress}
-          setIssuerAddress={setIssuerAddress}
-          sourcePublicKey={sourcePublicKey}
-          sourceSecret={sourceSecret}
-          setSourceSecret={setSourceSecret}
-          setShowSecretKey={setShowSecretKey}
-          setTrustlines={setTrustlines}
-          setResults={setResults}
-          setError={setError}
-          setConfirmAction={setConfirmAction}
-          setShowConfirm={setShowConfirm}
-          loadTrustlines={loadTrustlines}
-          backendUrl={BACKEND_URL}
-          isLoading={isLoading}
-          setIsLoading={setIsLoading}
-        />
-      )}
       {menuSelection === 'xlmByMemo' && !accountGateActive && (
         sourcePublicKey ? (
           <XlmByMemoPage
@@ -1264,7 +1223,7 @@ function Main() {
       )}
        
        {menuSelection &&
-       !['listAll','compare','deleteAll','deleteByIssuer','xlmByMemo','groupfund','payments','tradingAssets','liquidityPools','liquidityPool','assetDetail','settings','createAccount','multisigEdit','multisigJobs','balance','sendPayment','receive','feedback','muxed'].includes(menuSelection) && (
+       !['listAll','compare','xlmByMemo','groupfund','payments','tradingAssets','liquidityPools','liquidityPool','assetDetail','settings','createAccount','multisigEdit','multisigJobs','balance','sendPayment','receive','feedback','muxed'].includes(menuSelection) && (
          <div className="p-3 text-sm text-red-600">
            {t('menu:unknown', { value: String(menuSelection) }, 'Unbekannte Menüauswahl')}
          </div>
@@ -1306,7 +1265,7 @@ function Main() {
           setShowSecretKey={setShowSecretKey}
           setIsLoading={setIsLoading}
           setResults={setResults}
-          // Betroffene Trustlines (DeleteByIssuer und CompareTrustlines legen sie vor dem Oeffnen in results ab).
+          // Betroffene Trustlines (CompareTrustlines legt sie vor dem Oeffnen in results ab).
           items={Array.isArray(results) ? results.filter((r) => r && typeof r === 'object' && r.assetCode) : []}
         />
       )}

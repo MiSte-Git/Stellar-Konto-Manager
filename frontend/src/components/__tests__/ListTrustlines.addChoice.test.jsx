@@ -71,6 +71,8 @@ describe('ListTrustlines: Netz kommt von main.jsx', () => {
     window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
     renderList({ network: 'TESTNET' });
     await new Promise((r) => setTimeout(r, 0));
-    expect(serverNetworkCalls).toEqual(['TESTNET']);
+    // Signer laden und die Pool-Pruefung (LP Stufe 3): alle im heruntergereichten Netz
+    expect(serverNetworkCalls.length).toBeGreaterThan(0);
+    expect([...new Set(serverNetworkCalls)]).toEqual(['TESTNET']);
   });
 });

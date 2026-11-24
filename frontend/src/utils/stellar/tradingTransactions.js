@@ -1,5 +1,5 @@
 import { Operation, TransactionBuilder } from '@stellar/stellar-sdk';
-import { toStroops } from './liquidityPools.js';
+import { poolIdFor, toStroops } from './liquidityPools.js';
 
 export function buildChangeTrustTransaction({
   account,
@@ -163,4 +163,33 @@ export function buildLiquidityWithdrawTransaction({
     .addOperation(Operation.liquidityPoolWithdraw({ liquidityPoolId, amount, minAmountA, minAmountB }));
   if (removePoolTrust) builder.addOperation(Operation.changeTrust({ asset: poolAsset, limit: '0' }));
   return builder.setTimeout(timeoutSeconds).build();
+}
+
+/**
+ * Pool-Share-Trustline entfernen (LP Stufe 3): genau eine Operation changeTrust(poolAsset, limit 0).
+ * Nur zulaessig, wenn das Konto diese Trustline hat, ihr Bestand genau 0 ist und poolAsset zu
+ * liquidityPoolId gehoert; sonst wirft der Builder, bevor etwas signiert wird (Shares oder ein
+ * anderer Pool wuerden die Transaktion ohnehin scheitern lassen bzw. das Falsche entfernen).
+ */
+export function buildRemovePoolTrustlineTransaction({
+  account,
+  liquidityPoolId,
+  poolAsset,
+  fee,
+  networkPassphrase,
+  timeoutSeconds = 60,
+}) {
+  const line = (account?.balances || []).find(
+    (b) => b.asset_type === 'liquidity_pool_shares' && b.liquidity_pool_id === liquidityPoolId
+  );
+  if (!line) throw new Error('submitTransaction.failed:liquidity.removeTrustMissing');
+  if (toStroops(line.balance) !== 0n) throw new Error('submitTransaction.failed:liquidity.removeTrustHasShares');
+  const params = poolAsset?.getLiquidityPoolParameters?.();
+  if (!params || poolIdFor(params.assetA, params.assetB) !== liquidityPoolId) {
+    throw new Error('liquidityPools.poolIdMismatch');
+  }
+  return new TransactionBuilder(account, { fee, networkPassphrase })
+    .addOperation(Operation.changeTrust({ asset: poolAsset, limit: '0' }))
+    .setTimeout(timeoutSeconds)
+    .build();
 }

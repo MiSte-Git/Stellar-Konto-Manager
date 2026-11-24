@@ -1,4 +1,5 @@
 import { fromStroops, toStroops } from '../../utils/stellar/liquidityPools.js';
+import { formatAssetLabelWithIssuer } from '../trading/assetSearchUtils.js';
 
 /**
  * Stroops (BigInt) -> lokalisierte Anzeige ohne Float-Umweg: Tausender-
@@ -87,4 +88,9 @@ export function parseAmountInput(value) {
   const str = String(value ?? '').trim().replace(',', '.');
   if (!AMOUNT_INPUT_RE.test(str)) return null;
   return toStroops(str);
+}
+
+/** Paar eines Pools in kanonischer Reihenfolge, Assets mit Issuer (gekuerzt). */
+export function poolPairLabel(pool) {
+  return `${formatAssetLabelWithIssuer(pool.assetA)} / ${formatAssetLabelWithIssuer(pool.assetB)}`;
 }

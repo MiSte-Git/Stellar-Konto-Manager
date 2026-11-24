@@ -93,6 +93,7 @@ function trade(ageMs, inSide, amount) {
   };
 }
 
+const shares0 = () => ({ balances: [{ asset_type: 'liquidity_pool_shares', liquidity_pool_id: POOL_ID, balance: '0.0000000' }] });
 const notFoundError = () => Object.assign(new Error('Not Found'), { response: { status: 404 } });
 
 function renderAt(path, props) {
@@ -269,8 +270,18 @@ describe('LiquidityPoolDetailPage', () => {
     view.unmount();
 
     hoisted.accountCall.mockResolvedValue({ balances: [{ asset_type: 'native', balance: '10' }] });
-    renderAt(`/trading/pools/${POOL_ID}`, { publicKey: PK });
+    const view2 = renderAt(`/trading/pools/${POOL_ID}`, { publicKey: PK });
     expect(await screen.findByText('Dein Konto hat keine Anteile an diesem Pool.')).toBeInTheDocument();
+    view2.unmount();
+
+    // 0 Shares (Trustline besteht noch): Pool-Trustline entfernen statt Abheben (LP Stufe 3)
+    hoisted.accountCall.mockResolvedValue(shares0());
+    renderAt(`/trading/pools/${POOL_ID}`, { publicKey: PK });
+    const own = await screen.findByTestId('pool-view-own');
+    await waitFor(() => expect(within(own).getByRole('button', { name: 'Pool-Trustline entfernen' })).toBeInTheDocument());
+    expect(within(own).queryByRole('button', { name: 'Abheben' })).toBeNull();
+    fireEvent.click(within(own).getByRole('button', { name: 'Pool-Trustline entfernen' }));
+    expect(await screen.findByTestId('remove-trust-dialog')).toBeInTheDocument();
   });
 
   it('Aktualisieren laedt die Trades neu, wenn der Stand aelter als eine Minute ist (PV-7)', async () => {

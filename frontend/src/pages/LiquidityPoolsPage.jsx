@@ -87,6 +87,7 @@ export default function LiquidityPoolsPage({ publicKey = '', notFound = false, a
         network={network}
         onShowDetails={openPoolView}
         onWithdraw={host.openWithdraw}
+        onRemoveTrust={host.openRemoveTrust}
         refreshToken={host.refreshToken}
       />
       <PoolFinder

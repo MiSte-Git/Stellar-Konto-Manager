@@ -1,4 +1,5 @@
 import { resolveFeePerOp } from './fees.js';
+import { loadPoolTrustlineUsage, trustlineAssetKey } from './poolTrustlineUsage.js';
 import { NETWORKS, horizonUrlFor, normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../../config/networks.js';
 import { apiUrl } from '../apiBase.js';
 import { isFlowNetworkCurrent, NETWORK_CHANGED_CODE } from '../globalNetwork.js';
@@ -570,6 +571,7 @@ export async function deleteTrustlinesInChunks({
   accountPublicKey,
   network, // Netz des Ablaufs; ohne Angabe einmal zu Beginn das gespeicherte
   server: serverOverride, // optional: Server desselben Netzes (Aufrufer, Tests)
+  onSkippedBound, // optional: (trustlines) => void, ausgelassen, weil an einen Pool gebunden (LP Stufe 3)
 }) {
   const signerList = Array.isArray(signerKeypairs) ? signerKeypairs : [signerKeypairs];
   const primary = signerList[0];
@@ -581,12 +583,25 @@ export async function deleteTrustlinesInChunks({
   const server = serverOverride || getHorizonServerForNetwork(net);
   const chunks = chunkArray(trustlines, 100);
   const allDeleted = [];
+  const skippedBound = [];
   let processed = 0;
+  // Pool-Nutzung frisch laden; ein Ladefehler bekommt einen festen Text (Review TP-3), nichts wird gesendet.
+  const loadBound = async () => {
+    try {
+      return (await loadPoolTrustlineUsage(server, targetAccount)).bound;
+    } catch (cause) {
+      throw Object.assign(new Error('trustline:pool.deleteBlocked'), { code: 'pool_usage_unavailable', cause });
+    }
+  };
 
   // Bricht der Ablauf nach einem oder mehreren gesendeten Bloecken ab (Netzwechsel, Fehler),
   // gehen die schon geloeschten Trustlines nicht im Throw verloren: err.deleted / err.total.
   try {
   let liveTrustlines = await loadTrustlines(targetAccount, server); // initial einmal
+  // An eine Pool-Share-Trustline gebundene Asset-Trustlines (LP Stufe 3): nie mitsenden, sonst
+  // scheitert der ganze Block an op_cannot_delete. Vor jedem Block neu geladen (eine Pool-Trustline
+  // kann inzwischen entstanden sein); laesst sich das nicht laden, wirft es (fail-closed, nichts gesendet).
+  let bound = await loadBound();
   for (let idx = 0; idx < chunks.length; idx++) {
     const chunk = chunks[idx];
 
@@ -594,8 +609,15 @@ export async function deleteTrustlinesInChunks({
     if (idx === 0 || (validateLiveEvery > 0 && idx % validateLiveEvery === 0)) {
       liveTrustlines = await loadTrustlines(targetAccount, server);
     }
+    if (idx > 0) bound = await loadBound();
 
+    const boundInChunk = chunk.filter((tl) => bound.has(trustlineAssetKey(tl.assetCode, tl.assetIssuer)));
+    if (boundInChunk.length) {
+      skippedBound.push(...boundInChunk);
+      onSkippedBound?.(boundInChunk);
+    }
     const stillValid = chunk.filter(tl =>
+      !bound.has(trustlineAssetKey(tl.assetCode, tl.assetIssuer)) &&
       liveTrustlines.some(existing =>
         existing.assetCode === tl.assetCode &&
         existing.assetIssuer === tl.assetIssuer &&
@@ -650,9 +672,14 @@ export async function deleteTrustlinesInChunks({
       err.deleted = [...allDeleted];
       err.total = trustlines.length;
     }
+    if (skippedBound.length && err && typeof err === 'object') err.skippedBound = [...skippedBound];
     throw err;
   }
 
+  if (allDeleted.length === 0 && skippedBound.length) {
+    // Alles Gewaehlte ist inzwischen an einen Pool gebunden: dieser Grund, nicht "nicht gefunden" (Review TP-1).
+    throw Object.assign(new Error('trustline:pool.boundNow'), { code: 'pool_bound', skippedBound: [...skippedBound] });
+  }
   if (allDeleted.length === 0) {
     if (import.meta.env.MODE !== 'production') {
       try { console.error('[Trustline delete] no matching balance on account', targetAccount, { trustlines }); } catch { /* noop */ }

@@ -167,6 +167,12 @@ describe('LiquidityPoolsPage', () => {
     expect(rows[0]).toHaveTextContent(`Gegenwert USDC50,0 USDC:${USDC_ISSUER.slice(0, 8)}...${USDC_ISSUER.slice(-8)}`);
     expect(rows[0]).not.toHaveTextContent('Bestand 0');
     expect(rows[1]).toHaveTextContent('Trustline ohne Pool Shares (Bestand 0)');
+    // LP Stufe 3: bei 0 Shares Pool-Trustline entfernen statt Abheben
+    expect(within(rows[1]).getByRole('button', { name: 'Pool-Trustline entfernen' })).toBeInTheDocument();
+    expect(within(rows[1]).queryByRole('button', { name: 'Abheben' })).toBeNull();
+    expect(within(rows[0]).queryByRole('button', { name: 'Pool-Trustline entfernen' })).toBeNull();
+    fireEvent.click(within(rows[1]).getByRole('button', { name: 'Pool-Trustline entfernen' }));
+    expect(await screen.findByTestId('remove-trust-dialog')).toBeInTheDocument();
   });
 
   it('verwirft die Antwort eines alten Kontos nach einem Kontowechsel', async () => {

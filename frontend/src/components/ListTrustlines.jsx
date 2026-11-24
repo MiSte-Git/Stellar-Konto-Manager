@@ -28,6 +28,11 @@ import { getLockEpoch, rememberAfterSuccess } from '../utils/sessionSecrets.js';
 import { getRequiredThreshold } from '../utils/getRequiredThreshold.js';
 import { getHorizonServerForNetwork } from '../utils/stellar/stellarUtils.js';
 import AddTrustlineModal from './AddTrustlineModal.jsx';
+import usePoolTrustlineUsage from './liquidity/hooks/usePoolTrustlineUsage.js';
+import PoolTrustlinesPanel from './liquidity/PoolTrustlinesPanel.jsx';
+import PoolLink from './liquidity/PoolLink.jsx';
+import { poolPairLabel } from './liquidity/formatPoolAmount.js';
+import { loadPoolTrustlineUsage, trustlineAssetKey } from '../utils/stellar/poolTrustlineUsage.js';
 import { consumePendingTrustlineAsset } from '../utils/appNavigation.js';
 import { TransactionBuilder, Operation, Asset } from '@stellar/stellar-sdk';
 import MultisigPrepareDialog from './MultisigPrepareDialog.jsx';
@@ -137,6 +142,13 @@ function ListTrustlines({
   }, [deleteProgress, isProcessing]);
   const [delElapsedMs, setDelElapsedMs] = useState(0);
   const delStartedAtRef = useRef(0);
+  // LP Stufe 3: an eine Pool-Share-Trustline gebundene Asset-Trustlines (sichtbar, nicht waehlbar).
+  // Nur bei 'ready' ist das bekannt; sonst wird keine Asset-Trustline zum Loeschen angeboten.
+  const [usageToken, setUsageToken] = useState(0);
+  const poolUsage = usePoolTrustlineUsage(publicKey, viewNetwork, usageToken);
+  const usageReady = poolUsage.status === 'ready';
+  const boundPoolsOf = (tl) => (usageReady ? poolUsage.bound.get(trustlineAssetKey(tl.assetCode, tl.assetIssuer)) || null : null);
+  const isBound = (tl) => !!boundPoolsOf(tl);
 
   // Aus dem Einzahlen-Dialog der Liquidity Pools: Dialog mit Asset vorausgefuellt oeffnen.
   useEffect(() => {
@@ -179,6 +191,7 @@ function ListTrustlines({
     // Mit dem Netz der Ansicht, nicht ueber den Default-Pfad (gespeichertes Netz)
     const refreshed = await loadTrustlines(publicKey, getHorizonServerForNetwork(viewNetwork), { includeOps: true, ttlMs: 0 });
     setTrustlines(refreshed);
+    setUsageToken((v) => v + 1);
   };
   const sameTrustline = (a, b) => a.assetCode === b.assetCode && a.assetIssuer === b.assetIssuer;
 
@@ -312,11 +325,29 @@ function ListTrustlines({
       const net = viewNetwork;
       const server = getHorizonServerForNetwork(net);
       // Laden mit Zeitlimit: haengt Horizon, waere der Dialog sonst dauerhaft gesperrt.
-      const { account, fee } = await runWithLoadTimeout(async () => ({
-        account: await server.loadAccount(publicKey),
-        // Multisig-Job: wird erst spaeter eingereicht
-        fee: await resolveFeePerOp(server, { deferred: true }),
-      }), null, LOAD_IN_LOCK_TIMEOUT_MS);
+      const { account, fee, liveUsage } = await runWithLoadTimeout(async () => {
+        // Loeschen: frisch pruefen, ob eine gewaehlte Trustline inzwischen an einen Pool gebunden ist; das
+        // dabei frisch geladene Konto dient auch als Quelle (ein Laden statt zwei, Review TP-5f).
+        let usage = null;
+        if (!isAdd) {
+          try {
+            usage = await loadPoolTrustlineUsage(server, publicKey);
+          } catch (cause) {
+            throw Object.assign(new Error('trustline:pool.deleteBlocked'), { code: 'pool_usage_unavailable', cause });
+          }
+        }
+        return {
+          account: usage ? usage.account : await server.loadAccount(publicKey),
+          // Multisig-Job: wird erst spaeter eingereicht
+          fee: await resolveFeePerOp(server, { deferred: true }),
+          liveUsage: usage,
+        };
+      }, null, LOAD_IN_LOCK_TIMEOUT_MS);
+      if (!isAdd && deletableOverview.some((tl) => liveUsage.bound.has(trustlineAssetKey(tl.assetCode, tl.assetIssuer)))) {
+        setUsageToken((v) => v + 1);
+        setErrorMessage(t('trustline:pool.boundChanged'));
+        return;
+      }
       const txb = new TransactionBuilder(account, {
         fee,
         networkPassphrase: passphraseFor(net),
@@ -402,7 +433,8 @@ function ListTrustlines({
       setShowAddChoice(false);
       if (isAdd) { setPendingAdd(null); setPendingAction(null); }
     } catch (e) {
-      setErrorMessage(formatErrorForUi(t, e));
+      // Pool-Nutzung nicht ladbar: fester Text statt roher Schluessel (Review TP-3), kein Job.
+      setErrorMessage(e?.code === 'pool_usage_unavailable' ? t('trustline:pool.deleteBlocked') : formatErrorForUi(t, e));
     }
   };
 
@@ -437,13 +469,15 @@ function ListTrustlines({
         if (current < required) throw new Error('submitTransaction.failed:' + 'multisig.insufficientWeight');
       }
 
-      // 🔍 Nur Trustlines ohne Guthaben weiterverarbeiten
+      // 🔍 Nur Trustlines ohne Guthaben und ohne Pool-Bindung weiterverarbeiten (Pool-Nutzung muss
+      // bekannt sein; deleteTrustlinesInChunks prueft sie vor jedem Block noch einmal frisch).
+      if (!usageReady) throw new Error('trustline:pool.notChecked');
       const deletableTrustlines = selectedTrustlines.filter(
-        (tl) => parseFloat(tl.assetBalance) === 0
+        (tl) => parseFloat(tl.assetBalance) === 0 && !isBound(tl)
       );
 
       // 💬 Hinweis anzeigen, wenn Trustlines übersprungen werden
-      const skippedCount = selectedTrustlines.length - deletableTrustlines.length;
+      const skippedCount = selectedTrustlines.filter((tl) => parseFloat(tl.assetBalance) !== 0).length;
       if (skippedCount > 0) {
         setInfoMessage(t('common:trustlines.skippedDueToBalance', { count: skippedCount }));
       }
@@ -486,7 +520,9 @@ function ListTrustlines({
       // Fortschrittsanzeige vorbereiten
       setDeleteProgress({ current: 0, total: stillValid.length });
 
-      // Trustlines wirklich löschen via Horizon
+      // Trustlines wirklich löschen via Horizon. Inzwischen an einen Pool gebundene laesst die Funktion aus
+      // und meldet sie (Review TP-1).
+      const skippedBound = [];
       const deleted = await deleteTrustlinesInChunks({
         signerKeypairs,
         trustlines: deletableTrustlines,
@@ -494,6 +530,7 @@ function ListTrustlines({
         accountPublicKey: publicKey,
         network: viewNetwork,
         server: getHorizonServerForNetwork(viewNetwork),
+        onSkippedBound: (list) => skippedBound.push(...list),
       });
       // Gesendet: Keys merken, wenn der Haken gesetzt war (scheitert das Merken, bleibt das Loeschen gueltig).
       if (await rememberAfterSuccess(publicKey, collected, remember, viewNetwork, lockEpoch) === 'insecure') {
@@ -501,12 +538,12 @@ function ListTrustlines({
       }
       await reloadTrustlinesForCurrentAccount();
 
-      // Erfolgsmeldung anzeigen
-      const count = Math.max(1,
-        Number(deleted?.length || 0),
-        Number(deletableTrustlines.length || 0)
-      );
-      setStatusMessages([t('trustline:deleted.success', { count })]);
+      // Erfolgsmeldung: die tatsaechlich geloeschten, dazu die ausgelassenen gebundenen (Review TP-1).
+      const count = Number(deleted?.length || 0);
+      setStatusMessages([
+        t('trustline:deleted.success', { count }),
+        skippedBound.length ? t('trustline:pool.boundSkippedLive', { count: skippedBound.length }) : '',
+      ].filter(Boolean));
       setResults([]);
 
       // UI zurücksetzen
@@ -527,6 +564,20 @@ function ListTrustlines({
 
       console.error('[ERROR]', formatted);
 
+      // Horizon liefert die Ergebniscodes in response.data.extras.result_codes, nicht in der Meldung.
+      const opCodes = err?.response?.data?.extras?.result_codes?.operations;
+      const cannotDelete = (Array.isArray(opCodes) && opCodes.includes('op_cannot_delete'))
+        || detail.includes('op_cannot_delete') || rawMsg.includes('op_cannot_delete');
+      // Feste Texte statt roher Schluessel oder Codes (Review TP-1, TP-3, TP-5d)
+      let errorText = formatted;
+      if (cannotDelete) errorText = t('trustline:pool.cannotDelete');
+      else if (err?.code === 'pool_bound') errorText = t('trustline:pool.boundNow');
+      else if (err?.code === 'pool_usage_unavailable' || rawMsg === 'trustline:pool.notChecked') errorText = t(rawMsg === 'trustline:pool.notChecked' ? 'trustline:pool.notChecked' : 'trustline:pool.deleteBlocked');
+      const skippedBoundText = Array.isArray(err?.skippedBound) && err.skippedBound.length
+        ? t('trustline:pool.boundSkippedLive', { count: err.skippedBound.length })
+        : '';
+      if (cannotDelete || err?.code === 'pool_bound' || err?.code === 'pool_usage_unavailable' || skippedBoundText) setUsageToken((v) => v + 1);
+
       // Teilerfolg (z. B. Netzwechsel nach dem ersten Block): Geloeschte aus Liste und
       // Auswahl entfernen und anzeigen, wie viele erledigt und wie viele offen sind.
       const partialDeleted = Array.isArray(err?.deleted) ? err.deleted : [];
@@ -537,8 +588,8 @@ function ListTrustlines({
         setSelectedTrustlines((prev) => prev.filter((tl) => !isDeleted(tl)));
         setDeleteProgress?.(null);
         const partialText = t('trustline:deleted.partial', { done: partialDeleted.length, total, open: Math.max(0, total - partialDeleted.length) });
-        setModalError(`${partialText} ${formatted}`);
-        setStatusMessages([partialText, formatted]);
+        setModalError([partialText, errorText, skippedBoundText].filter(Boolean).join(' '));
+        setStatusMessages([partialText, errorText, skippedBoundText].filter(Boolean));
         setResults([]);
         // Gleiches Netz: zusaetzlich frisch laden. Nach einem Netzwechsel nicht, die Liste
         // des neuen Netzes laedt main.jsx selbst.
@@ -552,9 +603,15 @@ function ListTrustlines({
         setModalError(translatedOriginal);
         alert(translatedOriginal);
       } else {
-        setModalError(formatted);
+        setModalError(errorText);
       }
 
+      if (errorText !== formatted) {
+        // Pool-Bindung, nicht ladbare Pool-Nutzung oder op_cannot_delete: fester Hinweis, nichts weiter.
+        setStatusMessages([errorText]);
+        setResults([]);
+        return;
+      }
       if (
         detail.includes('op_invalid_limit') ||
         detail.includes('op_has_balance') ||
@@ -621,10 +678,13 @@ function ListTrustlines({
     setOverviewSort({ column, direction });
   };
 
-  // Nur Trustlines ohne Guthaben anzeigen
-  const deletableOverview = selectedTrustlines.filter(
-    (tl) => parseFloat(tl.assetBalance) === 0
-  );
+  // Nur Trustlines ohne Guthaben und ohne Pool-Bindung anzeigen; ohne bekannte Pool-Nutzung keine.
+  const deletableOverview = usageReady
+    ? selectedTrustlines.filter((tl) => parseFloat(tl.assetBalance) === 0 && !isBound(tl))
+    : [];
+  const boundSelectedCount = selectedTrustlines.filter((tl) => parseFloat(tl.assetBalance) === 0 && isBound(tl)).length;
+  // Fuer Alle waehlen: gebundene nie, ohne bekannte Pool-Nutzung gar keine.
+  const selectablePaginated = usageReady ? paginated.filter((tl) => !isBound(tl)) : [];
 
   const sortedOverview = [...deletableOverview].sort((a, b) => {
     const isAsc = overviewSort.direction === 'asc' ? 1 : -1;
@@ -691,6 +751,7 @@ function ListTrustlines({
             <div className="ml-2">
               <button
                 onClick={() => { setPendingAction('delete'); setShowOverviewModal(true); }}
+                disabled={!usageReady || deletableOverview.length === 0}
                 className="ml-4 px-4 py-1 bg-red-600 text-white rounded-sm hover:bg-red-700"
               >
                 {t('trustline:delete')}
@@ -711,16 +772,29 @@ function ListTrustlines({
       <p className="text-sm text-gray-600 dark:text-gray-300 mb-2">
         {t('trustline:onlyZeroBalanceInfo')}
       </p>
+      {poolUsage.status === 'loading' && (
+        <p className="mb-2 text-sm text-gray-600 dark:text-gray-300" data-testid="pool-usage-loading">{t('trustline:pool.checking')}</p>
+      )}
+      {poolUsage.status === 'error' && (
+        <p className="mb-2 text-sm text-red-700 dark:text-red-300" role="alert">{t('trustline:pool.deleteBlocked')}</p>
+      )}
+      <PoolTrustlinesPanel
+        publicKey={publicKey}
+        network={viewNetwork}
+        usage={poolUsage}
+        onChanged={() => { reloadTrustlinesForCurrentAccount().catch(() => setUsageToken((v) => v + 1)); }}
+      />
       <table className="min-w-full divide-y divide-gray-200 dark:divide-gray-700">
         <thead>
           <tr>
             <th className="px-4 py-2 text-left">
               <input
                 type="checkbox"
-                checked={areAllSelected(paginated, selectedTrustlines)}
+                checked={selectablePaginated.length > 0 && areAllSelected(selectablePaginated, selectedTrustlines)}
+                disabled={!usageReady || selectablePaginated.length === 0}
                 onChange={(e) => {
                   e.stopPropagation();
-                  onToggleAll(paginated);
+                  onToggleAll(selectablePaginated);
                   // UX: Nach "Alle" automatisch Guthaben-Sortierung und nur Guthaben=0 anzeigen
                   onSort('assetBalance');
                   onFilterChange('zeroOnly', true);
@@ -754,8 +828,10 @@ function ListTrustlines({
           </tr>
         </thead>
         <tbody>
-          {paginated.map((tl) => (
-            <tr key={`${tl.assetCode}__${tl.assetIssuer}`} className="border-b border-gray-200 dark:border-gray-700">
+          {paginated.map((tl) => {
+            const boundPools = boundPoolsOf(tl);
+            return (
+            <tr key={`${tl.assetCode}__${tl.assetIssuer}`} className="border-b border-gray-200 dark:border-gray-700" data-testid={boundPools ? 'trustline-row-bound' : undefined}>
               <td className="px-4 py-2 text-center align-middle">
                 <input
                   type="checkbox"
@@ -763,23 +839,39 @@ function ListTrustlines({
                   onClick={(e) => e.stopPropagation()}
                   onChange={(e) => {
                     e.stopPropagation();
+                    if (boundPools) return;
                     if (parseFloat(tl.assetBalance) !== 0) {
                       alert(t('trustline:nonZeroBalance'));
                       return;
                     }
                     setSelectedTrustlines(prev => toggleTrustlineSelection(tl, prev));
                   }}
-                  disabled={false}
-                  className={parseFloat(tl.assetBalance) !== 0 ? 'opacity-50' : ''}
-                  title={parseFloat(tl.assetBalance) !== 0 ? t('trustline:nonZeroBalance') : ''}
+                  disabled={!!boundPools}
+                  aria-label={boundPools ? t('trustline:pool.boundCheckbox', { code: tl.assetCode }) : undefined}
+                  className={parseFloat(tl.assetBalance) !== 0 || boundPools ? 'opacity-50' : ''}
+                  title={boundPools ? t('trustline:pool.boundTitle') : (parseFloat(tl.assetBalance) !== 0 ? t('trustline:nonZeroBalance') : '')}
                 />
               </td>
-              <td className="px-4 py-2">{tl.assetCode}</td>
+              <td className="px-4 py-2">
+                {tl.assetCode}
+                {boundPools && (
+                  <div className="mt-1 text-xs text-gray-600 dark:text-gray-300" data-testid="trustline-bound-hint">
+                    {t('trustline:pool.boundTo')}{' '}
+                    {boundPools.map((entry, i) => (
+                      <React.Fragment key={entry.poolId}>
+                        {i > 0 && ', '}
+                        <PoolLink poolId={entry.poolId}>{t('trustline:pool.pair', { pair: poolPairLabel(entry.pool) })}</PoolLink>
+                      </React.Fragment>
+                    ))}
+                  </div>
+                )}
+              </td>
               <td className="px-4 py-2">{balanceFmt.format(Number(tl.assetBalance || 0))}</td>
               <td className="px-4 py-2">{tl.assetIssuer}</td>
               <td className="px-4 py-2">{formatLocalDateTime(tl.createdAt) || t('errors:asset.creationDateUnknown', 'Unknown creation date')}</td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
       
@@ -787,6 +879,7 @@ function ListTrustlines({
         <div className="mt-4 flex justify-center">
           <button
             onClick={() => { setPendingAction('delete'); setShowOverviewModal(true); }}
+            disabled={!usageReady || deletableOverview.length === 0}
             className="px-4 py-2 bg-red-600 text-white rounded-sm hover:bg-red-700"
           >
             {t('trustline:delete')}
@@ -794,11 +887,16 @@ function ListTrustlines({
         </div>
       )}
 
-      {selectedTrustlines.length !== deletableOverview.length && (
+      {usageReady && selectedTrustlines.length - deletableOverview.length - boundSelectedCount > 0 && (
         <p className="mb-2 text-sm text-yellow-600 dark:text-yellow-400">
           {t('common:trustlines.skippedDueToBalance', {
-            count: selectedTrustlines.length - deletableOverview.length,
+            count: selectedTrustlines.length - deletableOverview.length - boundSelectedCount,
           })}
+        </p>
+      )}
+      {boundSelectedCount > 0 && (
+        <p className="mb-2 text-sm text-yellow-600 dark:text-yellow-400" data-testid="trustline-bound-skipped">
+          {t('trustline:pool.boundSkipped', { count: boundSelectedCount })}
         </p>
       )}
 
@@ -861,9 +959,14 @@ function ListTrustlines({
               <p className="text-sm text-red-700 dark:text-red-300 mb-3">
                 {t('common:trustlines.deleteConfirm', 'Ausgewählte Trustlines löschen?')}
               </p>
+              {!usageReady && (
+                <p className="mb-3 text-sm text-gray-600 dark:text-gray-300" data-testid="overview-pool-checking">
+                  {t(poolUsage.status === 'error' ? 'trustline:pool.deleteBlocked' : 'trustline:pool.checking')}
+                </p>
+              )}
               <SignModeChoice
                 t={t}
-                busy={prepareBusy}
+                busy={prepareBusy || !usageReady || deletableOverview.length === 0}
                 onDirect={() => {
                   setShowOverviewModal(false);
                   setPendingAction('delete');

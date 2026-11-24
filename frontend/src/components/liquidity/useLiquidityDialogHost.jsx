@@ -2,13 +2,14 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DepositDialog from './DepositDialog.jsx';
 import WithdrawDialog from './WithdrawDialog.jsx';
+import RemovePoolTrustDialog from './RemovePoolTrustDialog.jsx';
 import BackgroundResultNote from './BackgroundResultNote.jsx';
 import AccountSendGuardNotice from '../wallet/AccountSendGuardNotice.jsx';
 import { useAccountSendBlock } from '../../utils/submitGuard/useAccountSendBlock.js';
 import { useNavigationGuard } from '../../utils/navigationGuard.js';
 
 /**
- * Gemeinsamer Rahmen fuer Einzahlen und Abheben auf der Liste (/trading/pools) und in der
+ * Gemeinsamer Rahmen fuer Einzahlen, Abheben und Pool-Trustline entfernen auf der Liste (/trading/pools) und in der
  * Pool-Ansicht (/trading/pools/<id>): offener Dialog, Sendeschutz des Kontos mit Hinweiskasten
  * und das Ergebnis eines Submits, dessen Dialog schon abgebaut war.
  *
@@ -22,7 +23,7 @@ import { useNavigationGuard } from '../../utils/navigationGuard.js';
  */
 export default function useLiquidityDialogHost({ publicKey, network, hasAccount, onDone, resetKey = '' }) {
   const { t } = useTranslation(['liquidity']);
-  // Offener Dialog: { type: 'deposit'|'withdraw', poolId, firstAsset }
+  // Offener Dialog: { type: 'deposit'|'withdraw'|'removeTrust', poolId, firstAsset }
   const [dialog, setDialog] = useState(null);
   const [refreshToken, setRefreshToken] = useState(0);
   // Ergebnis eines Submits, dessen Dialog schon abgebaut war: { type, hash?, message?, network, publicKey }
@@ -53,6 +54,7 @@ export default function useLiquidityDialogHost({ publicKey, network, hasAccount,
 
   const openDeposit = useCallback((poolId, firstAsset) => setDialog({ type: 'deposit', poolId, firstAsset }), []);
   const openWithdraw = useCallback((poolId) => setDialog({ type: 'withdraw', poolId }), []);
+  const openRemoveTrust = useCallback((poolId) => setDialog({ type: 'removeTrust', poolId }), []);
 
   const handleDone = (poolId) => {
     setRefreshToken((v) => v + 1);
@@ -97,8 +99,20 @@ export default function useLiquidityDialogHost({ publicKey, network, hasAccount,
           sendGuard={sendGuard}
         />
       )}
+      {dialog?.type === 'removeTrust' && hasAccount && (
+        <RemovePoolTrustDialog
+          poolId={dialog.poolId}
+          publicKey={publicKey}
+          network={network}
+          onClose={closeDialog}
+          onDone={() => handleDone(dialog.poolId)}
+          onBackgroundResult={handleBackgroundResult}
+          onBusyChange={setBusy}
+          sendGuard={sendGuard}
+        />
+      )}
     </>
   );
 
-  return { openDeposit, openWithdraw, refreshToken, notice, background, dialogs };
+  return { openDeposit, openWithdraw, openRemoveTrust, refreshToken, notice, background, dialogs, open: !!dialog };
 }

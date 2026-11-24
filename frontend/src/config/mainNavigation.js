@@ -92,7 +92,7 @@ export const SIDEBAR_SECTIONS = [
     titleFallback: 'Handel',
     items: [
       { id: 'tradingAssets', kind: 'main', labelKey: 'menu:swap', icon: 'swap', glossaryTerm: 'tokenTrading' },
-      { id: 'liquidityPools', kind: 'main', labelKey: 'liquidity:menu', fallback: 'Liquidity Pools', icon: 'droplet' },
+      { id: 'liquidityPools', kind: 'main', labelKey: 'liquidity:menu', fallback: 'Liquidity Pools', icon: 'droplet', activeFor: ['liquidityPools', 'liquidityPool'] },
     ],
   },
   {
@@ -110,7 +110,7 @@ export const SIDEBAR_SECTIONS = [
     titleKey: 'menu:sections.trustlines',
     titleFallback: 'Trustlines',
     items: [
-      { id: 'listAll', kind: 'main', labelKey: 'menu:listAll', icon: 'list', glossaryTerm: 'trustline', activeFor: ['listAll', 'deleteAll', 'deleteByIssuer'] },
+      { id: 'listAll', kind: 'main', labelKey: 'menu:listAll', icon: 'list', glossaryTerm: 'trustline', activeFor: ['listAll'] },
       { id: 'compare', kind: 'main', labelKey: 'menu:compareTrustlines', icon: 'compare', glossaryTerm: 'trustline' },
     ],
   },

@@ -5,6 +5,7 @@ import {
   availableXlmStroops,
   checkDepositPreconditions,
   checkWithdrawPreconditions,
+  checkRemovePoolTrustPreconditions,
   minimumReserveStroops,
   sameAssetSet,
 } from '../liquidityChecks.js';
@@ -183,5 +184,24 @@ describe('sameAssetSet (#17)', () => {
     expect(sameAssetSet([usd], [usdOther])).toBe(false);
     expect(sameAssetSet([usd], [usd, eur])).toBe(false);
     expect(sameAssetSet([Asset.native()], [usd])).toBe(false);
+  });
+});
+
+describe('checkRemovePoolTrustPreconditions (LP Stufe 3)', () => {
+  const poolLine = (balance) => ({ asset_type: 'liquidity_pool_shares', liquidity_pool_id: POOL_ID, balance });
+
+  it('ist ohne Probleme bei 0 Shares und genug XLM fuer die Fee', () => {
+    const r = checkRemovePoolTrustPreconditions({ account: account({ subentries: 2, lines: [poolLine('0.0000000')] }), poolId: POOL_ID, feePerOp: 100 });
+    expect(r).toMatchObject({ problems: [], shareBalance: 0n, feeStroops: 100n });
+  });
+
+  it('meldet Shares, fehlende Trustline und fehlende Fee', () => {
+    expect(checkRemovePoolTrustPreconditions({ account: account({ lines: [poolLine('0.0000001')] }), poolId: POOL_ID, feePerOp: 100 }).problems)
+      .toEqual([{ code: 'hasShares' }]);
+    expect(checkRemovePoolTrustPreconditions({ account: account(), poolId: POOL_ID, feePerOp: 100 }).problems)
+      .toEqual([{ code: 'noPoolTrust' }]);
+    // 2 + 2 Subentries = 2 XLM Reserve, 2 XLM Guthaben: die Fee fehlt
+    expect(checkRemovePoolTrustPreconditions({ account: account({ xlmBalance: '2', subentries: 2, lines: [poolLine('0')] }), poolId: POOL_ID, feePerOp: 100 }).problems)
+      .toEqual([{ code: 'insufficientXlmFee' }]);
   });
 });

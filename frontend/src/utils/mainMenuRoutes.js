@@ -27,7 +27,7 @@ export const MANAGED_MENU_SELECTIONS = ['settings', 'tradingAssets', 'liquidityP
 // Netzwechsel fuehrt von dort zur Wallet-Startseite (Entscheidung 13.11.). Zahlung senden,
 // Sammelzahlung und die uebrigen Seiten behalten Ansicht und Eingaben wie bisher.
 export const HOME_ON_ACCOUNT_CHANGE = Object.freeze([
-  'tradingAssets', 'assetDetail', 'liquidityPools', 'liquidityPool', 'balance', 'listAll', 'compare', 'deleteAll', 'deleteByIssuer',
+  'tradingAssets', 'assetDetail', 'liquidityPools', 'liquidityPool', 'balance', 'listAll', 'compare',
 ]);
 
 export function readMenuStateFromUrl() {

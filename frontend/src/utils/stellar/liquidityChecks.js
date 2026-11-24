@@ -170,3 +170,19 @@ export function checkWithdrawPreconditions({ account, pool, poolId, shares, amou
   if (availableXlmStroops(account, { feeStroops, baseReserve }) < 0n) problems.push({ code: 'insufficientXlmFee' });
   return { shareBalance, feeStroops, problems };
 }
+
+/**
+ * Prueft das Entfernen einer Pool-Share-Trustline (LP Stufe 3): Trustline vorhanden, Bestand genau 0,
+ * genug XLM fuer die Fee. Die Reserve sinkt dadurch (eine Pool-Trustline zaehlt als 2 Subentries).
+ * Ergebnis: { shareBalance, feeStroops, problems: [{ code: 'noPoolTrust'|'hasShares'|'insufficientXlmFee' }] }.
+ */
+export function checkRemovePoolTrustPreconditions({ account, poolId, feePerOp, baseReserve = BASE_RESERVE_STROOPS }) {
+  const problems = [];
+  const shareLine = findPoolShareLine(account, poolId);
+  const shareBalance = big(shareLine?.balance);
+  if (!shareLine) problems.push({ code: 'noPoolTrust' });
+  else if (shareBalance !== 0n) problems.push({ code: 'hasShares' });
+  const feeStroops = BigInt(Math.max(0, Math.trunc(Number(feePerOp) || 0)));
+  if (availableXlmStroops(account, { feeStroops, baseReserve }) < 0n) problems.push({ code: 'insufficientXlmFee' });
+  return { shareBalance, feeStroops, problems };
+}

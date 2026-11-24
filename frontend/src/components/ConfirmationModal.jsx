@@ -1,5 +1,5 @@
 // src/components/ConfirmationModal.jsx
-// Bestaetigung vor dem Loeschen von Trustlines (DeleteByIssuer, CompareTrustlines). Rahmen aus ui/DialogShell.jsx.
+// Bestaetigung vor dem Loeschen von Trustlines (CompareTrustlines). Rahmen aus ui/DialogShell.jsx.
 // Loescht: Fokus auf Abbrechen, Hauptaktion rot. Waehrend die Aktion laeuft, schliessen X, Escape und Abbrechen nicht,
 // sondern zeigen den Hinweis des Rahmens (vorher konnte Abbrechen den Dialog schliessen, waehrend das Loeschen
 // weiterlief).

@@ -8,8 +8,6 @@ describe('requiresGAccount', () => {
       'sendPayment',
       'listAll',
       'compare',
-      'deleteAll',
-      'deleteByIssuer',
       'multisigEdit',
       'multisigJobs',
       'createAccount',

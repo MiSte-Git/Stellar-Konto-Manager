@@ -9,7 +9,7 @@ import { FactRow } from './LiquidityDialogShell.jsx';
 
 const NOTICE = 'rounded-sm border px-3 py-2 text-xs';
 
-function PositionRow({ entry, locale, onShowDetails, onWithdraw }) {
+function PositionRow({ entry, locale, onShowDetails, onWithdraw, onRemoveTrust }) {
   const { t } = useTranslation(['liquidity']);
   const { pool, position, poolError, poolId } = entry;
   if (poolError) {
@@ -46,6 +46,15 @@ function PositionRow({ entry, locale, onShowDetails, onWithdraw }) {
               {t('liquidity:positions.withdraw')}
             </button>
           )}
+          {onRemoveTrust && position.shares === 0n && (
+            <button
+              type="button"
+              onClick={() => onRemoveTrust(poolId)}
+              className="rounded-sm border border-blue-600 px-3 py-1 font-semibold text-blue-700 hover:bg-blue-50 dark:text-blue-300 dark:hover:bg-blue-950"
+            >
+              {t('liquidity:removeTrust.button')}
+            </button>
+          )}
         </div>
       </div>
       <dl className="grid gap-x-6 sm:grid-cols-2">
@@ -59,7 +68,7 @@ function PositionRow({ entry, locale, onShowDetails, onWithdraw }) {
 }
 
 /** Listet die Pool-Positionen eines existierenden Kontos (Paar in kanonischer Reihenfolge A/B). */
-function PositionsList({ publicKey, network, onShowDetails, onWithdraw }) {
+function PositionsList({ publicKey, network, onShowDetails, onWithdraw, onRemoveTrust }) {
   const { t, i18n } = useTranslation(['liquidity']);
   const { loading, error, positions, reload } = usePoolPositions(publicKey, network);
   if (loading) return <p className="text-xs text-gray-600 dark:text-gray-300">{t('liquidity:positions.loading')}</p>;
@@ -78,7 +87,7 @@ function PositionsList({ publicKey, network, onShowDetails, onWithdraw }) {
   return (
     <ul className="space-y-2">
       {positions.map((entry) => (
-        <PositionRow key={entry.poolId} entry={entry} locale={i18n.language} onShowDetails={onShowDetails} onWithdraw={onWithdraw} />
+        <PositionRow key={entry.poolId} entry={entry} locale={i18n.language} onShowDetails={onShowDetails} onWithdraw={onWithdraw} onRemoveTrust={onRemoveTrust} />
       ))}
     </ul>
   );
@@ -89,13 +98,13 @@ function PositionsList({ publicKey, network, onShowDetails, onWithdraw }) {
  * erscheint die AccountGate (wie bei den anderen kontoabhaengigen Seiten);
  * der Bereich "Pool finden" bleibt davon unberuehrt.
  */
-export default function PoolPositions({ publicKey, notFound, accountLoading, network, onShowDetails, onWithdraw, refreshToken = 0 }) {
+export default function PoolPositions({ publicKey, notFound, accountLoading, network, onShowDetails, onWithdraw, onRemoveTrust, refreshToken = 0 }) {
   const { t } = useTranslation(['liquidity']);
   const netName = network === 'TESTNET' ? 'Testnet' : 'Mainnet';
   let body;
   if (accountLoading) body = <p className="text-xs text-gray-600 dark:text-gray-300">{t('liquidity:positions.loading')}</p>;
   else if (!publicKey || notFound) body = <AccountGate publicKey={publicKey} notFound={!!publicKey && notFound} netName={netName} />;
-  else body = <PositionsList key={`${network}:${publicKey}:${refreshToken}`} publicKey={publicKey} network={network} onShowDetails={onShowDetails} onWithdraw={onWithdraw} />;
+  else body = <PositionsList key={`${network}:${publicKey}:${refreshToken}`} publicKey={publicKey} network={network} onShowDetails={onShowDetails} onWithdraw={onWithdraw} onRemoveTrust={onRemoveTrust} />;
   return (
     <section className="rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40" data-testid="pool-positions">
       <h2 className="mb-2 text-lg font-semibold">{t('liquidity:positions.title')}</h2>

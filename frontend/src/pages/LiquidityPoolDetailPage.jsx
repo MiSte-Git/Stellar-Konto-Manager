@@ -56,7 +56,7 @@ function BackLink() {
   );
 }
 
-function OwnPosition({ publicKey, notFound, accountLoading, pool, position, onWithdraw }) {
+function OwnPosition({ publicKey, notFound, accountLoading, pool, position, onWithdraw, onRemoveTrust }) {
   const { t, i18n } = useTranslation(['liquidity']);
   const locale = i18n.language;
   let body;
@@ -91,6 +91,11 @@ function OwnPosition({ publicKey, notFound, accountLoading, pool, position, onWi
         {pos.shares > 0n && (
           <button type="button" onClick={onWithdraw} className={`${btnClass('secondary')} mt-3`}>
             {t('liquidity:positions.withdraw')}
+          </button>
+        )}
+        {pos.shares === 0n && (
+          <button type="button" onClick={onRemoveTrust} className={`${btnClass('secondary')} mt-3`}>
+            {t('liquidity:removeTrust.button')}
           </button>
         )}
       </>
@@ -203,6 +208,7 @@ export default function LiquidityPoolDetailPage({ publicKey = '', notFound = fal
             pool={pool}
             position={position}
             onWithdraw={() => host.openWithdraw(poolId)}
+            onRemoveTrust={() => host.openRemoveTrust(poolId)}
           />
           <PoolFacts pool={pool} firstAsset={null} network={network} hasAccount={hasAccount} onDeposit={(p) => host.openDeposit(p.poolId, null)} />
           <PoolFeeStats stats={feeStats} pool={pool} onRetry={() => setReloadToken((v) => v + 1)} />

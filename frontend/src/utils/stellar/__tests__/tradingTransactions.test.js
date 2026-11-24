@@ -6,6 +6,7 @@ import { attachSignatures as signTransactionWithCollectedSigners } from '../../s
 import {
   buildLiquidityDepositTransaction,
   buildLiquidityWithdrawTransaction,
+  buildRemovePoolTrustlineTransaction,
   buildChangeTrustAndPathPaymentStrictSendTransaction,
   buildChangeTrustTransaction,
   buildManageSellOfferTransaction,
@@ -234,6 +235,23 @@ describe('liquidity pool builders', () => {
     ],
   });
   const withdrawBase = { liquidityPoolId: poolId, minAmountA: '1', minAmountB: '0.5', poolAsset, fee: '100', networkPassphrase: Networks.TESTNET };
+
+  it('entfernt eine Pool-Trustline mit 0 Shares in genau einer Operation (LP Stufe 3)', () => {
+    const tx = buildRemovePoolTrustlineTransaction({ account: accountWithShares('0.0000000'), liquidityPoolId: poolId, poolAsset, fee: '100', networkPassphrase: Networks.TESTNET });
+    expect(tx.operations).toHaveLength(1);
+    expect(tx.operations[0].type).toBe('changeTrust');
+    expect(tx.operations[0].limit).toBe('0.0000000');
+    expect(tx.operations[0].line.getAssetType()).toBe('liquidity_pool_shares');
+  });
+
+  it('entfernt keine Pool-Trustline mit Shares, ohne Trustline oder mit fremdem Pool-Asset', () => {
+    const args = { liquidityPoolId: poolId, poolAsset, fee: '100', networkPassphrase: Networks.TESTNET };
+    expect(() => buildRemovePoolTrustlineTransaction({ ...args, account: accountWithShares('0.0000001') })).toThrow('liquidity.removeTrustHasShares');
+    expect(() => buildRemovePoolTrustlineTransaction({ ...args, account: Object.assign(makeAccount(), { balances: [] }) })).toThrow('liquidity.removeTrustMissing');
+    const otherId = 'ab'.repeat(32);
+    const otherAccount = Object.assign(makeAccount(), { balances: [{ asset_type: 'liquidity_pool_shares', liquidity_pool_id: otherId, balance: '0.0000000' }] });
+    expect(() => buildRemovePoolTrustlineTransaction({ ...args, liquidityPoolId: otherId, account: otherAccount })).toThrow('liquidityPools.poolIdMismatch');
+  });
 
   it('baut eine Teilabhebung ohne Trustline-Entfernung', () => {
     const tx = buildLiquidityWithdrawTransaction({ ...withdrawBase, account: accountWithShares('10.0000000'), amount: '4' });

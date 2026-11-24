@@ -74,6 +74,8 @@
       "liquidity": {
         "invalidInput": "Die Angaben für die Pool-Transaktion sind unvollständig oder ungültig.",
         "removeTrustPartial": "Die Pool-Trustline kann nur entfernt werden, wenn alle Pool Shares abgehoben werden.",
+        "removeTrustMissing": "Dieses Konto hat keine Pool-Trustline für diesen Pool. Es wurde nichts gesendet.",
+        "removeTrustHasShares": "Auf der Pool-Trustline liegen Pool Shares, sie kann erst nach dem Abheben aller Shares entfernt werden. Es wurde nichts gesendet.",
         "alreadySent": "Diese Transaktion wurde in diesem Vorgang bereits gesendet; ein zweites Senden wurde verhindert.",
         "op_underfunded": "Das Guthaben reicht für diese Pool-Operation nicht aus (op_underfunded).",
         "op_bad_price": "Der Pool-Preis lag beim Ausführen außerhalb der bestätigten Preisgrenzen (op_bad_price).",

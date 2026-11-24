@@ -40,5 +40,26 @@
     "submit": "Trustline anlegen",
     "cancel": "Abbrechen",
     "success": "Trustline für {{code}} wurde erfolgreich angelegt."
+  },
+  "pool": {
+    "title": "Pool-Trustlines",
+    "intro": "Pool-Trustlines halten Anteile (Pool Shares) an einem Liquidity Pool. Solange eine Pool-Trustline besteht, lassen sich die Trustlines der beiden Token dieses Pools nicht löschen, auch wenn ihr Saldo 0 ist. Eine Pool-Trustline ohne Pool Shares kannst du hier entfernen.",
+    "pair": "Pool {{pair}}",
+    "openView": "Pool-Ansicht",
+    "hasShares": "Mit Pool Shares, erst abheben",
+    "loading": "Pool-Trustlines werden geladen …",
+    "loadFailed": "Die Pool-Trustlines konnten nicht geladen werden (Netzwerk- oder Horizon-Fehler).",
+    "retry": "Erneut versuchen",
+    "checking": "Es wird geprüft, ob Trustlines an einen Liquidity Pool gebunden sind. Löschen ist danach möglich.",
+    "deleteBlocked": "Ob Trustlines an einen Liquidity Pool gebunden sind, ließ sich nicht prüfen. Löschen ist deshalb gesperrt, bis die Pool-Trustlines geladen sind.",
+    "notChecked": "Ob die Trustlines an einen Liquidity Pool gebunden sind, ist noch nicht geprüft. Es wurde nichts gesendet.",
+    "boundTo": "Gebunden an",
+    "boundTitle": "Diese Trustline wird von einer Pool-Trustline genutzt und lässt sich erst löschen, wenn die Pool-Trustline entfernt ist.",
+    "boundCheckbox": "{{code}}: an einen Liquidity Pool gebunden, nicht löschbar",
+    "boundSkipped": "{{count}} ausgewählte Trustlines sind an einen Liquidity Pool gebunden und werden nicht gelöscht.",
+    "boundChanged": "Eine ausgewählte Trustline ist inzwischen an einen Liquidity Pool gebunden. Es wurde kein Job angelegt. Bitte die Auswahl prüfen.",
+    "cannotDelete": "Das Netz hat das Löschen abgelehnt, weil eine Trustline noch von einer Pool-Trustline genutzt wird (op_cannot_delete). Es wurde nichts gelöscht. Entferne zuerst die Pool-Trustline (bei 0 Pool Shares) oder hebe die Pool Shares ab.",
+    "boundNow": "Die ausgewählten Trustlines sind inzwischen an einen Liquidity Pool gebunden. Es wurde nichts gelöscht.",
+    "boundSkippedLive": "{{count}} Trustlines waren beim Senden inzwischen an einen Liquidity Pool gebunden und wurden nicht gelöscht."
   }
 }

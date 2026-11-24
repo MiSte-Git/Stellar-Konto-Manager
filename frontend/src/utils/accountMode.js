@@ -2,8 +2,6 @@ const WRITE_ACTIONS = new Set([
   'sendPayment',
   'listAll',
   'compare',
-  'deleteAll',
-  'deleteByIssuer',
   'multisigEdit',
   'multisigJobs',
   'createAccount',

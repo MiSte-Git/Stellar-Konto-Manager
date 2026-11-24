@@ -17,7 +17,8 @@ describe('appNavigation', () => {
   it('ordnet Main-Ansichten Sidebar-Eintraegen zu', () => {
     expect(resolveMainItemId(null)).toBe('home');
     expect(resolveMainItemId('balance')).toBe('home');
-    expect(resolveMainItemId('deleteAll')).toBe('listAll');
+    expect(resolveMainItemId('liquidityPool')).toBe('liquidityPools');
+    expect(resolveMainItemId('deleteAll')).toBeNull();
     expect(resolveMainItemId('multisigJobs')).toBe('multisigJobs');
     expect(resolveMainItemId('gibtsNicht')).toBeNull();
   });

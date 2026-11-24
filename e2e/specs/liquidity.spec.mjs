@@ -1,5 +1,6 @@
 // Liquidity Pools: Pool per ID laden, einzahlen, Pool-Ansicht /trading/pools/<id> mit Position und Gebuehren,
-// dort abheben (100 %), Pool-Trustline wird entfernt.
+// dort abheben (100 %, Pool-Trustline bleibt), dann in Meine Trustlines die an den Pool gebundene
+// SKMA-Trustline sehen und die Pool-Trustline mit 0 Shares entfernen (LP Stufe 3).
 import { test, expect } from '@playwright/test';
 import { readFixtures, accountBalances } from '../setup/fixtures.mjs';
 import { openApp, loadAccount, openMenuItem, signWithKey, pollUntil } from '../helpers.mjs';
@@ -44,10 +45,33 @@ test('Einzahlen und Abheben im Pool XLM/SKMA', async ({ page }) => {
   await expect(page.getByTestId('pool-fee-stats-table')).toBeVisible({ timeout: 60000 });
   await page.getByTestId('pool-view-own').getByRole('button', { name: 'Abheben', exact: true }).click();
   await page.getByRole('button', { name: '100 %' }).click();
+  // Pool-Trustline diesmal stehen lassen: sie wird danach in Meine Trustlines entfernt.
+  await page.getByLabel(/Pool-Trustline danach entfernen/).uncheck();
+  await page.getByRole('button', { name: 'Operationen prüfen' }).click();
+  await page.getByRole('button', { name: 'Signieren und senden' }).click();
+  await signWithKey(page, fx.lp.secret);
+  await expect(page.getByText('Transaktion erfolgreich gesendet.')).toBeVisible({ timeout: 40000 });
+  await pollUntil(async () => {
+    const lines = poolShares(await accountBalances(fx.lp.public));
+    return lines.length === 1 && Number(lines[0].balance) === 0;
+  });
+  await page.getByRole('button', { name: 'Schließen' }).first().click();
+
+  // Meine Trustlines: SKMA ist an den Pool gebunden (nicht waehlbar), die Pool-Trustline hat 0 Shares.
+  await openMenuItem(page, 'Meine Trustlines');
+  const boundRow = page.getByTestId('trustline-row-bound').filter({ hasText: 'SKMA' });
+  await expect(boundRow).toBeVisible({ timeout: 30000 });
+  await expect(boundRow.getByRole('checkbox')).toBeDisabled();
+  const poolRow = page.getByTestId('pool-trustline-row');
+  await expect(poolRow).toContainText('Pool XLM / SKMA');
+  await poolRow.getByRole('button', { name: 'Pool-Trustline entfernen' }).click();
   await page.getByRole('button', { name: 'Operationen prüfen' }).click();
   await expect(page.getByText(/Trustline für Pool .* entfernen/)).toBeVisible();
   await page.getByRole('button', { name: 'Signieren und senden' }).click();
   await signWithKey(page, fx.lp.secret);
   await expect(page.getByText('Transaktion erfolgreich gesendet.')).toBeVisible({ timeout: 40000 });
   await pollUntil(async () => poolShares(await accountBalances(fx.lp.public)).length === 0);
+  await page.getByRole('button', { name: 'Schließen' }).first().click();
+  // Danach ist SKMA nicht mehr gebunden.
+  await expect(page.getByTestId('trustline-row-bound').filter({ hasText: 'SKMA' })).toHaveCount(0, { timeout: 30000 });
 });
