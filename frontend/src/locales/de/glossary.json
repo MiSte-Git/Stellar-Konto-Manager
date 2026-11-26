@@ -295,8 +295,8 @@
   "liquidityPool": {
     "title": "Liquiditätspool",
     "original": "Liquidity Pool",
-    "short": "Gemeinsamer Topf mit zwei Tokens zum sofortigen Tausch; Einzahler bekommen einen Anteil an den Gebühren.",
-    "desc": "Ein Liquiditätspool ist ein gemeinsamer Topf mit zwei Tokens. Leute legen beide Tokens hinein und bekommen dafür Pool Shares. Andere dürfen über den Pool sofort tauschen. Der Preis ergibt sich aus dem Verhältnis der beiden Tokens im Pool.\n\nAuf Stellar zahlt jeder Tausch über einen Pool 0,30 % Gebühr. Die Gebühr bleibt im Pool und gehört den Einzahlern im Verhältnis ihrer Pool Shares; ausgezahlt wird sie erst beim Abheben. Einen festen Zins gibt es nicht.\n\nRisiken: Wer einzahlt, trägt das Kursrisiko beider Tokens und den impermanenten Verlust."
+    "short": "Gemeinsamer Topf mit zwei Token zum sofortigen Tausch; Einzahler bekommen einen Anteil an den Gebühren.",
+    "desc": "Ein Liquiditätspool ist ein gemeinsamer Topf mit zwei Token. Leute legen beide Token hinein und bekommen dafür Pool Shares. Andere dürfen über den Pool sofort tauschen. Der Preis ergibt sich aus dem Verhältnis der beiden Token im Pool.\n\nAuf Stellar zahlt jeder Tausch über einen Pool 0,30 % Gebühr. Die Gebühr bleibt im Pool und gehört den Einzahlern im Verhältnis ihrer Pool Shares; ausgezahlt wird sie erst beim Abheben. Einen festen Zins gibt es nicht.\n\nRisiken: Wer einzahlt, trägt das Kursrisiko beider Token und den impermanenten Verlust."
   },
   "onramp": {
     "title": "Onramp",
@@ -458,7 +458,7 @@
   "impermanentLoss": {
     "title": "Impermanenter Verlust",
     "original": "Impermanent Loss",
-    "short": "Nachteil gegenüber einfachem Behalten, wenn sich die Kurse der beiden Tokens in einem Pool auseinander bewegen.",
+    "short": "Nachteil gegenüber einfachem Behalten, wenn sich die Kurse der beiden Token in einem Pool auseinander bewegen.",
     "desc": "Wer in einen Pool einzahlt, hält danach keine festen Mengen mehr, sondern einen Anteil am Pool. Steigt ein Token gegenüber dem anderen, gibt der Pool durch die Tauschgeschäfte vom gestiegenen Token ab und nimmt vom gefallenen auf. Beim Abheben hast du dann weniger vom gestiegenen und mehr vom gefallenen Token, als du eingezahlt hast. Verglichen mit einfachem Behalten ist das ein Verlust.\n\nBeispiel: Du zahlst 100 XLM und 10 USDC ein, 1 XLM kostet 0,10 USDC, zusammen 20 USDC. Verdoppelt sich der XLM-Kurs auf 0,20 USDC, liegen in deinem Anteil rund 70,7 XLM und 14,1 USDC, zusammen rund 28,3 USDC. Hättest du einfach behalten, wären es 30 USDC. Der Unterschied von rund 1,7 USDC (5,7 %) ist der impermanente Verlust, Gebühren nicht eingerechnet.\n\nImpermanent (vorübergehend) heißt er, weil er wieder kleiner wird, wenn die Kurse zum Verhältnis beim Einzahlen zurückkehren. Hebst du vorher ab, ist er endgültig. Die Gebühren des Pools können ihn ausgleichen, müssen es aber nicht."
   },
   "amm": {
@@ -687,7 +687,7 @@
     "title": "Liquiditäts-Token / LP-Token",
     "original": "Liquidity Token",
     "short": "Ein Token für bereitgestellte Liquidität.",
-    "desc": "Wie eine Quittung, dass du Geld in einen gemeinsamen Topf gelegt hast. Du bekommst anteilig Gebühren. Der Wert kann sich bewegen. Auf Stellar heißen diese Anteile Pool Shares; sie sind kein sendbarer Token (siehe Pool Shares)."
+    "desc": "Wie eine Quittung, dass du Geld in einen gemeinsamen Topf gelegt hast. Die Gebühren bleiben im Pool und steigern den Wert der Anteile. Der Wert kann sich bewegen. Auf Stellar heißen diese Anteile Pool Shares; sie lassen sich nicht senden (siehe Pool Shares)."
   },
   "nft": {
     "title": "Nicht-fungibler Token / NFT",
@@ -1103,6 +1103,6 @@
     "title": "Pool Shares",
     "original": "Pool Shares",
     "short": "Dein Anteil an einem Stellar Liquidity Pool.",
-    "desc": "Wenn du in einen Stellar Liquidity Pool einzahlst, bekommst du Pool Shares. Sie zeigen, welcher Anteil an beiden Tokens im Pool dir gehört. Hältst du zum Beispiel 1 % aller Pool Shares, gehört dir 1 % von beiden Tokens im Pool, samt den Gebühren, die sich dort angesammelt haben.\n\nPool Shares sind kein normaler Token: Du kannst sie nicht senden, verkaufen oder an der Börse handeln. Du bekommst sie nur durch Einzahlen und gibst sie durch Abheben zurück. Dafür braucht dein Konto eine Pool-Trustline. Sie bindet 1 XLM Reserve, solange sie besteht. Die Trustlines auf die beiden Tokens des Pools lassen sich erst löschen, wenn die Pool-Trustline entfernt ist.\n\nDer Wert deiner Pool Shares ändert sich mit den Kursen beider Tokens und mit dem Verhältnis im Pool (siehe Impermanenter Verlust)."
+    "desc": "Wenn du in einen Stellar Liquidity Pool einzahlst, bekommst du Pool Shares. Sie zeigen, welcher Anteil an beiden Token im Pool dir gehört. Hältst du zum Beispiel 1 % aller Pool Shares, gehört dir 1 % von beiden Token im Pool, samt den Gebühren, die sich dort angesammelt haben.\n\nPool Shares sind kein normaler Token: Du kannst sie nicht senden, verkaufen oder an der Börse handeln. Du bekommst sie nur durch Einzahlen und gibst sie durch Abheben zurück. Dafür braucht dein Konto eine Pool-Trustline, eine besondere Trustline, die die Pool Shares hält. Sie bindet zwei Basisreserven (derzeit 1 XLM), solange sie besteht. Die Trustlines auf die beiden Token des Pools lassen sich erst löschen, wenn die Pool-Trustline entfernt ist.\n\nDer Wert deiner Pool Shares ändert sich mit den Kursen beider Token und mit dem Verhältnis im Pool (siehe Impermanenter Verlust)."
   }
 }

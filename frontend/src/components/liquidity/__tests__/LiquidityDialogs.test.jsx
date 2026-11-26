@@ -298,6 +298,7 @@ describe('DepositDialog', () => {
     // Kurzes Label, Erklaerung als Zusatzzeile, Wert mit Einheit
     expect(dialog).toHaveTextContent(/Erwartete Pool SharesRichtwert, kann bei Kursbewegung innerhalb der Slippage niedriger ausfallen[\d.,]+ Pool Shares/);
     expect(dialog).not.toHaveTextContent('mindestens');
+    expect(within(dialog).getByTestId('glossary-icon-poolShares')).toHaveAttribute('target', '_blank');
   });
 
   it('zahlt als Issuer des eigenen Assets ohne Trustline dafuer ein', async () => {
@@ -447,6 +448,8 @@ describe('WithdrawDialog', () => {
     const box = screen.getByRole('checkbox');
     expect(box).toBeChecked();
     expect(screen.getByTestId('withdraw-dialog')).toHaveTextContent('1 XLM Mindestreserve frei');
+    // LP Stufe 4: Glossar-Icon an Deine Pool Shares oeffnet aus dem Dialog einen neuen Tab (ST4-13).
+    expect(within(screen.getByTestId('withdraw-dialog')).getByTestId('glossary-icon-poolShares')).toHaveAttribute('target', '_blank');
     fireEvent.click(screen.getByRole('button', { name: 'Operationen prüfen' }));
     expect(screen.getByTestId('liquidity-ops')).toHaveTextContent('Trustline für Pool XLM/USD');
     fireEvent.click(screen.getByRole('button', { name: 'Signieren und senden' }));

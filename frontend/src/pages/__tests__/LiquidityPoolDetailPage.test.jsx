@@ -153,6 +153,9 @@ describe('LiquidityPoolDetailPage', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Pool XLM / USDC' })).toBeInTheDocument();
     expect(screen.getByTestId('pool-view-own')).toHaveTextContent('Kein Konto geladen');
     expect(screen.getByTestId('pool-facts')).toHaveTextContent(POOL_ID);
+    // LP Stufe 4: Erklaerung mit der Gebuehr aus dem Pool, Glossar-Icon an Total Pool Shares in der App (ST4-13).
+    expect(screen.getByTestId('pool-explainer')).toHaveTextContent('0,30 %');
+    expect(within(screen.getByTestId('pool-facts')).getByTestId('glossary-icon-poolShares')).not.toHaveAttribute('target');
     const stats = await screen.findByTestId('pool-fee-stats-table');
     expect(hoisted.tradeQueries[0]).toMatchObject({ pool: POOL_ID, order: 'desc', limit: POOL_TRADES_PAGE_LIMIT });
     expect(serverNetworkCalls).toContain('PUBLIC');

@@ -110,6 +110,8 @@ describe('LiquidityPoolsPage', () => {
     expect(screen.getByTestId('pool-positions')).toContainElement(screen.getByTestId('account-gate'));
     expect(screen.getByTestId('pool-finder')).toBeInTheDocument();
     expect(hoisted.accountCall).not.toHaveBeenCalled();
+    // LP Stufe 4: Erklaerung mit Protokoll-Gebuehr steht auf der Seite (ST4-13).
+    expect(screen.getByTestId('pool-explainer')).toHaveTextContent('0,30 %');
   });
 
   it('zeigt bei nicht existierendem Konto die AccountGate mit Hinweis', () => {

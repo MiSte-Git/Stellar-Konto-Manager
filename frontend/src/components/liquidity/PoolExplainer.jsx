@@ -1,13 +1,12 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { LiquidityPoolFeeV18 } from '@stellar/stellar-sdk';
 import { buildPath } from '../../utils/basePath.js';
 import { navigateToPath } from '../../utils/appNavigation.js';
+import { getGlossaryDisplayTitle } from '../../utils/glossary.ts';
+import { GLOSSARY_TERMS, SECTIONS, explainerFeeBps } from './poolExplainerData.js';
 
 // Erklaerung fuer Laien (LP Stufe 4): sichtbarer Kurztext, Details aufklappbar.
-// Steht auf Liquidity Pools und in der Pool-Ansicht. feeBps aus dem Pool, sonst Protokollwert.
-const SECTIONS = ['deposit', 'shares', 'fees', 'impermanentLoss', 'priceRisk', 'withdraw'];
-const GLOSSARY_TERMS = ['liquidityPool', 'poolShares', 'impermanentLoss'];
+// Steht auf Liquidity Pools und in der Pool-Ansicht. feeBps aus dem Pool, sonst Protokollwert (poolExplainerData.js).
 
 function GlossaryLink({ term }) {
   const { t } = useTranslation(['glossary']);
@@ -21,23 +20,24 @@ function GlossaryLink({ term }) {
       }}
       className="font-semibold text-blue-700 underline hover:no-underline dark:text-blue-300"
     >
-      {t(`glossary:${term}.title`)}
+      {getGlossaryDisplayTitle(term, t)}
     </a>
   );
 }
 
-export default function PoolExplainer({ feeBps = LiquidityPoolFeeV18 }) {
+export default function PoolExplainer({ feeBps }) {
   const { t, i18n } = useTranslation(['liquidity']);
-  const bps = Number.isFinite(Number(feeBps)) ? Number(feeBps) : LiquidityPoolFeeV18;
+  const bps = explainerFeeBps(feeBps);
   const percent = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(bps / 100);
   return (
     <section
-      className="rounded-sm border border-gray-200 bg-white p-3 text-xs text-gray-700 dark:border-blue-900 dark:bg-blue-900/40 dark:text-gray-200"
+      aria-label={t('liquidity:explainer.summary')}
+      className="rounded-sm border border-gray-200 bg-white p-3 text-sm text-gray-700 dark:border-blue-900 dark:bg-blue-900/40 dark:text-gray-200"
       data-testid="pool-explainer"
     >
       <p>{t('liquidity:explainer.teaser', { percent })}</p>
       <details className="mt-2">
-        <summary className="cursor-pointer font-semibold text-blue-700 dark:text-blue-300">
+        <summary className="cursor-pointer rounded-sm font-semibold text-blue-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600 dark:text-blue-300">
           {t('liquidity:explainer.summary')}
         </summary>
         <dl className="mt-2 space-y-2">

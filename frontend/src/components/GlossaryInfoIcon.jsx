@@ -10,18 +10,24 @@ import { navigateToPath } from '../utils/appNavigation.js';
 // variant: 'dark' (Standard, fuer dunkle Flaechen wie das Menue) oder 'light' (Inhaltsflaechen).
 // mode: 'link' (Standard, normaler Link), 'inApp' (Linksklick navigiert in der App ohne Neuladen)
 // oder 'newTab' (oeffnet in neuem Tab, z.B. aus Dialogen, damit Eingaben erhalten bleiben).
-// Das i kommt aus CSS (before:content), damit es nicht im Textinhalt der Zeile landet; den Namen traegt aria-label.
+// Das i kommt aus CSS (before:content), damit es nicht im Textinhalt der Zeile landet; den Namen traegt aria-label
+// (Glossar: <Begriff>, bei newTab mit Hinweis), title zeigt fuer die Maus den Kurztext. light vergroessert die
+// Trefferflaeche per after-Element auf 24 x 24 px (WCAG 2.5.8); dark (Menue) bleibt unveraendert, dort setzt
+// der Aufrufer die Position (absolute) selbst.
 const VARIANT_CLASSES = {
   dark: 'border-white/70 bg-black/40 text-white hover:bg-black/60',
   light:
+    "relative after:absolute after:-inset-1 after:content-[''] " +
     'border-blue-700 bg-white text-blue-700 hover:bg-blue-50 ' +
     'dark:border-blue-300 dark:bg-transparent dark:text-blue-300 dark:hover:bg-blue-900/60',
 };
 
 function GlossaryInfoIcon({ term, className = '', variant = 'dark', mode = 'link' }) {
   const { t } = useTranslation(['glossary', 'common']);
-  const title = t(`glossary:${term}.short`, t(`glossary:${term}.title`, term));
-  const label = mode === 'newTab' ? `${title} ${t('common:glossaryIcon.newTab', '(öffnet in neuem Tab)')}` : title;
+  const termTitle = t(`glossary:${term}.title`, term);
+  const title = t(`glossary:${term}.short`, termTitle);
+  const name = t('common:glossaryIcon.label', { term: termTitle, defaultValue: `Glossar: ${termTitle}` });
+  const label = mode === 'newTab' ? `${name} ${t('common:glossaryIcon.newTab', '(öffnet in neuem Tab)')}` : name;
 
   const handleClick = (e) => {
     e.stopPropagation();
@@ -35,7 +41,7 @@ function GlossaryInfoIcon({ term, className = '', variant = 'dark', mode = 'link
     <a
       href={`${buildPath('glossar')}#g-${term}`}
       onClick={handleClick}
-      title={label}
+      title={title}
       aria-label={label}
       data-testid={`glossary-icon-${term}`}
       {...(mode === 'newTab' ? { target: '_blank', rel: 'noopener noreferrer' } : {})}

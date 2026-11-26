@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { createContext, useContext } from 'react';
 import { useTranslation } from 'react-i18next';
 import OperationBlocks from '../multisig/OperationBlocks.jsx';
 import DialogShell from '../ui/DialogShell.jsx';
@@ -19,10 +19,16 @@ export const INPUT = 'w-full rounded-sm border border-gray-300 px-3 py-2 font-mo
  * gerendert) darueber liegt; solange er offen ist, tut Escape nichts (DialogShell ueberlaesst es ihm, er wertet es nicht
  * aus, DD-6). Aktionen bleiben im Inhalt der Dialoge.
  */
+// Glossar-Links in Faktenzeilen: auf Seiten Navigation in der App, innerhalb des Dialograhmens ein neuer Tab,
+// damit Eingaben erhalten bleiben (Review ST4-10). Der Rahmen setzt den Modus, FactRow liest ihn.
+const GlossaryModeContext = createContext('inApp');
+
 export default function LiquidityDialogShell({ title, onClose, closeDisabled = false, children, testId }) {
   return (
     <DialogShell title={title} onClose={onClose} closeDisabled={closeDisabled} size="xl" zClass="z-40" testId={testId}>
-      <div className="space-y-3 text-sm">{children}</div>
+      <GlossaryModeContext.Provider value="newTab">
+        <div className="space-y-3 text-sm">{children}</div>
+      </GlossaryModeContext.Provider>
     </DialogShell>
   );
 }
@@ -33,15 +39,17 @@ export default function LiquidityDialogShell({ title, onClose, closeDisabled = f
  * Werte brechen nicht innerhalb von Zahlen um; nur mit wrap (lange IDs und
  * Adressen) ist break-all erlaubt.
  */
-// glossaryTerm: optionaler Glossar-Eintrag als (i) neben dem Label; glossaryMode wie GlossaryInfoIcon
-// (Seiten 'inApp', Dialoge 'newTab', damit Eingaben im Dialog erhalten bleiben).
-export function FactRow({ label, hint, value, wrap = false, className = '', glossaryTerm, glossaryMode = 'inApp' }) {
+// glossaryTerm: optionaler Glossar-Eintrag als (i) neben dem Label. Modus aus dem Kontext (Seite 'inApp',
+// im LiquidityDialogShell 'newTab'); glossaryMode ueberschreibt ihn nur ausdruecklich.
+export function FactRow({ label, hint, value, wrap = false, className = '', glossaryTerm, glossaryMode }) {
+  const contextMode = useContext(GlossaryModeContext);
+  const mode = glossaryMode || contextMode;
   return (
     <div className={`flex flex-col gap-0.5 py-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3 ${className}`}>
       <dt className="min-w-0">
         <span className="font-semibold">{label}</span>
         {glossaryTerm && (
-          <GlossaryInfoIcon term={glossaryTerm} variant="light" mode={glossaryMode} className="ml-1 align-text-top" />
+          <GlossaryInfoIcon term={glossaryTerm} variant="light" mode={mode} className="ml-1 align-text-top" />
         )}
         {hint && <span className="block text-[11px] font-normal text-gray-600 dark:text-gray-400">{hint}</span>}
       </dt>
@@ -51,12 +59,12 @@ export function FactRow({ label, hint, value, wrap = false, className = '', glos
 }
 
 /** Liste von Faktenzeilen: [label, value, { hint, wrap, glossary }?]; falsy Eintraege werden ausgelassen.
- *  FactList steht in Dialogen: Glossar-Links oeffnen dort in einem neuen Tab. */
+ *  Glossar-Modus wie FactRow aus dem Kontext (im Dialograhmen neuer Tab). */
 export function FactList({ rows }) {
   return (
     <dl className="text-xs">
       {rows.filter(Boolean).map(([label, value, opts = {}], index) => (
-        <FactRow key={`${index}-${label}`} label={label} value={value} hint={opts.hint} wrap={opts.wrap} glossaryTerm={opts.glossary} glossaryMode="newTab" />
+        <FactRow key={`${index}-${label}`} label={label} value={value} hint={opts.hint} wrap={opts.wrap} glossaryTerm={opts.glossary} />
       ))}
     </dl>
   );

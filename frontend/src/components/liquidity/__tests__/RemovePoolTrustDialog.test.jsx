@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { Account, Asset, Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
 import i18n from '../../../i18n.js';
@@ -132,6 +132,7 @@ describe('RemovePoolTrustDialog (LP Stufe 3)', () => {
     const dialog = await screen.findByTestId('remove-trust-dialog');
     await waitFor(() => expect(dialog).toHaveTextContent('Frei werdende Reserve1,0 XLM'));
     expect(dialog).toHaveTextContent('Pool Shares0,0 Pool Shares');
+    expect(within(dialog).getByTestId('glossary-icon-poolShares')).toHaveAttribute('target', '_blank');
     fireEvent.click(screen.getByRole('button', { name: 'Operationen prüfen' }));
     expect(screen.getByTestId('liquidity-ops')).toHaveTextContent('Trustline für Pool XLM/USD');
     fireEvent.click(screen.getByRole('button', { name: 'Signieren und senden' }));

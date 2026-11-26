@@ -58,7 +58,7 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
 
 - Zahlung senden mit Ergebnis, unklarer Status (Netz sperren), Trading mit Multisig, Multisig-Job mit
   zweitem Signer, Xdr-Export, Bugreport (sendet echte Mail), Mainnet (nie automatisch).
-- LP Stufe 4 (Erklärung, Glossar Pool Shares, Info-Icons): `components/liquidity/__tests__/poolGlossary.test.jsx` (Aufklappen, Gebühr aus dem Pool, Glossar-Links, Icon-Modi link/inApp/newTab, Textinhalt der Zeilen ohne i, alle gruppierten Glossar-Einträge mit deutschem Titel).
+- LP Stufe 4 (Erklärung, Glossar Pool Shares, Info-Icons): `components/liquidity/__tests__/poolGlossary.test.jsx` (Aufklappen, Gebühren-Fallback für ungültige Werte, Beispiel Impermanent Loss nachgerechnet, kein Renditeversprechen, Glossar-Links mit Anzeigetitel, Fallback in Englisch, Icon-Modi link/inApp/newTab, Name und Trefferfläche, MainMenu-Gegenprobe, Glossar-Modus aus dem Dialograhmen, alle gruppierten Glossar-Einträge mit deutschem Titel); dazu Smoke-Tests der Erklärung in `LiquidityPoolsPage.test.jsx` und `LiquidityPoolDetailPage.test.jsx` sowie das Icon mit neuem Tab in den Dialogtests Einzahlen, Abheben und Pool-Trustline entfernen. Das Öffnen von details/summary per Tastatur ist Browserverhalten und in jsdom nicht testbar.
 - Memo-Pflicht und Fee-Bump-Ablehnung sind als Unit-Tests abgedeckt (`memoRequired.test.js`, Multisig-Tests).
 - SSRF-Schutz (Review Fable F-7): gemeinsame Fälle in `test/assets/ssrf-addresses.json`, geprüft von
   `test/ssrfGuard.test.js` und `test/ssrfGuard.test.php` ohne Netz (DNS und `fetch` ersetzt).
