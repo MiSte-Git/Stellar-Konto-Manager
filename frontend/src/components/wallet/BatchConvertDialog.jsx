@@ -90,7 +90,12 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
   const [busy, setBusy] = React.useState(false);
   // Wird der Dialog trotzdem entfernt (Netzwechsel, Seitenwechsel): Warten am Lock abbrechen, danach nichts mehr starten.
   const unmountedRef = React.useRef(false);
-  React.useEffect(() => () => { unmountedRef.current = true; lockAbortRef.current?.abort(); }, []);
+  // Beim Mount zuruecksetzen: React StrictMode (Dev) raeumt Effekte einmal auf und startet sie neu. Ohne das
+  // Zuruecksetzen bliebe unmountedRef true, und runLocal/runJob braechen nach der Pruefung still ab (E2E 26.11.).
+  React.useEffect(() => {
+    unmountedRef.current = false;
+    return () => { unmountedRef.current = true; lockAbortRef.current?.abort(); };
+  }, []);
   // Warten am Sende-Lock (anderer Tab sendet): Anzeige und Abbruch. Ein Controller je Lauf bzw. Job.
   const [lockWaiting, setLockWaiting] = React.useState(false);
   const lockAbortRef = React.useRef(null);

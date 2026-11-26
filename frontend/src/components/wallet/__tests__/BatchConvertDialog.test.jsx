@@ -78,13 +78,14 @@ function recordsFor(items) {
   }));
 }
 
-function renderDialog(props = {}) {
+function renderDialog(props = {}, { strict = false } = {}) {
   const onDone = vi.fn();
   const onClose = vi.fn();
   const items = props.items || [tokenItem(1, 'SPAMA'), tokenItem(2, 'SPAMB'), tokenItem(3, 'NOMKT')];
   hoisted.recordsMock.mockResolvedValue({ records: recordsFor(items) });
+  const Wrapper = strict ? React.StrictMode : React.Fragment;
   render(
-    <I18nextProvider i18n={i18n}>
+    <Wrapper><I18nextProvider i18n={i18n}>
       <BatchConvertDialog
         publicKey={ME.publicKey}
         account={makeAccount()}
@@ -98,7 +99,7 @@ function renderDialog(props = {}) {
         onDone={onDone}
         {...props}
       />
-    </I18nextProvider>
+    </I18nextProvider></Wrapper>
   );
   return { onDone, onClose };
 }
@@ -172,6 +173,16 @@ describe('BatchConvertDialog', () => {
     expect(tx.operations.map((o) => o.type)).toEqual(['changeTrust', 'claimClaimableBalance', 'pathPaymentStrictSend', 'changeTrust']);
     expect(tx.operations[1].balanceId).toBe(id(1));
     expect(tx.operations[2].destMin).toBe('1.4700000');
+    await screen.findByText(/Transaktion 1: 1 Einträge umgewandelt/);
+    expect(onDone).toHaveBeenCalled();
+  });
+
+  it('StrictMode (Dev): nach dem doppelten Mount wird trotzdem gesendet (E2E 26.11.)', async () => {
+    const { onDone } = renderDialog({}, { strict: true });
+    await loadPreview();
+    fireEvent.click(checkbox(2));
+    await startAndSign();
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
     await screen.findByText(/Transaktion 1: 1 Einträge umgewandelt/);
     expect(onDone).toHaveBeenCalled();
   });
