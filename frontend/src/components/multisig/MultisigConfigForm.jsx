@@ -133,7 +133,7 @@ export default function MultisigConfigForm({
               placeholder={signerPlaceholder}
               disabled={disabled}
               options={signerOptions}
-              accountPicker
+              includeAccountList
               onRemoveOption={onRemoveSignerOption ? (entry) => onRemoveSignerOption(entry.value) : undefined}
               onClearOptions={onClearSignerOptions || undefined}
               inputClassName="w-full border rounded-sm px-2 py-1 font-mono text-sm"

@@ -2121,20 +2121,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       const info = findWalletInfo(walletInfoMap, normalized) || {};
       add(normalized, { ...info, removable: true });
     });
-    wallets.forEach((wallet) => {
-      if (!wallet || typeof wallet !== 'object') return;
-      const info = { label: String(wallet.label || '').trim(), isTestnet: !!wallet.isTestnet };
-      const address = String(wallet.address || wallet.publicKey || '').trim();
-      if (address) {
-        add(address, { ...info, removable: false });
-      }
-      const federation = String(wallet.federation || wallet.federationAddress || '').trim();
-      if (federation) {
-        add(federation, { ...info, removable: false });
-      }
-    });
+    // Nur der echte Verlauf: die Konten-Liste (samt Foederationsadressen) zeigt AddressDropdown als eigenen
+    // Abschnitt mit Marken (Review AF-3).
     return options;
-  }, [historyRecipients, wallets, walletInfoMap, t, recipientTestnetMap]);
+  }, [historyRecipients, walletInfoMap, t, recipientTestnetMap]);
   const pushHistory = (key, val, setter, limit=15) => {
     try {
       const v = String(val||'').trim(); if (!v) return;
@@ -2437,7 +2427,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             onBlur={() => pushHistory(PAYMENT_RECIPIENT_HISTORY_KEY, dest, setHistoryRecipients)}
             placeholder="G... oder user*domain"
             options={recipientSuggestions}
-            accountPicker
+            includeAccountList
             inputClassName="border rounded-sm w-full pr-9 px-2 py-1 text-base md:text-sm font-mono"
             rightAdornment={dest ? (
               <ClearInputButton onClick={() => { clearSuccess(); setDest(''); }} />

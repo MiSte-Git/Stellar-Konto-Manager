@@ -915,7 +915,7 @@ function Main() {
               onSelect={(next) => { setWalletHeaderInput(next); handleHeaderApply(next); }}
               placeholder={t('publicKey:placeholder')}
               options={recentWalletOptions}
-              accountPicker
+              includeAccountList
               onRemoveOption={(entry) => handleRecentRemove(entry.value)}
               onClearOptions={handleRecentClear}
               inputClassName={`wallet-input w-full border ${notFound ? 'border-red-500 ring-1 ring-red-400' : (devTestnet ? 'border-yellow-500 ring-1 ring-yellow-400' : 'border-gray-300')} rounded-sm p-2 pr-9 font-mono text-base md:text-sm`}

@@ -1188,7 +1188,8 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                         options={addressOptions}
                         placeholder="G..."
                         inputClassName={`${inputCls} font-mono`}
-                        accountPicker
+                        includeAccountList
+                        accountListNetwork={network}
                         disabled={locked}
                         inputProps={{ 'aria-label': t('batchPayment:fields.source') }}
                       />
@@ -1203,7 +1204,8 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                         options={addressOptions}
                         placeholder={t('batchPayment:fields.destPlaceholder')}
                         inputClassName={`${inputCls} font-mono`}
-                        accountPicker
+                        includeAccountList
+                        accountListNetwork={network}
                         disabled={locked}
                         inputProps={{ 'aria-label': t('batchPayment:fields.dest') }}
                       />

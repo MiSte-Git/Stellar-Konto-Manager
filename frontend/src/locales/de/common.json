@@ -1340,7 +1340,8 @@
   },
   "inputHistory": {
     "removeEntry": "Aus Verlauf entfernen",
-    "clearField": "Verlauf dieses Feldes löschen"
+    "clearField": "Verlauf dieses Feldes löschen",
+    "sectionHistory": "Verlauf"
   },
   "accountPicker": {
     "button": "Aus Konten-Liste wählen",
