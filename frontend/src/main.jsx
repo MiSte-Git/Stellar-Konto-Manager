@@ -74,6 +74,7 @@ import { clearMultisigJobTokens } from './components/multisig/multisigNavigation
 import IdentityHeaderRows from './components/groupfund/IdentityHeaderRows.jsx';
 import { consumePendingMainView, consumePendingTradingAsset, consumePendingTrustlineAsset, navigateToPath, setPendingTradingAsset, publishActiveAccount, publishActiveMainView, setMainMounted } from './utils/appNavigation.js';
 import ListTrustlines from './components/ListTrustlines';
+import { pendingSelectionStep, resolvePendingSelection, selectionOwner } from './utils/pendingTrustlineSelection.js';
 import ResultDisplay from './components/ResultDisplay';
 import CompareTrustlines from './components/CompareTrustlines';
 import './index.css'; // Enthält @tailwind + dein echtes Styling
@@ -178,8 +179,6 @@ function Main() {
   const [recentWallets, setRecentWallets] = useState(() => loadRecentWalletsFromStorage());
   
   const [walletHeaderInput, setWalletHeaderInput] = useState('');
-  // Trustlines und Secret Keys werden nur für Backend-Operationen aktualisiert, aber nicht gerendert
-  // Deshalb setzen wir nur setTrustlines, lesen aber trustlines nicht aus → ignorierbare Warnung
   const [results, setResults] = useState([]);
   // Fehler getrennt nach Herkunft, damit einer den anderen nicht ueberschreibt:
   // 'account' = Laden/Aufloesen des Kontos im Wallet-Kopf, 'script' = window.onerror,
@@ -611,15 +610,37 @@ function Main() {
 
   // App-Shell: Main-Mount melden und eine vorgemerkte Ansicht uebernehmen
   // (Sidebar-Klick von einer Seite aus, auf der Main nicht gemountet war).
-  // Trustlines vergleichen (TO-8): loeschbare gemeinsame Trustlines in Meine Trustlines vorwaehlen. Filter und Seite
-  // zuruecksetzen, damit die Vorauswahl sichtbar ist; geloescht wird dort auf dem bestehenden Weg.
-  const openTrustlinesWithSelection = useCallback((list) => {
-    setSelectedTrustlines(Array.isArray(list) ? list : []);
+  // Trustlines vergleichen (TO-8): loeschbare gemeinsame Trustlines in Meine Trustlines vorwaehlen. Nur vormerken
+  // (Schluessel und Besitzer) und navigieren; uebernommen wird erst, wenn Meine Trustlines offen und frisch geladen ist
+  // (Effekt unten, utils/pendingTrustlineSelection.js). Bricht die Navigation ab, verfaellt die Vormerkung.
+  const [pendingSelection, setPendingSelection] = useState(null);
+  const openTrustlinesWithSelection = useCallback((keys) => {
+    const owner = selectionOwner(devTestnet ? 'TESTNET' : 'PUBLIC', sourcePublicKey);
+    if (!owner) return;
+    setPendingSelection({ owner, keys: Array.isArray(keys) ? keys : [] });
+    // Liste frisch laden, damit die Auswahl gegen den aktuellen Stand aufgeloest wird (Review T8-3).
+    setTrustlinesOwner('');
+    handleMenuSelect('listAll');
+  }, [devTestnet, sourcePublicKey, handleMenuSelect]);
+
+  useEffect(() => {
+    const network = devTestnet ? 'TESTNET' : 'PUBLIC';
+    const owner = selectionOwner(network, sourcePublicKey);
+    const loadedOwner = trustlinesOwner ? selectionOwner(network, trustlinesOwner) : '';
+    const step = pendingSelectionStep(pendingSelection, { owner, menuSelection, loadedOwner });
+    if (step === 'drop') setPendingSelection(null);
+    if (step !== 'apply') return;
+    setSelectedTrustlines(resolvePendingSelection(pendingSelection.keys, trustlines));
     setFilters({ assetCode: '', assetIssuer: '', createdAt: '', zeroOnly: false });
     setCurrentPage(0);
     setResults([]);
-    handleMenuSelect('listAll');
-  }, [handleMenuSelect]);
+    setPendingSelection(null);
+  }, [pendingSelection, menuSelection, sourcePublicKey, devTestnet, trustlinesOwner, trustlines]);
+
+  // Eine Auswahl gehoert zu Konto und Netz: nach einem Wechsel nichts mitnehmen (Review T8-1).
+  useEffect(() => {
+    setSelectedTrustlines([]);
+  }, [sourcePublicKey, devTestnet]);
 
   const handleMenuSelectRef = useRef(handleMenuSelect);
   handleMenuSelectRef.current = handleMenuSelect;

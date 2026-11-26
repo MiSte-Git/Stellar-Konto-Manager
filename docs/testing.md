@@ -42,7 +42,7 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
 
 | Funktion | Spec |
 |---|---|
-| Meine Trustlines / Trustlines vergleichen mit Pool-Shares-Konto (Regression 12.11.2026); Vergleich main mit lp: SKMA nicht löschbar (Bestand), nichts vorgewählt, keine Secret-Abfrage (TO-8) | `e2e/specs/trustlines.spec.mjs` |
+| Meine Trustlines / Trustlines vergleichen mit Pool-Shares-Konto (Regression 12.11.2026); Vergleich main mit lp: SKMA und SKMB nicht löschbar (Bestand), nichts vorgewählt, keine Secret-Abfrage; Vergleich lp mit main: SKMB (lp ohne Bestand) wird in Meine Trustlines vorgewählt, Übersicht zeigt nur SKMB, Abbrechen (TO-8) | `e2e/specs/trustlines.spec.mjs` |
 | Claimable Balance einlösen, Batch-Convert (Assets ohne Trustline nach XLM) | `e2e/specs/claimable.spec.mjs` |
 | Liquidity Pool: laden, einzahlen, Pool-Ansicht `/trading/pools/<id>` (Position, Gebühren-Tabelle, Hinweis), dort 100 % abheben ohne Trustline-Entfernung; Meine Trustlines: an den Pool gebundene Trustline nicht wählbar, Pool-Trustline mit 0 Shares entfernen, danach nicht mehr gebunden; zweite Runde: einzahlen und 100 % abheben mit Pool-Trustline entfernen in derselben Transaktion | `e2e/specs/liquidity.spec.mjs` |
 | Konto erstellen: Guards für ungesicherte Schlüssel, Netzwechsel | `e2e/specs/accountGuards.spec.mjs` |

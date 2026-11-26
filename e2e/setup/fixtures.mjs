@@ -3,7 +3,8 @@
 //
 // Konten:
 //   main    Trustlines SKMA/SKMB, Guthaben, haelt Pool Shares (Regression: Meine Trustlines mit Pool-Konto)
-//   lp      Trustline SKMA und Guthaben, ohne Pool Shares (Liquidity einzahlen/abheben in der UI)
+//   lp      Trustline SKMA und Guthaben, ohne Pool Shares (Liquidity einzahlen/abheben in der UI); Trustline SKMB
+//           ohne Bestand (Trustlines vergleichen mit main: SKMB loeschbar, TO-8)
 //   cb      Claimable Balances (XLM, SKMA, SKMB), keine Trustlines (Einloesen, Batch-Convert)
 //   issuer  gibt SKMA/SKMB aus und stellt den Markt (Offers XLM <-> SKMA/SKMB)
 //
@@ -64,7 +65,7 @@ export async function createFixtures() {
   const skmb = new Asset('SKMB', issuer.publicKey());
 
   await submit(main, [Operation.changeTrust({ asset: skma }), Operation.changeTrust({ asset: skmb })]);
-  await submit(lp, [Operation.changeTrust({ asset: skma })]);
+  await submit(lp, [Operation.changeTrust({ asset: skma }), Operation.changeTrust({ asset: skmb })]);
   await submit(issuer, [
     Operation.payment({ destination: main.publicKey(), asset: skma, amount: '1000' }),
     Operation.payment({ destination: main.publicKey(), asset: skmb, amount: '1000' }),
