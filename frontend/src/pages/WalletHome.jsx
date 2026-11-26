@@ -1,6 +1,7 @@
 import React from 'react';
 import { horizonUrlFor } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import { formatAmount, numberLocale } from '../utils/amountFormat.js';
 
 import NavIcon from '../components/layout/NavIcon.jsx';
 import RecentActivity from '../components/wallet/RecentActivity.jsx';
@@ -219,17 +220,14 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
   }, assetQuery)), [summary, poolValues, assetQuery]);
   const showXlmRow = matchesAssetQuery({ code: 'XLM', issuer: '', isNative: true }, assetQuery);
 
-  const locale = price?.locale || i18n.language || undefined;
+  // Zahlen nach App-Sprache, exakt ohne Gleitkomma (Tausendertrenner, 26.11.)
+  const locale = numberLocale(i18n);
   const fmt = React.useCallback((value, { min = 0, max = 7 } = {}) => {
     const fixed = decimalsMode && decimalsMode !== 'auto' ? Number(decimalsMode) : null;
     const opts = fixed == null
-      ? { minimumFractionDigits: min, maximumFractionDigits: max }
-      : { minimumFractionDigits: fixed, maximumFractionDigits: fixed };
-    try {
-      return new Intl.NumberFormat(locale, opts).format(value);
-    } catch {
-      return String(value);
-    }
+      ? { minFractionDigits: min, maxFractionDigits: max }
+      : { minFractionDigits: fixed, maxFractionDigits: fixed };
+    return formatAmount(value, locale, { ...opts, fallback: String(value ?? '') });
   }, [decimalsMode, locale]);
 
   const fiat = React.useCallback((xlmAmount) => {
@@ -343,7 +341,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
           <>
             <div className="mt-2 flex flex-wrap items-baseline gap-x-2">
               <span className="text-3xl font-semibold tabular-nums tracking-tight text-gray-900 sm:text-4xl dark:text-white" data-testid="wallet-home-xlm">
-                {fmt(summary.xlm, { min: 2, max: 7 })}
+                {fmt(summary.xlmText ?? summary.xlm, { min: 2, max: 7 })}
               </span>
               <span className="text-lg font-medium text-gray-500 dark:text-gray-400">XLM</span>
             </div>
@@ -460,7 +458,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                     </div>
                   </div>
                   <div className="text-right text-sm font-semibold tabular-nums text-gray-900 dark:text-white">
-                    {fmt(asset.balance, { min: 0, max: 7 })}
+                    {fmt(asset.balanceText ?? asset.balance, { min: 0, max: 7 })}
                     <div className="text-xs font-medium text-gray-500 dark:text-gray-400">{t('wallet:home.poolSharesUnit', 'Shares')}</div>
                   </div>
                   {onOpenRoute && (
@@ -546,7 +544,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                 <div className="text-xs text-gray-500 dark:text-gray-400">Stellar Lumens</div>
               </div>
               <div className="text-right">
-                <div className="text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{fmt(summary.xlm, { min: 2, max: 7 })}</div>
+                <div className="text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{fmt(summary.xlmText ?? summary.xlm, { min: 2, max: 7 })}</div>
                 {fiat(summary.xlm) && (
                   <div className="text-xs tabular-nums text-gray-500 dark:text-gray-400">≈ {fiat(summary.xlm)}</div>
                 )}
@@ -600,7 +598,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                   )}
                 </div>
                 <div className="text-right text-sm font-semibold tabular-nums text-gray-900 dark:text-white">
-                  {fmt(asset.balance, { min: 0, max: 7 })}
+                  {fmt(asset.balanceText ?? asset.balance, { min: 0, max: 7 })}
                   {asset.isPool && (
                     <div className="text-xs font-medium text-gray-500 dark:text-gray-400">{t('wallet:home.poolSharesUnit', 'Shares')}</div>
                   )}

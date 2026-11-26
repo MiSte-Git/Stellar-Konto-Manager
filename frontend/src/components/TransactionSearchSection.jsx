@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatAmount, numberLocale } from '../utils/amountFormat.js';
 import { formatLocalDateTime } from '../utils/datetime';
 import { memoLooksLikeUrl, sanitizeMemo } from '../utils/stellar/activity.js';
 import { UrlBadge } from './wallet/ActivityWarnings.jsx';
@@ -68,7 +69,8 @@ function Seg({ value, options, onChange, ariaLabel }) {
  * Gefiltert wird live im Browser, die Liste kommt fertig geladen vom Panel.
  */
 export default function TransactionSearchSection({ rows, incomplete, memoIncomplete, oldestLoaded, busy, onDownloadCsv }) {
-  const { t } = useTranslation(['xlmByMemo', 'common']);
+  const { t, i18n } = useTranslation(['xlmByMemo', 'common']);
+  const amountText = (v) => formatAmount(v, numberLocale(i18n), { fallback: String(v ?? '') });
   const [memoDraft, setMemoDraft] = useState('');
   const [memos, setMemos] = useState([]);
   const [notMemos, setNotMemos] = useState([]);
@@ -336,7 +338,7 @@ export default function TransactionSearchSection({ rows, incomplete, memoIncompl
           <span className="text-xs">
             <span className="text-gray-500">{t('xlmByMemo:search.result.sums')} </span>
             {sums.map((s) => (
-              <span key={s.assetKey} className="inline-block mr-3">{t('xlmByMemo:search.result.sumLine', { amount: s.amount, asset: s.label, count: s.count })}</span>
+              <span key={s.assetKey} className="inline-block mr-3">{t('xlmByMemo:search.result.sumLine', { amount: amountText(s.amount), asset: s.label, count: s.count })}</span>
             ))}
           </span>
         )}
@@ -372,7 +374,7 @@ export default function TransactionSearchSection({ rows, incomplete, memoIncompl
                 </div>
                 <div className="font-mono break-all">{r.from}</div>
                 <div className="font-mono break-all">{r.to}</div>
-                <div className="font-mono break-words">{r.amount ? `${r.amount} ${assetLabel(r.assetKey)}` : '–'}</div>
+                <div className="font-mono break-words">{r.amount ? `${amountText(r.amount)} ${assetLabel(r.assetKey)}` : '–'}</div>
                 <MemoCell memo={r.memo} />
                 <div className="font-mono break-all">{r.tx_hash}</div>
               </div>

@@ -60,7 +60,7 @@ const addFilter = (kind) => {
   fireEvent.click(screen.getByRole('menuitem', { name: kind }));
 };
 const rowAmounts = () => [...document.querySelectorAll('section .font-mono')]
-  .map((n) => n.textContent).filter((x) => /^\d+\.\d{7} XLM$/.test(x));
+  .map((n) => n.textContent).filter((x) => /^[\d.]+(,\d+)? XLM$/.test(x));
 
 describe('Transaktionen durchsuchen', () => {
   it('vor dem Laden: nur Hinweis, keine Suche, nichts bei Horizon abgefragt', () => {
@@ -76,7 +76,7 @@ describe('Transaktionen durchsuchen', () => {
     const calls = hoisted.operations.mock.calls.length;
     fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'Miete' } });
     await screen.findByText('Treffer: 1 von 3');
-    expect(rowAmounts()).toEqual(['3.0000000 XLM']);
+    expect(rowAmounts()).toEqual(['3 XLM']);
     expect(hoisted.operations.mock.calls.length).toBe(calls);
   });
 
@@ -110,7 +110,7 @@ describe('Transaktionen durchsuchen', () => {
     fireEvent.change(input, { target: { value: `${A} ${B}` } });
     fireEvent.keyDown(input, { key: 'Enter' });
     await screen.findByText('Treffer: 2 von 3');
-    expect(rowAmounts().sort()).toEqual(['10.0000000 XLM', '3.0000000 XLM']);
+    expect(rowAmounts().sort()).toEqual(['10 XLM', '3 XLM']);
   });
 
   it('Empfaenger-Chip mit ungueltiger Adresse zeigt einen Fehler und aendert nichts', async () => {
@@ -135,7 +135,7 @@ describe('Transaktionen durchsuchen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }));
     await screen.findByText('Treffer: 2 von 3');
     expect(screen.getByText('Betrag 5 – 20,5 XLM')).toBeTruthy();
-    expect(screen.getByText('22.0000000 XLM (2)')).toBeTruthy();
+    expect(screen.getByText('22 XLM (2)')).toBeTruthy();
   });
 
   it('Memo enthaelt nicht: schliesst Treffer aus, Operationen ohne Memo bleiben', async () => {
@@ -146,7 +146,7 @@ describe('Transaktionen durchsuchen', () => {
     fireEvent.change(input, { target: { value: 'Miete' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     await screen.findByText('Treffer: 2 von 3');
-    expect(rowAmounts()).not.toContain('3.0000000 XLM');
+    expect(rowAmounts()).not.toContain('3 XLM');
     // T5: Chip sagt, was gefiltert wird (vorher missverstaendlich Ohne Memo: ...)
     expect(screen.getByText('Nicht im Memo: Miete')).toBeInTheDocument();
     expect(screen.queryByText(/Ohne Memo:/)).toBeNull();
@@ -181,9 +181,9 @@ describe('Transaktionen durchsuchen', () => {
     wrap(<XlmByMemoPanel publicKey={PK} />);
     await load();
     fireEvent.click(screen.getByRole('button', { name: /^Betrag/ }));
-    expect(rowAmounts()).toEqual(['12.0000000 XLM', '10.0000000 XLM', '3.0000000 XLM']);
+    expect(rowAmounts()).toEqual(['12 XLM', '10 XLM', '3 XLM']);
     fireEvent.click(screen.getByRole('button', { name: /^Betrag/ }));
-    expect(rowAmounts()).toEqual(['3.0000000 XLM', '10.0000000 XLM', '12.0000000 XLM']);
+    expect(rowAmounts()).toEqual(['3 XLM', '10 XLM', '12 XLM']);
   });
 
   it('CSV: exportiert die gefilterte Liste, Memo =1+1 bekommt ein \'', async () => {

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatAmount } from '../../utils/amountFormat.js';
 import DialogShell from '../ui/DialogShell.jsx';
 import { btnClass } from '../ui/buttonStyles.js';
 import { formatAssetLabel, formatAssetLabelWithIssuer, formatAssetPath, formatDetailedAssetPath, getAssetCode, getAssetIssuer, normalizeAmount } from './assetSearchUtils.js';
@@ -74,7 +75,7 @@ export default function ConfirmActionModal({
           </div>
           <div>
             <dt className="font-semibold">{t('trading:assetSearch.trustlineConfirm.limit')}</dt>
-            <dd className="font-mono">{trustlineLimitAmount || trustlineLimit} {selectedAsset.assetCode}</dd>
+            <dd className="font-mono">{formatAmount(trustlineLimitAmount || trustlineLimit, rateLocale, { fallback: trustlineLimitAmount || trustlineLimit })} {selectedAsset.assetCode}</dd>
           </div>
           <div className="sm:col-span-2">
             <dt className="font-semibold">{t('trading:assetSearch.result.columns.issuer')}</dt>
@@ -112,19 +113,19 @@ export default function ConfirmActionModal({
         <dl className="grid gap-3 text-sm text-gray-800 dark:text-gray-100">
           <div className="grid gap-1">
             <dt className="font-semibold">{t('trading:assetSearch.trustlineConfirm.limit')}</dt>
-            <dd className="font-mono">{trustlineLimitAmount || trustlineLimit} {selectedAsset.assetCode}</dd>
+            <dd className="font-mono">{formatAmount(trustlineLimitAmount || trustlineLimit, rateLocale, { fallback: trustlineLimitAmount || trustlineLimit })} {selectedAsset.assetCode}</dd>
           </div>
           <div className="grid gap-1">
             <dt className="font-semibold">{t('trading:assetSearch.swapConfirm.send')}</dt>
-            <dd className="font-mono">{normalizeAmount(swapAmount) || swapAmount} XLM</dd>
+            <dd className="font-mono">{formatAmount(normalizeAmount(swapAmount), rateLocale, { fallback: swapAmount })} XLM</dd>
           </div>
           <div className="grid gap-1">
             <dt className="font-semibold">{t('trading:assetSearch.swapConfirm.receive')}</dt>
-            <dd className="font-mono">{swapPreview.path.destination_amount} {swapDestinationLabel}</dd>
+            <dd className="font-mono">{formatAmount(swapPreview.path.destination_amount, rateLocale)} {swapDestinationLabel}</dd>
           </div>
           <div className="grid gap-1">
             <dt className="font-semibold">{t('trading:assetSearch.swapConfirm.minimum')}</dt>
-            <dd className="font-mono">{minimumDestinationAmount} {swapDestinationLabel}</dd>
+            <dd className="font-mono">{formatAmount(minimumDestinationAmount, rateLocale)} {swapDestinationLabel}</dd>
           </div>
           <div className="grid gap-1">
             <dt className="font-semibold">{t('trading:assetSearch.swapPreview.routeDetailed')}</dt>
@@ -144,15 +145,15 @@ export default function ConfirmActionModal({
         <dl className="grid gap-3 text-sm text-gray-800 dark:text-gray-100">
           <div className="grid gap-1">
             <dt className="font-semibold">{t('trading:assetSearch.swapConfirm.send')}</dt>
-            <dd className="font-mono">{normalizeAmount(swapAmount) || swapAmount} {swapSourceLabel}</dd>
+            <dd className="font-mono">{formatAmount(normalizeAmount(swapAmount), rateLocale, { fallback: swapAmount })} {swapSourceLabel}</dd>
           </div>
           <div className="grid gap-1">
             <dt className="font-semibold">{t('trading:assetSearch.swapConfirm.receive')}</dt>
-            <dd className="font-mono">{swapPreview.path.destination_amount} {swapDestinationLabel}</dd>
+            <dd className="font-mono">{formatAmount(swapPreview.path.destination_amount, rateLocale)} {swapDestinationLabel}</dd>
           </div>
           <div className="grid gap-1">
             <dt className="font-semibold">{t('trading:assetSearch.swapConfirm.minimum')}</dt>
-            <dd className="font-mono">{minimumDestinationAmount} {swapDestinationLabel}</dd>
+            <dd className="font-mono">{formatAmount(minimumDestinationAmount, rateLocale)} {swapDestinationLabel}</dd>
           </div>
           <div className="grid gap-1">
             <dt className="font-semibold">{t('trading:assetSearch.swapPreview.slippage')}</dt>
@@ -236,7 +237,7 @@ export default function ConfirmActionModal({
             <dd className="font-mono">
               {pendingOfferAction.type === 'cancel'
                 ? t('trading:assetSearch.limitOffer.cancelAmount')
-                : `${pendingOfferAction.amount} ${formatAssetLabel(pendingOfferAction.selling)}`}
+                : `${formatAmount(pendingOfferAction.amount, rateLocale)} ${formatAssetLabel(pendingOfferAction.selling)}`}
             </dd>
           </div>
           <div>

@@ -58,6 +58,8 @@ function needsTrustline(item) {
  * @param {{ publicKey: string, account: object, network: 'PUBLIC'|'TESTNET', available: number, fmt: Function, locale?: string, reloadToken?: number, onClaimed?: () => void }} props
  */
 export default function ClaimableBalancesPanel({ publicKey, account, network, available, fmt, locale, reloadToken = 0, onClaimed }) {
+  // Betraege als Text an fmt, damit sie exakt bleiben (Tausendertrenner, 26.11.)
+  const amt = (v) => (fmt ? fmt(v, { min: 0, max: 7 }) : String(v ?? ''));
   const { t } = useTranslation(['wallet', 'common', 'secretKey']);
   const isTestnet = network === 'TESTNET';
   const horizonUrl = horizonUrlFor(network);
@@ -223,7 +225,7 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
           subtitle: t('multisig:prepare.subtitle'),
           items: [
             { label: t('wallet:claimable.jobSource'), value: publicKey },
-            { label: t('wallet:claimable.jobClaim'), value: `${current.amount} ${assetLabel(current.asset, shortenAddress)}` },
+            { label: t('wallet:claimable.jobClaim'), value: `${amt(current.amount)} ${assetLabel(current.asset, shortenAddress)}` },
             needsTrustline(current) ? { label: t('wallet:claimable.jobTrustline'), value: assetLabel(current.asset, shortenAddress) } : null,
             { label: t('wallet:claimable.jobNetwork'), value: isTestnet ? 'Testnet' : 'Mainnet' },
             { label: t('multisig:detail.idLabel', 'Job-ID'), value: job.id },
@@ -315,14 +317,14 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
         },
         entryData: ({ item: cur }) => ({
           origin: 'claimable',
-          summary: { action: t('wallet:claimable.guardAction', { amount: cur.amount, code: cur.asset.code }) },
+          summary: { action: t('wallet:claimable.guardAction', { amount: amt(cur.amount), code: cur.asset.code }) },
         }),
       });
       const item = built.item;
       const hash = res?.hash || res?.id || txHash;
       sendGuard.bump();
       setClaimItem(null);
-      setInfo(t('wallet:claimable.success', { amount: item.amount, code: item.asset.code, hash }));
+      setInfo(t('wallet:claimable.success', { amount: amt(item.amount), code: item.asset.code, hash }));
       // Erst nach erfolgreicher Signatur und Einreichung merken
       if (await rememberAfterSuccess(publicKey, collected, remember, network, lockEpoch) === 'insecure') {
         setClaimError(t('secretKey:remember.insecureContextError'));
@@ -372,7 +374,7 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
       <li key={item.id} className="flex flex-wrap items-center gap-3 px-5 py-3" data-testid="claimable-item" data-claimable-id={item.id}>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-gray-900 dark:text-white">
-            <span className="tabular-nums">{fmt ? fmt(Number(item.amount), { min: 0, max: 7 }) : item.amount}</span>
+            <span className="tabular-nums">{amt(item.amount)}</span>
             <span className="truncate">{item.asset.code}</span>
             {!item.asset.isNative && looksLikeNativeCode({ code: item.asset.code, isNative: false }) && <FakeNativeBadge />}
             {isDustAmount(item.asset, item.amount) && <DustBadge />}

@@ -295,6 +295,17 @@ describe('AssetSearch - Kurs in beide Richtungen (26.11.)', () => {
     expect(lines(await screen.findByTestId('confirm-swap-rate'))).toEqual(['1 XLM = 5 FOO', '1 FOO = 0,2 XLM']);
   });
 
+  it('Tausch-Vorschau zeigt grosse Betraege mit Tausendertrennern, exakt (26.11.)', async () => {
+    hoisted.pathRecords.value = [{ destination_amount: '12345678.1234567', path: [], source_asset_type: 'native' }];
+    renderPage();
+    await searchAndSelectAsset();
+    const swapSection = screen.getByText('Swap-Preview').closest('section');
+    const [amountInput] = within(swapSection).getAllByRole('textbox');
+    fireEvent.change(amountInput, { target: { value: '20' } });
+    fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
+    expect(await within(swapSection).findByText('12.345.678,1234567 FOO')).toBeInTheDocument();
+  });
+
   it('Limit-Order: eingegebener Preis zusaetzlich umgekehrt, ungueltiger Preis zeigt nichts', async () => {
     renderPage();
     await searchAndSelectAsset();
@@ -426,7 +437,7 @@ describe('AssetSearch - Market-Swap ausführen', () => {
 
     // 100 destination units at 2% slippage -> minimum of 98.
     await within(swapSection).findByText(/98\s*FOO/);
-    expect(within(swapSection).getByText(/100\.0000000\s*FOO/)).toBeInTheDocument();
+    expect(within(swapSection).getByText(/^100 FOO$/)).toBeInTheDocument();
 
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Swap ausführen' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Weiter zur Signatur' }));
@@ -612,7 +623,7 @@ describe('AssetSearch - Multisig-Ablauf', () => {
     const [amountInput] = within(swapSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '20' } });
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
-    await within(swapSection).findByText(/100\.0000000\s*FOO/);
+    await within(swapSection).findByText(/^100 FOO$/);
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Swap ausführen' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Weiter zur Signatur' }));
 
@@ -632,7 +643,7 @@ describe('AssetSearch - Multisig-Ablauf', () => {
     const [amountInput] = within(swapSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '20' } });
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
-    await within(swapSection).findByText(/100\.0000000\s*FOO/);
+    await within(swapSection).findByText(/^100 FOO$/);
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Swap ausführen' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Weiter zur Signatur' }));
   }

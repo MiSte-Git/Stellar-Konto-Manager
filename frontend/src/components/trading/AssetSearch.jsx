@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import { amountFormatter as createAmountFormatter } from '../../utils/amountFormat.js';
 import DialogShell from '../ui/DialogShell.jsx';
 import { Asset } from '@stellar/stellar-sdk';
 import { getHorizonServerForNetwork, loadTrustlines } from '../../utils/stellar/stellarUtils.js';
@@ -248,7 +249,7 @@ export default function AssetSearch() {
     [numberLocale]
   );
   const amountFormatter = useMemo(
-    () => new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 7 }),
+    () => createAmountFormatter(numberLocale, { maximumFractionDigits: 7 }),
     [numberLocale]
   );
   const ratioFormatter = useMemo(

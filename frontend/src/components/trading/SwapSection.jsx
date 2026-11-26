@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatAmount } from '../../utils/amountFormat.js';
 import { shortenKey, formatAssetPath, formatReserveAsset } from './assetSearchUtils.js';
 import { factValue } from './assetFactsUtils.js';
 import HelpLabel from './HelpLabel.jsx';
@@ -163,11 +164,11 @@ export default function SwapSection({
           <dl className="grid gap-2 sm:grid-cols-2">
             <div>
               <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.expected')} helpKey="trading:assetSearch.help.expected" /></dt>
-              <dd className="font-mono">{swapPreview.path.destination_amount} {swapDestinationLabel}</dd>
+              <dd className="font-mono">{formatAmount(swapPreview.path.destination_amount, rateLocale)} {swapDestinationLabel}</dd>
             </div>
             <div>
               <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.minimum')} helpKey="trading:assetSearch.help.minimum" /></dt>
-              <dd className="font-mono">{minimumDestinationAmount || '—'} {swapDestinationLabel}</dd>
+              <dd className="font-mono">{minimumDestinationAmount ? formatAmount(minimumDestinationAmount, rateLocale) : '—'} {swapDestinationLabel}</dd>
             </div>
             <div className="sm:col-span-2">
               <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.route')} helpKey="trading:assetSearch.help.route" /></dt>
@@ -306,7 +307,7 @@ export default function SwapSection({
                     {(marketData.orderbook?.[side] || []).slice(0, 5).map((item, index) => (
                       <div key={`${side}-${index}`} className="grid grid-cols-2 gap-2 border-t border-gray-100 py-1 text-xs dark:border-gray-800">
                         <span className="font-mono"><RatePair base={swapSourceLabel} quote={swapDestinationLabel} {...ratesFromOffer(item)} locale={rateLocale} secondClassName="text-gray-500 dark:text-gray-300" /></span>
-                        <span className="text-right font-mono">{item.amount}</span>
+                        <span className="text-right font-mono">{formatAmount(item.amount, rateLocale)}</span>
                       </div>
                     ))}
                   </div>
@@ -340,7 +341,7 @@ export default function SwapSection({
                   {(pool.reserves || []).map((reserve) => (
                     <div key={reserve.asset} className="mt-1 flex justify-between gap-3">
                       <span>{formatReserveAsset(reserve.asset)}</span>
-                      <span className="font-mono">{reserve.amount}</span>
+                      <span className="font-mono">{formatAmount(reserve.amount, rateLocale)}</span>
                     </div>
                   ))}
                 </div>

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatAmount } from '../../utils/amountFormat.js';
 import { formatDetailedAssetPath } from './assetSearchUtils.js';
 import HelpLabel from './HelpLabel.jsx';
 
@@ -44,7 +45,8 @@ export default function TrustlineSection({
   onOpenTrustlineSwapModal,
   isSubmittingSwap,
 }) {
-  const { t } = useTranslation(['trading', 'common']);
+  const { t, i18n } = useTranslation(['trading', 'common']);
+  const amountLocale = i18n.resolvedLanguage || i18n.language || undefined;
   return (
     <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
       <h3 className="mb-3 text-sm font-semibold">
@@ -152,11 +154,11 @@ export default function TrustlineSection({
             <dl className="grid gap-2 sm:grid-cols-2">
               <div>
                 <dt className="font-semibold">{t('trading:assetSearch.swapPreview.expected')}</dt>
-                <dd className="font-mono">{bestDestinationAmount} {swapDestinationLabel}</dd>
+                <dd className="font-mono">{formatAmount(bestDestinationAmount, amountLocale)} {swapDestinationLabel}</dd>
               </div>
               <div>
                 <dt className="font-semibold">{t('trading:assetSearch.swapPreview.minimum')}</dt>
-                <dd className="font-mono">{minimumDestinationAmount || '—'} {swapDestinationLabel}</dd>
+                <dd className="font-mono">{minimumDestinationAmount ? formatAmount(minimumDestinationAmount, amountLocale) : '—'} {swapDestinationLabel}</dd>
               </div>
               <div className="sm:col-span-2">
                 <dt className="font-semibold">{t('trading:assetSearch.swapPreview.routeDetailed')}</dt>

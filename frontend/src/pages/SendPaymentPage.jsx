@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { getNetworkConfig, isNetworkEnabled, normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import { amountFormatter } from '../utils/amountFormat.js';
 import DialogShell, { DialogCloseButton } from '../components/ui/DialogShell.jsx';
 import { btnClass } from '../components/ui/buttonStyles.js';
 import { useStallRelease } from '../components/ui/useStallRelease.js';
@@ -1798,7 +1799,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const amountFmt = useMemo(() => {
     const isAuto = decimalsMode === 'auto';
     const n = isAuto ? undefined : Math.max(0, Math.min(7, Number(decimalsMode)));
-    return new Intl.NumberFormat(i18n.language || undefined, {
+    // exakt ohne Gleitkomma (Tausendertrenner, 26.11.)
+    return amountFormatter(i18n.language || undefined, {
       minimumFractionDigits: isAuto ? 0 : n,
       maximumFractionDigits: isAuto ? 7 : n,
     });

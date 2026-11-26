@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { amountFormatter } from '../utils/amountFormat.js';
 import TokenFactsSummary from '../components/trading/TokenFactsSummary.jsx';
 import useAssetFacts from '../components/trading/hooks/useAssetFacts.js';
 import { getHorizonServerForNetwork } from '../utils/stellar/stellarUtils.js';
@@ -92,11 +93,8 @@ export default function AssetDetailPage({ publicKey = '', network = 'PUBLIC', on
   const tomlInfo = useMemo(() => issuerTomlInfo(assetFacts), [assetFacts]);
 
   const fmt = useMemo(() => {
-    const nf = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 0, maximumFractionDigits: 7 });
-    return (v) => {
-      const n = Number(v);
-      return Number.isFinite(n) ? nf.format(n) : '–';
-    };
+    const nf = amountFormatter(i18n.language, { minimumFractionDigits: 0, maximumFractionDigits: 7 });
+    return (v) => (Number.isFinite(Number(v)) ? nf.format(v) : '–');
   }, [i18n.language]);
 
   const fmtDate = useMemo(() => {

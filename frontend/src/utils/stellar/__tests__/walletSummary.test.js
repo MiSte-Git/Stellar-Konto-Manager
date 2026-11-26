@@ -1,6 +1,16 @@
 import { computeWalletSummary, shortenAddress, splitAddressForCompare } from '../walletSummary.js';
 
 describe('computeWalletSummary', () => {
+  it('liefert Salden zusaetzlich als Text fuer die exakte Anzeige, unlesbar als 0 (26.11.)', () => {
+    const s = computeWalletSummary({ subentry_count: 0, balances: [
+      { asset_type: 'native', balance: '50000000000.1234567' },
+      { asset_type: 'credit_alphanum4', asset_code: 'A', asset_issuer: 'G1', balance: '12345678901.1234567' },
+      { asset_type: 'credit_alphanum4', asset_code: 'B', asset_issuer: 'G2', balance: 'kaputt' },
+    ] });
+    expect(s.xlmText).toBe('50000000000.1234567');
+    expect(s.assets.map((x) => x.balanceText)).toEqual(['12345678901.1234567', '0']);
+  });
+
   it('berechnet Reserve, Verfuegbar und sortiert Assets', () => {
     const summary = computeWalletSummary({
       subentry_count: 3,

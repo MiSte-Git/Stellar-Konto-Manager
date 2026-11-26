@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { horizonUrlFor } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import { formatAmount, numberLocale } from '../utils/amountFormat.js';
 import { getHorizonServer, extractMuxedIdFromAddress } from '../utils/stellar/stellarUtils.js';
 import { useSettings } from '../utils/useSettings.js';
 import { buildExplorerUrl } from '../utils/stellar/accountUtils.js';
@@ -93,18 +94,7 @@ const muxedId = useMemo(() => {
     return () => { cancelled = true; };
   }, [payments, server, memoMap]);
 
-  const nf = useMemo(() => {
-    const digits = decimalsMode === 'auto' ? undefined : Number(decimalsMode);
-    const opts = digits === undefined ? {} : { minimumFractionDigits: digits, maximumFractionDigits: digits };
-    const browserLocale = typeof navigator !== 'undefined'
-      ? (navigator.languages?.[0] || navigator.language)
-      : undefined;
-    try {
-      return new Intl.NumberFormat(browserLocale || i18n.language || undefined, opts);
-    } catch {
-      return new Intl.NumberFormat(undefined, opts);
-    }
-  }, [decimalsMode, i18n.language]);
+
 
   useEffect(() => {
     if (!selectedExplorerKey && explorerList?.length) {
@@ -132,10 +122,11 @@ const muxedId = useMemo(() => {
     return () => window.removeEventListener('stm-network-changed', handler);
   }, []);
 
+  // Zahlen nach App-Sprache, exakt (vorher Browser-Locale, Gleitkomma; Tausendertrenner 26.11.)
   const fmt = (val) => {
-    const n = Number(val);
-    if (!Number.isFinite(n)) return String(val ?? '');
-    return nf.format(n);
+    const digits = decimalsMode === 'auto' ? null : Number(decimalsMode);
+    const opts = digits == null ? {} : { minFractionDigits: digits, maxFractionDigits: digits };
+    return formatAmount(val, numberLocale(i18n), { ...opts, fallback: String(val ?? '') });
   };
   useEffect(() => {
   let cancelled = false;

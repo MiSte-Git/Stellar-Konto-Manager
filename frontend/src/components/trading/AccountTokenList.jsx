@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { amountFormatter } from '../../utils/amountFormat.js';
 import ClearInputButton from '../ClearInputButton.jsx';
 import { matchesAssetQuery } from '../../utils/stellar/assetFilter.js';
 import { DEFAULT_HIDE_OPTIONS, isTokenHidden, tokenKey, tokensFromAccount } from './accountTokens.js';
@@ -41,9 +42,9 @@ export default function AccountTokenList({
   });
 
   const nf = useMemo(() => {
-    try { return new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 7 }); } catch { return null; }
+    return amountFormatter(i18n.language, { maximumFractionDigits: 7 });
   }, [i18n.language]);
-  const fmt = (v) => (nf ? nf.format(Number(v)) : String(v));
+  const fmt = (v) => nf.format(v);
 
   const matching = useMemo(() => tokens.filter((tk) => matchesAssetQuery(tk, query)), [tokens, query]);
   const visible = useMemo(() => matching.filter((tk) => !isTokenHidden(tk, hide, flags)), [matching, hide, flags]);

@@ -82,6 +82,22 @@ describe('WalletHome', () => {
     expect(onAction.mock.calls.map((c) => c[0])).toEqual(['sendPayment', 'tradingAssets']);
   });
 
+  it('zeigt grosse Token-Salden mit Tausendertrennern nach App-Sprache und exakt (26.11.)', async () => {
+    loadAccount.mockResolvedValue({
+      subentry_count: 1,
+      balances: [
+        { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: PK, balance: '12345678901.1234567' },
+        { asset_type: 'native', balance: '1234567.5000000', selling_liabilities: '0' },
+      ],
+    });
+    renderHome({ publicKey: PK });
+    expect(await screen.findByTestId('wallet-home-xlm')).toHaveTextContent('1.234.567,50');
+    fireEvent.click(screen.getByRole('button', { name: /Assets/ }));
+    // als Zahl waere das 12345678901,123457
+    expect(screen.getAllByText(/12\.345\.678\.901,1234567/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/12345678901/)).toBeNull();
+  });
+
   it('meldet ein nicht aktiviertes Konto', async () => {
     loadAccount.mockRejectedValue({ response: { status: 404 } });
     renderHome({ publicKey: PK });

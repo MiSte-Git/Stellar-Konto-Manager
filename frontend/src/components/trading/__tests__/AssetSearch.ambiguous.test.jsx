@@ -262,7 +262,7 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
     const [amountInput] = within(swapSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '20' } });
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
-    await within(swapSection).findByText(/100\.0000000\s*FOO/);
+    await within(swapSection).findByText(/^100 FOO$/);
     expect(within(swapSection).getByRole('button', { name: 'Swap ausführen' })).toBeDisabled();
     expect(hoisted.submitTransactionMock).not.toHaveBeenCalled();
   });

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import DialogShell from '../ui/DialogShell.jsx';
 import { StrKey } from '@stellar/stellar-sdk';
 import AddressDropdown from '../AddressDropdown.jsx';
@@ -90,6 +91,7 @@ function FlagWarnings({ flags, t }) {
 }
 
 function PaymentDetails({ item, t, labelOf }) {
+  const { i18n } = useTranslation();
   return (
     <div className="space-y-0.5 text-sm">
       <div>
@@ -106,7 +108,7 @@ function PaymentDetails({ item, t, labelOf }) {
       </div>
       <div>
         <span className="text-gray-600 dark:text-gray-400">{t('batchPayment:fields.amount')}:</span>{' '}
-        <span className="font-semibold">{normalizeAmount(item.row.amount)} {assetDisplay(item.row.assetKey)}</span>
+        <span className="font-semibold">{formatAmount(normalizeAmount(item.row.amount), numberLocale(i18n), { fallback: item.row.amount })} {assetDisplay(item.row.assetKey)}</span>
         <span className="ml-3 text-gray-600 dark:text-gray-400">{t('batchPayment:fields.memo')}:</span>{' '}
         <span className="break-all">{memoDisplay(item.row, t) || '–'}</span>
       </div>
@@ -144,7 +146,9 @@ function isFilledRow(row) {
 }
 
 export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
-  const { t } = useTranslation(['batchPayment', 'common']);
+  const { t, i18n } = useTranslation(['batchPayment', 'common']);
+  const amountLocale = numberLocale(i18n);
+  const amountText = (v) => formatAmount(v, amountLocale, { fallback: String(v ?? '') });
   const [network] = useState(() => readStoredNetworkId());
   // Explizites Netz: getHorizonServer(Mainnet-URL) liest das Netz sonst erneut aus localStorage.
   const server = useMemo(() => getHorizonServerForNetwork(network), [network]);
@@ -1372,11 +1376,11 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                   <div key={source} className={tot.ok ? '' : 'text-red-600'} data-testid="batch-total">
                     {labelOf(source) ? <span className="font-medium">{labelOf(source)} </span> : null}
                     <AddressCompare address={source} />:{' '}
-                    {t('batchPayment:review.xlmTotal', { needed: tot.xlmNeeded, available: tot.xlmAvailable })}
+                    {t('batchPayment:review.xlmTotal', { needed: amountText(tot.xlmNeeded), available: amountText(tot.xlmAvailable) })}
                     {tot.assets.map((a) => (
                       <span key={a.key}>, {a.available === null
-                        ? t('batchPayment:review.assetTotalIssuer', { code: assetDisplay(a.key), needed: a.needed })
-                        : t('batchPayment:review.assetTotal', { code: assetDisplay(a.key), needed: a.needed, available: a.available })}</span>
+                        ? t('batchPayment:review.assetTotalIssuer', { code: assetDisplay(a.key), needed: amountText(a.needed) })
+                        : t('batchPayment:review.assetTotal', { code: assetDisplay(a.key), needed: amountText(a.needed), available: amountText(a.available) })}</span>
                     ))}
                     {!tot.ok && <span> – {t('batchPayment:review.insufficient')}</span>}
                   </div>
@@ -1428,7 +1432,7 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
               {[...sentTotals.entries()].map(([source, assetMap]) => (
                 <div key={source}>
                   {labelOf(source) || `${source.slice(0, 8)}…${source.slice(-8)}`}:{' '}
-                  {[...assetMap.entries()].map(([key, v]) => `${formatStroops(v)} ${assetDisplay(key)}`).join(', ')}
+                  {[...assetMap.entries()].map(([key, v]) => `${amountText(formatStroops(v))} ${assetDisplay(key)}`).join(', ')}
                 </div>
               ))}
               {doneItems.some((i) => results[i.row.id]?.status === 'ambiguous') && (

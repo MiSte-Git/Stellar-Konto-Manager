@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatAmount } from '../../utils/amountFormat.js';
 import { formatAssetLabel, assetFromOfferSide, formatAssetLabelWithIssuer } from './assetSearchUtils.js';
 import HelpLabel from './HelpLabel.jsx';
 import RatePair from './RatePair.jsx';
@@ -138,7 +139,7 @@ export default function LimitOrdersSection({
                     <tr key={offer.id} className="border-t border-gray-200 dark:border-gray-700">
                       <td className="py-2 pr-3 font-mono">{formatAssetLabelWithIssuer(selling)}</td>
                       <td className="py-2 pr-3 font-mono">{formatAssetLabelWithIssuer(buying)}</td>
-                      <td className="py-2 pr-3 font-mono">{offer.amount}</td>
+                      <td className="py-2 pr-3 font-mono">{formatAmount(offer.amount, rateLocale)}</td>
                       <td className="py-2 pr-3 font-mono">
                         <RatePair base={formatAssetLabel(selling)} quote={formatAssetLabel(buying)} {...ratesFromOffer(offer)} locale={rateLocale} secondClassName="text-gray-600 dark:text-gray-300" />
                       </td>

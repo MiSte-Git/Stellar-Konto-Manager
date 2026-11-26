@@ -7,6 +7,12 @@ function num(value) {
   return Number.isFinite(n) ? n : 0;
 }
 
+// Horizon-Betrag als Text fuer die exakte Anzeige (Zahlen ueber 15 Stellen verliert Number); sonst '0'.
+function text(value) {
+  const s = String(value ?? '').trim();
+  return /^\d+(\.\d+)?$/.test(s) ? s : '0';
+}
+
 /**
  * Fasst ein Horizon-Account-Objekt fuer die Startseite zusammen.
  * Mindestreserve nach Stellar-Regel: (2 + Subentries + Sponsoring - Sponsored) * Base Reserve.
@@ -36,6 +42,7 @@ export function computeWalletSummary(account, baseReserve = DEFAULT_BASE_RESERVE
         code: isPool ? '' : String(b.asset_code || ''),
         issuer: isPool ? String(b.liquidity_pool_id || '') : String(b.asset_issuer || ''),
         balance: num(b.balance),
+        balanceText: text(b.balance),
       };
     })
     .sort((a, b) => {
@@ -43,7 +50,7 @@ export function computeWalletSummary(account, baseReserve = DEFAULT_BASE_RESERVE
       return a.code.localeCompare(b.code) || a.issuer.localeCompare(b.issuer);
     });
 
-  return { xlm, minReserve, sellingLiabilities, available, assets };
+  return { xlm, xlmText: text(native?.balance), minReserve, sellingLiabilities, available, assets };
 }
 
 /** Kuerzt eine Adresse auf Anfang und Ende (genug Zeichen gegen Verwechslung). */

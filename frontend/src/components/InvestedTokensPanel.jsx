@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { amountFormatter } from '../utils/amountFormat.js';
 import { fetchAccountCreatedAt, fetchGroupfundByMemo, fetchInvestedPerToken } from '../utils/stellar/investmentUtils';
 import ProgressBar from './ProgressBar';
 import { useSettings } from '../utils/useSettings';
@@ -55,7 +56,8 @@ export default function InvestedTokensPanel({ publicKey }) {
   const tokenAmountFmt = useMemo(() => {
     const isAuto = decimalsMode === 'auto';
     const n = isAuto ? undefined : Math.max(0, Math.min(7, Number(decimalsMode)));
-    return new Intl.NumberFormat(i18n.language || undefined, {
+    // exakt ohne Gleitkomma (Tausendertrenner, 26.11.)
+    return amountFormatter(i18n.language || undefined, {
       minimumFractionDigits: isAuto ? 0 : n,
       maximumFractionDigits: isAuto ? 7 : n,
     });

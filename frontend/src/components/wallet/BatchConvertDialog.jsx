@@ -56,7 +56,8 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
   const { t } = useTranslation(['wallet', 'common', 'multisig', 'secretKey']);
   const isTestnet = network === 'TESTNET';
   const networkPassphrase = passphraseFor(network);
-  const f = (v) => (fmt ? fmt(Number(v || 0), { min: 0, max: 7 }) : String(v));
+  // Text statt Number(), damit grosse Betraege exakt bleiben (Tausendertrenner, 26.11.)
+  const f = (v) => (fmt ? fmt(v ?? '0', { min: 0, max: 7 }) : String(v));
 
   const trustlineTargets = React.useMemo(
     () => (account?.balances || [])

@@ -212,6 +212,7 @@ Ausführliche Beschreibung mit Begründungen, Ablauf und Schutzmechanismen: [doc
 
 - Namespaced JSON unter `frontend/src/locales/<lang>/*.json`, DE als Referenzsprache.
 - Autoload aller Namespaces, keine Hardcoded-Texte.
+- Zahlen: Beträge mit Tausendertrennern nach App-Sprache über `frontend/src/utils/amountFormat.js` (`formatAmount`, `amountFormatter` als exakter Ersatz für `Intl.NumberFormat`, `numberLocale`), auf Textbasis ohne Gleitkomma, damit Beträge mit mehr als 15 Stellen nicht gerundet werden. Nur Anzeige, gespeichert und gesendet wird der Betrag mit Punkt. Wallet-Salden kommen dafür zusätzlich als Text (`balanceText`, `xlmText` in `utils/stellar/walletSummary.js`).
 - i18next 27 mit react-i18next 18 (`frontend/src/i18n.js`): Fallback-Sprache `de`, `returnEmptyString: true`, damit absichtlich leere Texte (z. B. Quiz-Hinweise) leer bleiben statt auf Fallback oder Schlüssel zu springen (Test `src/__tests__/i18nEmptyString.test.js`).
 - Automatisches Übersetzungsskript: `UpdateSprachdateienBasierendAufDE.py` (bzw. Sync-Skripte im Repo).
   - Provider: `--provider openai` (erfordert `pip install openai` + `OPENAI_API_KEY`) oder `--provider deepl` (`DEEPL_API_KEY`/`DEEPL_AUTH_KEY`).
