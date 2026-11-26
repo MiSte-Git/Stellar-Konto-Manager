@@ -50,7 +50,6 @@
         "memoPlaceholder": "Searching for memo...",
         "counterparty": "Recipient account",
         "counterpartyPlaceholder": "Filter by recipient/sender address…",
-        "clear": "Clear",
         "resetAll": "Clear all filters"
       },
       "from": "From",
@@ -245,10 +244,6 @@
       "aborted": "Operation canceled by user."
     }
   },
-  "issuer": {
-    "enter": "Enter the issuer address:",
-    "invalid": "Invalid emitter address."
-  },
   "main": {
     "processing": "Processing, please wait …",
     "title": "Stellar Account Manager"
@@ -257,7 +252,6 @@
     "testnet": "Testnet",
     "mainnet": "MAINNET"
   },
-  "noIssuerTrustlinesFound": "No trustlines found for issuer {{issuer}}.",
   "option": {
     "add": "Add",
     "cancel": "Cancel",
@@ -266,15 +260,13 @@
     "backToSelection": "Back to selection",
     "confirm": {
       "action": {
-        "text": "Are you sure?",
         "title": "Confirm action"
       }
     },
     "copy": "Copy",
     "delete": "Delete",
     "export": {
-      "csv": "Save as CSV",
-      "pdf": "Save as PDF"
+      "csv": "Save as CSV"
     },
     "loading": "Loading...",
     "no": "No",
@@ -471,8 +463,6 @@
       "muxedActivationCapture": "Account was activated; an additional minimal transaction fee applied to also record the muxed ID on-chain.",
       "ambiguousResult": {
         "title": "Status unclear – do not resend",
-        "body": "The transaction could not be confirmed unambiguously by the server (timeout or server error). Please check the transaction hash in an explorer before trying again.",
-        "acknowledge": "Status checked – unlock sending again",
         "bodyBlocked": "The transaction was sent, but Horizon has not confirmed the result. It may still go through. Until Horizon shows that the transaction has been sent, sending from this account on this network is blocked, including in batch payments.",
         "batchBody": "The status of a batch payment from this account is unclear. Until Horizon shows that the payment has been sent, sending from this account on this network is blocked.",
         "cause": {
@@ -544,17 +534,6 @@
         "jobOtherNetwork": "This Multisig job belongs to a network other than the currently selected one. Signing is disabled here; please sign in the appropriate network using the job list."
       },
       "feeBumpHash": "Fee-Bump Hash (another party paid the fee for this transaction): {{hash}}"
-    }
-  },
-  "activation": {
-    "notFound": {
-      "title": "Target account not active",
-      "message": "The destination account does not exist yet ({{address}}). It needs to be activated with at least 1 XLM. Would you like to activate the account now?"
-    },
-    "actions": {
-      "yes": "Yes – Activate account",
-      "no": "No – Cancel",
-      "processing": "Aktiviere…"
     }
   },
   "createAccount": {
@@ -697,7 +676,6 @@
     }
   },
   "common": {
-    "clear": "Delete input",
     "close": "Close",
     "loading": "Laden…",
     "refresh": "Reload"
@@ -756,7 +734,6 @@
     },
     "trustline": {
       "submitFailed": "Error deleting the trustline.",
-      "unknown": "Unknown error while deleting the trustline.",
       "notFound": "No matching Trustlines found to delete."
     },
     "xlmByMemo": {
@@ -1343,11 +1320,7 @@
     "warning": "Type this address into your browser yourself – never click links from an app or message."
   },
   "accountPicker": {
-    "button": "Select from the list of accounts",
     "title": "List of Accounts",
-    "filterPlaceholder": "Filter by label or address",
-    "empty": "No accounts have been saved yet. You can create accounts under Settings → Account List.",
-    "noMatch": "No account matches the filter.",
     "compromised": "compromised",
     "deactivated": "disabled"
   },

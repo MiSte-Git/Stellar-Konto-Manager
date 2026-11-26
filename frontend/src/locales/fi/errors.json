@@ -114,7 +114,6 @@
     "paymentsFetch": "Virhe maksujen latauksessa",
     "serverInvalid": "Virheellinen palvelin"
   },
-  "backendConnectError": "Yhteys taustapalvelimeen epäonnistui: {{url}}",
   "rateLimited": "Horizon-rajoitus on ylitetty. Odota muutama sekunti ja yritä uudelleen.",
   "unknown": "Tuntematon virhe",
   "accountOnlyOnTestnet": "Tilihistoriasi mukaan tämä tili on olemassa vain Testnet:ssä.",

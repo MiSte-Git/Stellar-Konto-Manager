@@ -74,12 +74,7 @@
     },
     "actions": {
       "details": "Details",
-      "trustline": "Trustline",
-      "trustlineAdd": "Trustline hinzufügen",
-      "trustlinePresent": "Trustline vorhanden",
-      "trustlineNext": "Nächster Schritt: Trustline direkt aus dem Suchergebnis hinzufügen",
-      "swap": "Swap",
-      "swapNext": "Asset auswählen und Swap-Preview öffnen"
+      "trustlineAdd": "Trustline hinzufügen"
     },
     "account": {
       "active": "Aktiver Account",

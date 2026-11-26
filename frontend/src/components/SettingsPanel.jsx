@@ -239,7 +239,7 @@ export default function SettingsPanel({
                         className="w-full min-w-[280px] font-mono text-xs border rounded-sm px-2 py-1"
                         value={r.address}
                         onChange={(e) => updateCell(idx, 'address', e.target.value)}
-                        placeholder="G..."
+                        placeholder={t('common:addressPlaceholder.account')}
                       />
                       {/* Review B-2: C- und W-Adressen gekennzeichnet, gespeichert werden sie wie bisher */}
                       <AddressKindTag address={(r.address || '').trim()} className="mt-0.5 inline-block" />

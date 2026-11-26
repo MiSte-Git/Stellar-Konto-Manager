@@ -3,59 +3,21 @@
     "title": "Filtra XLM per Memo",
     "noPublicKey": "Non è stato caricato alcun public key. Inserisci prima un public key."
   },
-  "action": {
-    "calculate": "Calcolare",
-    "loading": "Calcola…"
-  },
   "date": {
     "from": "Da (optional)",
     "to": "Fino a (optional)"
   },
-  "debug": {
-    "incoming": "In entrata – to: {{toMe}}, create→me: {{createToMe}}, native→me: {{nativeInToMe}}",
-    "incomingOverview": "Voci: {{total}} • Coinvolti wallets: {{unique}}",
-    "memo": "Memo in finestra: {{any}} • memo esatti: {{exact}}",
-    "types": "Tipi – pagamento: {{pay}}, percorso: {{path}}, creare: {{create}}, altro: {{other}}"
-  },
   "export": {
-    "csv": "Controlla CSV (Treffer)",
-    "csvAll": "Esporta tutte le operazioni",
-    "csvBoth": "Salva entrambi i file CSV.",
-    "csvMatches": "Controlla CSV (Treffer)"
+    "csvAll": "Esporta tutte le operazioni"
   },
   "exportCsv": {
     "failed": "Esportazione CSV fallita: {{detail}}"
-  },
-  "memo": {
-    "label": "Memo testo da cercare (sottostringa, distingue maiuscole e minuscole)",
-    "placeholder": "Memo (substring, case-sensitive)"
-  },
-  "overviewLine": "Ricevute di pagamento: {{total}} • wallets coinvolti: {{unique}}",
-  "result": {
-    "label": "Importo totale:",
-    "value": "{{amount}} XLM"
-  },
-  "summary": {
-    "amount": "Totale: {{amount}} XLM",
-    "correctCount": "Risultati con memo corretto: {{n}}",
-    "count": "Quantità: {{n}}",
-    "label": "Confronto (all inputs)",
-    "otherCount": "Voci con memo errato/mancante: {{n}}",
-    "unique": "Unico wallets (tutti): {{n}}",
-    "uniqueWallets": "Unico wallets: {{n}}"
   },
   "time": {
     "setToNow": "Imposta l'ora corrente",
     "setToNowHint": "Imposta il campo orario sull'ora attuale."
   },
   "title": "Saldo XLM secondo il memo",
-  "topLargest": {
-    "button": "Le 20 migliori entrate (Memo)",
-    "clipboard": "Copia negli appunti",
-    "csv": "Scarica CSV",
-    "scanning": "… scansione top entrate",
-    "title": "I 20 migliori voci per Memo nel periodo"
-  },
   "tz": {
     "cdt": "CDT (UTC−5)",
     "cst": "CST (UTC−6)",
@@ -65,22 +27,5 @@
     "note": "La data e l'ora sono interpretate nel fuso orario selezionato e convertite automaticamente in UTC prima della ricerca.",
     "utc": "UTC",
     "window": "Intervallo di tempo UTC utilizzato: {{from}} → {{to}} (fine esclusa)"
-  },
-  "wrongMemos": {
-    "button": "Visualizza wallets con memo errato/vuoto",
-    "clipboard": "Copia negli appunti",
-    "columns": {
-      "amount": "Quantità",
-      "created_at": "Creato il",
-      "from": "A partire da",
-      "memo": "Memo",
-      "tx_hash": "Hash della transazione"
-    },
-    "csv": "Scarica CSV",
-    "failed": "Errore nel caricamento dei pagamenti con memo errato/vuoto.",
-    "hint": "Filtra i pagamenti in entrata nel periodo e visualizza i mittenti con memo errati/vuoti.",
-    "scanning": "… scansiona memo falsi/vuoti",
-    "summary": "Conteggio: {{count}} • Totale: {{sum}} XLM • Unico Wallets: {{unique}}",
-    "title": "Valore errato/vuoto per memos durante il periodo"
   }
 }

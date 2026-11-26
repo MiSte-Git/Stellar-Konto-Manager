@@ -141,8 +141,6 @@
     "notClaimable": "Por el momento no se puede canjear.",
     "withTrustline": "Al canjearlo, se crea un Trustline para {{code}}.",
     "noTrustTitle": "Para Assets sin Trustline ({{count}})",
-    "noTrustShow": "Anuncios",
-    "noTrustHide": "Ocultar",
     "noTrustNote": "No existe ningún Trustline para este Assets. Al canjearlo, se crea uno y se bloquean 0,5 XLM en reserva. Puedes encontrar información sobre Token en la búsqueda de Token.",
     "truncated": "Solo se muestran las primeras {{count}} entradas.",
     "loadError": "No se ha podido cargar Claimable balances.",

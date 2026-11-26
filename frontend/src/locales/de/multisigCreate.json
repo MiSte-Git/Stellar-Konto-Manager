@@ -4,7 +4,6 @@
   "menuHint": "Neues Konto erzeugen und optional Multisig setzen",
   "hint": "Wähle zuerst, ob du nur ein Konto oder ein Konto mit Multisig erstellen willst. Danach Schlüssel generieren, den Secret Key sichern und das Konto aktivieren. Erst mit der Aktivierung existiert das Konto im Netz.",
   "generateKeys": "Schlüssel generieren",
-  "enableMultisig": "Multisig aktivieren",
   "instructions": {
     "public": "Teile diesen Public Key mit anderen für Zahlungen.",
     "secret": "Bewahre diesen Secret Key sicher auf; niemals weitergeben."
@@ -47,7 +46,6 @@
   },
   "activatedTestnet": "Konto wurde im Testnet über Friendbot aktiviert.",
   "alreadyActive": "Konto ist bereits aktiviert.",
-  "createdNoSigners": "Konto erstellt, Multisig nicht konfiguriert.",
   "createdAndConfigured": "Konto erstellt und Multisig konfiguriert. Hash: {{hash}}",
   "info": {
     "more": "Mehr Infos",
@@ -68,11 +66,7 @@
       "title": "Signatur-Ablauf"
     }
   },
-  "activateHint": "Aktivierung ist notwendig, damit das Konto existiert. Im Testnet per Friendbot, im Mainnet per \"Create Account\" von einem bestehenden Wallet.",
-  "activateNow": "Konto sofort aktivieren",
-  "activateOnly": "Nur aktivieren",
   "balanceWarning": "Startguthaben ist wahrscheinlich zu niedrig, um die {{count}} zusätzlichen Signer hinzuzufügen (Mindestreserve: {{req}} XLM)",
-  "createButton": "Erstellen / Multisig setzen",
   "mainnetActivateNote": "Hinweis: Für Multisig sind zusätzliche Reserven nötig. 1 XLM reicht oft nicht.",
   "reserve": {
     "base": "Basisreserve pro Eintrag: {{val}} XLM",
@@ -83,12 +77,9 @@
   "startingBalance": "Startguthaben (XLM)",
   "keyWarning": {
     "title": "⚠️ Schlüssel jetzt sichern!",
-    "text1": "Sie haben ein neues Schlüsselpaar erzeugt.",
-    "text2": "Sichern Sie BEIDE Schlüssel SOFORT, bevor Sie fortfahren:",
     "list1": "Public Key (öffentlicher Schlüssel): Ihre Kontoadresse, kann geteilt werden",
     "list2": "Secret Key (Geheimschlüssel): Ihr Passwort – NIEMALS teilen oder online speichern!",
-    "list3": "Bei Verlust des Secret Keys ist der Zugang unwiderruflich verloren",
-    "confirm": "Ich habe beide Schlüssel gesichert"
+    "list3": "Bei Verlust des Secret Keys ist der Zugang unwiderruflich verloren"
   },
   "muxedId": "Muxed-ID",
   "muxedInfo": "Mit der Muxed-ID wird eine M-Adresse (M...) erstellt. Sie zeigt auf dasselbe Konto wie die reguläre Adresse (G...).",

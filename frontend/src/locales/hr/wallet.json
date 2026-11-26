@@ -141,8 +141,6 @@
     "notClaimable": "Trenutno se ne može iskoristiti.",
     "withTrustline": "Kada se iskoristi, stvara Trustline za {{code}}.",
     "noTrustTitle": "Za Assets bez Trustline ({{count}})",
-    "noTrustShow": "Oglasi",
-    "noTrustHide": "Sakrij",
     "noTrustNote": "Za ovaj Assets nema Trustline. Otkupljivanje stvara jedan i zaključava 0,5 XLM u rezervi. Informacije o Token možete pronaći u pretraživanju Token.",
     "truncated": "Prikazuju se samo prva {{count}} unosa.",
     "loadError": "Claimable balances nije mogao biti učitani.",

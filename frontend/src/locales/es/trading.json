@@ -57,11 +57,6 @@
     "failed": {
       "generic": "La búsqueda de asset ha fallado. Inténtalo de nuevo más tarde."
     },
-    "ambiguousResult": {
-      "title": "Estado poco claro – no reenviar",
-      "body": "El servidor no pudo confirmar de forma inequívoca la última transacción (tiempo de espera agotado o error del servidor). Compruebe el hash de la transacción en un explorador antes de volver a intentarlo.",
-      "acknowledge": "Estado comprobado – volver a habilitar las acciones"
-    },
     "examples": {
       "label": "Ejemplos"
     },
@@ -119,12 +114,7 @@
     },
     "actions": {
       "details": "Detalles",
-      "trustline": "Trustline",
-      "trustlineAdd": "Añadir trustline",
-      "trustlinePresent": "Trustline existe",
-      "trustlineNext": "Siguiente paso: crear trustline a partir del resultado de la búsqueda",
-      "swap": "Intercambio",
-      "swapNext": "Selecciona asset y abre la vista previa del intercambio"
+      "trustlineAdd": "Añadir trustline"
     },
     "account": {
       "active": "Cuenta activa",

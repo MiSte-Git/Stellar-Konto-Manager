@@ -4,7 +4,6 @@
   "menuHint": "Kreirajte novi račun i opcionalno postavite multisig.",
   "hint": "Prvo odaberite želite li stvoriti samo račun ili račun s Multisig. Zatim generirajte ključ, spremite Secret Key i aktivirajte račun. Račun ne postoji na mreži dok se ne aktivira.",
   "generateKeys": "Generiraj ključ",
-  "enableMultisig": "Omogući multisig",
   "instructions": {
     "public": "Podijelite ovaj public key s drugima za plaćanja.",
     "secret": "Očuvaj ovu secret key sigurnom; nikada je ne dijeli."
@@ -14,7 +13,6 @@
   "activated": "Račun je aktiviran. Hash: {{hash}}",
   "activatedTestnet": "Račun je aktiviran na testnet putem Friendbota.",
   "alreadyActive": "Korisnički račun je već aktiviran.",
-  "createdNoSigners": "Račun je stvoren, multisig nije konfiguriran.",
   "createdAndConfigured": "Račun kreiran i multisig konfiguriran. Hash: {{hash}}",
   "info": {
     "more": "Više informacija",
@@ -35,11 +33,7 @@
       "title": "Istek potpisa"
     }
   },
-  "activateHint": "Aktivacija je potrebna da bi račun postojao. U Testnet to se može učiniti putem Friendbota, a u Mainnet putem opcije \"Create Account\" iz postojećeg wallet.",
-  "activateNow": "Odmah aktivirajte račun.",
-  "activateOnly": "Aktiviraj samo",
   "balanceWarning": "Početni saldo je vjerojatno prenizak za dodavanje {{count}} dodatnih signers (Minimalna rezerva: {{req}} XLM)",
-  "createButton": "Kreiraj / Postavi Multisig",
   "mainnetActivateNote": "Napomena: Za multisig su potrebne dodatne rezerve. 1 XLM često nije dovoljan.",
   "reserve": {
     "base": "Osnovna rezerva po unosu: {{val}} XLM",
@@ -50,12 +44,9 @@
   "startingBalance": "Početno stanje (XLM)",
   "keyWarning": {
     "title": "⚠️ Osigurajte svoj ključ sada!",
-    "text1": "Generirali ste novi par ključeva.",
-    "text2": "Odmah osigurajte OBA ključa prije nego što nastavite:",
     "list1": "Public Key: adresa vašeg računa, može se podijeliti",
     "list2": "Secret Key: Vaša lozinka – NIKADA je ne dijelite niti pohranjujte na internetu!",
-    "list3": "Ako se secret key izgubi, pristup je nepovratno izgubljen.",
-    "confirm": "Osigurao sam oba ključa."
+    "list3": "Ako se secret key izgubi, pristup je nepovratno izgubljen."
   },
   "muxedId": "Muxed ID",
   "muxedInfo": "M-adresa (M...) stvara se pomoću Muxed ID-a. Ukazuje na isti račun kao i obična adresa (G...).",

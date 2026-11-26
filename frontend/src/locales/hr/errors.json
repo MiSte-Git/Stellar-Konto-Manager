@@ -114,7 +114,6 @@
     "paymentsFetch": "Pogreška pri učitavanju plaćanja",
     "serverInvalid": "Neispravan poslužitelj"
   },
-  "backendConnectError": "Veza s pozadinskim sustavom nije uspjela: {{url}}",
   "rateLimited": "Prekoračeno je ograničenje brzine za Horizon. Molimo sačekajte nekoliko sekundi i pokušajte ponovo.",
   "unknown": "Nepoznata pogreška",
   "accountOnlyOnTestnet": "Prema povijesti vašeg računa, ovaj račun postoji samo u Testnet.",

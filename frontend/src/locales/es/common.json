@@ -50,7 +50,6 @@
         "memoPlaceholder": "Buscando memo...",
         "counterparty": "Cuenta receptora",
         "counterpartyPlaceholder": "Filtrar por dirección del destinatario/remitente…",
-        "clear": "Borrar",
         "resetAll": "Borrar todos los filtros"
       },
       "from": "Hasta",
@@ -245,10 +244,6 @@
       "aborted": "Operación cancelada por el usuario."
     }
   },
-  "issuer": {
-    "enter": "Ingrese la dirección del emisor:",
-    "invalid": "Dirección de emisor no válida."
-  },
   "main": {
     "processing": "Procesando, espera …",
     "title": "Gerente de Cuentas de Stellar"
@@ -257,7 +252,6 @@
     "testnet": "Testnet",
     "mainnet": "MAINNET"
   },
-  "noIssuerTrustlinesFound": "No se ha encontrado ningún trustlines para el emisor {{issuer}}.",
   "option": {
     "add": "Agregar",
     "cancel": "Cancelar",
@@ -266,15 +260,13 @@
     "backToSelection": "Volver a la selección",
     "confirm": {
       "action": {
-        "text": "¿Estás seguro?",
         "title": "Confirmar acción"
       }
     },
     "copy": "Copiar",
     "delete": "Eliminar",
     "export": {
-      "csv": "Guardar como CSV",
-      "pdf": "Guardar como PDF"
+      "csv": "Guardar como CSV"
     },
     "loading": "Cargando...",
     "no": "No",
@@ -457,8 +449,6 @@
       "recipientRefresh": "Actualizar destinatario",
       "ambiguousResult": {
         "title": "Estado poco claro – no reenviar",
-        "body": "El servidor no pudo confirmar la transacción de forma inequívoca (tiempo de espera agotado o error del servidor). Compruebe el hash de la transacción en un explorador antes de volver a intentarlo.",
-        "acknowledge": "Estado comprobado – volver a habilitar el envío",
         "bodyBlocked": "La transacción se ha enviado, pero Horizon aún no ha confirmado el resultado. Es posible que aún se procese. Hasta que Horizon confirme que la transacción se ha enviado, los envíos desde esta cuenta en esta red estarán bloqueados, incluso en los pagos por lotes.",
         "batchBody": "No está claro el estado de un pago en bloque desde esta cuenta. Hasta que Horizon indique que el pago se ha enviado, se bloqueará el envío desde esta cuenta en esta red.",
         "cause": {
@@ -544,17 +534,6 @@
         "jobOtherNetwork": "Este trabajo Multisig pertenece a una red distinta de la seleccionada actualmente. La firma está desactivada aquí; por favor, inicia sesión en la red correspondiente utilizando la lista de trabajos."
       },
       "feeBumpHash": "Hash de aumento de comisión (otra parte pagó la comisión de esta transacción): {{hash}}"
-    }
-  },
-  "activation": {
-    "notFound": {
-      "title": "Cuenta objetivo no activa",
-      "message": "La cuenta de destino aún no existe ({{address}}). Necesita ser activada con al menos 1 XLM. ¿Te gustaría activar la cuenta ahora?"
-    },
-    "actions": {
-      "yes": "Sí – Activar cuenta",
-      "no": "No – Cancelar",
-      "processing": "Activar…"
     }
   },
   "createAccount": {
@@ -697,7 +676,6 @@
     }
   },
   "common": {
-    "clear": "Eliminar entrada",
     "close": "Cerca",
     "loading": "Cargando…",
     "refresh": "Recargar"
@@ -756,7 +734,6 @@
     },
     "trustline": {
       "submitFailed": "Error al eliminar el archivo trustline.",
-      "unknown": "Se ha producido un error desconocido al eliminar el archivo trustline.",
       "notFound": "No se ha encontrado ningún elemento que coincida con Trustlines para eliminar."
     },
     "xlmByMemo": {
@@ -1343,11 +1320,7 @@
     "warning": "Escribe tú mismo esta dirección en tu navegador; nunca hagas clic en enlaces de una app o un mensaje."
   },
   "accountPicker": {
-    "button": "Selecciona una cuenta de la lista",
     "title": "Lista de cuentas",
-    "filterPlaceholder": "Filtrar por etiqueta o dirección",
-    "empty": "Aún no se ha guardado ninguna cuenta. Puedes crear cuentas en «Configuración» → «Lista de cuentas».",
-    "noMatch": "No hay ninguna cuenta que se ajuste al filtro.",
     "compromised": "comprometido",
     "deactivated": "discapacitado"
   },

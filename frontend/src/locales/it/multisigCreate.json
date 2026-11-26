@@ -4,7 +4,6 @@
   "menuHint": "Crea un nuovo account e, se lo desideri, configura multisig",
   "hint": "Per prima cosa, scegli se vuoi creare solo un account o un account con Multisig. Quindi genera una chiave, salva il Secret Key e attiva l'account. L'account non esiste sulla rete finché non viene attivato.",
   "generateKeys": "Genera chiave",
-  "enableMultisig": "Abilita multisig",
   "instructions": {
     "public": "Condividi questo public key con altri per effettuare pagamenti.",
     "secret": "Conserva questo secret key in un luogo sicuro; non rivelarlo mai a nessuno."
@@ -14,7 +13,6 @@
   "activated": "L'account è stato attivato. Hash: {{hash}}",
   "activatedTestnet": "L'account è stato attivato sulla testnet tramite Friendbot.",
   "alreadyActive": "L'account è già attivato.",
-  "createdNoSigners": "Account creato, multisig non configurato.",
   "createdAndConfigured": "Account creato e multisig configurato. Hash: {{hash}}",
   "info": {
     "more": "Ulteriori informazioni",
@@ -35,11 +33,7 @@
       "title": "Scadenza della firma"
     }
   },
-  "activateHint": "L'attivazione è necessaria affinché l'account sia attivo. Nel Testnet, ciò può essere effettuato tramite Friendbot, mentre nel Mainnet, tramite l'opzione \"Crea account\" da un wallet esistente.",
-  "activateNow": "Attiva l'account immediatamente.",
-  "activateOnly": "Attiva solo",
   "balanceWarning": "Il saldo iniziale è probabilmente troppo basso per aggiungere i {{count}} ulteriori signers (Riserva minima: {{req}} XLM)",
-  "createButton": "Creare / Impostare Multisig",
   "mainnetActivateNote": "Nota: Sono necessarie riserve aggiuntive per il multisig. 1 XLM spesso non è sufficiente.",
   "reserve": {
     "base": "Riserve di base per voce: {{val}} XLM",
@@ -50,12 +44,9 @@
   "startingBalance": "Saldo iniziale (XLM)",
   "keyWarning": {
     "title": "⚠️ Proteggi subito la tua chiave!",
-    "text1": "Hai generato una nuova coppia di chiavi.",
-    "text2": "Assicurati SUBITO entrambe le chiavi prima di procedere:",
     "list1": "Public Key: L'indirizzo del tuo account, che può essere condiviso",
     "list2": "Secret Key: La tua password – NON condividerla né salvarla MAI online!",
-    "list3": "Se si perde il secret key, l'accesso va irrimediabilmente perso.",
-    "confirm": "Ho ottenuto entrambe le chiavi."
+    "list3": "Se si perde il secret key, l'accesso va irrimediabilmente perso."
   },
   "muxedId": "ID Muxed",
   "muxedInfo": "Un indirizzo M (M...) viene creato utilizzando l'ID Muxed. Esso rimanda allo stesso account dell'indirizzo standard (G...).",

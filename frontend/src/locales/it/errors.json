@@ -114,7 +114,6 @@
     "paymentsFetch": "Errore nel caricamento dei pagamenti",
     "serverInvalid": "Server non valido"
   },
-  "backendConnectError": "Connessione al backend fallita: {{url}}",
   "rateLimited": "Limite di velocità di Horizon superato. Attendere alcuni secondi e riprovare.",
   "unknown": "Errore sconosciuto",
   "accountOnlyOnTestnet": "In base alla cronologia del tuo account, questo account esiste solo in Testnet.",

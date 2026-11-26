@@ -71,7 +71,6 @@
   "muxedAddress": "Dirección multiplexada",
   "muxedActivationInfo": "Las direcciones mezcladas son direcciones alias. No necesitan ser activadas por separado.",
   "networkChanged": {
-    "reset": "Se ha cambiado de red: se han descartado las claves generadas y tus entradas. Genera nuevas claves para esta red.",
     "funderAborted": "Cancelado: La red ha cambiado desde que iniciaste el proceso. No se ha enviado nada.",
     "stoppedAfterPartial": "Cancelado: Se ha cambiado la red. Las transacciones que ya se habían enviado permanecen intactas; no se han enviado más transacciones.",
     "keptActivated": "Se ha cambiado de red: ya se ha enviado una solicitud de activación a {{network}} para la cuenta generada. La clave y la dirección siguen siendo las mismas. Guarda ahora Secret Key.",

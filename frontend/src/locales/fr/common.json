@@ -50,7 +50,6 @@
         "memoPlaceholder": "Recherche de memo...",
         "counterparty": "Compte bénéficiaire",
         "counterpartyPlaceholder": "Filtrer par adresse du destinataire/expéditeur…",
-        "clear": "Effacer",
         "resetAll": "Effacer tous les filtres"
       },
       "from": "De",
@@ -245,10 +244,6 @@
       "aborted": "Opération annulée par l'utilisateur."
     }
   },
-  "issuer": {
-    "enter": "Entrez l'adresse de l'émetteur :",
-    "invalid": "Adresse de l'émetteur invalide."
-  },
   "main": {
     "processing": "Traitement en cours, veuillez patienter …",
     "title": "Gestionnaire de comptes Stellar"
@@ -257,7 +252,6 @@
     "testnet": "Testnet",
     "mainnet": "MAINNET"
   },
-  "noIssuerTrustlinesFound": "Aucun trustlines n'a été trouvé pour l'émetteur {{issuer}}.",
   "option": {
     "add": "Ajouter",
     "cancel": "Annuler",
@@ -266,15 +260,13 @@
     "backToSelection": "Retour à la sélection",
     "confirm": {
       "action": {
-        "text": "Es-tu sûr?",
         "title": "Confirmer l'action"
       }
     },
     "copy": "Copier",
     "delete": "Supprimer",
     "export": {
-      "csv": "Enregistrer sous CSV",
-      "pdf": "Enregistrer en PDF"
+      "csv": "Enregistrer sous CSV"
     },
     "loading": "Chargement...",
     "no": "Non",
@@ -457,8 +449,6 @@
       "recipientRefresh": "Actualiser le destinataire",
       "ambiguousResult": {
         "title": "Statut incertain – ne pas renvoyer",
-        "body": "Le serveur n'a pas pu confirmer la transaction de manière univoque (délai dépassé ou erreur serveur). Vérifiez le hash de la transaction dans un explorateur avant de réessayer.",
-        "acknowledge": "Statut vérifié – réactiver l'envoi",
         "bodyBlocked": "La transaction a été envoyée, mais Horizon n'en a pas encore confirmé le résultat. Elle pourrait encore aboutir. Tant qu'Horizon n'aura pas indiqué que la transaction a bien été envoyée, les envois depuis ce compte sur ce réseau resteront bloqués, y compris dans le cadre des paiements groupés.",
         "batchBody": "Le statut d'un paiement groupé effectué à partir de ce compte n'est pas clair. Tant qu'Horizon n'indique pas que le paiement a bien été envoyé, les envois depuis ce compte sur ce réseau sont bloqués.",
         "cause": {
@@ -544,17 +534,6 @@
         "jobOtherNetwork": "Ce travail Multisig appartient à un réseau autre que celui actuellement sélectionné. La signature est désactivée ici ; veuillez vous connecter au réseau approprié à l'aide de la liste des travaux."
       },
       "feeBumpHash": "Hash « Fee-Bump » (une autre partie a pris en charge les frais de cette transaction) : {{hash}}"
-    }
-  },
-  "activation": {
-    "notFound": {
-      "title": "Compte cible non actif",
-      "message": "Le compte de destination n'existe pas encore ({{address}}). Il doit être activé avec au moins 1 XLM. Souhaitez-vous activer le compte maintenant ?"
-    },
-    "actions": {
-      "yes": "Oui – Activer le compte",
-      "no": "Non – Annuler",
-      "processing": "Activer…"
     }
   },
   "createAccount": {
@@ -697,7 +676,6 @@
     }
   },
   "common": {
-    "clear": "Supprimer l'entrée",
     "close": "Fermer",
     "loading": "Laden…",
     "refresh": "Recharger"
@@ -756,7 +734,6 @@
     },
     "trustline": {
       "submitFailed": "Erreur lors de la suppression de trustline.",
-      "unknown": "Erreur inconnue lors de la suppression de trustline.",
       "notFound": "Aucun élément correspondant à Trustlines n'a été trouvé pour être supprimé."
     },
     "xlmByMemo": {
@@ -1343,11 +1320,7 @@
     "warning": "Saisissez vous-même cette adresse dans votre navigateur – ne cliquez jamais sur des liens provenant d'une application ou d'un message."
   },
   "accountPicker": {
-    "button": "Sélectionnez un compte dans la liste",
     "title": "Liste des comptes",
-    "filterPlaceholder": "Filtrer par étiquette ou par adresse",
-    "empty": "Aucun compte n'a encore été enregistré. Vous pouvez créer des comptes dans « Paramètres » → « Liste des comptes ».",
-    "noMatch": "Aucun compte ne correspond au filtre.",
     "compromised": "compromis",
     "deactivated": "handicapé"
   },

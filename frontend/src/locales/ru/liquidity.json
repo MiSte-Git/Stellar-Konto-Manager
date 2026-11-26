@@ -60,7 +60,6 @@
     "title": "Факты о бассейнах",
     "reserve": "Резерв {{asset}}",
     "totalShares": "Общее количество долей в пуле",
-    "participants": "Участники (Trustlines)",
     "fee": "Плата",
     "feeValue": "{{percent}} % ({{bps}} бит в секунду)",
     "poolId": "Идентификатор бассейна",

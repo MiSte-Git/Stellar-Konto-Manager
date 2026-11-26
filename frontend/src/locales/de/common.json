@@ -56,7 +56,6 @@
         "memoPlaceholder": "Memo suchen...",
         "counterparty": "Empfängerkonto",
         "counterpartyPlaceholder": "Nach Empfänger/Absender-Adresse filtern…",
-        "clear": "Leeren",
         "resetAll": "Alle Filter löschen"
       },
       "from": "Von",
@@ -184,6 +183,11 @@
     "lastRefresh": "Letzte Aktualisierung: {{ts}}"
   },
   "clear": "Eingabe löschen",
+  "addressPlaceholder": {
+    "account": "G...",
+    "accountOrFederation": "G... oder user*domain",
+    "issuer": "G... (Issuer)"
+  },
   "close": "Schließen",
   "networkLabel": "Netzwerk",
   "loading": "Laden…",
@@ -259,10 +263,6 @@
       "aborted": "Vorgang vom Benutzer abgebrochen"
     }
   },
-  "issuer": {
-    "enter": "Gib die Emittenten-Adresse ein:",
-    "invalid": "Ungültige Emittentenadresse."
-  },
   "main": {
     "processing": "Vorgang läuft, bitte warten …",
     "title": "Stellar Konto Manager"
@@ -271,7 +271,6 @@
     "testnet": "TESTNET",
     "mainnet": "MAINNET"
   },
-  "noIssuerTrustlinesFound": "Keine Trustlines für Emittent {{issuer}} gefunden.",
   "option": {
     "add": "Hinzufügen",
     "cancel": "Abbrechen",
@@ -280,18 +279,14 @@
     "backToSelection": "Zur Auswahl zurück",
     "confirm": {
       "action": {
-        "text": "Bist du sicher?",
         "title": "Aktion bestätigen"
       },
-      "stalled": "Das dauert ungewöhnlich lange. Du kannst den Dialog schliessen, die Aktion läuft im Hintergrund weiter. Das Ergebnis erscheint danach auf der Seite.",
-      "affectedTrustlines": "Betroffene Trustlines ({{count}}):",
-      "affectedMore": "… und {{count}} weitere"
+      "stalled": "Das dauert ungewöhnlich lange. Du kannst den Dialog schliessen, die Aktion läuft im Hintergrund weiter. Das Ergebnis erscheint danach auf der Seite."
     },
     "copy": "Kopieren",
     "delete": "Löschen",
     "export": {
-      "csv": "Als CSV speichern",
-      "pdf": "Als PDF speichern"
+      "csv": "Als CSV speichern"
     },
     "loading": "Laden...",
     "no": "Nein",
@@ -563,17 +558,6 @@
       "precheckTimeout": "Die Prüfung vor dem Senden hat zu lange gedauert. Es wurde nichts gesendet. Bitte erneut versuchen."
     }
   },
-  "activation": {
-    "notFound": {
-      "title": "Zielkonto nicht aktiv",
-      "message": "Das Zielkonto existiert noch nicht ({{address}}). Es muss mit mindestens 1 XLM aktiviert werden. Möchtest du das Konto jetzt aktivieren?"
-    },
-    "actions": {
-      "yes": "Ja – Konto aktivieren",
-      "no": "Nein – Abbrechen",
-      "processing": "Aktiviere…"
-    }
-  },
   "createAccount": {
     "muxedId": "Muxed-ID",
     "muxedInfo": "Mit der Muxed-ID wird eine M-Adresse (M...) erstellt. Sie zeigt auf dasselbe Konto wie die reguläre Adresse (G...).",
@@ -718,7 +702,6 @@
     }
   },
   "common": {
-    "clear": "Eingabe löschen",
     "close": "Schließen",
     "loading": "Laden…",
     "refresh": "Neu laden"
@@ -777,7 +760,6 @@
     },
     "trustline": {
       "submitFailed": "Fehler beim Löschen der Trustline.",
-      "unknown": "Unbekannter Fehler beim Löschen der Trustline.",
       "notFound": "Keine passenden Trustlines zum Löschen gefunden."
     },
     "xlmByMemo": {
@@ -1344,11 +1326,7 @@
     "sectionHistory": "Verlauf"
   },
   "accountPicker": {
-    "button": "Aus Konten-Liste wählen",
     "title": "Konten-Liste",
-    "filterPlaceholder": "Nach Label oder Adresse filtern",
-    "empty": "Noch keine Konten gespeichert. Konten legst du unter Einstellungen → Konten-Liste an.",
-    "noMatch": "Kein Konto passt zum Filter.",
     "compromised": "kompromittiert",
     "deactivated": "deaktiviert"
   },

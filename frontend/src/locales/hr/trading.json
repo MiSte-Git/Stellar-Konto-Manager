@@ -54,11 +54,6 @@
     "failed": {
       "generic": "Pretraga asset nije uspjela. Molimo pokušajte ponovno kasnije."
     },
-    "ambiguousResult": {
-      "title": "Status nejasan – ne šaljite ponovno",
-      "body": "Poslužitelj nije mogao jednoznačno potvrditi posljednju transakciju (istek vremena ili greška poslužitelja). Provjerite hash transakcije u exploreru prije nego što pokušate ponovno.",
-      "acknowledge": "Status provjeren – ponovno omogući radnje"
-    },
     "examples": {
       "label": "Primjeri"
     },
@@ -116,12 +111,7 @@
     },
     "actions": {
       "details": "Detalji",
-      "trustline": "Trustline",
-      "trustlineAdd": "Dodaj trustline",
-      "trustlinePresent": "Trustline postoji",
-      "trustlineNext": "Sljedeći korak: stvorite trustline iz rezultata pretraživanja",
-      "swap": "Zamjena",
-      "swapNext": "Odaberite asset i otvorite pretpregled zamjene"
+      "trustlineAdd": "Dodaj trustline"
     },
     "account": {
       "active": "Aktivni račun",

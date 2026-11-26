@@ -50,7 +50,6 @@
         "memoPlaceholder": "Pretražuje memo...",
         "counterparty": "Račun primatelja",
         "counterpartyPlaceholder": "Filtriraj prema adresi primatelja/pošiljatelja…",
-        "clear": "Očisti",
         "resetAll": "Očisti sve filtre"
       },
       "from": "Od",
@@ -245,10 +244,6 @@
       "aborted": "Operacija otkazana od strane korisnika."
     }
   },
-  "issuer": {
-    "enter": "Unesite adresu izdavatelja:",
-    "invalid": "Nevažeća adresa pošiljatelja."
-  },
   "main": {
     "processing": "Proces u tijeku, molimo pričekajte …",
     "title": "Izvanredan voditelj računa"
@@ -257,7 +252,6 @@
     "testnet": "Testnet",
     "mainnet": "MAINNET"
   },
-  "noIssuerTrustlinesFound": "Nije pronađen trustlines za izdavatelja {{issuer}}.",
   "option": {
     "add": "Dodati",
     "cancel": "Odustani",
@@ -266,15 +260,13 @@
     "backToSelection": "Natrag na odabir",
     "confirm": {
       "action": {
-        "text": "Jesi li siguran?",
         "title": "Potvrdite radnju"
       }
     },
     "copy": "Kopiraj",
     "delete": "Izbrisati",
     "export": {
-      "csv": "Spremi kao CSV",
-      "pdf": "Spremi kao PDF"
+      "csv": "Spremi kao CSV"
     },
     "loading": "Učitavanje...",
     "no": "Ne",
@@ -457,8 +449,6 @@
       "recipientRefresh": "Osvježi primatelja",
       "ambiguousResult": {
         "title": "Status nejasan – ne šaljite ponovno",
-        "body": "Poslužitelj nije mogao jednoznačno potvrditi transakciju (istek vremena ili greška poslužitelja). Provjerite hash transakcije u exploreru prije nego što pokušate ponovno.",
-        "acknowledge": "Status provjeren – ponovno omogući slanje",
         "bodyBlocked": "Transakcija je poslana, ali Horizon nije potvrdio ishod. Ipak bi mogla biti izvršena. Dok Horizon ne pokaže da je transakcija poslana, slanje s ovog računa na ovoj mreži je blokirano, uključujući i masovna plaćanja.",
         "batchBody": "Status grupne uplate s ovog računa nije jasan. Dok Horizon ne potvrdi da je uplata poslana, slanje s ovog računa na ovoj mreži je blokirano.",
         "cause": {
@@ -544,17 +534,6 @@
         "jobOtherNetwork": "Ovaj Multisig posao pripada mreži koja nije trenutno odabrana. Potpisivanje je ovdje onemogućeno; molimo potpišite se na odgovarajućoj mreži putem popisa poslova."
       },
       "feeBumpHash": "Fee-Bump Hash (druga strana je platila naknadu za ovu transakciju): {{hash}}"
-    }
-  },
-  "activation": {
-    "notFound": {
-      "title": "Ciljani račun nije aktivan.",
-      "message": "Odredišni račun još ne postoji ({{address}}). Treba ga aktivirati s najmanje 1 XLM. Želite li sada aktivirati račun?"
-    },
-    "actions": {
-      "yes": "Da – Aktiviraj račun",
-      "no": "Ne – Otkazano",
-      "processing": "Aktiviere…"
     }
   },
   "createAccount": {
@@ -697,7 +676,6 @@
     }
   },
   "common": {
-    "clear": "Izbriši unos",
     "close": "Zatvoriti",
     "loading": "Učitavanje…",
     "refresh": "Učitati ponovo"
@@ -756,7 +734,6 @@
     },
     "trustline": {
       "submitFailed": "Greška pri brisanju trustline.",
-      "unknown": "Nepoznata pogreška tijekom brisanja trustline.",
       "notFound": "Nije pronađen nijedan odgovarajući Trustlines za brisanje."
     },
     "xlmByMemo": {
@@ -1343,11 +1320,7 @@
     "warning": "Sam upiši ovu adresu u preglednik – nikad ne klikaj na poveznice iz aplikacije ili poruke."
   },
   "accountPicker": {
-    "button": "Odaberite s popisa računa",
     "title": "Popis računa",
-    "filterPlaceholder": "Filtriraj po etiketi ili adresi",
-    "empty": "Još nisu spremljeni nikakvi računi. Račune možete kreirati pod Postavke → Popis računa.",
-    "noMatch": "Nijedan račun ne odgovara filtru.",
     "compromised": "kompromitiran",
     "deactivated": "osobe s invaliditetom"
   },

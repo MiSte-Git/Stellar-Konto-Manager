@@ -141,8 +141,6 @@
     "notClaimable": "Al momento non è possibile riscattarlo.",
     "withTrustline": "Una volta riscattato, crea un Trustline per {{code}}.",
     "noTrustTitle": "Per Assets senza Trustline ({{count}})",
-    "noTrustShow": "Pubblicità",
-    "noTrustHide": "Nascondi",
     "noTrustNote": "Non esiste alcun Trustline per questo Assets. Il suo riscatto ne crea uno e blocca 0,5 XLM in riserva. Puoi trovare informazioni su Token nella ricerca relativa a Token.",
     "truncated": "Vengono visualizzate solo le prime {{count}} voci.",
     "loadError": "Impossibile caricare Claimable balances.",

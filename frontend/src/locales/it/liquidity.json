@@ -60,7 +60,6 @@
     "title": "Informazioni sulla piscina",
     "reserve": "Riserva {{asset}}",
     "totalShares": "Totale quote del fondo comune",
-    "participants": "Partecipanti (Trustlines)",
     "fee": "Tariffa",
     "feeValue": "{{percent}} % ({{bps}} bps)",
     "poolId": "ID piscina",

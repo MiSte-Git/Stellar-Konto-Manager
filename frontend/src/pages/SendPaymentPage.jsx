@@ -2425,7 +2425,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             onRemoveOption={(entry) => removeRecipientFromHistory(entry.value)}
             onClearOptions={historyRecipients.length > 0 ? () => clearHistory(PAYMENT_RECIPIENT_HISTORY_KEY, setHistoryRecipients) : undefined}
             onBlur={() => pushHistory(PAYMENT_RECIPIENT_HISTORY_KEY, dest, setHistoryRecipients)}
-            placeholder="G... oder user*domain"
+            placeholder={t('common:addressPlaceholder.accountOrFederation')}
             options={recipientSuggestions}
             includeAccountList
             inputClassName="border rounded-sm w-full pr-9 px-2 py-1 text-base md:text-sm font-mono"

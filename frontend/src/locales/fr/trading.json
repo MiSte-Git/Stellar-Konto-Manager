@@ -57,11 +57,6 @@
     "failed": {
       "generic": "La recherche asset a échoué. Veuillez réessayer plus tard."
     },
-    "ambiguousResult": {
-      "title": "Statut incertain – ne pas renvoyer",
-      "body": "Le serveur n'a pas pu confirmer la dernière transaction de manière univoque (délai dépassé ou erreur serveur). Vérifiez le hash de la transaction dans un explorateur avant de réessayer.",
-      "acknowledge": "Statut vérifié – réactiver les actions"
-    },
     "examples": {
       "label": "Exemples"
     },
@@ -119,12 +114,7 @@
     },
     "actions": {
       "details": "Détails",
-      "trustline": "Trustline",
-      "trustlineAdd": "Ajouter trustline",
-      "trustlinePresent": "Trustline existe",
-      "trustlineNext": "Étape suivante : créer une « trustline » à partir d'un résultat de recherche",
-      "swap": "Échange",
-      "swapNext": "Sélectionnez asset et ouvrez l'aperçu de l'échange"
+      "trustlineAdd": "Ajouter trustline"
     },
     "account": {
       "active": "Compte actif",

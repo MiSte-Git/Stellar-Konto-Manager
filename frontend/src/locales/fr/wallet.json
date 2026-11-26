@@ -141,8 +141,6 @@
     "notClaimable": "Ce bon ne peut pas être utilisé pour le moment.",
     "withTrustline": "Une fois utilisé, cela crée un Trustline pour {{code}}.",
     "noTrustTitle": "Pour Assets sans Trustline ({{count}})",
-    "noTrustShow": "Publicités",
-    "noTrustHide": "Masquer",
     "noTrustNote": "Il n'existe pas de Trustline pour ce Assets. Son rachat en crée un et bloque 0,5 XLM en réserve. Vous trouverez des informations sur Token dans la recherche Token.",
     "truncated": "Seules les {{count}} premières entrées sont affichées.",
     "loadError": "Impossible de charger Claimable balances.",

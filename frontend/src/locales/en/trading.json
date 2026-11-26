@@ -74,12 +74,7 @@
     },
     "actions": {
       "details": "Details",
-      "trustline": "Trustline",
-      "trustlineAdd": "Add trustline",
-      "trustlinePresent": "Trustline exists",
-      "trustlineNext": "Next step: create trustline from search result",
-      "swap": "Swap",
-      "swapNext": "Select asset and open swap preview"
+      "trustlineAdd": "Add trustline"
     },
     "account": {
       "active": "Active account",
@@ -354,11 +349,6 @@
     },
     "failed": {
       "generic": "The asset search has failed. Please try again later."
-    },
-    "ambiguousResult": {
-      "title": "Status unclear – do not resend",
-      "body": "The last transaction could not be confirmed unambiguously by the server (timeout or server error). Please check the transaction hash in an explorer before trying again.",
-      "acknowledge": "Status checked – unlock actions again"
     },
     "exchangeRate": {
       "title": "XLM Price",

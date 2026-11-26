@@ -146,7 +146,7 @@ function CompareTrustlines({
         value={destinationPublicKey}
         onChange={changeDestination}
         onSelect={changeDestination}
-        placeholder="e.g., GBZVTOY..."
+        placeholder={t('common:addressPlaceholder.account')}
         options={recentWalletOptions}
         includeAccountList
         onRemoveOption={(entry) => removeRecentWalletOption(entry.value)}

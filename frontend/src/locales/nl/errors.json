@@ -114,7 +114,6 @@
     "paymentsFetch": "Fout bij het laden van betalingen",
     "serverInvalid": "Ongeldige server"
   },
-  "backendConnectError": "Verbinding met backend mislukt: {{url}}",
   "rateLimited": "Horizon snelheidslimiet overschreden. Wacht een paar seconden en probeer het opnieuw.",
   "unknown": "Onbekende fout",
   "accountOnlyOnTestnet": "Volgens uw rekeningoverzicht bestaat deze rekening alleen in Testnet.",

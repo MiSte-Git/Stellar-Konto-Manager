@@ -143,8 +143,6 @@
     "notClaimable": "Currently cannot be redeemed.",
     "withTrustline": "When redeemed, creates a Trustline for {{code}}.",
     "noTrustTitle": "For Assets without Trustline ({{count}})",
-    "noTrustShow": "Advertisements",
-    "noTrustHide": "Hide",
     "noTrustNote": "There is no Trustline for this Assets. Redeeming it creates one and locks 0.5 XLM in reserve. You can find information about Token in the Token search.",
     "truncated": "Only the first {{count}} entries are displayed.",
     "loadError": "Claimable balances could not be loaded.",

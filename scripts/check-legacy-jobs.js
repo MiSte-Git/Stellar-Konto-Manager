@@ -79,7 +79,7 @@ async function inspectJob(job, { now = Math.floor(Date.now() / 1000), useHorizon
   if (useHorizon && timeOk && source) live = await liveSequenceState(net, source, tx);
   return {
     job,
-    kind: [feeBump && 'Fee-Bump', mismatch && 'accountId ungleich Tx-Quelle', foreign.length && 'fremde op.source'].filter(Boolean).join(', '),
+    kind: [feeBump && 'Fee-Bump', mismatch && (feeBump ? 'accountId ungleich innere Tx-Quelle' : 'accountId ungleich Tx-Quelle'), foreign.length && 'fremde op.source'].filter(Boolean).join(', '),
     detail: [
       `Netz ${job.network}, Status ${status || '-'}${FINAL.has(status) ? ' (Endzustand)' : ''}`,
       `accountId  ${accountId}`,

@@ -4,7 +4,6 @@
   "menuHint": "Create a new account and optionally set up multisig",
   "hint": "First, choose whether you want to create just an account or an account with Multisig. Then generate a key, save the Secret Key, and activate the account. The account does not exist on the network until it is activated.",
   "generateKeys": "Generate key",
-  "enableMultisig": "Enable multisig",
   "instructions": {
     "public": "Share this public key with others for payments.",
     "secret": "Keep this secret key safe; never share it."
@@ -14,7 +13,6 @@
   "activated": "Account has been activated. Hash: {{hash}}",
   "activatedTestnet": "Account was activated on the testnet via Friendbot.",
   "alreadyActive": "Account is already activated.",
-  "createdNoSigners": "Account created, multisig not configured.",
   "createdAndConfigured": "Account created and multisig configured. Hash: {{hash}}",
   "info": {
     "more": "More info",
@@ -35,11 +33,7 @@
       "title": "Signature expiration"
     }
   },
-  "activateHint": "Activation is necessary for the account to exist. In the Testnet, this can be done via Friendbot, and in the Mainnet, through \"Create Account\" from an existing wallet.",
-  "activateNow": "Activate account immediately",
-  "activateOnly": "Activate only",
   "balanceWarning": "Starting balance is likely too low to add the {{count}} additional signers (Minimum reserve: {{req}} XLM)",
-  "createButton": "Create / Set Multisig",
   "mainnetActivateNote": "Note: Additional reserves are required for multisig. 1 XLM is often not enough.",
   "reserve": {
     "base": "Base reserve per entry: {{val}} XLM",
@@ -50,12 +44,9 @@
   "startingBalance": "Starting balance (XLM)",
   "keyWarning": {
     "title": "⚠️ Secure your key now!",
-    "text1": "You have generated a new key pair.",
-    "text2": "Secure BOTH keys IMMEDIATELY before proceeding:",
     "list1": "Public Key: Your account address, can be shared",
     "list2": "Secret Key: Your password – NEVER share or store it online!",
-    "list3": "If the secret key is lost, access is irrevocably lost.",
-    "confirm": "I have secured both keys."
+    "list3": "If the secret key is lost, access is irrevocably lost."
   },
   "muxedId": "Muxed ID",
   "muxedInfo": "An M-address (M...) is created using the Muxed ID. It points to the same account as the regular address (G...).",

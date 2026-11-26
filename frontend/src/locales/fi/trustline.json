@@ -10,20 +10,12 @@
     "error": "Virheellinen vastaanottajan osoite"
   },
   "deleted": {
-    "resultTitle": "Poista tulos",
-    "resultText": "{{count}} trustlines:tä käsiteltiin {{mode}} -tilassa.",
-    "mode": {
-      "simulation": "Simulaatio",
-      "real": "Live-operaatio",
-      "realWarning": "Huomio! Tämä poistaa trustlines:n pysyvästi lohkoketjusta."
-    },
     "notFound": "Poistettavaa vastaavaa trustlines-merkintää ei löytynyt.",
     "simulated": "Simulointi: {{count}} trustlines poistettaisiin.",
     "success": "{{count}} trustlines on poistettu onnistuneesti."
   },
   "noDuplicates": "Kaksoiskappaletta trustlines ei löytynyt.",
   "showSecret": "Näytä Secret Key",
-  "notFound": "Trustline-merkintöjä ei löytynyt.",
   "add": {
     "button": "Lisää trustline",
     "title": "Määritä uusi trustline",

@@ -1186,7 +1186,7 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                         onChange={(v) => updateRow(row.id, { source: v })}
                         onSelect={(v) => updateRow(row.id, { source: v })}
                         options={addressOptions}
-                        placeholder="G..."
+                        placeholder={t('common:addressPlaceholder.account')}
                         inputClassName={`${inputCls} font-mono`}
                         includeAccountList
                         accountListNetwork={network}

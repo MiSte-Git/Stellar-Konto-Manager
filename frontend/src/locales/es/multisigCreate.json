@@ -4,7 +4,6 @@
   "menuHint": "Crea una nueva cuenta y, si lo deseas, configura multisig",
   "hint": "En primer lugar, elige si quieres crear solo una cuenta o una cuenta con Multisig. A continuación, genera una clave, guarda el Secret Key y activa la cuenta. La cuenta no existe en la red hasta que se active.",
   "generateKeys": "Generar clave",
-  "enableMultisig": "Habilitar multisig",
   "instructions": {
     "public": "Comparte este public key con otras personas para realizar pagos.",
     "secret": "Guarda bien este secret key; no lo compartas nunca."
@@ -14,7 +13,6 @@
   "activated": "La cuenta ha sido activada. Hash: {{hash}}",
   "activatedTestnet": "La cuenta fue activada en la testnet a través de Friendbot.",
   "alreadyActive": "La cuenta ya está activada.",
-  "createdNoSigners": "Cuenta creada, multisig no configurado.",
   "createdAndConfigured": "Cuenta creada y multisig configurado. Hash: {{hash}}",
   "info": {
     "more": "Más información",
@@ -35,11 +33,7 @@
       "title": "Expiración de la firma"
     }
   },
-  "activateHint": "Es necesario activar la cuenta para que esta sea válida. En el Testnet, esto se puede hacer a través de Friendbot, y en el Mainnet, mediante la opción «Crear cuenta» desde un wallet ya existente.",
-  "activateNow": "Activar cuenta inmediatamente",
-  "activateOnly": "Activar solo",
   "balanceWarning": "Es probable que el saldo inicial sea demasiado bajo para añadir los {{count}} signers adicionales (reserva mínima: {{req}} XLM)",
-  "createButton": "Crear / Configurar Multisig",
   "mainnetActivateNote": "Nota: Se requieren reservas adicionales para multisig. 1 XLM a menudo no es suficiente.",
   "reserve": {
     "base": "Reserva base por entrada: {{val}} XLM",
@@ -50,12 +44,9 @@
   "startingBalance": "Saldo inicial (XLM)",
   "keyWarning": {
     "title": "⚠️ ¡Asegura tu clave ahora!",
-    "text1": "Has generado un nuevo par de claves.",
-    "text2": "Asegure AMBAS llaves INMEDIATAMENTE antes de continuar:",
     "list1": "Public Key: La dirección de tu cuenta; se puede compartir",
     "list2": "Secret Key: Tu contraseña: ¡NUNCA la compartas ni la guardes en Internet!",
-    "list3": "Si se pierde el secret key, el acceso se pierde de forma irrevocable.",
-    "confirm": "He asegurado ambas llaves."
+    "list3": "Si se pierde el secret key, el acceso se pierde de forma irrevocable."
   },
   "muxedId": "Muxed ID",
   "muxedInfo": "Una dirección M (M...) se crea utilizando el Muxed ID. Apunta a la misma cuenta que la dirección normal (G...).",

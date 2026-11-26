@@ -71,7 +71,6 @@
   "muxedAddress": "Indirizzo muxed",
   "muxedActivationInfo": "Gli indirizzi \"muxed\" sono indirizzi alias. Non è necessario attivarli separatamente.",
   "networkChanged": {
-    "reset": "Rete modificata: le chiavi generate e i dati inseriti sono stati cancellati. Generare nuove chiavi per questa rete.",
     "funderAborted": "Interrotto: la rete è cambiata da quando hai avviato la procedura. Non è stato inviato nulla.",
     "stoppedAfterPartial": "Interrotto: la rete è stata cambiata. Le transazioni già inviate rimangono intatte; non sono state inviate ulteriori transazioni.",
     "keptActivated": "Rete modificata: è già stata inviata una richiesta di attivazione a {{network}} per l'account generato. La chiave e l'indirizzo rimangono gli stessi. Salva ora Secret Key.",

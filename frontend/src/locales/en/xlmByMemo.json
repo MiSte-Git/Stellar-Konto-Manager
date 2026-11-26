@@ -3,59 +3,21 @@
     "title": "Filter XLM by Memo",
     "noPublicKey": "No public key loaded. Please enter a public key first."
   },
-  "action": {
-    "calculate": "Calculate",
-    "loading": "Berechne…"
-  },
   "date": {
     "from": "From (optional)",
     "to": "Until (optional)"
   },
-  "debug": {
-    "incoming": "Incoming – to: {{toMe}}, create→me: {{createToMe}}, native→me: {{nativeInToMe}}",
-    "incomingOverview": "Entries: {{total}} • Involved wallets: {{unique}}",
-    "memo": "Memos in window: {{any}} • exact memos: {{exact}}",
-    "types": "Types – payment: {{pay}}, path: {{path}}, create: {{create}}, other: {{other}}"
-  },
   "export": {
-    "csv": "Check CSV (Treffer)",
-    "csvAll": "Export all operations",
-    "csvBoth": "Save both CSVs.",
-    "csvMatches": "Check CSV (Treffer)"
+    "csvAll": "Export all operations"
   },
   "exportCsv": {
     "failed": "CSV export failed: {{detail}}"
-  },
-  "memo": {
-    "label": "Memo search text (substring, case-sensitive)",
-    "placeholder": "Memo (substring, case-sensitive)"
-  },
-  "overviewLine": "Payment receipts: {{total}} • wallets involved: {{unique}}",
-  "result": {
-    "label": "Total amount:",
-    "value": "{{amount}} XLM"
-  },
-  "summary": {
-    "amount": "Total: {{amount}} XLM",
-    "correctCount": "Entries with correct memo: {{n}}",
-    "count": "Quantity: {{n}}",
-    "label": "Comparison (all inputs)",
-    "otherCount": "Entries with incorrect/missing memo: {{n}}",
-    "unique": "Unique wallets (all): {{n}}",
-    "uniqueWallets": "Unique wallets: {{n}}"
   },
   "time": {
     "setToNow": "Set current time",
     "setToNowHint": "Set the time field to the current time."
   },
   "title": "XLM balance according to memo",
-  "topLargest": {
-    "button": "Top 20 Entrances (Memo)",
-    "clipboard": "Copy to clipboard",
-    "csv": "Download CSV",
-    "scanning": "… scanning top incoming payments",
-    "title": "Top 20 Entries for Memo in the Period"
-  },
   "tz": {
     "cdt": "CDT (UTC−5)",
     "cst": "CST (UTC−6)",
@@ -65,22 +27,5 @@
     "note": "Date and time are interpreted in the selected time zone and automatically converted to UTC before searching.",
     "utc": "UTC",
     "window": "UTC time window used: {{from}} → {{to}} (end exclusive)"
-  },
-  "wrongMemos": {
-    "button": "Display wallets with incorrect/empty memo",
-    "clipboard": "Copy to clipboard",
-    "columns": {
-      "amount": "Amount",
-      "created_at": "Created on",
-      "from": "From",
-      "memo": "Memo",
-      "tx_hash": "Transaction hash"
-    },
-    "csv": "Download CSV",
-    "failed": "Error loading payments with incorrect/empty memo.",
-    "hint": "Filters incoming payments within the period and displays senders with incorrect/empty memo.",
-    "scanning": "… scanning wrong/empty memos",
-    "summary": "Count: {{count}} • Total: {{sum}} XLM • Unique Wallets: {{unique}}",
-    "title": "False/Empty memos during the period"
   }
 }

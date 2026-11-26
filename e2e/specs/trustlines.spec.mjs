@@ -21,7 +21,7 @@ test('Meine Trustlines und Trustlines vergleichen laufen mit Pool-Shares-Konto',
 
   // TO-8: Vergleich mit lp. Gemeinsam sind SKMA und SKMB; main haelt von beiden Bestand, also nichts vorwaehlbar.
   // Keine Secret-Abfrage mehr im Vergleich.
-  await page.getByPlaceholder('e.g., GBZVTOY...').fill(fx.lp.public);
+  await page.getByPlaceholder('G...', { exact: true }).fill(fx.lp.public);
   // Die offene Eingabe-Historie liegt sonst ueber dem Knopf; Escape schliesst nur sie.
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Trustlines vergleichen' }).click();
@@ -42,7 +42,7 @@ test('Trustlines vergleichen waehlt eine loeschbare gemeinsame Trustline in Mein
   await loadAccount(page, fx.lp.public);
 
   await openMenuItem(page, 'Trustlines vergleichen');
-  await page.getByPlaceholder('e.g., GBZVTOY...').fill(fx.main.public);
+  await page.getByPlaceholder('G...', { exact: true }).fill(fx.main.public);
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Trustlines vergleichen' }).click();
   const table = page.getByTestId('compare-table');

@@ -57,11 +57,6 @@
     "failed": {
       "generic": "De zoekopdracht asset is mislukt. Probeer het later nog eens."
     },
-    "ambiguousResult": {
-      "title": "Status onduidelijk – niet opnieuw verzenden",
-      "body": "De server kon de laatste transactie niet eenduidig bevestigen (timeout of serverfout). Controleer de transactiehash in een explorer voordat u het opnieuw probeert.",
-      "acknowledge": "Status gecontroleerd – acties weer vrijgeven"
-    },
     "examples": {
       "label": "Voorbeelden"
     },
@@ -119,12 +114,7 @@
     },
     "actions": {
       "details": "Details",
-      "trustline": "Trustline",
-      "trustlineAdd": "Trustline toevoegen",
-      "trustlinePresent": "Trustline bestaat",
-      "trustlineNext": "Volgende stap: een trustline aanmaken vanuit het zoekresultaat",
-      "swap": "Ruilen",
-      "swapNext": "Selecteer asset en open het voorbeeld van de ruil"
+      "trustlineAdd": "Trustline toevoegen"
     },
     "account": {
       "active": "Actief account",

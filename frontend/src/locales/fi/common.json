@@ -50,7 +50,6 @@
         "memoPlaceholder": "Etsitään memo...",
         "counterparty": "Vastaanottajan tili",
         "counterpartyPlaceholder": "Suodata vastaanottajan/lähettäjän osoitteen mukaan…",
-        "clear": "Tyhjennä",
         "resetAll": "Tyhjennä kaikki suodattimet"
       },
       "from": "Alkaen",
@@ -245,10 +244,6 @@
       "aborted": "Toiminta peruutettu käyttäjän toimesta."
     }
   },
-  "issuer": {
-    "enter": "Syötä liikkeeseenlaskijan osoite:",
-    "invalid": "Virheellinen lähettäjän osoite."
-  },
   "main": {
     "processing": "Käsitellään, odota hetki …",
     "title": "Stellar-tilinhoitaja"
@@ -257,7 +252,6 @@
     "testnet": "Testnet",
     "mainnet": "MAINNET"
   },
-  "noIssuerTrustlinesFound": "Liikkeeseenlaskijalle {{issuer}} ei löytynyt trustlines-tietoa.",
   "option": {
     "add": "Lisää",
     "cancel": "Peruuttaa",
@@ -266,15 +260,13 @@
     "backToSelection": "Takaisin valintaan",
     "confirm": {
       "action": {
-        "text": "Oletko varma?",
         "title": "Vahvista toiminto"
       }
     },
     "copy": "Kopioi",
     "delete": "Poista",
     "export": {
-      "csv": "Tallenna CSV-muodossa",
-      "pdf": "Tallenna PDF:nä"
+      "csv": "Tallenna CSV-muodossa"
     },
     "loading": "Ladataan...",
     "no": "Ei",
@@ -457,8 +449,6 @@
       "recipientRefresh": "Vastaanottajan päivitys",
       "ambiguousResult": {
         "title": "Tila epäselvä – älä lähetä uudelleen",
-        "body": "Palvelin ei pystynyt vahvistamaan tapahtumaa yksiselitteisesti (aikakatkaisu tai palvelinvirhe). Tarkista tapahtuman tiiviste selaimessa ennen kuin yrität uudelleen.",
-        "acknowledge": "Tila tarkistettu – vapauta lähetys uudelleen",
         "bodyBlocked": "Tapahtuma on lähetetty, mutta Horizon ei ole vielä vahvistanut tulosta. Se voi vielä mennä läpi. Niin kauan kuin Horizon ei ole osoittanut, että tapahtuma on lähetetty, lähettäminen tältä tililtä tässä verkossa on estetty, myös erämaksuissa.",
         "batchBody": "Tältä tililtä lähetetyn erämaksun tila on epäselvä. Niin kauan kuin Horizon ei näytä, että maksu on lähetetty, maksujen lähettäminen tältä tililtä tässä verkossa on estetty.",
         "cause": {
@@ -544,17 +534,6 @@
         "jobOtherNetwork": "Tämä Multisig-tehtävä kuuluu muuhun verkkoon kuin tällä hetkellä valittuun. Allekirjoittaminen on tässä poissa käytöstä; kirjaudu sisään oikeaan verkkoon tehtävälistan avulla."
       },
       "feeBumpHash": "Fee-Bump Hash (toinen osapuoli maksoi tämän tapahtuman maksun): {{hash}}"
-    }
-  },
-  "activation": {
-    "notFound": {
-      "title": "Tavoitetili ei ole aktiivinen.",
-      "message": "Kohdetiliä ei ole vielä olemassa ({{address}}). Se täytyy aktivoida vähintään 1 XLM:llä. Haluatko aktivoida tilin nyt?"
-    },
-    "actions": {
-      "yes": "Kyllä – Aktivoi tili",
-      "no": "Ei – Peruuta",
-      "processing": "Aktivoi…"
     }
   },
   "createAccount": {
@@ -697,7 +676,6 @@
     }
   },
   "common": {
-    "clear": "Poista syöte",
     "close": "Sulje",
     "loading": "Ladataan…",
     "refresh": "Lataa uudelleen"
@@ -756,7 +734,6 @@
     },
     "trustline": {
       "submitFailed": "Virhe poistettaessa trustline.",
-      "unknown": "Tuntematon virhe poistettaessa trustline-muuttujaa.",
       "notFound": "Poistettavaa vastaavaa Trustlines-merkintää ei löytynyt."
     },
     "xlmByMemo": {
@@ -1343,11 +1320,7 @@
     "warning": "Kirjoita tämä osoite itse selaimeesi – älä koskaan napsauta sovelluksen tai viestin linkkejä."
   },
   "accountPicker": {
-    "button": "Valitse tililuettelosta",
     "title": "Tili-luettelo",
-    "filterPlaceholder": "Suodata tunnisteen tai osoitteen mukaan",
-    "empty": "Tilejä ei ole vielä tallennettu. Voit luoda tilejä kohdassa Asetukset → Tililuettelo.",
-    "noMatch": "Suodattimen kriteereihin ei löydy yhtään tiliä.",
     "compromised": "vaarantunut",
     "deactivated": "vammainen"
   },

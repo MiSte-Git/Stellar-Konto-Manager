@@ -71,7 +71,6 @@
   "muxedAddress": "Multipleksoitu osoite",
   "muxedActivationInfo": "Muxed-osoitteet ovat aliaksia. Niitä ei tarvitse aktivoida erikseen.",
   "networkChanged": {
-    "reset": "Verkko on muuttunut: Luodut avaimet ja syöttämäsi tiedot on hävitetty. Luo uudet avaimet tälle verkolle.",
     "funderAborted": "Keskeytetty: Verkko on muuttunut sen jälkeen, kun aloitit prosessin. Mitään ei lähetetty.",
     "stoppedAfterPartial": "Keskeytetty: Verkko vaihdettiin. Jo lähetetyt tapahtumat säilyvät ennallaan; uusia tapahtumia ei lähetetty.",
     "keptActivated": "Verkko on muuttunut: Luodulle tilille on jo lähetetty aktivointipyyntö osoitteeseen {{network}}. Avain ja osoite pysyvät samoina. Tallenna Secret Key nyt.",

@@ -10,13 +10,6 @@
     "error": "Ungültige Ziel-Adresse"
   },
   "deleted": {
-    "resultTitle": "Lösch-Ergebnis",
-    "resultText": "{{count}} Trustlines wurden im Modus {{mode}} verarbeitet.",
-    "mode": {
-      "simulation": "Simulation",
-      "real": "Echtbetrieb",
-      "realWarning": "Achtung! Dies löscht Trustlines endgültig auf der Blockchain."
-    },
     "notFound": "Keine passenden Trustlines zum Löschen gefunden.",
     "partial": "Abgebrochen nach einem Teil: {{done}} von {{total}} Trustlines gelöscht, {{open}} noch offen. Die gelöschten sind aus der Liste entfernt.",
     "simulated": "Simulation: {{count}} Trustlines würden gelöscht werden.",
@@ -24,7 +17,6 @@
   },
   "noDuplicates": "Keine gemeinsamen Trustlines gefunden.",
   "showSecret": "Secret Key anzeigen",
-  "notFound": "Keine Trustline(s) gefunden.",
   "add": {
     "button": "Trustline hinzufügen",
     "title": "Neue Trustline anlegen",

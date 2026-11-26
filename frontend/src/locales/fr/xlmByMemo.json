@@ -3,59 +3,21 @@
     "title": "Filtrer XLM par Memo",
     "noPublicKey": "Aucun public key n'a été chargé. Veuillez d'abord saisir un public key."
   },
-  "action": {
-    "calculate": "Calculer",
-    "loading": "Calcule…"
-  },
   "date": {
     "from": "De (From) (optional)",
     "to": "Jusqu'à (optional)"
   },
-  "debug": {
-    "incoming": "Entrant – à : {{toMe}}, créer→moi : {{createToMe}}, natif→moi : {{nativeInToMe}}",
-    "incomingOverview": "Entrées : {{total}} • Impliqués wallets : {{unique}}",
-    "memo": "Memos dans la fenêtre : {{any}} • valeur exacte de memos : {{exact}}",
-    "types": "Types – paiement : {{pay}}, chemin : {{path}}, créer : {{create}}, autre : {{other}}"
-  },
   "export": {
-    "csv": "Vérifiez CSV (Treffer)",
-    "csvAll": "Exporter toutes les opérations",
-    "csvBoth": "Enregistrez les deux fichiers CSV.",
-    "csvMatches": "Vérifier CSV (Treffer)"
+    "csvAll": "Exporter toutes les opérations"
   },
   "exportCsv": {
     "failed": "Échec de l'exportation CSV : {{detail}}"
-  },
-  "memo": {
-    "label": "Memo texte à rechercher (sous-chaîne, distinction entre majuscules et minuscules)",
-    "placeholder": "Memo (sous-chaîne, distinction entre majuscules et minuscules)"
-  },
-  "overviewLine": "Reçus de paiement : {{total}} • wallets concernés : {{unique}}",
-  "result": {
-    "label": "Montant total :",
-    "value": "{{amount}} XLM"
-  },
-  "summary": {
-    "amount": "Total : {{amount}} XLM",
-    "correctCount": "Entrées comportant la valeur correcte de memo : {{n}}",
-    "count": "Quantité : {{n}}",
-    "label": "Comparison (all inputs)",
-    "otherCount": "Entrées comportant une valeur incorrecte ou manquante pour memo : {{n}}",
-    "unique": "Unique wallets (tout) : {{n}}",
-    "uniqueWallets": "Unique wallets : {{n}}"
   },
   "time": {
     "setToNow": "Définir l'heure actuelle",
     "setToNowHint": "Réglez le champ horaire sur l'heure actuelle."
   },
   "title": "Solde XLM selon memo",
-  "topLargest": {
-    "button": "Top 20 Entrées (Memo)",
-    "clipboard": "Copier dans le presse-papiers",
-    "csv": "Télécharger le CSV",
-    "scanning": "… analyse les meilleures entrées",
-    "title": "Les 20 meilleures inscriptions pour Memo au cours de la période"
-  },
   "tz": {
     "cdt": "CDT (UTC−5)",
     "cst": "CST (UTC−6)",
@@ -65,22 +27,5 @@
     "note": "La date et l'heure sont interprétées dans le fuseau horaire sélectionné et automatiquement converties en UTC avant la recherche.",
     "utc": "UTC",
     "window": "Plage horaire UTC utilisée : {{from}} → {{to}} (fin non incluse)"
-  },
-  "wrongMemos": {
-    "button": "Afficher wallets lorsque memo est incorrect ou vide",
-    "clipboard": "Copier dans le presse-papiers",
-    "columns": {
-      "amount": "Montant",
-      "created_at": "Créé le",
-      "from": "De",
-      "memo": "Memo",
-      "tx_hash": "Hash de transaction"
-    },
-    "csv": "Télécharger le CSV",
-    "failed": "Erreur lors du chargement des paiements : valeur memo incorrecte ou vide.",
-    "hint": "Filtre les paiements entrants effectués au cours de la période et affiche les expéditeurs dont le champ memo est incorrect ou vide.",
-    "scanning": "… lecture incorrecte/vide de memos",
-    "summary": "Nombre : {{count}} • Total : {{sum}} XLM • Unique Wallets : {{unique}}",
-    "title": "Faux/Vide memos pendant la période"
   }
 }

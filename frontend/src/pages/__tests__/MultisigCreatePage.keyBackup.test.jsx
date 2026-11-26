@@ -442,7 +442,7 @@ describe('Ablauf: Nur Konto / Konto mit Multisig', () => {
     await act(async () => { fireEvent.click(view.getByTestId('create-keys-finish')); });
     const text = view.container.textContent;
     expect(text).toContain(tx('multisigCreate:keys.finishedNotActivated'));
-    for (const key of ['createdNoSigners', 'createdAndConfigured', 'activated', 'activatedTestnet', 'alreadyActive']) {
+    for (const key of ['createdAndConfigured', 'activated', 'activatedTestnet', 'alreadyActive']) {
       expect(text).not.toContain(tx(`multisigCreate:${key}`, { hash: '' }));
     }
     // Meldung fuer den Abschluss ohne Aktivierung, nicht die mit Aktivierung
@@ -480,7 +480,6 @@ describe('Ablauf: Nur Konto / Konto mit Multisig', () => {
     expect(createButton(view)).toBeDisabled();
     expect(view.getByTestId('create-multisig-no-signers')).toBeInTheDocument();
     await act(async () => { fireEvent.click(createButton(view)); });
-    expect(view.container.textContent).not.toContain(tx('multisigCreate:createdNoSigners'));
     expect(friendbotCalls()).toHaveLength(0);
     expect(hoisted.submitted).toBe(0);
   });

@@ -175,8 +175,6 @@
     "senderReclaimLater": "Der Absender ist selbst Claimant und kann die Balance nach Ablauf der Frist zurückholen.",
     "withTrustline": "Legt beim Einlösen eine Trustline für {{code}} an.",
     "noTrustTitle": "Für Assets ohne Trustline ({{count}})",
-    "noTrustShow": "Anzeigen",
-    "noTrustHide": "Verbergen",
     "noTrustNote": "Für diese Assets besteht keine Trustline. Einlösen legt eine an und bindet 0.5 XLM Reserve. Fakten zum Token findest du in der Token-Suche.",
     "truncated": "Es werden nur die ersten {{count}} Einträge angezeigt.",
     "loadError": "Claimable Balances konnten nicht geladen werden.",

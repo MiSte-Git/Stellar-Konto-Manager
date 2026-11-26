@@ -4,7 +4,6 @@
   "menuHint": "Maak een nieuw account aan en stel optioneel multisig in.",
   "hint": "Kies eerst of je alleen een account wilt aanmaken of een account met Multisig. Genereer vervolgens een sleutel, sla de Secret Key op en activeer het account. Het account bestaat pas op het netwerk zodra het is geactiveerd.",
   "generateKeys": "Sleutel genereren",
-  "enableMultisig": "Schakel multisig in",
   "instructions": {
     "public": "Deel deze public key met anderen voor betalingen.",
     "secret": "Bewaar deze secret key op een veilige plek; deel hem nooit met anderen."
@@ -14,7 +13,6 @@
   "activated": "Account is geactiveerd. Hash: {{hash}}",
   "activatedTestnet": "Account werd geactiveerd op het testnet via Friendbot.",
   "alreadyActive": "Account is al geactiveerd.",
-  "createdNoSigners": "Account aangemaakt, multisig niet geconfigureerd.",
   "createdAndConfigured": "Account aangemaakt en multisig geconfigureerd. Hash: {{hash}}",
   "info": {
     "more": "Meer info",
@@ -35,11 +33,7 @@
       "title": "Handtekening vervaldatum"
     }
   },
-  "activateHint": "Activering is noodzakelijk zodat het account kan bestaan. In de Testnet kan dit worden gedaan via Friendbot, en in de Mainnet via \"Account Aanmaken\" vanuit een bestaande wallet.",
-  "activateNow": "Activeer account onmiddellijk",
-  "activateOnly": "Alleen activeren",
   "balanceWarning": "Het beginsaldo is waarschijnlijk te laag om de {{count}} extra signers toe te voegen (minimumreserve: {{req}} XLM)",
-  "createButton": "Maak / Stel Multisig in",
   "mainnetActivateNote": "Opmerking: Voor multisig zijn aanvullende reserves vereist. 1 XLM is vaak niet genoeg.",
   "reserve": {
     "base": "Basisreserve per invoer: {{val}} XLM",
@@ -50,12 +44,9 @@
   "startingBalance": "Beginsaldo (XLM)",
   "keyWarning": {
     "title": "⚠️ Beveilig uw sleutel nu!",
-    "text1": "U heeft een nieuw sleutelpaar gegenereerd.",
-    "text2": "Beveilig BEIDE sleutels ONMIDDELLIJK voordat u verder gaat:",
     "list1": "Public Key: Het adres van je account; dit mag worden gedeeld",
     "list2": "Secret Key: Je wachtwoord – deel het NOOIT met anderen en sla het nooit online op!",
-    "list3": "Als de secret key verloren gaat, is de toegang onherroepelijk verloren.",
-    "confirm": "Ik heb beide sleutels veiliggesteld."
+    "list3": "Als de secret key verloren gaat, is de toegang onherroepelijk verloren."
   },
   "muxedId": "Muxed ID",
   "muxedInfo": "Een M-adres (M...) wordt aangemaakt met behulp van de Muxed ID. Het verwijst naar hetzelfde account als het gewone adres (G...).",

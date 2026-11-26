@@ -60,7 +60,6 @@
     "title": "Uima-altaita koskevia tietoja",
     "reserve": "Varaa {{asset}}",
     "totalShares": "Uima-altaan osuuksien kokonaismäärä",
-    "participants": "Osallistujat (Trustlines)",
     "fee": "Maksu",
     "feeValue": "{{percent}} % ({{bps}} bps)",
     "poolId": "Alueen tunnus",

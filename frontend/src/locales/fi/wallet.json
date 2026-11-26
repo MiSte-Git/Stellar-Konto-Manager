@@ -141,8 +141,6 @@
     "notClaimable": "Tätä ei voi tällä hetkellä lunastaa.",
     "withTrustline": "Lunastettaessa luo Trustline-kohteen koodille {{code}}.",
     "noTrustTitle": "Kun Assets on olemassa mutta Trustline ei ({{count}})",
-    "noTrustShow": "Mainokset",
-    "noTrustHide": "Piilota",
     "noTrustNote": "Tälle Assets:lle ei ole olemassa Trustline:tä. Sen lunastaminen luo sellaisen ja lukitsee 0,5 XLM:ää varantoon. Löydät tietoa Token:sta hakusanalla Token.",
     "truncated": "Vain ensimmäiset {{count}} tulosta näytetään.",
     "loadError": "Claimable balances:tä ei voitu ladata.",

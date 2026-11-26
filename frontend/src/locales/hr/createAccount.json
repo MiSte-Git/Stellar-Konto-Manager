@@ -71,7 +71,6 @@
   "muxedAddress": "Muxed adresa",
   "muxedActivationInfo": "Muxed adrese su alias adrese. Ne trebaju biti posebno aktivirane.",
   "networkChanged": {
-    "reset": "Mreža je promijenjena: generirani ključevi i vaši unosi su izbačeni. Generirajte nove ključeve za ovu mrežu.",
     "funderAborted": "Prekinuto: Mreža se promijenila otkako ste pokrenuli postupak. Ništa nije poslano.",
     "stoppedAfterPartial": "Prekinuto: Mreža je prekinuta. Transakcije koje su već poslane ostaju neoštećene; daljnje transakcije nisu poslane.",
     "keptActivated": "Mreža je promijenjena: Zahtjev za aktivaciju već je poslan na {{network}} za generirani račun. Ključ i adresa ostaju isti. Spremite Secret Key sada.",

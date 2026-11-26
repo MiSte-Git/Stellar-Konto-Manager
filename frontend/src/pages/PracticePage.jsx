@@ -93,7 +93,7 @@ export default function PracticePage() {
               <span className="block mb-1">Public Key (Testnet)</span>
               <input
                 className="w-full border rounded-sm px-2 py-1 bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600"
-                placeholder="G..."
+                placeholder={t('common:addressPlaceholder.account')}
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
               />
@@ -111,7 +111,7 @@ export default function PracticePage() {
               <span className="block mb-1">Asset Issuer</span>
               <input
                 className="w-full border rounded-sm px-2 py-1 bg-white dark:bg-gray-800 border-gray-300 dark:border-gray-600"
-                placeholder="G... (Issuer)"
+                placeholder={t('common:addressPlaceholder.issuer')}
                 value={assetIssuer}
                 onChange={(e) => setAssetIssuer(e.target.value)}
               />

@@ -3,59 +3,21 @@
     "title": "Filter XLM op Memo",
     "noPublicKey": "Er is geen public key geladen. Voer eerst een public key in."
   },
-  "action": {
-    "calculate": "Berekenen",
-    "loading": "Bereken…"
-  },
   "date": {
     "from": "Van (optional)",
     "to": "Tot (optional)"
   },
-  "debug": {
-    "incoming": "Inkomend – naar: {{toMe}}, aanmaken→mij: {{createToMe}}, origineel→mij: {{nativeInToMe}}",
-    "incomingOverview": "Vermeldingen: {{total}} • Betrokken wallets: {{unique}}",
-    "memo": "Memo's in venster: {{any}} • exacte memo's: {{exact}}",
-    "types": "Typen – betaling: {{pay}}, pad: {{path}}, maken: {{create}}, andere: {{other}}"
-  },
   "export": {
-    "csv": "Controleer CSV (Treffer)",
-    "csvAll": "Exporteer alle operaties",
-    "csvBoth": "Sla beide CSV-bestanden op.",
-    "csvMatches": "Controleer CSV (Treffer)"
+    "csvAll": "Exporteer alle operaties"
   },
   "exportCsv": {
     "failed": "CSV-export mislukt: {{detail}}"
-  },
-  "memo": {
-    "label": "Memo zoektekst (substring, case-sensitive)",
-    "placeholder": "Memo (substring, case-sensitive)"
-  },
-  "overviewLine": "Betalingsbewijzen: {{total}} • wallets betrokken: {{unique}}",
-  "result": {
-    "label": "Totaalbedrag:",
-    "value": "{{amount}} XLM"
-  },
-  "summary": {
-    "amount": "Totaal: {{amount}} XLM",
-    "correctCount": "Invoer met correcte memo: {{n}}",
-    "count": "Hoeveelheid: {{n}}",
-    "label": "Vergelijking (all inputs)",
-    "otherCount": "Vermeldingen met een onjuiste of ontbrekende memo: {{n}}",
-    "unique": "Uniek wallets (alle): {{n}}",
-    "uniqueWallets": "Unieke wallets: {{n}}"
   },
   "time": {
     "setToNow": "Stel de huidige tijd in",
     "setToNowHint": "Stel het tijdveld in op de huidige tijd."
   },
   "title": "XLM-saldo volgens memo",
-  "topLargest": {
-    "button": "Top 20 Entrances (Memo)",
-    "clipboard": "Kopiëren naar klembord",
-    "csv": "CSV downloaden",
-    "scanning": "… scant top-inkomsten",
-    "title": "Top 20 inzendingen voor memo in de periode"
-  },
   "tz": {
     "cdt": "CDT (UTC−5)",
     "cst": "CST (UTC−6)",
@@ -65,22 +27,5 @@
     "note": "Datum en tijd worden geïnterpreteerd in de geselecteerde tijdzone en automatisch omgezet naar UTC voordat er gezocht wordt.",
     "utc": "UTC",
     "window": "Gebruikt UTC-tijdvenster: {{from}} → {{to}} (eindtijd niet meegerekend)"
-  },
-  "wrongMemos": {
-    "button": "Geef wallets weer met een onjuiste of lege memo",
-    "clipboard": "Kopiëren naar klembord",
-    "columns": {
-      "amount": "Bedrag",
-      "created_at": "Gemaakt op",
-      "from": "Vanaf",
-      "memo": "Memo",
-      "tx_hash": "Transactie-hash"
-    },
-    "csv": "CSV downloaden",
-    "failed": "Fout bij het laden van betalingen met onjuist/leeg memo.",
-    "hint": "Filtert inkomende betalingen binnen de betreffende periode en toont afzenders met een onjuiste of lege memo.",
-    "scanning": "… scant valse/lege memo's",
-    "summary": "Aantal: {{count}} • Totaal: {{sum}} XLM • Unieke Wallets: {{unique}}",
-    "title": "Valse/Lege memo's gedurende de periode"
   }
 }

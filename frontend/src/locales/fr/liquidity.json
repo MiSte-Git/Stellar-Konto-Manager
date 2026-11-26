@@ -60,7 +60,6 @@
     "title": "Tout ce qu'il faut savoir sur les piscines",
     "reserve": "Réserve {{asset}}",
     "totalShares": "Nombre total de parts du fonds commun",
-    "participants": "Participants (Trustlines)",
     "fee": "Frais",
     "feeValue": "{{percent}} % ({{bps}} bps)",
     "poolId": "Identifiant du pool",

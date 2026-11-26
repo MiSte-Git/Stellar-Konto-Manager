@@ -50,7 +50,6 @@
         "memoPlaceholder": "Ricerca di memo...",
         "counterparty": "Conto del destinatario",
         "counterpartyPlaceholder": "Filtra per indirizzo del destinatario/mittente…",
-        "clear": "Cancella",
         "resetAll": "Cancella tutti i filtri"
       },
       "from": "Da",
@@ -245,10 +244,6 @@
       "aborted": "Operazione annullata dall'utente."
     }
   },
-  "issuer": {
-    "enter": "Inserisci l'indirizzo dell'emittente:",
-    "invalid": "Indirizzo di emittente non valido."
-  },
   "main": {
     "processing": "Elaborazione in corso, attendere …",
     "title": "Responsabile Account Stellar"
@@ -257,7 +252,6 @@
     "testnet": "Testnet",
     "mainnet": "MAINNET"
   },
-  "noIssuerTrustlinesFound": "Non è stato trovato alcun trustlines per l'emittente {{issuer}}.",
   "option": {
     "add": "Aggiungi",
     "cancel": "Annulla",
@@ -266,15 +260,13 @@
     "backToSelection": "Torna alla selezione",
     "confirm": {
       "action": {
-        "text": "Sei sicuro?",
         "title": "Conferma azione"
       }
     },
     "copy": "Copiare",
     "delete": "Elimina",
     "export": {
-      "csv": "Salva come CSV",
-      "pdf": "Salva come PDF"
+      "csv": "Salva come CSV"
     },
     "loading": "Caricamento...",
     "no": "No",
@@ -457,8 +449,6 @@
       "recipientRefresh": "Aggiorna destinatario",
       "ambiguousResult": {
         "title": "Stato incerto – non inviare di nuovo",
-        "body": "Il server non ha potuto confermare in modo univoco la transazione (timeout o errore del server). Verifica l'hash della transazione in un explorer prima di riprovare.",
-        "acknowledge": "Stato verificato – sblocca di nuovo l'invio",
         "bodyBlocked": "La transazione è stata inviata, ma Horizon non ne ha ancora confermato l'esito. Potrebbe ancora andare a buon fine. Finché Horizon non confermerà che la transazione è stata inviata, l'invio da questo conto su questa rete rimarrà bloccato, anche nei pagamenti in batch.",
         "batchBody": "Lo stato di un pagamento in blocco effettuato da questo conto non è chiaro. Finché Horizon non indicherà che il pagamento è stato inviato, l'invio da questo conto su questa rete rimarrà bloccato.",
         "cause": {
@@ -544,17 +534,6 @@
         "jobOtherNetwork": "Questo lavoro Multisig appartiene a una rete diversa da quella attualmente selezionata. La firma è disabilitata in questa rete; si prega di effettuare l'accesso alla rete appropriata utilizzando l'elenco dei lavori."
       },
       "feeBumpHash": "Hash dell'aumento della commissione (un altro soggetto ha pagato la commissione per questa transazione): {{hash}}"
-    }
-  },
-  "activation": {
-    "notFound": {
-      "title": "Account di destinazione non attivo",
-      "message": "L'account di destinazione non esiste ancora ({{address}}). Deve essere attivato con almeno 1 XLM. Vuoi attivare l'account ora?"
-    },
-    "actions": {
-      "yes": "Sì – Attiva account",
-      "no": "No – Annulla",
-      "processing": "Aktiviere…"
     }
   },
   "createAccount": {
@@ -697,7 +676,6 @@
     }
   },
   "common": {
-    "clear": "Elimina l'input.",
     "close": "Chiudi",
     "loading": "Caricamento…",
     "refresh": "Ricaricare"
@@ -756,7 +734,6 @@
     },
     "trustline": {
       "submitFailed": "Errore durante l'eliminazione di trustline.",
-      "unknown": "Errore sconosciuto durante l'eliminazione di trustline.",
       "notFound": "Non è stato trovato alcun elemento corrispondente a Trustlines da eliminare."
     },
     "xlmByMemo": {
@@ -1343,11 +1320,7 @@
     "warning": "Digita tu stesso questo indirizzo nel browser: non cliccare mai sui link di un'app o di un messaggio."
   },
   "accountPicker": {
-    "button": "Seleziona dall'elenco degli account",
     "title": "Elenco dei conti",
-    "filterPlaceholder": "Filtra per etichetta o indirizzo",
-    "empty": "Non è stato salvato alcun account. Puoi creare degli account da Impostazioni → Elenco account.",
-    "noMatch": "Nessun account corrisponde al filtro.",
     "compromised": "compromesso",
     "deactivated": "disabile"
   },

@@ -114,7 +114,6 @@
     "paymentsFetch": "Error loading payments",
     "serverInvalid": "Invalid server"
   },
-  "backendConnectError": "Connection to backend failed: {{url}}",
   "rateLimited": "Horizon rate limit exceeded. Please wait a few seconds and try again.",
   "unknown": "Unknown error",
   "accountOnlyOnTestnet": "According to your account history, this account exists only in Testnet.",

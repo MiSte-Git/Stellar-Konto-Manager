@@ -50,7 +50,6 @@
         "memoPlaceholder": "Zoeken naar memo...",
         "counterparty": "Ontvangerrekening",
         "counterpartyPlaceholder": "Filteren op ontvanger-/afzenderadres…",
-        "clear": "Wissen",
         "resetAll": "Alle filters wissen"
       },
       "from": "Vanaf",
@@ -245,10 +244,6 @@
       "aborted": "Bewerking geannuleerd door gebruiker."
     }
   },
-  "issuer": {
-    "enter": "Voer het adres van de uitgever in:",
-    "invalid": "Ongeldig emitteradres."
-  },
   "main": {
     "processing": "Proces bezig, even geduld alstublieft…",
     "title": "Stellar Account Manager"
@@ -257,7 +252,6 @@
     "testnet": "Testnet",
     "mainnet": "MAINNET"
   },
-  "noIssuerTrustlinesFound": "Er is geen trustlines gevonden voor uitgever {{issuer}}.",
   "option": {
     "add": "Toevoegen",
     "cancel": "Annuleren",
@@ -266,15 +260,13 @@
     "backToSelection": "Terug naar selectie",
     "confirm": {
       "action": {
-        "text": "Ben je zeker?",
         "title": "Actie bevestigen"
       }
     },
     "copy": "Kopiëren",
     "delete": "Verwijderen",
     "export": {
-      "csv": "Opslaan als CSV",
-      "pdf": "Opslaan als PDF"
+      "csv": "Opslaan als CSV"
     },
     "loading": "Laden...",
     "no": "Nee",
@@ -457,8 +449,6 @@
       "recipientRefresh": "Ontvanger verversen",
       "ambiguousResult": {
         "title": "Status onduidelijk – niet opnieuw verzenden",
-        "body": "De server kon de transactie niet eenduidig bevestigen (timeout of serverfout). Controleer de transactiehash in een explorer voordat u het opnieuw probeert.",
-        "acknowledge": "Status gecontroleerd – verzenden weer vrijgeven",
         "bodyBlocked": "De transactie is verzonden, maar Horizon heeft het resultaat nog niet bevestigd. Het kan nog steeds doorgaan. Zolang Horizon niet aangeeft dat de transactie is verzonden, is het verzenden vanaf deze rekening op dit netwerk geblokkeerd, ook bij batchbetalingen.",
         "batchBody": "De status van een batchbetaling vanaf deze rekening is onduidelijk. Zolang Horizon niet aangeeft dat de betaling is verzonden, is het verzenden vanaf deze rekening via dit netwerk geblokkeerd.",
         "cause": {
@@ -544,17 +534,6 @@
         "jobOtherNetwork": "Deze Multisig-taak behoort tot een ander netwerk dan het momenteel geselecteerde netwerk. Ondertekenen is hier uitgeschakeld; log alstublieft in op het juiste netwerk via de takenlijst."
       },
       "feeBumpHash": "Fee-Bump Hash (een andere partij heeft de vergoeding voor deze transactie betaald): {{hash}}"
-    }
-  },
-  "activation": {
-    "notFound": {
-      "title": "Doelaccount niet actief",
-      "message": "De bestemmingsaccount bestaat nog niet ({{address}}). Deze moet worden geactiveerd met ten minste 1 XLM. Wilt u de account nu activeren?"
-    },
-    "actions": {
-      "yes": "Ja – Account activeren",
-      "no": "Nee – Annuleren",
-      "processing": "Activeren…"
     }
   },
   "createAccount": {
@@ -697,7 +676,6 @@
     }
   },
   "common": {
-    "clear": "Verwijder invoer",
     "close": "Dichtbij",
     "loading": "Laden…",
     "refresh": "Herladen"
@@ -756,7 +734,6 @@
     },
     "trustline": {
       "submitFailed": "Fout bij het verwijderen van de trustline.",
-      "unknown": "Onbekende fout bij het verwijderen van de trustline.",
       "notFound": "Er is geen overeenkomende Trustlines gevonden om te verwijderen."
     },
     "xlmByMemo": {
@@ -1343,11 +1320,7 @@
     "warning": "Typ dit adres zelf in je browser – klik nooit op links uit een app of bericht."
   },
   "accountPicker": {
-    "button": "Kies uit de lijst met accounts",
     "title": "Lijst met rekeningen",
-    "filterPlaceholder": "Filter op label of adres",
-    "empty": "Er zijn nog geen accounts opgeslagen. Je kunt accounts aanmaken via Instellingen → Accountlijst.",
-    "noMatch": "Er is geen account dat aan de filtercriteria voldoet.",
     "compromised": "aangetast",
     "deactivated": "uitgeschakeld"
   },

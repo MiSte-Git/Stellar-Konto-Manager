@@ -141,8 +141,6 @@
     "notClaimable": "В настоящее время не подлежит обмену.",
     "withTrustline": "При погашении создается объект Trustline для {{code}}.",
     "noTrustTitle": "Для Assets без Trustline ({{count}})",
-    "noTrustShow": "Реклама",
-    "noTrustHide": "Скрыть",
     "noTrustNote": "Для этого Assets нет Trustline. При его погашении создается новый Trustline и в резерве блокируется 0,5 XLM. Информацию о Token можно найти при поиске по Token.",
     "truncated": "Отображаются только первые {{count}} записей.",
     "loadError": "Не удалось загрузить файл Claimable balances.",

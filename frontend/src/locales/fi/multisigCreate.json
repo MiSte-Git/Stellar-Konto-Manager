@@ -4,7 +4,6 @@
   "menuHint": "Luo uusi tili ja ota halutessasi käyttöön multisig.",
   "hint": "Valitse ensin, haluatko luoda pelkän tilin vai tilin, johon liittyy Multisig. Luo sitten avain, tallenna Secret Key ja aktivoi tili. Tili ei ole olemassa verkossa, ennen kuin se on aktivoitu.",
   "generateKeys": "Luo avain",
-  "enableMultisig": "Ota multisig käyttöön",
   "instructions": {
     "public": "Jaa tämä public key muiden kanssa maksujen suorittamista varten.",
     "secret": "Säilytä tämä secret key turvallisessa paikassa; älä koskaan jaa sitä kenellekään."
@@ -14,7 +13,6 @@
   "activated": "Tili on aktivoitu. Siirtoavain: {{hash}}",
   "activatedTestnet": "Tili aktivoitiin testnet:na Friendbotin kautta.",
   "alreadyActive": "Tili on jo aktivoitu.",
-  "createdNoSigners": "Tili luotu, multisig ei ole määritetty.",
   "createdAndConfigured": "Tili on luotu ja multisig on määritetty. Hash: {{hash}}",
   "info": {
     "more": "Lisätietoja",
@@ -35,11 +33,7 @@
       "title": "Allekirjoituksen vanhentuminen"
     }
   },
-  "activateHint": "Tilin aktivointi on välttämätöntä, jotta tili voi olla olemassa. Testnet:ssä tämä voidaan tehdä Friendbotin kautta, ja Mainnet:ssa valitsemalla ”Luo tili” olemassa olevasta wallet:sta.",
-  "activateNow": "Aktivoi tili heti",
-  "activateOnly": "Aktivoi vain",
   "balanceWarning": "Alkusaldo on todennäköisesti liian pieni, jotta voitaisiin lisätä {{count}} uutta signers:tä (vähimmäisvaraus: {{req}} XLM)",
-  "createButton": "Luo / Aseta Multisig",
   "mainnetActivateNote": "Huomautus: multisig:lle tarvitaan lisävaroja. 1 XLM ei useinkaan riitä.",
   "reserve": {
     "base": "Perusvaraus per merkintä: {{val}} XLM",
@@ -50,12 +44,9 @@
   "startingBalance": "Alkusaldo (XLM)",
   "keyWarning": {
     "title": "⚠️ Varmista avain nyt!",
-    "text1": "Olet luonut uuden avainparin.",
-    "text2": "Varmista MOLEM-PAT avaimet VÄLITTÖMÄSTI ennen jatkamista:",
     "list1": "Public Key: Tilisi osoite, jonka voi jakaa",
     "list2": "Secret Key: Salasanasi – älä KOSKAAN jaa sitä tai tallenna sitä verkkoon!",
-    "list3": "Jos secret key katoaa, käyttöoikeus menetetään lopullisesti.",
-    "confirm": "Olen varmistanut molemmat avaimet."
+    "list3": "Jos secret key katoaa, käyttöoikeus menetetään lopullisesti."
   },
   "muxedId": "Muxed ID",
   "muxedInfo": "M-osoite (M...) luodaan Muxed-tunnuksen avulla. Se viittaa samaan tiliin kuin tavallinen osoite (G...).",

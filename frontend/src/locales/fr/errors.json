@@ -114,7 +114,6 @@
     "paymentsFetch": "Erreur de chargement des paiements",
     "serverInvalid": "Serveur non valide"
   },
-  "backendConnectError": "Échec de la connexion au backend : {{url}}",
   "rateLimited": "Limite de taux d'Horizon dépassée. Veuillez attendre quelques secondes et réessayer.",
   "unknown": "Erreur inconnue",
   "accountOnlyOnTestnet": "D'après l'historique de votre compte, ce compte n'existe que dans Testnet.",

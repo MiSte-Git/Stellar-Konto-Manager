@@ -60,7 +60,6 @@
     "title": "Feiten over zwembaden",
     "reserve": "Reserveer {{asset}}",
     "totalShares": "Totaal aantal aandelen in de pool",
-    "participants": "Deelnemers (Trustlines)",
     "fee": "Vergoeding",
     "feeValue": "{{percent}} % ({{bps}} bps)",
     "poolId": "Zwembad-ID",

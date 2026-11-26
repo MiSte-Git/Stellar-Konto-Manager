@@ -60,7 +60,6 @@
     "title": "Pool Facts",
     "reserve": "Reserve {{asset}}",
     "totalShares": "Total Pool Shares",
-    "participants": "Participants (Trustlines)",
     "fee": "Fee",
     "feeValue": "{{percent}} % ({{bps}} bps)",
     "poolId": "Pool ID",

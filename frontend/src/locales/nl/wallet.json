@@ -141,8 +141,6 @@
     "notClaimable": "Kan momenteel niet worden ingewisseld.",
     "withTrustline": "Bij inwisseling wordt een Trustline aangemaakt voor {{code}}.",
     "noTrustTitle": "Voor Assets zonder Trustline ({{count}})",
-    "noTrustShow": "Advertenties",
-    "noTrustHide": "Verbergen",
     "noTrustNote": "Er is geen Trustline voor deze Assets. Als je deze inwisselt, wordt er een aangemaakt en wordt 0,5 XLM in reserve geblokkeerd. Informatie over Token vind je via de zoekopdracht Token.",
     "truncated": "Er worden slechts de eerste {{count}} vermeldingen weergegeven.",
     "loadError": "Claimable balances kon niet worden geladen.",

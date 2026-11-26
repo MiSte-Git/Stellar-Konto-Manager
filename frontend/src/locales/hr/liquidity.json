@@ -60,7 +60,6 @@
     "title": "Činjenice o bazenu",
     "reserve": "Rezerviraj {{asset}}",
     "totalShares": "Ukupni udjeli u bazenu",
-    "participants": "Sudionici (Trustlines)",
     "fee": "Naknada",
     "feeValue": "{{percent}} % ({{bps}} bps)",
     "poolId": "ID bazena",

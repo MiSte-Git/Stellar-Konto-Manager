@@ -39,7 +39,7 @@ test('Fee-Bump mit passender innerer Quelle: gesondert gemeldet, kein Kontenkonf
 
 test('Fee-Bump mit abweichendem Konto: beide Gruende, Vergleich gegen die innere Quelle', async () => {
   const f = await inspectJob(jobOf(feeBump, { accountId: Keypair.random().publicKey() }));
-  assert.equal(f.kind, 'Fee-Bump, accountId ungleich Tx-Quelle');
+  assert.equal(f.kind, 'Fee-Bump, accountId ungleich innere Tx-Quelle');
 });
 
 test('normale Transaktion mit passendem Konto ist unauffaellig, abweichendes Konto wird gemeldet', async () => {
