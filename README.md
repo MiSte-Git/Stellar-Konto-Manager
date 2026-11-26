@@ -145,7 +145,7 @@ SKM funktioniert vollständig im Stellar-Testnet. Damit lässt sich alles gefahr
 - Security-Header (Content-Security-Policy, HSTS, Referrer-Policy, Permissions-Policy, nosniff, X-Frame-Options) kommen aus einer Quelle: `services/securityHeaders.js`. Daraus erzeugt das Vite-Plugin in `frontend/vite.config.js` beim Build `dist/.htaccess` aus `frontend/.htaccess.template` (301 von `www.` auf den Host ohne `www`, SPA-Rewrite plus Header, Base aus `VITE_BASE`), `vite preview` bekommt dieselben Header, `server.js` setzt die API-Header. `api/securityHeaders.php` ist der PHP-Zwilling für die API (Parität per Test). Der Vite-Dev-Server läuft bewusst ohne CSP (HMR). `VITE_CSP_REPORT_ONLY=1` beim Build setzt `Content-Security-Policy-Report-Only` statt der scharfen CSP.
 
 ## Installation & Start (lokal)
-- Voraussetzungen: Node.js 22.12+ (ab `@stellar/stellar-sdk` 17 erforderlich), npm, moderner Browser.
+- Voraussetzungen: Node.js 22.12+ (ab `@stellar/stellar-sdk` 17 erforderlich, i18next 27 und react-i18next 18 brauchen ebenfalls Node 22), npm, moderner Browser.
 - Entwicklung (Dev-Server, Hot-Reload), Arbeitsverzeichnis: Projekt-Root:
   ```bash
   git clone https://github.com/MiSte-Git/Stellar-Trustline-Manager.git
@@ -210,6 +210,7 @@ Ausführliche Beschreibung mit Begründungen, Ablauf und Schutzmechanismen: [doc
 
 - Namespaced JSON unter `frontend/src/locales/<lang>/*.json`, DE als Referenzsprache.
 - Autoload aller Namespaces, keine Hardcoded-Texte.
+- i18next 27 mit react-i18next 18 (`frontend/src/i18n.js`): Fallback-Sprache `de`, `returnEmptyString: true`, damit absichtlich leere Texte (z. B. Quiz-Hinweise) leer bleiben statt auf Fallback oder Schlüssel zu springen (Test `src/__tests__/i18nEmptyString.test.js`).
 - Automatisches Übersetzungsskript: `UpdateSprachdateienBasierendAufDE.py` (bzw. Sync-Skripte im Repo).
   - Provider: `--provider openai` (erfordert `pip install openai` + `OPENAI_API_KEY`) oder `--provider deepl` (`DEEPL_API_KEY`/`DEEPL_AUTH_KEY`).
   - Key-Auflösung (in dieser Reihenfolge, bricht erst ab, wenn keiner greift): Umgebungsvariable -> OS-Keyring (`pip install keyring`; Service/Username per `DEEPL_KEYRING_SERVICE`/`DEEPL_KEYRING_USERNAME` bzw. `OPENAI_KEYRING_SERVICE`/`OPENAI_KEYRING_USERNAME` überschreibbar, Default-Service `SKM-i18n`) -> interaktive Eingabe an einem echten Terminal (wird danach im Keyring gespeichert). Läuft nur an einem Terminal; unbeaufsichtigt (z. B. Cron) bricht das Skript wie bisher mit Fehlermeldung ab, statt zu hängen.

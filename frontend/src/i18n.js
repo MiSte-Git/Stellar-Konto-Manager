@@ -52,6 +52,9 @@ i18n
     fallbackNS: ['common', 'menu'],
     lng: 'de', // Standardsprache
     fallbackLng: 'de',
+    // i18next 27 setzt returnEmptyString standardmaessig auf false. Einige Texte sind absichtlich leer
+    // (z. B. Quiz-Hinweise, Lernbereich); sie sollen leer bleiben statt auf Fallback oder Schluessel zu springen.
+    returnEmptyString: true,
     interpolation: {
       escapeValue: false
     }

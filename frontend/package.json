@@ -21,12 +21,12 @@
     "exceljs": "^4.4.0",
     "flag-icons": "^7.2.3",
     "framer-motion": "^12.34.0",
-    "i18next": "^25.3.1",
+    "i18next": "^27.2.9",
     "jsqr": "1.4.0",
     "qrcode-generator": "2.0.4",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
-    "react-i18next": "^15.6.0",
+    "react-i18next": "^18.0.3",
     "react-router-dom": "^7.10.1"
   },
   "overrides": {
@@ -35,7 +35,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.25.0",
-    "@rollup/plugin-commonjs": "^26.0.1",
     "@tailwindcss/vite": "^4.3.3",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
