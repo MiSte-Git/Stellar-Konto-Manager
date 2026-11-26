@@ -10,6 +10,7 @@ import SecretKeyModal from '../SecretKeyModal.jsx';
 import { describeOperations } from '../../utils/multisig/describeOperations.js';
 import { fromStroops, poolAssetFor, quoteWithdraw, toStroops } from '../../utils/stellar/liquidityPools.js';
 import { checkWithdrawPreconditions, findPoolShareLine } from '../../utils/stellar/liquidityChecks.js';
+import { withdrawSharePreview } from './sharePreview.js';
 import { buildLiquidityWithdrawTransaction } from '../../utils/stellar/tradingTransactions.js';
 import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
 import useLiquidityAction from './hooks/useLiquidityAction.js';
@@ -99,6 +100,7 @@ export default function WithdrawDialog({ poolId, publicKey, network, onClose, on
   const codeA = pool ? getAssetCode(pool.assetA) : '';
   const codeB = pool ? getAssetCode(pool.assetB) : '';
   const sharesWithUnit = (stroops) => formatAmountWithUnit(stroops, t('liquidity:units.shares'), locale);
+  const sharesAfter = quote?.status === 'ok' ? withdrawSharePreview({ current: shareBalance, shares }) : null;
 
   const handleReview = () => {
     setReviewError('');
@@ -245,6 +247,8 @@ export default function WithdrawDialog({ poolId, publicKey, network, onClose, on
         {quote && (
           <FactList rows={[
             [t('liquidity:withdraw.sharesToWithdraw'), sharesWithUnit(shares)],
+            // Vorschau (26.11.): vorhanden steht oben, hier danach
+            sharesAfter && [t('liquidity:withdraw.sharesAfter'), sharesWithUnit(sharesAfter.after)],
             [t('liquidity:withdraw.expected', { asset: codeA }), formatAmountWithUnit(quote.amountA, labelA, locale)],
             [t('liquidity:withdraw.expected', { asset: codeB }), formatAmountWithUnit(quote.amountB, labelB, locale)],
             [t('liquidity:withdraw.minimum', { asset: codeA }), formatAmountWithUnit(quote.minAmountA, labelA, locale), { hint: t('liquidity:withdraw.minimumHint') }],

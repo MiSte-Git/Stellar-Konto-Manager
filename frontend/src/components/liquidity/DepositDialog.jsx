@@ -24,7 +24,8 @@ import { buildLiquidityDepositTransaction } from '../../utils/stellar/tradingTra
 import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
 import useLiquidityAction from './hooks/useLiquidityAction.js';
 import { assertSignerWeight, describeLiquidityError, loadFreshState, loadIssuerFlags, previewAccount } from './liquiditySubmit.js';
-import { formatAmountWithUnit, formatPrice, formatPriceDecimal, formatSlippage, parseAmountInput } from './formatPoolAmount.js';
+import { formatAmountWithUnit, formatPrice, formatPriceDecimal, formatSharePercentSig, formatSlippage, parseAmountInput } from './formatPoolAmount.js';
+import { depositSharePreview, ownPoolShares } from './sharePreview.js';
 import RatePair from '../trading/RatePair.jsx';
 import { parseSlippagePercent } from './dialogInputs.js';
 import LiquidityDialogShell, { BTN_PRIMARY, BTN_SECONDARY, FactList, INPUT, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN, OperationsPreview } from './LiquidityDialogShell.jsx';
@@ -120,6 +121,9 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
     : '—';
   const priceRange = (q) => t('liquidity:deposit.priceRange', { min: displayMin(q), max: displayMax(q), ...priceUnits });
   const sharesWithUnit = (stroops) => formatAmountWithUnit(stroops, t('liquidity:units.shares'), locale);
+  // Vorschau der eigenen Pool Shares (26.11.): vorhanden, erhalten, danach, Anteil am Pool danach.
+  const ownShares = pool ? ownPoolShares(data.account, pool.poolId) : null;
+  const sharePreview = quote?.status === 'ok' && pool ? depositSharePreview({ current: ownShares, expectedShares: quote.expectedShares, totalShares: pool.totalShares }) : null;
 
   const editInput = (setter) => (value) => {
     setter(value);
@@ -289,8 +293,11 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
         <SlippageField value={slippageInput} onChange={editInput(setSlippageInput)} valid={slippage.valid} />
         <FactList rows={[
           [t('liquidity:deposit.currentPrice'), currentPrice],
+          data.account && [t('liquidity:deposit.ownShares'), ownShares == null ? '—' : sharesWithUnit(ownShares)],
           ...(quote ? sides.map((s) => [t('liquidity:deposit.provide', { asset: getAssetCode(s.asset) }), formatAmountWithUnit(amountOf(s.asset), labelOf(s.asset), locale), { hint: t('liquidity:deposit.provideHint') }]) : []),
           quote && [t('liquidity:deposit.expectedShares'), sharesWithUnit(quote.expectedShares), { hint: t('liquidity:deposit.expectedSharesHint'), glossary: 'poolShares' }],
+          sharePreview && [t('liquidity:deposit.sharesAfter'), sharesWithUnit(sharePreview.after)],
+          sharePreview && [t('liquidity:deposit.poolShareAfter'), `${formatSharePercentSig(sharePreview.shareAfter, locale)} %`, { hint: t('liquidity:deposit.poolShareAfterHint') }],
           quote?.minPrice && quote?.maxPrice && [t('liquidity:deposit.priceBounds'), priceRange(quote), { hint: t('liquidity:deposit.priceBoundsHint') }],
           check && [t('liquidity:deposit.reserveIncrease'), formatAmountWithUnit(check.reserveIncrease, 'XLM', locale)],
           check && [t('liquidity:dialog.fee'), formatAmountWithUnit(check.feeStroops, 'XLM', locale), { hint: t('liquidity:dialog.feeHint') }],

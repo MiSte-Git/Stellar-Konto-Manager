@@ -222,6 +222,40 @@ describe('DepositDialog', () => {
     expect(within(problems).queryByRole('button')).toBeNull();
   });
 
+  it('Vorschau Pool Shares (26.11.): vorhanden, erhalten, danach und Anteil am Pool danach', async () => {
+    hoisted.loadAccount.mockImplementation(async () => makeAccount({ shares: '30.0000000' }));
+    renderDeposit();
+    await enterDeposit('10');
+    const dialog = screen.getByTestId('deposit-dialog');
+    // 10 XLM in 1000/100 mit 300 Shares: 3 neue; 30 + 3 = 33 von 303
+    expect(dialog).toHaveTextContent(/Deine Pool Shares30,0 /);
+    expect(dialog).toHaveTextContent(/Erwartete Pool Shares.*3,0 /);
+    expect(dialog).toHaveTextContent(/Pool Shares danach33,0 /);
+    expect(dialog).toHaveTextContent(/Anteil am Pool danach.*10,9 %/);
+  });
+
+  it('Vorschau ohne bisherige Shares: 0 vorhanden, Anteil nur aus den neuen; ohne gueltigen Betrag kein danach', async () => {
+    renderDeposit();
+    await screen.findByLabelText(/^Betrag XLM/);
+    const dialog = screen.getByTestId('deposit-dialog');
+    expect(dialog).toHaveTextContent(/Deine Pool Shares0,0 /);
+    expect(dialog).not.toHaveTextContent('Pool Shares danach');
+    await enterDeposit('10');
+    expect(dialog).toHaveTextContent(/Pool Shares danach3,0 /);
+    expect(dialog).toHaveTextContent(/Anteil am Pool danach.*0,99 %/);
+    fireEvent.change(screen.getByLabelText(/^Betrag XLM/), { target: { value: 'x' } });
+    expect(dialog).not.toHaveTextContent('Pool Shares danach');
+  });
+
+  it('Gegenprobe: unlesbarer Share-Saldo zeigt einen Strich und keine Vorschau danach', async () => {
+    hoisted.loadAccount.mockImplementation(async () => makeAccount({ shares: 'kaputt' }));
+    renderDeposit();
+    await enterDeposit('10');
+    const dialog = screen.getByTestId('deposit-dialog');
+    expect(dialog).toHaveTextContent(/Deine Pool Shares—/);
+    expect(dialog).not.toHaveTextContent('Pool Shares danach');
+  });
+
   it('zeigt die Nutzerreihenfolge (USD zuerst) mit invertiertem Preis', async () => {
     renderDeposit({ firstAsset: usd });
     await screen.findByLabelText(/^Betrag USD/);
@@ -450,6 +484,25 @@ describe('WithdrawDialog', () => {
   async function pickPercent(p) {
     fireEvent.click(await screen.findByRole('button', { name: `${p} %` }));
   }
+
+  it('Vorschau Pool Shares danach (26.11.): 25 % von 30 ergibt danach 22,5, 100 % ergibt 0,0', async () => {
+    renderWithdraw();
+    await pickPercent('25');
+    const dialog = screen.getByTestId('withdraw-dialog');
+    expect(dialog).toHaveTextContent(/Deine Pool Shares30,0 /);
+    expect(dialog).toHaveTextContent(/Pool Shares danach22,5 /);
+    await pickPercent('100');
+    expect(dialog).toHaveTextContent(/Pool Shares danach0,0 /);
+  });
+
+  it('Gegenprobe Abheben: mehr als vorhanden zeigt keine Vorschau danach', async () => {
+    renderWithdraw();
+    fireEvent.click(await screen.findByRole('tab', { name: 'Pool Shares' }));
+    fireEvent.change(screen.getByLabelText('Pool Shares'), { target: { value: '31' } });
+    const dialog = screen.getByTestId('withdraw-dialog');
+    expect(dialog).toHaveTextContent('mehr Pool Shares, als das Konto hält');
+    expect(dialog).not.toHaveTextContent('Pool Shares danach');
+  });
 
   it('entfernt bei 100 % standardmaessig die Pool-Trustline', async () => {
     renderWithdraw();
