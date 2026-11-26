@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import OperationBlocks from '../multisig/OperationBlocks.jsx';
 import DialogShell from '../ui/DialogShell.jsx';
+import GlossaryInfoIcon from '../GlossaryInfoIcon.jsx';
 import { btnClass } from '../ui/buttonStyles.js';
 
 // Knopf-Klassen aus ui/buttonStyles.js (Dialog-Buttons vereinheitlichen, B2b).
@@ -32,11 +33,16 @@ export default function LiquidityDialogShell({ title, onClose, closeDisabled = f
  * Werte brechen nicht innerhalb von Zahlen um; nur mit wrap (lange IDs und
  * Adressen) ist break-all erlaubt.
  */
-export function FactRow({ label, hint, value, wrap = false, className = '' }) {
+// glossaryTerm: optionaler Glossar-Eintrag als (i) neben dem Label; glossaryMode wie GlossaryInfoIcon
+// (Seiten 'inApp', Dialoge 'newTab', damit Eingaben im Dialog erhalten bleiben).
+export function FactRow({ label, hint, value, wrap = false, className = '', glossaryTerm, glossaryMode = 'inApp' }) {
   return (
     <div className={`flex flex-col gap-0.5 py-0.5 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3 ${className}`}>
       <dt className="min-w-0">
         <span className="font-semibold">{label}</span>
+        {glossaryTerm && (
+          <GlossaryInfoIcon term={glossaryTerm} variant="light" mode={glossaryMode} className="ml-1 align-text-top" />
+        )}
         {hint && <span className="block text-[11px] font-normal text-gray-600 dark:text-gray-400">{hint}</span>}
       </dt>
       <dd className={`font-mono sm:text-right ${wrap ? 'min-w-0 break-all' : 'sm:whitespace-nowrap'}`}>{value}</dd>
@@ -44,12 +50,13 @@ export function FactRow({ label, hint, value, wrap = false, className = '' }) {
   );
 }
 
-/** Liste von Faktenzeilen: [label, value, { hint, wrap }?]; falsy Eintraege werden ausgelassen. */
+/** Liste von Faktenzeilen: [label, value, { hint, wrap, glossary }?]; falsy Eintraege werden ausgelassen.
+ *  FactList steht in Dialogen: Glossar-Links oeffnen dort in einem neuen Tab. */
 export function FactList({ rows }) {
   return (
     <dl className="text-xs">
       {rows.filter(Boolean).map(([label, value, opts = {}], index) => (
-        <FactRow key={`${index}-${label}`} label={label} value={value} hint={opts.hint} wrap={opts.wrap} />
+        <FactRow key={`${index}-${label}`} label={label} value={value} hint={opts.hint} wrap={opts.wrap} glossaryTerm={opts.glossary} glossaryMode="newTab" />
       ))}
     </dl>
   );

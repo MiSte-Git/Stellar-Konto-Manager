@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PoolPositions from '../components/liquidity/PoolPositions.jsx';
 import PoolFinder from '../components/liquidity/PoolFinder.jsx';
+import PoolExplainer from '../components/liquidity/PoolExplainer.jsx';
 import usePoolLookup from '../components/liquidity/hooks/usePoolLookup.js';
 import useLiquidityDialogHost from '../components/liquidity/useLiquidityDialogHost.jsx';
 import { readPoolIdFromSearch } from '../components/liquidity/liquidityNavigation.js';
@@ -78,6 +79,7 @@ export default function LiquidityPoolsPage({ publicKey = '', notFound = false, a
           {t('liquidity:page.network')}: {NETWORKS[network]?.label || network}
         </p>
       </div>
+      <PoolExplainer />
       {host.notice}
       {host.background}
       <PoolPositions

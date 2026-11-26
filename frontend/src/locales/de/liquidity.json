@@ -3,7 +3,7 @@
   "swapLink": "Pool-Ansicht",
   "page": {
     "title": "Liquidity Pools",
-    "intro": "Native Stellar Liquidity Pools (constant product, Fee 0,30 %). Angezeigt werden Daten aus Horizon. Einzahlen und Abheben werden direkt mit deinen Keys signiert; bei Multisig-Konten kann stattdessen ein Multisig-Job vorbereitet werden.",
+    "intro": "Hier findest du die Liquidity Pools im Stellar-Netz. In einem Pool liegen zwei Token. Wer einzahlt, bekommt Pool Shares und damit einen Anteil an den Gebühren, die beim Tauschen über den Pool anfallen. Die Daten kommen direkt aus dem Stellar-Netz (Horizon). Einzahlen und Abheben signierst du mit deinen Keys; bei Multisig-Konten kann stattdessen ein Multisig-Job vorbereitet werden.",
     "network": "Netzwerk"
   },
   "source": {
@@ -266,5 +266,34 @@
     },
     "sharesUnreadable": "nicht lesbar",
     "freedToSponsor": "geht an den Sponsor dieser Trustline"
+  },
+  "explainer": {
+    "teaser": "Kurz gesagt: Du zahlst zwei Token ein, bekommst dafür Pool Shares und einen Anteil an der Gebühr von {{percent}} % je Tausch. Dafür trägst du das Kursrisiko beider Token und den impermanenten Verlust. Einen festen Zins gibt es nicht.",
+    "summary": "So funktioniert ein Liquidity Pool",
+    "deposit": {
+      "title": "Einzahlen",
+      "text": "Du zahlst beide Token im aktuellen Verhältnis des Pools ein. Dein Konto braucht dafür eine Trustline auf jeden Token, der nicht XLM ist, und eine Pool-Trustline für den Pool selbst."
+    },
+    "shares": {
+      "title": "Pool Shares",
+      "text": "Für deine Einzahlung bekommst du Pool Shares. Sie zeigen deinen Anteil am Pool: Hältst du 1 % aller Pool Shares, gehört dir 1 % von beiden Token im Pool. Pool Shares kannst du nicht senden oder verkaufen, sondern nur durch Abheben zurückgeben."
+    },
+    "fees": {
+      "title": "Gebühren",
+      "text": "Jeder Tausch über den Pool zahlt {{percent}} % Gebühr. Die Gebühr bleibt im Pool und erhöht den Wert aller Pool Shares. Ausgezahlt wird nichts; deinen Anteil bekommst du beim Abheben. Wie viel zusammenkommt, hängt davon ab, wie viel über den Pool gehandelt wird."
+    },
+    "impermanentLoss": {
+      "title": "Impermanenter Verlust",
+      "text": "Ändert sich der Kurs der beiden Token zueinander, gibt der Pool vom gestiegenen Token ab und nimmt vom gefallenen auf. Beispiel: Du zahlst 100 XLM und 10 USDC ein, 1 XLM kostet 0,10 USDC, zusammen 20 USDC. Verdoppelt sich der XLM-Kurs auf 0,20 USDC, liegen in deinem Anteil rund 70,7 XLM und 14,1 USDC, zusammen rund 28,3 USDC. Hättest du die Token einfach behalten, wären es 30 USDC, also rund 5,7 % mehr. Gebühren sind dabei nicht eingerechnet."
+    },
+    "priceRisk": {
+      "title": "Kursrisiko",
+      "text": "Du trägst das Kursrisiko beider Token. Fällt einer stark, verliert auch dein Anteil an Wert, und beim Abheben bekommst du mehr vom gefallenen Token zurück."
+    },
+    "withdraw": {
+      "title": "Abheben und Reserve",
+      "text": "Du kannst jederzeit ganz oder teilweise abheben. Die Pool-Trustline bindet 1 XLM Reserve. Hebst du 100 % ab, kannst du sie im selben Schritt entfernen; erst danach lassen sich auch die Trustlines auf die beiden Token löschen."
+    },
+    "glossary": "Mehr dazu im Glossar:"
   }
 }

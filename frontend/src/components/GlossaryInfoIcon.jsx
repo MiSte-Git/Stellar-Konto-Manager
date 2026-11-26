@@ -1,29 +1,52 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { buildPath } from '../utils/basePath.js';
+import { navigateToPath } from '../utils/appNavigation.js';
 
 // Kleines (i)-Icon, das auf einen konkreten Glossar-Eintrag verlinkt (Anker #g-<term>).
 // Wird als Geschwister-Element neben Buttons platziert, nie als Kind eines <button>,
 // da <a> in <button> ungültiges/kaputtes HTML wäre.
-function GlossaryInfoIcon({ term, className = '' }) {
-  const { t } = useTranslation('glossary');
-  const title = t(`${term}.short`, t(`${term}.title`, term));
+//
+// variant: 'dark' (Standard, fuer dunkle Flaechen wie das Menue) oder 'light' (Inhaltsflaechen).
+// mode: 'link' (Standard, normaler Link), 'inApp' (Linksklick navigiert in der App ohne Neuladen)
+// oder 'newTab' (oeffnet in neuem Tab, z.B. aus Dialogen, damit Eingaben erhalten bleiben).
+// Das i kommt aus CSS (before:content), damit es nicht im Textinhalt der Zeile landet; den Namen traegt aria-label.
+const VARIANT_CLASSES = {
+  dark: 'border-white/70 bg-black/40 text-white hover:bg-black/60',
+  light:
+    'border-blue-700 bg-white text-blue-700 hover:bg-blue-50 ' +
+    'dark:border-blue-300 dark:bg-transparent dark:text-blue-300 dark:hover:bg-blue-900/60',
+};
+
+function GlossaryInfoIcon({ term, className = '', variant = 'dark', mode = 'link' }) {
+  const { t } = useTranslation(['glossary', 'common']);
+  const title = t(`glossary:${term}.short`, t(`glossary:${term}.title`, term));
+  const label = mode === 'newTab' ? `${title} ${t('common:glossaryIcon.newTab', '(öffnet in neuem Tab)')}` : title;
+
+  const handleClick = (e) => {
+    e.stopPropagation();
+    if (mode !== 'inApp') return;
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    navigateToPath(`glossar#g-${term}`);
+  };
 
   return (
     <a
       href={`${buildPath('glossar')}#g-${term}`}
-      onClick={(e) => e.stopPropagation()}
-      title={title}
-      aria-label={title}
+      onClick={handleClick}
+      title={label}
+      aria-label={label}
+      data-testid={`glossary-icon-${term}`}
+      {...(mode === 'newTab' ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
       className={
-        'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full ' +
-        'border border-white/70 bg-black/40 text-[10px] font-bold leading-none text-white ' +
-        'opacity-80 hover:opacity-100 hover:bg-black/60 ' +
+        'inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ' +
+        "text-[10px] font-bold leading-none opacity-80 hover:opacity-100 before:content-['i'] " +
+        (VARIANT_CLASSES[variant] || VARIANT_CLASSES.dark) +
+        ' ' +
         className
       }
-    >
-      i
-    </a>
+    />
   );
 }
 

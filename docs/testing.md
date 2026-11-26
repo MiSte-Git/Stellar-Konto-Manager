@@ -58,6 +58,7 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
 
 - Zahlung senden mit Ergebnis, unklarer Status (Netz sperren), Trading mit Multisig, Multisig-Job mit
   zweitem Signer, Xdr-Export, Bugreport (sendet echte Mail), Mainnet (nie automatisch).
+- LP Stufe 4 (Erklärung, Glossar Pool Shares, Info-Icons): `components/liquidity/__tests__/poolGlossary.test.jsx` (Aufklappen, Gebühr aus dem Pool, Glossar-Links, Icon-Modi link/inApp/newTab, Textinhalt der Zeilen ohne i, alle gruppierten Glossar-Einträge mit deutschem Titel).
 - Memo-Pflicht und Fee-Bump-Ablehnung sind als Unit-Tests abgedeckt (`memoRequired.test.js`, Multisig-Tests).
 - SSRF-Schutz (Review Fable F-7): gemeinsame Fälle in `test/assets/ssrf-addresses.json`, geprüft von
   `test/ssrfGuard.test.js` und `test/ssrfGuard.test.php` ohne Netz (DNS und `fetch` ersetzt).

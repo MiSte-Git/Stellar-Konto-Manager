@@ -84,6 +84,7 @@ export const glossaryGroups = [
       'dex',
       'tokenTrading',
       'liquidityPool',
+      'poolShares',
       'cex',
       'orderBook',
       'limitOrder',

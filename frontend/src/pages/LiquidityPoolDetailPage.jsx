@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PoolFacts from '../components/liquidity/PoolFacts.jsx';
 import PoolFeeStats from '../components/liquidity/PoolFeeStats.jsx';
+import PoolExplainer from '../components/liquidity/PoolExplainer.jsx';
 import { FactRow, NOTE_ERROR, NOTE_NEUTRAL } from '../components/liquidity/LiquidityDialogShell.jsx';
 import usePoolLookup from '../components/liquidity/hooks/usePoolLookup.js';
 import usePoolFeeStats from '../components/liquidity/hooks/usePoolFeeStats.js';
@@ -83,7 +84,7 @@ function OwnPosition({ publicKey, notFound, accountLoading, pool, position, onWi
       <>
         {pos.shares === 0n && <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">{t('liquidity:positions.zeroShares')}</p>}
         <dl className="grid gap-x-6 text-xs sm:grid-cols-2" data-testid="pool-view-position">
-          <FactRow label={t('liquidity:positions.shares')} value={formatAmountWithUnit(pos.shares, t('liquidity:units.shares'), locale)} />
+          <FactRow label={t('liquidity:positions.shares')} glossaryTerm="poolShares" value={formatAmountWithUnit(pos.shares, t('liquidity:units.shares'), locale)} />
           <FactRow label={t('liquidity:positions.sharePercent')} value={t('liquidity:positions.sharePercentValue', { percent: formatSharePercent(pos.sharePercent, locale) })} />
           <FactRow label={t('liquidity:positions.value', { asset: getAssetCode(pool.assetA) })} value={formatAmountWithUnit(pos.amountA, labelA, locale)} />
           <FactRow label={t('liquidity:positions.value', { asset: getAssetCode(pool.assetB) })} value={formatAmountWithUnit(pos.amountB, labelB, locale)} />
@@ -187,6 +188,7 @@ export default function LiquidityPoolDetailPage({ publicKey = '', notFound = fal
           <span className="text-xs text-gray-600 dark:text-gray-300">{t('liquidity:poolView.refreshHint')}</span>
         </div>
       </div>
+      <PoolExplainer feeBps={pool?.feeBps} />
       {host.notice}
       {host.background}
       {lookup.status === 'loading' && !pool && <p className={NOTE_NEUTRAL}>{t('liquidity:finder.loading')}</p>}

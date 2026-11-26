@@ -1374,5 +1374,8 @@
   },
   "dialog": {
     "busyHint": "Der laufende Vorgang muss erst abgeschlossen werden. Danach kannst du den Dialog schliessen."
+  },
+  "glossaryIcon": {
+    "newTab": "(öffnet in neuem Tab)"
   }
 }

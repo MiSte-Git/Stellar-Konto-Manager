@@ -210,7 +210,7 @@ export default function WithdrawDialog({ poolId, publicKey, network, onClose, on
     body = (
       <>
         {action.notice && <div className={NOTE_WARN} role="alert">{action.notice}</div>}
-        <FactList rows={[[t('liquidity:withdraw.balance'), sharesWithUnit(shareBalance)]]} />
+        <FactList rows={[[t('liquidity:withdraw.balance'), sharesWithUnit(shareBalance), { glossary: 'poolShares' }]]} />
         <div className="flex gap-2" role="tablist">
           {['percent', 'shares'].map((value) => (
             <button key={value} type="button" role="tab" aria-selected={mode === value} onClick={() => edit(setMode)(value)}

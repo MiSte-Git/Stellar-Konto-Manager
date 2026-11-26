@@ -58,7 +58,7 @@ function PositionRow({ entry, locale, onShowDetails, onWithdraw, onRemoveTrust }
         </div>
       </div>
       <dl className="grid gap-x-6 sm:grid-cols-2">
-        <FactRow label={t('liquidity:positions.shares')} value={formatAmountWithUnit(position.shares, t('liquidity:units.shares'), locale)} />
+        <FactRow label={t('liquidity:positions.shares')} glossaryTerm="poolShares" value={formatAmountWithUnit(position.shares, t('liquidity:units.shares'), locale)} />
         <FactRow label={t('liquidity:positions.sharePercent')} value={t('liquidity:positions.sharePercentValue', { percent: formatSharePercent(position.sharePercent, locale) })} />
         <FactRow label={t('liquidity:positions.value', { asset: getAssetCode(pool.assetA) })} value={formatAmountWithUnit(position.amountA, labelA, locale)} />
         <FactRow label={t('liquidity:positions.value', { asset: getAssetCode(pool.assetB) })} value={formatAmountWithUnit(position.amountB, labelB, locale)} />

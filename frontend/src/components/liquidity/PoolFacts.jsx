@@ -70,7 +70,7 @@ export default function PoolFacts({ pool, firstAsset, network, hasAccount = fals
               value={formatAmountWithUnit(side.reserve, formatAssetLabelWithIssuer(side.asset), locale)}
             />
           ))}
-          <FactRow label={t('liquidity:facts.totalShares')} value={formatAmountWithUnit(pool.totalShares, t('liquidity:units.shares'), locale)} />
+          <FactRow label={t('liquidity:facts.totalShares')} glossaryTerm="poolShares" value={formatAmountWithUnit(pool.totalShares, t('liquidity:units.shares'), locale)} />
           {sides.filter((side) => !side.asset.isNative()).map((side) => {
             const code = getAssetCode(side.asset);
             const entry = assetTrustlines[`${code}:${getAssetIssuer(side.asset)}`];
