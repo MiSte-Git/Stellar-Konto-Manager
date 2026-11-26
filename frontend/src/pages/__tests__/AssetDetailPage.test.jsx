@@ -165,6 +165,9 @@ describe('AssetDetailPage: Kurs, Kennzahlen, Verlauf, Orderbuch', () => {
     // Orderbuch: Kaufangebot 114 XLM zu 0,0000114 = 10.000.000 LDEX
     expect(screen.getByTestId('asset-orderbook-bids')).toHaveTextContent('10.000.000');
     expect(screen.getByTestId('asset-orderbook-asks')).toHaveTextContent('1.000.000');
+    // Kurs in beide Richtungen (26.11.): Preiszelle mit zwei Zeilen, Kehrwert mit zwei Nachkommastellen ab 1000
+    const firstBid = screen.getByTestId('asset-orderbook-bids').querySelector('tbody tr td');
+    expect(Array.from(firstBid.firstChild.children).map((c) => c.textContent)).toEqual([`1 LDEX = ${nf7(0.0000114)} XLM`, '1 XLM = 87.719,3 LDEX']);
     expect(serverNetworkCalls.every((n) => n === 'TESTNET')).toBe(true);
     // Paar: Token als Basis, XLM als Gegenwert
     const [base, counter] = hoisted.book.mock.calls[0];

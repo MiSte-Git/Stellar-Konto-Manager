@@ -225,7 +225,16 @@ describe('DepositDialog', () => {
   it('zeigt die Nutzerreihenfolge (USD zuerst) mit invertiertem Preis', async () => {
     renderDeposit({ firstAsset: usd });
     await screen.findByLabelText(/^Betrag USD/);
-    expect(screen.getByTestId('deposit-dialog')).toHaveTextContent(/Aktueller Pool-Preis0,1 USD:\S+ je XLM/);
+    expect(screen.getByTestId('deposit-current-price').children[0]).toHaveTextContent(/^1 XLM = 0,1 USD:\S+$/);
+    // Kurs in beide Richtungen (26.11.): zweite Zeile umgekehrt
+    expect(screen.getByTestId('deposit-current-price').children[1]).toHaveTextContent(/^1 USD:\S+ = 10 XLM$/);
+  });
+
+  it('zeigt den Pool-Preis in Pool-Reihenfolge ebenfalls in beide Richtungen', async () => {
+    renderDeposit();
+    await screen.findByLabelText(/^Betrag XLM/);
+    expect(screen.getByTestId('deposit-current-price').children[0]).toHaveTextContent(/^1 USD:\S+ = 10 XLM$/);
+    expect(screen.getByTestId('deposit-current-price').children[1]).toHaveTextContent(/^1 XLM = 0,1 USD:\S+$/);
   });
 
   it('bricht ab und zeigt neue Werte, wenn sich der Preis vor dem Signieren aendert', async () => {

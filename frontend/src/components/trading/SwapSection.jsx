@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import { shortenKey, formatAssetPath, formatReserveAsset } from './assetSearchUtils.js';
 import { factValue } from './assetFactsUtils.js';
 import HelpLabel from './HelpLabel.jsx';
+import RatePair from './RatePair.jsx';
+import { ratesFromOffer } from './rateFormat.js';
 import TokenFactsSummary from './TokenFactsSummary.jsx';
 import AssetPickerField from './AssetPickerField.jsx';
 import { isValidPoolId } from '../../utils/stellar/liquidityPools.js';
@@ -48,7 +50,6 @@ export default function SwapSection({
   selectedTrustlineUnauthorized,
   minimumDestinationAmount,
   quoteDetails,
-  ratioFormatter,
   amountFormatter,
   countFormatter,
   formatQuoteAge,
@@ -62,7 +63,8 @@ export default function SwapSection({
   swapSourceAsset,
   swapDestinationAsset,
 }) {
-  const { t } = useTranslation(['trading', 'common', 'liquidity']);
+  const { t, i18n } = useTranslation(['trading', 'common', 'liquidity']);
+  const rateLocale = i18n.resolvedLanguage || i18n.language || undefined;
   return (
     <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
       <h3 className="mb-3 text-sm font-semibold">
@@ -176,13 +178,15 @@ export default function SwapSection({
                 <div>
                   <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.effectiveRate')} helpKey="trading:assetSearch.help.effectiveRate" /></dt>
                   <dd className="font-mono">
-                    1 {swapSourceLabel} = {ratioFormatter.format(quoteDetails.effectiveRate)} {swapDestinationLabel}
+                    <RatePair base={swapSourceLabel} quote={swapDestinationLabel} rate={quoteDetails.effectiveRate} inverse={quoteDetails.effectiveRateInverse} locale={rateLocale} testId="swap-effective-rate" />
                   </dd>
                 </div>
                 <div>
                   <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.minimumRate')} helpKey="trading:assetSearch.help.minimumRate" /></dt>
                   <dd className="font-mono">
-                    {quoteDetails.minimumRate ? `1 ${swapSourceLabel} = ${ratioFormatter.format(quoteDetails.minimumRate)} ${swapDestinationLabel}` : '—'}
+                    {quoteDetails.minimumRate
+                      ? <RatePair base={swapSourceLabel} quote={swapDestinationLabel} rate={quoteDetails.minimumRate} inverse={quoteDetails.minimumRateInverse} locale={rateLocale} testId="swap-minimum-rate" />
+                      : '—'}
                   </dd>
                 </div>
                 <div>
@@ -269,11 +273,11 @@ export default function SwapSection({
             </div>
             <div>
               <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.market.bestBid')} helpKey="trading:assetSearch.help.bestBid" /></dt>
-              <dd className="font-mono">{marketQuality.bestBid == null ? '—' : ratioFormatter.format(marketQuality.bestBid)}</dd>
+              <dd className="font-mono">{marketQuality.bestBid == null ? '—' : <RatePair base={swapSourceLabel} quote={swapDestinationLabel} rate={marketQuality.bestBid} locale={rateLocale} testId="swap-best-bid" />}</dd>
             </div>
             <div>
               <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.market.bestAsk')} helpKey="trading:assetSearch.help.bestAsk" /></dt>
-              <dd className="font-mono">{marketQuality.bestAsk == null ? '—' : ratioFormatter.format(marketQuality.bestAsk)}</dd>
+              <dd className="font-mono">{marketQuality.bestAsk == null ? '—' : <RatePair base={swapSourceLabel} quote={swapDestinationLabel} rate={marketQuality.bestAsk} locale={rateLocale} testId="swap-best-ask" />}</dd>
             </div>
             <div>
               <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.market.depthCoversAmount')} helpKey="trading:assetSearch.help.depthCoversAmount" /></dt>
@@ -301,7 +305,7 @@ export default function SwapSection({
                     )}
                     {(marketData.orderbook?.[side] || []).slice(0, 5).map((item, index) => (
                       <div key={`${side}-${index}`} className="grid grid-cols-2 gap-2 border-t border-gray-100 py-1 text-xs dark:border-gray-800">
-                        <span className="font-mono">{item.price}</span>
+                        <span className="font-mono"><RatePair base={swapSourceLabel} quote={swapDestinationLabel} {...ratesFromOffer(item)} locale={rateLocale} secondClassName="text-gray-500 dark:text-gray-300" /></span>
                         <span className="text-right font-mono">{item.amount}</span>
                       </div>
                     ))}

@@ -146,7 +146,6 @@
     "provideHint": "Importo massimo",
     "expectedSharesHint": "Valore approssimativo; potrebbe essere inferiore se il prezzo si muove all'interno dell'intervallo di slippage",
     "priceBoundsHint": "Se l'importo non rientra in questi limiti, il versamento non andrà a buon fine (op_bad_price)",
-    "priceValue": "{{price}} {{a}} per {{b}}",
     "priceRange": "da {{min}} a {{max}} {{a}} per {{b}}"
   },
   "withdraw": {

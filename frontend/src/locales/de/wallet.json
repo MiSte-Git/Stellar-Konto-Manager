@@ -367,7 +367,7 @@
         "title": "Orderbuch",
         "bids": "Kaufangebote ({{count}} Preisstufen)",
         "asks": "Verkaufsangebote ({{count}} Preisstufen)",
-        "price": "Preis (XLM)",
+        "pricePair": "Preis",
         "amount": "Menge ({{code}})",
         "total": "Summe (XLM)",
         "empty": "Keine Angebote"

@@ -34,7 +34,6 @@ function renderSwap({ direction, source, destination, selected }) {
         targetAssetFacts={EMPTY_ASSET_FACTS}
         targetStellarAsset={destination}
         selectedAssetFactsTitleKey="trading:assetSearch.swapPreview.factsTitle"
-        ratioFormatter={() => ''}
         formatQuoteAge={() => ''}
         formatPercent={() => ''}
       />

@@ -146,7 +146,6 @@
     "provideHint": "Importe máximo",
     "expectedSharesHint": "Valor aproximado; puede ser inferior si el precio se mueve dentro del rango de deslizamiento.",
     "priceBoundsHint": "Si el importe no se ajusta a estos límites, el ingreso no se realizará (op_bad_price)",
-    "priceValue": "{{price}} {{a}} por cada {{b}}",
     "priceRange": "{{min}} a {{max}} {{a}} por cada {{b}}"
   },
   "withdraw": {

@@ -24,7 +24,8 @@ import { buildLiquidityDepositTransaction } from '../../utils/stellar/tradingTra
 import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
 import useLiquidityAction from './hooks/useLiquidityAction.js';
 import { assertSignerWeight, describeLiquidityError, loadFreshState, loadIssuerFlags, previewAccount } from './liquiditySubmit.js';
-import { formatAmountWithUnit, formatPrice, formatSlippage, parseAmountInput } from './formatPoolAmount.js';
+import { formatAmountWithUnit, formatPrice, formatPriceDecimal, formatSlippage, parseAmountInput } from './formatPoolAmount.js';
+import RatePair from '../trading/RatePair.jsx';
 import { parseSlippagePercent } from './dialogInputs.js';
 import LiquidityDialogShell, { BTN_PRIMARY, BTN_SECONDARY, FactList, INPUT, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN, OperationsPreview } from './LiquidityDialogShell.jsx';
 import { CheckInfos, CheckProblems, ResultNote, SlippageField } from './dialogParts.jsx';
@@ -105,8 +106,17 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
   const displayMax = (q) => formatPrice(invert ? q.minPrice : q.maxPrice, locale, invert);
   // Preise als Menge der ersten Seite je Einheit der zweiten (Nutzerreihenfolge), mit Einheit.
   const priceUnits = sides.length ? { a: labelOf(sides[0].asset), b: labelOf(sides[1].asset) } : { a: '', b: '' };
-  const currentPrice = pool
-    ? t('liquidity:deposit.priceValue', { price: formatPrice({ n: Number(pool.reserveA), d: Number(pool.reserveB) }, locale, invert), ...priceUnits })
+  // Kurs in beide Richtungen (26.11.): 1 zweite Seite = x erste Seite, darunter umgekehrt.
+  const currentPrice = pool && pool.reserveA > 0n && pool.reserveB > 0n
+    ? (
+      <RatePair
+        base={priceUnits.b}
+        quote={priceUnits.a}
+        rate={invert ? Number(pool.reserveB) / Number(pool.reserveA) : Number(pool.reserveA) / Number(pool.reserveB)}
+        format={(v) => formatPriceDecimal(v, locale)}
+        testId="deposit-current-price"
+      />
+    )
     : '—';
   const priceRange = (q) => t('liquidity:deposit.priceRange', { min: displayMin(q), max: displayMax(q), ...priceUnits });
   const sharesWithUnit = (stroops) => formatAmountWithUnit(stroops, t('liquidity:units.shares'), locale);

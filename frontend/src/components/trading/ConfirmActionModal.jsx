@@ -10,6 +10,7 @@ function assetWithFullIssuer(asset) {
   return issuer ? `${getAssetCode(asset)}: ${issuer}` : 'XLM';
 }
 import TokenFactsSummary from './TokenFactsSummary.jsx';
+import RatePair from './RatePair.jsx';
 
 /**
  * The four "review before signing" modals (trustline, trustline+swap
@@ -48,13 +49,13 @@ export default function ConfirmActionModal({
   targetStellarAsset,
   targetAssetFacts,
   selectedAssetFactsTitleKey,
-  ratioFormatter,
   formatQuoteAge,
   formatPercent,
   // offer only
   pendingOfferAction,
 }) {
-  const { t } = useTranslation(['trading', 'common']);
+  const { t, i18n } = useTranslation(['trading', 'common']);
+  const rateLocale = i18n.resolvedLanguage || i18n.language || undefined;
 
   let title;
   let body;
@@ -173,7 +174,7 @@ export default function ConfirmActionModal({
             <>
               <div className="grid gap-1">
                 <dt className="font-semibold">{t('trading:assetSearch.swapPreview.effectiveRate')}</dt>
-                <dd className="font-mono">1 {swapSourceLabel} = {ratioFormatter.format(quoteDetails.effectiveRate)} {swapDestinationLabel}</dd>
+                <dd className="font-mono"><RatePair base={swapSourceLabel} quote={swapDestinationLabel} rate={quoteDetails.effectiveRate} inverse={quoteDetails.effectiveRateInverse} locale={rateLocale} testId="confirm-swap-rate" /></dd>
               </div>
               <div className="grid gap-1">
                 <dt className="font-semibold">{t('trading:assetSearch.swapPreview.quoteAge')}</dt>
@@ -240,7 +241,9 @@ export default function ConfirmActionModal({
           </div>
           <div>
             <dt className="font-semibold">{t('trading:assetSearch.limitOffer.columns.price')}</dt>
-            <dd className="font-mono">{pendingOfferAction.price}</dd>
+            <dd className="font-mono">
+              <RatePair base={formatAssetLabel(pendingOfferAction.selling)} quote={formatAssetLabel(pendingOfferAction.buying)} rate={Number(pendingOfferAction.price)} locale={rateLocale} testId="confirm-offer-rate" />
+            </dd>
           </div>
         </dl>
         <p className="mt-4 rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">

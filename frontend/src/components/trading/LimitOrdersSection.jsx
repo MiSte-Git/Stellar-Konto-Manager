@@ -2,6 +2,9 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAssetLabel, assetFromOfferSide, formatAssetLabelWithIssuer } from './assetSearchUtils.js';
 import HelpLabel from './HelpLabel.jsx';
+import RatePair from './RatePair.jsx';
+import { ratesFromOffer } from './rateFormat.js';
+import { normalizeAmount } from './assetSearchUtils.js';
 
 /**
  * Limit-order (manageSellOffer) section: create form + list of the selected
@@ -27,7 +30,10 @@ export default function LimitOrdersSection({
   selectedRelatedOffers,
   onCancelOffer,
 }) {
-  const { t } = useTranslation(['trading', 'common']);
+  const { t, i18n } = useTranslation(['trading', 'common']);
+  const rateLocale = i18n.resolvedLanguage || i18n.language || undefined;
+  const typedPrice = Number(normalizeAmount(limitOfferPrice));
+
   return (
     <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
       <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
@@ -81,6 +87,9 @@ export default function LimitOrdersSection({
             className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
             inputMode="decimal"
           />
+          {typedPrice > 0 && (
+            <RatePair base={limitOfferSellingLabel} quote={limitOfferBuyingLabel} rate={typedPrice} locale={rateLocale} className="mt-1 font-mono text-gray-600 dark:text-blue-100" testId="limit-offer-rate" />
+          )}
         </label>
         <div className="flex items-end">
           <button
@@ -130,7 +139,9 @@ export default function LimitOrdersSection({
                       <td className="py-2 pr-3 font-mono">{formatAssetLabelWithIssuer(selling)}</td>
                       <td className="py-2 pr-3 font-mono">{formatAssetLabelWithIssuer(buying)}</td>
                       <td className="py-2 pr-3 font-mono">{offer.amount}</td>
-                      <td className="py-2 pr-3 font-mono">{offer.price}</td>
+                      <td className="py-2 pr-3 font-mono">
+                        <RatePair base={formatAssetLabel(selling)} quote={formatAssetLabel(buying)} {...ratesFromOffer(offer)} locale={rateLocale} secondClassName="text-gray-600 dark:text-gray-300" />
+                      </td>
                       <td className="py-2 pr-3">
                         <button
                           type="button"

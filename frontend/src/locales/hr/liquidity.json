@@ -146,7 +146,6 @@
     "provideHint": "Najveći iznos",
     "expectedSharesHint": "Približna vrijednost; može biti niža ako se cijena pomakne unutar raspona klizanja",
     "priceBoundsHint": "Ako je iznos izvan ovih granica, depozit će propasti (op_bad_price)",
-    "priceValue": "{{price}} {{a}} po {{b}}",
     "priceRange": "{{min}} do {{max}} {{a}} po {{b}}"
   },
   "withdraw": {

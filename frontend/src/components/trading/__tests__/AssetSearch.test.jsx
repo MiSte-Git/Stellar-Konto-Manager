@@ -275,6 +275,64 @@ describe('AssetSearch - Limit-Order erstellen (manageSellOffer)', () => {
   });
 });
 
+describe('AssetSearch - Kurs in beide Richtungen (26.11.)', () => {
+  const lines = (el) => Array.from(el.children).map((c) => c.textContent);
+
+  it('Tausch-Vorschau: effektiver Kurs und Mindestkurs je zwei Zeilen, Gegenrichtung aus den Betraegen', async () => {
+    renderPage();
+    await searchAndSelectAsset();
+    const swapSection = screen.getByText('Swap-Preview').closest('section');
+    const [amountInput, slippageInput] = within(swapSection).getAllByRole('textbox');
+    fireEvent.change(amountInput, { target: { value: '20' } });
+    fireEvent.change(slippageInput, { target: { value: '2' } });
+    fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
+    const effective = await within(swapSection).findByTestId('swap-effective-rate');
+    expect(lines(effective)).toEqual(['1 XLM = 5 FOO', '1 FOO = 0,2 XLM']);
+    // 98 FOO Minimum fuer 20 XLM: 4,9 und 20/98
+    expect(lines(within(swapSection).getByTestId('swap-minimum-rate'))).toEqual(['1 XLM = 4,9 FOO', '1 FOO = 0,2040816 XLM']);
+    // Bestaetigung zeigt denselben Kurs ebenfalls in beide Richtungen
+    fireEvent.click(within(swapSection).getByRole('button', { name: 'Swap ausführen' }));
+    expect(lines(await screen.findByTestId('confirm-swap-rate'))).toEqual(['1 XLM = 5 FOO', '1 FOO = 0,2 XLM']);
+  });
+
+  it('Limit-Order: eingegebener Preis zusaetzlich umgekehrt, ungueltiger Preis zeigt nichts', async () => {
+    renderPage();
+    await searchAndSelectAsset();
+    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    const [, priceInput] = within(limitSection).getAllByRole('textbox');
+    fireEvent.change(priceInput, { target: { value: '0,75' } });
+    expect(lines(within(limitSection).getByTestId('limit-offer-rate'))).toEqual(['1 FOO = 0,75 XLM', '1 XLM = 1,3333333 FOO']);
+    const [amountInput] = within(limitSection).getAllByRole('textbox');
+    fireEvent.change(amountInput, { target: { value: '50' } });
+    fireEvent.click(within(limitSection).getByRole('button', { name: 'Limit-Order platzieren' }));
+    expect(lines(await screen.findByTestId('confirm-offer-rate'))).toEqual(['1 FOO = 0,75 XLM', '1 XLM = 1,3333333 FOO']);
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    fireEvent.change(priceInput, { target: { value: 'abc' } });
+    expect(within(limitSection).queryByTestId('limit-offer-rate')).toBeNull();
+    fireEvent.change(priceInput, { target: { value: '0' } });
+    expect(within(limitSection).queryByTestId('limit-offer-rate')).toBeNull();
+  });
+
+  it('offene Orders: Preis in beide Richtungen aus price_r', async () => {
+    hoisted.offersRecords.value = [{
+      id: '556',
+      selling_asset_type: 'credit_alphanum4',
+      selling_asset_code: ASSET_CODE,
+      selling_asset_issuer: ISSUER_PK,
+      buying_asset_type: 'native',
+      amount: '50.0000000',
+      price: '0.3333333',
+      price_r: { n: 1, d: 3 },
+    }];
+    renderPage();
+    await searchAndSelectAsset();
+    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    await within(limitSection).findByRole('button', { name: 'Löschen' });
+    const cell = within(limitSection).getByText('1 XLM = 3 FOO').closest('td');
+    expect(cell).toHaveTextContent('1 FOO = 0,3333333 XLM1 XLM = 3 FOO');
+  });
+});
+
 describe('AssetSearch - Limit-Order stornieren', () => {
   it('shows a confirmation dialog and cancels the order with amount 0', async () => {
     hoisted.offersRecords.value = [{

@@ -5808,7 +5808,6 @@
   "liquidity.deposit.provideHint": "a26b018e4a0cfff16e458f3e9d989de113774233413f8ba722d3256e1c3d5c21",
   "liquidity.deposit.expectedSharesHint": "734ed5e0a67bcd035a73176ba9e18ca51744a49e29353a39943ff16dfe694767",
   "liquidity.deposit.priceBoundsHint": "70724ec1b0c961283fe62528c6eaeac7bc46f0e7fca073099413886d26af1f7b",
-  "liquidity.deposit.priceValue": "19b0d911d5d1008304d979d3bfd484f4241a42f17c8d06c5aaf1631b4fce24d3",
   "liquidity.deposit.priceRange": "0891a6d2a5588eba2fbade2f1bf0da9e8995dcad82d023df476163d0d77718d5",
   "liquidity.withdraw.title": "d48cd6366e946561d2ed41e5be33a515dd0d94678ae1b307cb070bc53e9670c9",
   "liquidity.withdraw.balance": "24a2844b0cd36309cfab84df5e9b4c847522ccbc2aa6e3f95199157b01e7cbb6",

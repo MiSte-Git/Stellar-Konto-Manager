@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import RatePair from '../trading/RatePair.jsx';
 import PriceChart from './PriceChart.jsx';
 import useAssetMarket from './useAssetMarket.js';
 import { invertSeries, referencePrice } from '../../utils/stellar/assetMarket.js';
@@ -116,7 +117,7 @@ export default function AssetMarketCard({ code, issuer, network, balance }) {
         <table className="w-full text-right text-xs">
           <thead>
             <tr className="text-gray-500 dark:text-gray-400">
-              <th className="py-1 font-medium">{t('wallet:assetDetail.market.book.price', 'Preis (XLM)')}</th>
+              <th className="py-1 font-medium">{t('wallet:assetDetail.market.book.pricePair', 'Preis')}</th>
               <th className="py-1 font-medium">{t('wallet:assetDetail.market.book.amount', { code, defaultValue: 'Menge ({{code}})' })}</th>
               <th className="py-1 font-medium">{t('wallet:assetDetail.market.book.total', 'Summe (XLM)')}</th>
             </tr>
@@ -124,7 +125,7 @@ export default function AssetMarketCard({ code, issuer, network, balance }) {
           <tbody className="font-mono">
             {rows.map((r) => (
               <tr key={`${r.price}-${r.amount}`}>
-                <td className={`py-0.5 ${side === 'bids' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>{fmt.price(r.price)}</td>
+                <td className={`py-0.5 ${side === 'bids' ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}><RatePair base={code} quote="XLM" rate={r.price} format={fmt.price} secondClassName="text-gray-600 dark:text-gray-300" /></td>
                 <td className="py-0.5">{fmt.amount(r.amount)}</td>
                 <td className="py-0.5">{fmt.amount(r.total)}</td>
               </tr>

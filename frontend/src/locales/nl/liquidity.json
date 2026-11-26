@@ -146,7 +146,6 @@
     "provideHint": "Maximumbedrag",
     "expectedSharesHint": "Geschatte waarde; kan lager uitvallen als de koers binnen het slippage-bereik schommelt",
     "priceBoundsHint": "Als het bedrag buiten deze limieten valt, mislukt de storting (op_bad_price)",
-    "priceValue": "{{price}} {{a}} per {{b}}",
     "priceRange": "{{min}} tot en met {{max}} {{a}} per {{b}}"
   },
   "withdraw": {

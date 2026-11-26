@@ -146,7 +146,6 @@
     "provideHint": "Maximum Amount",
     "expectedSharesHint": "Approximate value; may be lower if the price moves within the slippage range",
     "priceBoundsHint": "If the amount is outside these limits, the deposit will fail (op_bad_price)",
-    "priceValue": "{{price}} {{a}} per {{b}}",
     "priceRange": "{{min}} to {{max}} {{a}} per {{b}}"
   },
   "withdraw": {

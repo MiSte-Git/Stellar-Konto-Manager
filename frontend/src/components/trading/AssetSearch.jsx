@@ -465,11 +465,16 @@ export default function AssetSearch() {
     }
     const effectiveRate = destinationAmount / sourceAmount;
     const minimumRate = minimumAmount > 0 ? minimumAmount / sourceAmount : null;
+    // Gegenrichtung direkt aus den Betraegen statt 1 / Kurs (Kurs in beide Richtungen, 26.11.)
+    const effectiveRateInverse = sourceAmount / destinationAmount;
+    const minimumRateInverse = minimumAmount > 0 ? sourceAmount / minimumAmount : null;
     const slippageBuffer = minimumAmount > 0 ? destinationAmount - minimumAmount : null;
     const hops = (Array.isArray(swapPreview.path?.path) ? swapPreview.path.path.length : 0) + 1;
     return {
       effectiveRate,
       minimumRate,
+      effectiveRateInverse,
+      minimumRateInverse,
       slippageBuffer,
       hops,
       ageSeconds: swapPreview.loadedAt ? Math.max(0, Math.floor((Date.now() - swapPreview.loadedAt) / 1000)) : null,
@@ -1639,7 +1644,6 @@ export default function AssetSearch() {
               selectedTrustlineUnauthorized={selectedTrustlineUnauthorized}
               minimumDestinationAmount={minimumDestinationAmount}
               quoteDetails={quoteDetails}
-              ratioFormatter={ratioFormatter}
               amountFormatter={amountFormatter}
               countFormatter={countFormatter}
               formatQuoteAge={formatQuoteAge}
@@ -1737,7 +1741,6 @@ export default function AssetSearch() {
           swapSourceAsset={swapSourceAsset}
           swapDestinationAsset={swapDestinationAsset}
           quoteDetails={quoteDetails}
-          ratioFormatter={ratioFormatter}
           formatQuoteAge={formatQuoteAge}
           formatPercent={formatPercent}
           selectedAssetFactsTitleKey={selectedAssetFactsTitleKey}

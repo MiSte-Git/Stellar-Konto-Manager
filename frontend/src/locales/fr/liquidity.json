@@ -146,7 +146,6 @@
     "provideHint": "Montant maximal",
     "expectedSharesHint": "Valeur approximative ; peut être inférieure si le cours évolue dans la fourchette de glissement",
     "priceBoundsHint": "Si le montant dépasse ces limites, le dépôt échouera (op_bad_price)",
-    "priceValue": "{{price}} {{a}} par {{b}}",
     "priceRange": "{{min}} à {{max}} {{a}} par {{b}}"
   },
   "withdraw": {

@@ -146,7 +146,6 @@
     "provideHint": "Enimmäismäärä",
     "expectedSharesHint": "Arvioitu arvo; voi olla pienempi, jos hinta liikkuu liukuvälin sisällä",
     "priceBoundsHint": "Jos summa ylittää nämä rajat, talletus epäonnistuu (op_bad_price)",
-    "priceValue": "{{price}} {{a}} per {{b}}",
     "priceRange": "{{min}} – {{max}} {{a}} per {{b}}"
   },
   "withdraw": {

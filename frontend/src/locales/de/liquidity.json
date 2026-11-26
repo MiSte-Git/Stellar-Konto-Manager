@@ -148,7 +148,6 @@
     "provideHint": "Höchstbetrag",
     "expectedSharesHint": "Richtwert, kann bei Kursbewegung innerhalb der Slippage niedriger ausfallen",
     "priceBoundsHint": "Außerhalb dieser Grenzen scheitert die Einzahlung (op_bad_price)",
-    "priceValue": "{{price}} {{a}} je {{b}}",
     "priceRange": "{{min}} bis {{max}} {{a}} je {{b}}"
   },
   "withdraw": {
