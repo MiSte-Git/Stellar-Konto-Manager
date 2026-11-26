@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../../utils/amountFormat.js';
 import { buildPath } from '../../utils/basePath.js';
 import { navigateToPath } from '../../utils/appNavigation.js';
 import { getGlossaryDisplayTitle } from '../../utils/glossary.ts';
@@ -28,7 +29,7 @@ function GlossaryLink({ term }) {
 export default function PoolExplainer({ feeBps }) {
   const { t, i18n } = useTranslation(['liquidity']);
   const bps = explainerFeeBps(feeBps);
-  const percent = new Intl.NumberFormat(i18n.language, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(bps / 100);
+  const percent = new Intl.NumberFormat(numberLocale(i18n), { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(bps / 100);
   return (
     <section
       aria-label={t('liquidity:explainer.summary')}

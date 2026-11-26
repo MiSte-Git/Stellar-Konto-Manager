@@ -11,6 +11,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from './amountFormat.js';
 
 export const XLM_PRICE_PAIRS = [
   { key: 'EUR', label: '€/XLM', currency: 'eur', symbol: '€' },
@@ -190,19 +191,8 @@ export function useXlmPrice() {
     [selectedPair]
   );
 
-  // In der Schweiz Zahlen im Schweizer Format anzeigen (wie bisher in Main).
-  const locale = useMemo(() => {
-    if (typeof navigator !== 'undefined') {
-      const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
-      const navLang = navigator.language || '';
-      if (tz === 'Europe/Zurich') {
-        if (navLang.includes('-')) return `${navLang.split('-')[0]}-CH`;
-        return navLang ? `${navLang}-CH` : 'de-CH';
-      }
-      if (navLang) return navLang;
-    }
-    return i18n?.language || 'de-DE';
-  }, [i18n?.language]);
+  // Gleiche Zahlensprache wie ueberall (utils/amountFormat.js): App-Sprache mit Browser-Region, in der Schweiz CH.
+  const locale = numberLocale(i18n) || 'de';
 
   const xlm = useMemo(
     () => buildQuote(priceMap?.xlm?.[pair.currency], changeMap?.xlm?.[pair.currency], pair, locale),

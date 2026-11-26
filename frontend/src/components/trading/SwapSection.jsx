@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatAmount } from '../../utils/amountFormat.js';
+import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import { shortenKey, formatAssetPath, formatReserveAsset } from './assetSearchUtils.js';
 import { factValue } from './assetFactsUtils.js';
 import HelpLabel from './HelpLabel.jsx';
@@ -65,7 +65,7 @@ export default function SwapSection({
   swapDestinationAsset,
 }) {
   const { t, i18n } = useTranslation(['trading', 'common', 'liquidity']);
-  const rateLocale = i18n.resolvedLanguage || i18n.language || undefined;
+  const rateLocale = numberLocale(i18n);
   return (
     <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
       <h3 className="mb-3 text-sm font-semibold">

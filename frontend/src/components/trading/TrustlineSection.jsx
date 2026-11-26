@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatAmount } from '../../utils/amountFormat.js';
+import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import { formatDetailedAssetPath } from './assetSearchUtils.js';
 import HelpLabel from './HelpLabel.jsx';
 
@@ -46,7 +46,7 @@ export default function TrustlineSection({
   isSubmittingSwap,
 }) {
   const { t, i18n } = useTranslation(['trading', 'common']);
-  const amountLocale = i18n.resolvedLanguage || i18n.language || undefined;
+  const amountLocale = numberLocale(i18n);
   return (
     <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
       <h3 className="mb-3 text-sm font-semibold">

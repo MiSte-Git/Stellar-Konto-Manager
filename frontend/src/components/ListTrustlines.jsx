@@ -3,7 +3,7 @@ import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { assertFlowNetwork, isFlowNetworkCurrent } from '../utils/globalNetwork.js';
 import { useTranslation } from 'react-i18next';
-import { amountFormatter } from '../utils/amountFormat.js';
+import { amountFormatter, numberLocale } from '../utils/amountFormat.js';
 import DialogShell, { DialogCloseButton } from './ui/DialogShell.jsx';
 import { btnClass } from './ui/buttonStyles.js';
 import { JOB_CREATE_TIMEOUT_MS } from '../utils/multisig/jobCreateTimeout.js';
@@ -106,6 +106,7 @@ function ListTrustlines({
   network,
 }) {
   const { t, i18n } = useTranslation(['common', 'trustline', 'errors', 'multisig']);
+  const numLocale = numberLocale(i18n);
   // Netz eines Ablaufs: das von main.jsx heruntergereichte, sonst (aeltere Aufrufer) das
   // gespeicherte. Wird einmal am Anfang jedes Ablaufs festgelegt; Server, Konto und
   // Passphrase stammen dann alle daraus.
@@ -164,11 +165,11 @@ function ListTrustlines({
     const isAuto = decimalsMode === 'auto';
     const n = isAuto ? undefined : Math.max(0, Math.min(7, Number(decimalsMode)));
     // exakt ohne Gleitkomma (Tausendertrenner, 26.11.)
-    return amountFormatter(i18n.language || undefined, {
+    return amountFormatter(numLocale, {
       minimumFractionDigits: isAuto ? 0 : n,
       maximumFractionDigits: isAuto ? 7 : n,
     });
-  }, [i18n.language, decimalsMode]);
+  }, [numLocale, decimalsMode]);
 
   // Account laden für Thresholds/Signer
   useEffect(() => {

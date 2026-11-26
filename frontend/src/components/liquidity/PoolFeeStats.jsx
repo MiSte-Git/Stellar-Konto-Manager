@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../../utils/amountFormat.js';
 import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
 import { formatAmountWithUnit, formatSharePercentSig } from './formatPoolAmount.js';
 import { NOTE_ERROR, NOTE_NEUTRAL } from './LiquidityDialogShell.jsx';
@@ -27,7 +28,7 @@ function useWaitUntil(at) {
  */
 export default function PoolFeeStats({ stats, pool, onRetry }) {
   const { t, i18n } = useTranslation(['liquidity']);
-  const locale = i18n.language;
+  const locale = numberLocale(i18n);
   const headingId = useId();
   const retryWaiting = useWaitUntil(stats.retryAt || 0);
   const fmtDate = useMemo(() => {

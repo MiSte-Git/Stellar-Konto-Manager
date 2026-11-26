@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatAmount } from '../../utils/amountFormat.js';
+import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import DialogShell from '../ui/DialogShell.jsx';
 import { btnClass } from '../ui/buttonStyles.js';
 import { formatAssetLabel, formatAssetLabelWithIssuer, formatAssetPath, formatDetailedAssetPath, getAssetCode, getAssetIssuer, normalizeAmount } from './assetSearchUtils.js';
@@ -56,7 +56,7 @@ export default function ConfirmActionModal({
   pendingOfferAction,
 }) {
   const { t, i18n } = useTranslation(['trading', 'common']);
-  const rateLocale = i18n.resolvedLanguage || i18n.language || undefined;
+  const rateLocale = numberLocale(i18n);
 
   let title;
   let body;

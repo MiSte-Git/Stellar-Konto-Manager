@@ -1,4 +1,4 @@
-import { formatAmount, formatAmountUnit, numberSeparators } from '../amountFormat.js';
+import { formatAmount, formatAmountUnit, numberLocale, numberSeparators } from '../amountFormat.js';
 
 describe('formatAmount: Tausendertrenner nach App-Sprache, exakt', () => {
   it('gruppiert grosse Betraege in de und en', () => {
@@ -49,5 +49,31 @@ describe('formatAmount: Tausendertrenner nach App-Sprache, exakt', () => {
     expect(formatAmountUnit('2500', 'XLM', 'de')).toBe('2.500 XLM');
     expect(numberSeparators('de')).toEqual({ group: '.', decimal: ',' });
     expect(numberSeparators('en')).toEqual({ group: ',', decimal: '.' });
+  });
+});
+
+describe('numberLocale: App-Sprache mit Region des Browsers (26.11.)', () => {
+  const de = { resolvedLanguage: 'de' };
+  it('App de und Browser de-CH ergibt de-CH mit Apostroph und Punkt', () => {
+    const loc = numberLocale(de, { languages: ['de-CH', 'de'], timeZone: 'Europe/Berlin' });
+    expect(loc).toBe('de-CH');
+    // ICU je nach Umgebung mit ’ (Browser) oder ' (Node)
+    const { group, decimal } = numberSeparators(loc);
+    expect(["'", '’']).toContain(group);
+    expect(decimal).toBe('.');
+    expect(formatAmount('12345678901.23', loc)).toBe(`12${group}345${group}678${group}901.23`);
+  });
+
+  it('Browser nur de, Zeitzone Zuerich: Schweiz; sonst die App-Sprache', () => {
+    expect(numberLocale(de, { languages: ['de'], timeZone: 'Europe/Zurich' })).toBe('de-CH');
+    expect(numberLocale(de, { languages: ['de'], timeZone: 'Europe/Berlin' })).toBe('de');
+    expect(numberLocale(de, { languages: ['de-AT'], timeZone: 'Europe/Zurich' })).toBe('de-AT');
+  });
+
+  it('Gegenprobe: andere Browser-Sprache uebernimmt keine fremde Region, ungueltiger Eintrag wird uebergangen', () => {
+    expect(numberLocale(de, { languages: ['en-US'], timeZone: 'America/New_York' })).toBe('de');
+    expect(numberLocale({ language: 'en' }, { languages: ['de-CH', 'en-GB'], timeZone: 'Europe/Zurich' })).toBe('en-GB');
+    expect(numberLocale(de, { languages: ['de-!!'], timeZone: '' })).toBe('de');
+    expect(numberLocale(null, { languages: ['de-CH'], timeZone: '' })).toBeUndefined();
   });
 });

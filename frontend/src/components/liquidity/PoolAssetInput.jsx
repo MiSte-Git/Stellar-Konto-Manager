@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../../utils/amountFormat.js';
 import AssetPickerField from '../trading/AssetPickerField.jsx';
 import { getAssetTrustlineCount, parseHorizonNumber } from '../trading/assetSearchUtils.js';
 
@@ -12,7 +13,7 @@ export default function PoolAssetInput({ name, label, kind, onKindChange, picker
   const { t, i18n } = useTranslation(['liquidity']);
   const formatTrustlineCount = (asset) => {
     const value = parseHorizonNumber(getAssetTrustlineCount(asset));
-    return value == null ? '—' : value.toLocaleString(i18n.language);
+    return value == null ? '—' : value.toLocaleString(numberLocale(i18n));
   };
   return (
     <fieldset className="rounded-sm border border-gray-200 p-3 dark:border-gray-700">

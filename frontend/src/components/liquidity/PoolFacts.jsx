@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../../utils/amountFormat.js';
 import { poolSidesInOrder } from '../../utils/stellar/liquidityPools.js';
 import { formatAssetLabelWithIssuer, getAssetCode, getAssetIssuer } from '../trading/assetSearchUtils.js';
 import TokenFactsSummary from '../trading/TokenFactsSummary.jsx';
@@ -20,7 +21,7 @@ import { FactRow } from './LiquidityDialogShell.jsx';
  */
 export default function PoolFacts({ pool, firstAsset, network, hasAccount = false, onDeposit }) {
   const { t, i18n } = useTranslation(['liquidity', 'trading', 'common']);
-  const locale = i18n.language;
+  const locale = numberLocale(i18n);
   const [copied, setCopied] = useState(false);
   const sides = useMemo(() => poolSidesInOrder(pool, firstAsset), [pool, firstAsset]);
 

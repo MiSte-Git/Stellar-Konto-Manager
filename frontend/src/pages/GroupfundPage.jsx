@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../utils/amountFormat.js';
 import ProgressBar from '../components/ProgressBar.jsx';
 import { NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN } from '../components/liquidity/LiquidityDialogShell.jsx';
 import { formatAmountWithUnit, parseAmountInput } from '../components/liquidity/formatPoolAmount.js';
@@ -27,7 +28,7 @@ const FIELD = 'w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text
  */
 export default function GroupfundPage({ publicKey, muxedAddress = '', network = 'PUBLIC' }) {
   const { t, i18n } = useTranslation(['groupfund', 'common']);
-  const locale = i18n.language;
+  const locale = numberLocale(i18n);
   const muxedId = muxedIdOf(muxedAddress);
   const [prefs, updatePrefs] = useGroupfundPrefs(network, publicKey);
 

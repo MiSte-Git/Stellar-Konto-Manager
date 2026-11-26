@@ -10,6 +10,10 @@ import { Buffer as NodeBuffer } from 'node:buffer'
 // "private key must be hex string or Uint8Array" even for valid secrets.
 globalThis.Buffer = Buffer
 
+// Zahlenformat (utils/amountFormat.js numberLocale): feste Umgebung ohne Browser-Region und Zeitzone,
+// damit Tests auf einem Rechner in der Schweiz nicht de-CH statt de erwarten.
+globalThis.__SKM_NUMBER_LOCALE_ENV__ = { languages: [], timeZone: '' }
+
 // jsdom runs in its own vm context, so its Uint8Array/ArrayBuffer are separate
 // constructor objects from Node's native ones. @stellar/stellar-sdk 16 signs
 // exclusively through @noble/ed25519, which does a strict `instanceof

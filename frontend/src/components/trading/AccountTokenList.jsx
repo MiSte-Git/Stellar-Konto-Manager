@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { amountFormatter } from '../../utils/amountFormat.js';
+import { amountFormatter, numberLocale } from '../../utils/amountFormat.js';
 import ClearInputButton from '../ClearInputButton.jsx';
 import { matchesAssetQuery } from '../../utils/stellar/assetFilter.js';
 import { DEFAULT_HIDE_OPTIONS, isTokenHidden, tokenKey, tokensFromAccount } from './accountTokens.js';
@@ -25,6 +25,7 @@ export default function AccountTokenList({
   query: queryProp, onQueryChange, hide: hideProp, onHideChange,
 }) {
   const { t, i18n } = useTranslation(['trading', 'common']);
+  const numLocale = numberLocale(i18n);
   const [ownQuery, setOwnQuery] = useState('');
   const [ownHide, setOwnHide] = useState(DEFAULT_HIDE_OPTIONS);
   const query = typeof onQueryChange === 'function' ? (queryProp ?? '') : ownQuery;
@@ -42,8 +43,8 @@ export default function AccountTokenList({
   });
 
   const nf = useMemo(() => {
-    return amountFormatter(i18n.language, { maximumFractionDigits: 7 });
-  }, [i18n.language]);
+    return amountFormatter(numLocale, { maximumFractionDigits: 7 });
+  }, [numLocale]);
   const fmt = (v) => nf.format(v);
 
   const matching = useMemo(() => tokens.filter((tk) => matchesAssetQuery(tk, query)), [tokens, query]);

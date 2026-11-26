@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../../utils/amountFormat.js';
 import { formatAmountWithUnit, poolPairLabel } from './formatPoolAmount.js';
 import PoolLink from './PoolLink.jsx';
 import useLiquidityDialogHost from './useLiquidityDialogHost.jsx';
@@ -15,7 +16,7 @@ import { btnClass } from '../ui/buttonStyles.js';
  */
 export default function PoolTrustlinesPanel({ publicKey, network, usage, onChanged }) {
   const { t, i18n } = useTranslation(['liquidity', 'trustline']);
-  const locale = i18n.language;
+  const locale = numberLocale(i18n);
   const onChangedRef = useRef(onChanged);
   onChangedRef.current = onChanged;
   // Ein Neuladen je Abschluss: refreshToken zaehlt bei Erfolg, Hintergrund-Ergebnis und Klaerung (Review TP-5a).

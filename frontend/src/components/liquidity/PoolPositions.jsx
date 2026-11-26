@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../../utils/amountFormat.js';
 import AccountGate from '../AccountGate.jsx';
 import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
 import { shortKey } from '../../utils/multisig/describeOperations.js';
@@ -87,7 +88,7 @@ function PositionsList({ publicKey, network, onShowDetails, onWithdraw, onRemove
   return (
     <ul className="space-y-2">
       {positions.map((entry) => (
-        <PositionRow key={entry.poolId} entry={entry} locale={i18n.language} onShowDetails={onShowDetails} onWithdraw={onWithdraw} onRemoveTrust={onRemoveTrust} />
+        <PositionRow key={entry.poolId} entry={entry} locale={numberLocale(i18n)} onShowDetails={onShowDetails} onWithdraw={onWithdraw} onRemoveTrust={onRemoveTrust} />
       ))}
     </ul>
   );

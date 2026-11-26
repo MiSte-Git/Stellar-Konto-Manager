@@ -1,6 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatAmount } from '../../utils/amountFormat.js';
+import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import { formatAssetLabel, assetFromOfferSide, formatAssetLabelWithIssuer } from './assetSearchUtils.js';
 import HelpLabel from './HelpLabel.jsx';
 import RatePair from './RatePair.jsx';
@@ -32,7 +32,7 @@ export default function LimitOrdersSection({
   onCancelOffer,
 }) {
   const { t, i18n } = useTranslation(['trading', 'common']);
-  const rateLocale = i18n.resolvedLanguage || i18n.language || undefined;
+  const rateLocale = numberLocale(i18n);
   const typedPrice = Number(normalizeAmount(limitOfferPrice));
 
   return (

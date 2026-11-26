@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../../utils/amountFormat.js';
 import { formatAmountWithUnit } from '../liquidity/formatPoolAmount.js';
 import useIdentityRound from './hooks/useIdentityRound.js';
 
@@ -38,7 +39,7 @@ export default function IdentityHeaderRows({ publicKey, muxedAddress, muxedId, n
           <span className="font-mono break-all">{muxedId}</span>
           {' · '}
           <span className="font-semibold">{t('groupfund:header.incoming')}:</span>{' '}
-          <RoundIncoming round={round} locale={i18n.language} />
+          <RoundIncoming round={round} locale={numberLocale(i18n)} />
         </div>
       )}
       <div data-testid="identity-header-base">

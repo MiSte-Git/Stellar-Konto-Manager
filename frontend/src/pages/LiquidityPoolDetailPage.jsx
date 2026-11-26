@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../utils/amountFormat.js';
 import PoolFacts from '../components/liquidity/PoolFacts.jsx';
 import PoolFeeStats from '../components/liquidity/PoolFeeStats.jsx';
 import PoolExplainer from '../components/liquidity/PoolExplainer.jsx';
@@ -59,7 +60,7 @@ function BackLink() {
 
 function OwnPosition({ publicKey, notFound, accountLoading, pool, position, onWithdraw, onRemoveTrust }) {
   const { t, i18n } = useTranslation(['liquidity']);
-  const locale = i18n.language;
+  const locale = numberLocale(i18n);
   let body;
   if (accountLoading || position.status === 'loading') {
     body = <p className="text-xs text-gray-600 dark:text-gray-300" aria-busy="true">{t('liquidity:poolView.position.loading')}</p>;

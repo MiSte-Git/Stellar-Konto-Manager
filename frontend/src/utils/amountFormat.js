@@ -2,12 +2,32 @@
 // exakt auf Textbasis ohne Gleitkomma, damit auch 12345678901.1234567 nicht gerundet wird.
 // Nur Anzeige. Gespeichert und gesendet wird weiter der kanonische Betrag mit Punkt.
 
+// Browser-Umgebung fuer numberLocale; in Tests ersetzbar.
+function browserEnv() {
+  // Tests setzen eine feste Umgebung (src/test/setupTests.js), sonst haengt das Ergebnis von Zeitzone
+  // und Browser-Sprache des Rechners ab, auf dem die Tests laufen.
+  if (globalThis.__SKM_NUMBER_LOCALE_ENV__) return globalThis.__SKM_NUMBER_LOCALE_ENV__;
+  const nav = typeof navigator !== 'undefined' ? navigator : null;
+  let timeZone = '';
+  try { timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch { /* noop */ }
+  return { languages: nav ? [...(nav.languages || []), nav.language].filter(Boolean) : [], timeZone };
+}
+
 /**
- * Sprache fuer Zahlen: die App-Sprache (Entscheidung Michael 26.11.). Eine Stelle, falls das spaeter
- * z. B. fuer de-CH angepasst werden soll.
+ * Sprache fuer Zahlen (Michael 26.11.): die App-Sprache, aber mit der Region des Browsers, wenn dieser
+ * dieselbe Sprache nennt (App de, Browser de-CH ergibt de-CH mit 1’000.5). Nennt der Browser nur die
+ * Sprache ohne Region, gilt in der Zeitzone Europe/Zurich die Schweiz (wie bisher beim XLM-Kurs).
+ * Eine andere Browser-Sprache aendert nichts (App de, Browser en-US bleibt de).
  */
-export function numberLocale(i18n) {
-  return i18n?.resolvedLanguage || i18n?.language || undefined;
+export function numberLocale(i18n, env = browserEnv()) {
+  const app = String(i18n?.resolvedLanguage || i18n?.language || '').split('-')[0].toLowerCase();
+  if (!app) return undefined;
+  const regional = (env.languages || []).find((l) => String(l).toLowerCase().startsWith(`${app}-`));
+  if (regional) {
+    try { return Intl.getCanonicalLocales(regional)[0]; } catch { /* ungueltig: weiter */ }
+  }
+  if (env.timeZone === 'Europe/Zurich') return `${app}-CH`;
+  return app;
 }
 
 const DECIMAL_RE = /^(-)?(\d+)(?:\.(\d+))?$/;

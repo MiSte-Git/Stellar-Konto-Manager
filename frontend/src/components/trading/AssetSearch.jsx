@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import { numberLocale as numberLocaleOf } from '../../utils/amountFormat.js';
 import { amountFormatter as createAmountFormatter } from '../../utils/amountFormat.js';
 import DialogShell from '../ui/DialogShell.jsx';
 import { Asset } from '@stellar/stellar-sdk';
@@ -243,18 +244,18 @@ export default function AssetSearch() {
     network,
     enabled: tokenFactsExpanded,
   });
-  const numberLocale = i18n.resolvedLanguage || i18n.language || undefined;
+  const amountLocale = numberLocaleOf(i18n);
   const countFormatter = useMemo(
-    () => new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 0 }),
-    [numberLocale]
+    () => new Intl.NumberFormat(amountLocale, { maximumFractionDigits: 0 }),
+    [amountLocale]
   );
   const amountFormatter = useMemo(
-    () => createAmountFormatter(numberLocale, { maximumFractionDigits: 7 }),
-    [numberLocale]
+    () => createAmountFormatter(amountLocale, { maximumFractionDigits: 7 }),
+    [amountLocale]
   );
   const ratioFormatter = useMemo(
-    () => new Intl.NumberFormat(numberLocale, { maximumFractionDigits: 7 }),
-    [numberLocale]
+    () => new Intl.NumberFormat(amountLocale, { maximumFractionDigits: 7 }),
+    [amountLocale]
   );
   const formatTrustlineCount = (asset) => {
     const raw = getAssetTrustlineCount(asset);

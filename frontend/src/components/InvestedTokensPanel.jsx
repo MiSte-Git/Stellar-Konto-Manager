@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { amountFormatter } from '../utils/amountFormat.js';
+import { amountFormatter, numberLocale } from '../utils/amountFormat.js';
 import { fetchAccountCreatedAt, fetchGroupfundByMemo, fetchInvestedPerToken } from '../utils/stellar/investmentUtils';
 import ProgressBar from './ProgressBar';
 import { useSettings } from '../utils/useSettings';
@@ -17,6 +17,7 @@ import { useTrustedWallets } from '../utils/useTrustedWallets.js';
  */
 export default function InvestedTokensPanel({ publicKey }) {
   const { t, i18n } = useTranslation(['investedTokens', 'xlmByMemo', 'common', 'token']);
+  const numLocale = numberLocale(i18n);
   const [view, setView] = useState('memo'); // 'memo' | 'token'
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
@@ -57,11 +58,11 @@ export default function InvestedTokensPanel({ publicKey }) {
     const isAuto = decimalsMode === 'auto';
     const n = isAuto ? undefined : Math.max(0, Math.min(7, Number(decimalsMode)));
     // exakt ohne Gleitkomma (Tausendertrenner, 26.11.)
-    return amountFormatter(i18n.language || undefined, {
+    return amountFormatter(numLocale, {
       minimumFractionDigits: isAuto ? 0 : n,
       maximumFractionDigits: isAuto ? 7 : n,
     });
-  }, [i18n.language, decimalsMode]);
+  }, [numLocale, decimalsMode]);
 
   // Map Zieladresse -> Info aus Settings-Datei (Label, compromised, deactivated)
   const walletInfoMap = useMemo(() => {

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../../utils/amountFormat.js';
 import RatePair from '../trading/RatePair.jsx';
 import PriceChart from './PriceChart.jsx';
 import useAssetMarket from './useAssetMarket.js';
@@ -24,6 +25,7 @@ function Stat({ label, children, testId }) {
  */
 export default function AssetMarketCard({ code, issuer, network, balance }) {
   const { t, i18n } = useTranslation(['wallet']);
+  const numLocale = numberLocale(i18n);
   const market = useAssetMarket({ code, issuer, network, enabled: !!code && !!issuer });
   const [inverted, setInverted] = useState(false);
   const chartSeries = useMemo(() => (inverted ? invertSeries(market.series) : market.series), [inverted, market.series]);
@@ -31,13 +33,13 @@ export default function AssetMarketCard({ code, issuer, network, balance }) {
 
   const fmt = useMemo(() => {
     // Preise unter 1 mit signifikanten Stellen: sehr kleine Kurse (Billionen-Supply-Token) nie als 0 (AM-4).
-    const price = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 7 });
-    const smallPrice = new Intl.NumberFormat(i18n.language, { maximumSignificantDigits: 6 });
-    const amount = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
-    const tiny = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 }).format(0.01);
-    const pct = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
-    const pctPlain = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
-    const bigPrice = new Intl.NumberFormat(i18n.language, { maximumFractionDigits: 2 });
+    const price = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 7 });
+    const smallPrice = new Intl.NumberFormat(numLocale, { maximumSignificantDigits: 6 });
+    const amount = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 });
+    const tiny = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 }).format(0.01);
+    const pct = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
+    const pctPlain = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 });
+    const bigPrice = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 });
     const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
     // Tageswerte von Horizon beginnen um 00:00 UTC: nur das Datum in UTC, sonst zeigt UTC-5 den Vortag (Review KV-8).
     const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeZone: 'UTC' });
@@ -62,7 +64,7 @@ export default function AssetMarketCard({ code, issuer, network, balance }) {
         return Number.isNaN(d.getTime()) ? '–' : day.format(d);
       },
     };
-  }, [i18n.language]);
+  }, [numLocale, i18n.language]);
 
   const ob = data?.orderbook || null;
   const ref = referencePrice(data);

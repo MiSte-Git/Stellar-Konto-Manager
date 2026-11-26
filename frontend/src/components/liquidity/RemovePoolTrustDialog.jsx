@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../../utils/amountFormat.js';
 import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { resolveFeePerOp } from '../../utils/stellar/fees.js';
 import { needsMultipleSignatures } from '../../utils/stellar/isMultisigAccount.js';
@@ -46,7 +47,7 @@ function buildRemoveTx({ account, pool, feePerOp, network, timeoutSeconds }) {
 export default function RemovePoolTrustDialog({ poolId, publicKey, network, onClose, onDone, onBackgroundResult, onBusyChange, sendGuard = null }) {
   const { t, i18n } = useTranslation(['liquidity', 'errors', 'submitTransaction', 'common']);
   const { t: tOps } = useTranslation('multisig');
-  const locale = i18n.language;
+  const locale = numberLocale(i18n);
   const { multisigTimeoutSeconds } = useSettings();
   const action = useLiquidityAction({ publicKey, network, poolId, operationType: OPERATION_TYPE, t, onDone, onBackgroundResult, sendGuard });
   // Signieren oder Senden laeuft: die Seite meldet einen Navigationswaechter an (useLiquidityDialogHost).

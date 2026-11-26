@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { getNetworkConfig, isNetworkEnabled, normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
-import { amountFormatter } from '../utils/amountFormat.js';
+import { amountFormatter, numberLocale } from '../utils/amountFormat.js';
 import DialogShell, { DialogCloseButton } from '../components/ui/DialogShell.jsx';
 import { btnClass } from '../components/ui/buttonStyles.js';
 import { useStallRelease } from '../components/ui/useStallRelease.js';
@@ -272,6 +272,7 @@ async function withPrecheckTimeout(promise) {
 
 export default function SendPaymentPage({ publicKey, onBack: _onBack, initial }) {
   const { t, i18n } = useTranslation(['common', 'errors', 'publicKey', 'secretKey', 'investedTokens', 'wallet', 'multisig', 'network', 'batchPayment']);
+  const numLocale = numberLocale(i18n);
   void _onBack;
   const { wallets } = useTrustedWallets();
   const { decimalsMode, multisigTimeoutSeconds, explorers } = useSettings();
@@ -1800,11 +1801,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     const isAuto = decimalsMode === 'auto';
     const n = isAuto ? undefined : Math.max(0, Math.min(7, Number(decimalsMode)));
     // exakt ohne Gleitkomma (Tausendertrenner, 26.11.)
-    return amountFormatter(i18n.language || undefined, {
+    return amountFormatter(numLocale, {
       minimumFractionDigits: isAuto ? 0 : n,
       maximumFractionDigits: isAuto ? 7 : n,
     });
-  }, [i18n.language, decimalsMode]);
+  }, [numLocale, decimalsMode]);
 
   // epoch: Stand von networkEpochRef beim Start des Ablaufs, der hier ankommt. Hat das
   // Netz inzwischen gewechselt, keinen Pruefdialog (und keine Keypairs im State) mehr.

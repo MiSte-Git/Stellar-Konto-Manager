@@ -1,6 +1,7 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { passphraseFor } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import { numberLocale } from '../utils/amountFormat.js';
 import { getPendingMultisigJob, mergeSignedXdr, getMultisigJobChallenge, signMultisigJobChallenge, getMultisigJobAccessToken, declineMultisigJob } from '../utils/multisigApi.js';
 import MultisigJobStatusBadge from '../components/MultisigJobStatusBadge.jsx';
 import { Keypair, extractBaseAddress } from '@stellar/stellar-sdk';
@@ -54,6 +55,7 @@ const INTEGRITY_ISSUE_TEXTS = {
 
 function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listStatus = '', listLedgerCheckPending = false, onBusyChange }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
+  const numLocale = numberLocale(i18n);
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(false);
   // Schreibender Vorgang laeuft (Signieren, Zusammenfuehren, Widerruf, Entsperren, Ablehnen): der umgebende Dialog
@@ -345,8 +347,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // undefined = noch nicht geladen, {} = nichts bekannt.
   const [poolInfo, setPoolInfo] = useState(undefined);
   const operationBlocks = useMemo(
-    () => (decodedTx ? describeOperations(decodedOps, t, txSourceAccountId, { poolInfo, locale: i18n.language }) : []),
-    [decodedTx, decodedOps, t, txSourceAccountId, poolInfo, i18n.language]
+    () => (decodedTx ? describeOperations(decodedOps, t, txSourceAccountId, { poolInfo, locale: numLocale }) : []),
+    [decodedTx, decodedOps, t, txSourceAccountId, poolInfo, numLocale]
   );
   const operationWarnings = useMemo(
     () => (decodedTx ? findOperationWarnings((decodedTx.innerTransaction || decodedTx).operations, txSourceAccountId) : { unknownTypes: [], pathPaymentToOther: false, foreignOpSources: [], accountMerge: false }),
@@ -362,8 +364,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // Memo, Fee, Zeitfenster und weitere Preconditions (H1), nur Anzeige plus Bestaetigungspflicht
   // fuer Preconditions, die SKM selbst nie setzt.
   const txDetails = useMemo(
-    () => (decodedTx ? describeTransaction(decodedTx, t, { locale: i18n.language }) : null),
-    [decodedTx, t, i18n.language]
+    () => (decodedTx ? describeTransaction(decodedTx, t, { locale: numLocale }) : null),
+    [decodedTx, t, numLocale]
   );
   const unusualPreconditions = txDetails?.unusualPreconditions || [];
   // Unbekannte Operationen und fremde Quellkonten: Signieren erst nach ausdruecklicher
@@ -493,18 +495,18 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       if (state.kind === 'deposit') {
         return [t(state.withinBounds ? 'multisig:detail.liquidityState.depositInside' : 'multisig:detail.liquidityState.depositOutside', {
           pair,
-          price: formatPrice(state.currentPrice, i18n.language),
+          price: formatPrice(state.currentPrice, numLocale),
         })];
       }
       return [t(state.meetsMinimum ? 'multisig:detail.liquidityState.withdrawOk' : 'multisig:detail.liquidityState.withdrawBelow', {
         pair,
         assetA: label(info.assetA),
         assetB: label(info.assetB),
-        amountA: formatPoolAmount(state.amountA, i18n.language),
-        amountB: formatPoolAmount(state.amountB, i18n.language),
+        amountA: formatPoolAmount(state.amountA, numLocale),
+        amountB: formatPoolAmount(state.amountB, numLocale),
       })];
     });
-  }, [decodedOps, decodedTx, hasPoolOps, i18n.language, poolInfo, t]);
+  }, [decodedOps, decodedTx, hasPoolOps, numLocale, poolInfo, t]);
 
   // LP-Op-Codes beim Absenden wie im direkten Weg uebersetzen (liquidityErrors.js).
   const liquiditySubmitText = useCallback((submittedResult) => {

@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { amountFormatter } from '../utils/amountFormat.js';
+import { amountFormatter, numberLocale } from '../utils/amountFormat.js';
 import TokenFactsSummary from '../components/trading/TokenFactsSummary.jsx';
 import useAssetFacts from '../components/trading/hooks/useAssetFacts.js';
 import { getHorizonServerForNetwork } from '../utils/stellar/stellarUtils.js';
@@ -80,6 +80,7 @@ const linkBtnCls = 'rounded-md border border-gray-300 bg-white px-3 py-1.5 text-
 
 export default function AssetDetailPage({ publicKey = '', network = 'PUBLIC', onBack, onTrade, onManageTrustlines }) {
   const { t, i18n } = useTranslation(['wallet', 'trading', 'common']);
+  const numLocale = numberLocale(i18n);
   const asset = useAssetFromUrl();
   const valid = !!asset && !asset.invalid;
   const code = valid ? asset.code : '';
@@ -93,9 +94,9 @@ export default function AssetDetailPage({ publicKey = '', network = 'PUBLIC', on
   const tomlInfo = useMemo(() => issuerTomlInfo(assetFacts), [assetFacts]);
 
   const fmt = useMemo(() => {
-    const nf = amountFormatter(i18n.language, { minimumFractionDigits: 0, maximumFractionDigits: 7 });
+    const nf = amountFormatter(numLocale, { minimumFractionDigits: 0, maximumFractionDigits: 7 });
     return (v) => (Number.isFinite(Number(v)) ? nf.format(v) : '–');
-  }, [i18n.language]);
+  }, [numLocale]);
 
   const fmtDate = useMemo(() => {
     const df = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
