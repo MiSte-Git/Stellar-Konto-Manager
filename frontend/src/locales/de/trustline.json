@@ -66,5 +66,28 @@
     "cannotDeleteNothing": "Es wurde nichts gelöscht.",
     "jobHintLabel": "Hinweis",
     "jobHint": "Geprüft wurde beim Anlegen, dass keine dieser Trustlines an einen Liquidity Pool gebunden ist. Entsteht bis zur letzten Signatur eine Pool-Trustline mit einem dieser Token, lehnt das Netz die ganze Transaktion ab (op_cannot_delete)."
+  },
+  "compareView": {
+    "intro": "Zeigt die Trustlines, die dein geladenes Konto und ein anderes Konto beide haben. Gelöscht wird hier nichts: Mit „In Meine Trustlines öffnen“ werden dort die löschbaren vorgewählt, und du prüfst und signierst wie gewohnt.",
+    "found_one": "{{count}} gemeinsame Trustline",
+    "found_other": "{{count}} gemeinsame Trustlines",
+    "checking": "Es wird geprüft, ob Trustlines an einen Liquidity Pool gebunden sind. Bis dahin wird nichts vorgewählt.",
+    "usageFailed": "Ob Trustlines an einen Liquidity Pool gebunden sind, ließ sich nicht prüfen. Deshalb wird nichts vorgewählt.",
+    "deletableCount_one": "{{count}} davon ist in deinem Konto löschbar (Bestand 0, nicht an einen Liquidity Pool gebunden).",
+    "deletableCount_other": "{{count}} davon sind in deinem Konto löschbar (Bestand 0, nicht an einen Liquidity Pool gebunden).",
+    "colAsset": "Token",
+    "colIssuer": "Herausgeber",
+    "colBalance": "Bestand in deinem Konto",
+    "colStatus": "Löschen in deinem Konto",
+    "status": {
+      "deletable": "löschbar",
+      "hasBalance": "nicht löschbar, Bestand vorhanden",
+      "bound": "nicht löschbar, an einen Liquidity Pool gebunden",
+      "checking": "wird geprüft …",
+      "unknown": "nicht geprüft"
+    },
+    "open_one": "In Meine Trustlines öffnen ({{count}} vorgewählt)",
+    "open_other": "In Meine Trustlines öffnen ({{count}} vorgewählt)",
+    "openHint": "Dort siehst du die Auswahl, kannst sie ändern und löschst wie gewohnt."
   }
 }

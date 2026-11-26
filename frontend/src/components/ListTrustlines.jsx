@@ -95,7 +95,6 @@ function ListTrustlines({
   setResults,
   setMenuSelection,
   menuSelection,
-  setSecretKey,
   publicKey,
   setTrustlines, 
   isProcessing,
@@ -572,7 +571,6 @@ function ListTrustlines({
           d.assetCode === tl.assetCode && d.assetIssuer === tl.assetIssuer
         ))
       );
-      setSecretKey('');
       setShowSecretModal(false);
       setPendingAction(null);
     } catch (err) {

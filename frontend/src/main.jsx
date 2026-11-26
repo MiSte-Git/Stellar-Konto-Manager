@@ -76,7 +76,6 @@ import { consumePendingMainView, consumePendingTradingAsset, consumePendingTrust
 import ListTrustlines from './components/ListTrustlines';
 import ResultDisplay from './components/ResultDisplay';
 import CompareTrustlines from './components/CompareTrustlines';
-import ConfirmationModal from './components/ConfirmationModal';
 import './index.css'; // Enthält @tailwind + dein echtes Styling
 import { isForeignScriptError } from './utils/opaqueScriptError.js';
 import { BALANCE_REFRESH_EVENT } from './utils/balanceRefresh.js';
@@ -174,7 +173,6 @@ function Main() {
 
   const [sourcePublicKey, setSourcePublicKey] = useState('');
   const [sourceMuxedAddress, setSourceMuxedAddress] = useState('');
-  const [sourceSecret, setSourceSecret] = useState('');
   const [destinationPublicKey, setDestinationPublicKey] = useState('');
   // Globaler Header: Wallet-Selector (Komfortvariante)
   const [recentWallets, setRecentWallets] = useState(() => loadRecentWalletsFromStorage());
@@ -182,7 +180,6 @@ function Main() {
   const [walletHeaderInput, setWalletHeaderInput] = useState('');
   // Trustlines und Secret Keys werden nur für Backend-Operationen aktualisiert, aber nicht gerendert
   // Deshalb setzen wir nur setTrustlines, lesen aber trustlines nicht aus → ignorierbare Warnung
-  const [, setShowSecretKey] = useState(false);
   const [results, setResults] = useState([]);
   // Fehler getrennt nach Herkunft, damit einer den anderen nicht ueberschreibt:
   // 'account' = Laden/Aufloesen des Kontos im Wallet-Kopf, 'script' = window.onerror,
@@ -201,8 +198,6 @@ function Main() {
   }, []);
   const [notFound, setNotFound] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-  const [showConfirm, setShowConfirm] = useState(false);
-  const [confirmAction, setConfirmAction] = useState(null);
   const [identityGuard, setIdentityGuard] = useState({ open: false, nextAction: '' });
   const identityGuardConfirmRef = useRef(null);
   // Job-Detail-Dialog (components/multisig/JobDetailDialog.jsx) schliessen. Die Liste laedt der Effekt unten neu,
@@ -616,6 +611,16 @@ function Main() {
 
   // App-Shell: Main-Mount melden und eine vorgemerkte Ansicht uebernehmen
   // (Sidebar-Klick von einer Seite aus, auf der Main nicht gemountet war).
+  // Trustlines vergleichen (TO-8): loeschbare gemeinsame Trustlines in Meine Trustlines vorwaehlen. Filter und Seite
+  // zuruecksetzen, damit die Vorauswahl sichtbar ist; geloescht wird dort auf dem bestehenden Weg.
+  const openTrustlinesWithSelection = useCallback((list) => {
+    setSelectedTrustlines(Array.isArray(list) ? list : []);
+    setFilters({ assetCode: '', assetIssuer: '', createdAt: '', zeroOnly: false });
+    setCurrentPage(0);
+    setResults([]);
+    handleMenuSelect('listAll');
+  }, [handleMenuSelect]);
+
   const handleMenuSelectRef = useRef(handleMenuSelect);
   handleMenuSelectRef.current = handleMenuSelect;
   useEffect(() => {
@@ -1045,7 +1050,6 @@ function Main() {
               setResults={setResults}
               setMenuSelection={setMenuSelection}
               menuSelection={menuSelection}
-              setSecretKey={setSourceSecret}
               publicKey={sourcePublicKey}
               setTrustlines={setTrustlines}
               setIsProcessing={setIsProcessing}
@@ -1068,20 +1072,15 @@ function Main() {
             <CompareTrustlines
               key={refreshToken}
               sourcePublicKey={sourcePublicKey}
-              sourceSecret={sourceSecret}
+              network={devTestnet ? 'TESTNET' : 'PUBLIC'}
               destinationPublicKey={destinationPublicKey}
               setDestinationPublicKey={setDestinationPublicKey}
               setResults={setResults}
               setError={setError}
-              setShowSecretKey={setShowSecretKey}
-              setSourceSecret={setSourceSecret}
               setMenuSelection={setMenuSelection}
               menuSelection={menuSelection}
-              setTrustlines={setTrustlines}
-              setConfirmAction={setConfirmAction}
-              setShowConfirm={setShowConfirm}
               loadTrustlines={loadTrustlines}
-              backendUrl={BACKEND_URL}
+              onOpenInTrustlines={openTrustlinesWithSelection}
               isLoading={isLoading}
               setIsLoading={setIsLoading}
             />
@@ -1246,7 +1245,7 @@ function Main() {
         </Link>
       </div>
 
-      {showBackToTop && !showConfirm && !showSecretInfo && (
+      {showBackToTop && !showSecretInfo && (
         <button
           onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           className="fixed right-4 bg-blue-500 text-white px-4 py-2 rounded-sm hover:bg-blue-600 z-20 shadow-lg"
@@ -1255,19 +1254,6 @@ function Main() {
         >
           {t('navigation:backToTop')}
         </button>
-      )}
-      {showConfirm && (
-        <ConfirmationModal
-          confirmAction={confirmAction}
-          setShowConfirm={setShowConfirm}
-          setError={setError}
-          setSourceSecret={setSourceSecret}
-          setShowSecretKey={setShowSecretKey}
-          setIsLoading={setIsLoading}
-          setResults={setResults}
-          // Betroffene Trustlines (CompareTrustlines legt sie vor dem Oeffnen in results ab).
-          items={Array.isArray(results) ? results.filter((r) => r && typeof r === 'object' && r.assetCode) : []}
-        />
       )}
 
       {identityGuard.open && (
