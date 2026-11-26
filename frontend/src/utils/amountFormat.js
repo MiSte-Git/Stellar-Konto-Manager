@@ -14,19 +14,20 @@ function browserEnv() {
 }
 
 /**
- * Sprache fuer Zahlen (Michael 26.11.): die App-Sprache, aber mit der Region des Browsers, wenn dieser
- * dieselbe Sprache nennt (App de, Browser de-CH ergibt de-CH mit 1’000.5). Nennt der Browser nur die
- * Sprache ohne Region, gilt in der Zeitzone Europe/Zurich die Schweiz (wie bisher beim XLM-Kurs).
+ * Sprache fuer Zahlen (Michael 26.11.): die App-Sprache mit Region. In der Zeitzone Europe/Zurich die
+ * Schweiz (de-CH, 1’000.5), auch wenn der Browser de-DE meldet (wie bisher beim XLM-Kurs). Sonst die
+ * Region des Browsers, wenn dieser dieselbe Sprache nennt (App de, Browser de-AT ergibt de-AT).
  * Eine andere Browser-Sprache aendert nichts (App de, Browser en-US bleibt de).
  */
 export function numberLocale(i18n, env = browserEnv()) {
   const app = String(i18n?.resolvedLanguage || i18n?.language || '').split('-')[0].toLowerCase();
   if (!app) return undefined;
+  // Zeitzone zuerst: Viele Browser in der Schweiz melden de-DE (Sichtpruefung Michael 26.11.).
+  if (env.timeZone === 'Europe/Zurich') return `${app}-CH`;
   const regional = (env.languages || []).find((l) => String(l).toLowerCase().startsWith(`${app}-`));
   if (regional) {
     try { return Intl.getCanonicalLocales(regional)[0]; } catch { /* ungueltig: weiter */ }
   }
-  if (env.timeZone === 'Europe/Zurich') return `${app}-CH`;
   return app;
 }
 

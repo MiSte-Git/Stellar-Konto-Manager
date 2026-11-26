@@ -88,6 +88,7 @@ import {
   handleSort
 } from './utils/uiHelpers.js';
 import XlmByMemoPanel from './components/XlmByMemoPanel';
+import { formatAmount, numberLocale } from './utils/amountFormat.js';
 const XlmByMemoPage      = lazy(() => import('./pages/XlmByMemoPage'));
 const GroupfundPage      = lazy(() => import('./pages/GroupfundPage.jsx'));
 const InvestedTokensPage = lazy(() => import('./pages/InvestedTokensPage'));
@@ -140,7 +141,7 @@ const isDev = import.meta.env.MODE !== 'production';
 
 function Main() {
 	//console.log('main.jsx In function Main');
-  const { t } = useTranslation(['common', 'quiz', 'learn', 'glossary', 'legal']);
+  const { t, i18n } = useTranslation(['common', 'quiz', 'learn', 'glossary', 'legal']);
   const HORIZON_URL = import.meta.env.VITE_HORIZON_URL;
   const { wallets } = useTrustedWallets();
   //console.log('[DEBUG] Aktive Horizon URL:', HORIZON_URL);
@@ -820,7 +821,8 @@ function Main() {
   // Waehrend das Konto beim Start noch geladen wird, keinen Hinweis aufblitzen lassen.
   let headerBalanceText = '—';
   if (xlmBalanceLoading) headerBalanceText = t('common:loading', 'Loading…');
-  else if (sourcePublicKey) headerBalanceText = xlmBalance != null ? `${xlmBalance}` : t('wallet:unfunded', 'Unfunded');
+  // Tausendertrenner nach numberLocale wie ueberall (26.11.)
+  else if (sourcePublicKey) headerBalanceText = xlmBalance != null ? formatAmount(xlmBalance, numberLocale(i18n), { fallback: `${xlmBalance}` }) : t('wallet:unfunded', 'Unfunded');
 
   const showAccountGate = accountGateActive && !(isLoading && !sourcePublicKey);
   // Seiten ohne Kontobezug (z. B. Neues Konto erstellen): kein Wallet-Kopf

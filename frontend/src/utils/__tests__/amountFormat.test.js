@@ -67,12 +67,14 @@ describe('numberLocale: App-Sprache mit Region des Browsers (26.11.)', () => {
   it('Browser nur de, Zeitzone Zuerich: Schweiz; sonst die App-Sprache', () => {
     expect(numberLocale(de, { languages: ['de'], timeZone: 'Europe/Zurich' })).toBe('de-CH');
     expect(numberLocale(de, { languages: ['de'], timeZone: 'Europe/Berlin' })).toBe('de');
-    expect(numberLocale(de, { languages: ['de-AT'], timeZone: 'Europe/Zurich' })).toBe('de-AT');
+    // Zeitzone vor Browser-Region: Browser in der Schweiz melden oft de-DE (Sichtpruefung 26.11.)
+    expect(numberLocale(de, { languages: ['de-DE', 'de'], timeZone: 'Europe/Zurich' })).toBe('de-CH');
+    expect(numberLocale(de, { languages: ['de-AT'], timeZone: 'Europe/Vienna' })).toBe('de-AT');
   });
 
   it('Gegenprobe: andere Browser-Sprache uebernimmt keine fremde Region, ungueltiger Eintrag wird uebergangen', () => {
     expect(numberLocale(de, { languages: ['en-US'], timeZone: 'America/New_York' })).toBe('de');
-    expect(numberLocale({ language: 'en' }, { languages: ['de-CH', 'en-GB'], timeZone: 'Europe/Zurich' })).toBe('en-GB');
+    expect(numberLocale({ language: 'en' }, { languages: ['de-CH', 'en-GB'], timeZone: 'Europe/London' })).toBe('en-GB');
     expect(numberLocale(de, { languages: ['de-!!'], timeZone: '' })).toBe('de');
     expect(numberLocale(null, { languages: ['de-CH'], timeZone: '' })).toBeUndefined();
   });
