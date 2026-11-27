@@ -16,13 +16,14 @@ import {
   resolveOrValidateAccount,
   extractMuxedIdFromAddress
  } from './utils/stellar/stellarUtils.js';
-import { loadRecentWalletsFromStorage, normalizeStoredWallet, walletLookupKey, isTestnetOnlyRecent } from './utils/recentWallets.js';
+import { loadRecentWalletsFromStorage, normalizeStoredWallet, walletLookupKey, isTestnetOnlyRecent, needsTestnetCheck } from './utils/recentWallets.js';
+import { runLimited } from './utils/limitConcurrency.js';
 import TestnetOnlyHint from './components/TestnetOnlyHint.jsx';
 import { useTrustedWallets } from './utils/useTrustedWallets.js';
 import { createWalletInfoMap, findWalletInfo } from './utils/walletInfo.js';
 import AddressDropdown from './components/AddressDropdown.jsx';
 import ClearInputButton from './components/ClearInputButton.jsx';
-import { isTestnetAccount } from './utils/stellar/accountUtils.js';
+import { testnetLabelFor } from './utils/stellar/accountUtils.js';
 import { requiresGAccount, isIdentityMode } from './utils/accountMode.js';
 import { confirmNavigation } from './utils/navigationGuard.js';
 import {
@@ -349,23 +350,31 @@ function Main() {
     };
   }, []);
 
+  // Testnet-Etikett im Kontoverlauf setzen und nach sieben Tagen auffrischen (Buendel 2: vorher nur einmal
+  // gesetzt, nach einem Testnet-Reset oder einem neuen Mainnet-Konto falsch). Netzfehler aendern kein
+  // bestehendes Etikett; hoechstens drei Konten gleichzeitig.
   useEffect(() => {
     let cancelled = false;
     async function ensureRecentFlags() {
-      if (!recentWallets.some((entry) => entry && typeof entry.isTestnet === 'undefined')) return;
+      const now = Date.now();
+      if (!recentWallets.some((entry) => needsTestnetCheck(entry, now))) return;
       try {
-        const annotated = await Promise.all(recentWallets.map(async (entry) => {
-          if (!entry || typeof entry.isTestnet !== 'undefined') return entry;
-          let isTestnet = false;
-          const baseKey = walletLookupKey(entry.publicKey);
+        const annotated = [...recentWallets];
+        await runLimited(recentWallets.map((entry, idx) => ({ entry, idx })), async ({ entry, idx }) => {
+          if (!needsTestnetCheck(entry, now)) return;
+          let flag = null;
           try {
-            isTestnet = await isTestnetAccount(baseKey);
+            flag = await testnetLabelFor(walletLookupKey(entry.publicKey));
           } catch {
-            isTestnet = false;
+            flag = null;
           }
-          return { ...entry, isTestnet };
-        }));
-        const changed = annotated.some((entry, idx) => (entry?.isTestnet !== recentWallets[idx]?.isTestnet));
+          if (flag === null) {
+            if (typeof entry.isTestnet !== 'boolean') annotated[idx] = { ...entry, isTestnet: false };
+            return;
+          }
+          annotated[idx] = { ...entry, isTestnet: flag, testnetCheckedAt: now };
+        }, { limit: 3, isCancelled: () => cancelled });
+        const changed = annotated.some((entry, idx) => entry !== recentWallets[idx]);
         if (!cancelled && changed) {
           setRecentWallets(annotated);
           persistRecent(annotated);

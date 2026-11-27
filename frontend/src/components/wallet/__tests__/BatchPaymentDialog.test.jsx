@@ -669,6 +669,19 @@ describe('BatchPaymentDialog', () => {
     expect(readSentEntry('PUBLIC', fpOf(rowA(), DEST_A))).toBeNull();
   });
 
+  it('warnt bei markiertem Absenderkonto im Quellfeld und in der Pruefansicht (Buendel 2)', async () => {
+    window.localStorage.setItem('stm_trusted_wallets', JSON.stringify({ wallets: [
+      { address: rowA().source, label: 'Altkonto', compromised: true },
+    ] }));
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    expect(screen.getByText(/Dieses Absenderkonto ist in der Vertrauensliste als kompromittiert markiert/)).toBeInTheDocument();
+    // Gegenprobe: kein Empfaenger-Text, nur der Absender ist markiert
+    expect(screen.queryByText(/Dieser Empfänger/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
+    await waitFor(() => expect(screen.getAllByText(/Dieses Absenderkonto ist in der Vertrauensliste als kompromittiert markiert/).length).toBeGreaterThan(0));
+  });
+
   it('warns about a compromised or deactivated recipient and does not preselect the row', async () => {
     const m = new MuxedAccount(new Account(DEST_B, '0'), '7').accountId();
     window.localStorage.setItem('stm_trusted_wallets', JSON.stringify({ wallets: [

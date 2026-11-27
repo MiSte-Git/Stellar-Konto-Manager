@@ -159,7 +159,9 @@
   },
   "flags": {
     "compromised": "Warnung: Dieser Empfänger ist in der Vertrauensliste als kompromittiert markiert.",
-    "deactivated": "Hinweis: Dieser Empfänger ist in der Vertrauensliste als deaktiviert markiert."
+    "deactivated": "Hinweis: Dieser Empfänger ist in der Vertrauensliste als deaktiviert markiert.",
+    "sourceCompromised": "Warnung: Dieses Absenderkonto ist in der Vertrauensliste als kompromittiert markiert. Sein Secret Key kann Dritten bekannt sein.",
+    "sourceDeactivated": "Hinweis: Dieses Absenderkonto ist in der Vertrauensliste als deaktiviert markiert."
   },
   "networkChanged": {
     "closed": "Netz gewechselt: Die Sammelzahlung wurde geschlossen. Die Liste für das vorige Netz bleibt gespeichert.",

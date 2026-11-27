@@ -264,7 +264,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
       throw new Error('submitTransaction.failed:' + 'multisig.noKeysProvided');
     }
     if (requireSigners && current < required) {
-      throw new Error('submitTransaction.failed:' + 'multisig.insufficientWeight');
+      throw Object.assign(new Error('submitTransaction.failed:multisig.insufficientWeight'), { required, current });
     }
     const fee = await resolveFeePerOp(server, { deferred: !immediateSubmit });
 

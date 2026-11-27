@@ -26,7 +26,7 @@ vi.mock('@stellar/stellar-sdk', async (importOriginal) => {
   return { ...orig, Horizon: { ...orig.Horizon, Server } };
 });
 
-const { isTestnetAccount } = await import('../accountUtils.js');
+const { isTestnetAccount, testnetLabelFor } = await import('../accountUtils.js');
 const MAIN = NETWORKS.PUBLIC.horizonUrl;
 const TEST = NETWORKS.TESTNET.horizonUrl;
 const PK = 'GD4HFE6CEEPT6GTFAMSPUFAOC6WOYXZ5I5GZN3XVIJZCIUO2A5EXKYXG';
@@ -57,5 +57,23 @@ describe('isTestnetAccount', () => {
     expect(await isTestnetAccount(PK)).toBe(false);
     hoisted.answer = { [MAIN]: '404', [TEST]: 'error' };
     expect(await isTestnetAccount(PK)).toBe(false);
+  });
+});
+
+describe('testnetLabelFor (Auffrischen des Testnet-Etiketts, Buendel 2)', () => {
+  it('Mainnet-Konto false, nur Testnet true, in keinem Netz false', async () => {
+    hoisted.answer = { [MAIN]: 'found' };
+    expect(await testnetLabelFor(PK)).toBe(false);
+    hoisted.answer = { [MAIN]: '404', [TEST]: 'found' };
+    expect(await testnetLabelFor(PK)).toBe(true);
+    hoisted.answer = { [MAIN]: '404', [TEST]: '404' };
+    expect(await testnetLabelFor(PK)).toBe(false);
+  });
+
+  it('Gegenprobe: Netzfehler ergibt null statt false (bestehendes Etikett bleibt)', async () => {
+    hoisted.answer = { [MAIN]: 'error' };
+    expect(await testnetLabelFor(PK)).toBeNull();
+    hoisted.answer = { [MAIN]: '404', [TEST]: 'error' };
+    expect(await testnetLabelFor(PK)).toBeNull();
   });
 });

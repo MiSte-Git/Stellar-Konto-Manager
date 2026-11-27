@@ -238,6 +238,19 @@ describe('Gesendeter Betrag wird nie nach Nachkommastellen-Einstellung gerundet 
   });
 });
 
+describe('Reserve-Hinweis (Buendel 2)', () => {
+  it('Schliessen-X ist beschriftet und schliesst den Hinweis', async () => {
+    renderPage();
+    const open = await screen.findByRole('button', { name: i18n.t('common:payment.send.reserved') });
+    fireEvent.click(open);
+    const close = screen.getByTestId('reserve-info-close');
+    expect(close).toHaveAccessibleName('Schließen');
+    expect(close).toHaveAttribute('type', 'button');
+    fireEvent.click(close);
+    expect(screen.queryByTestId('reserve-info-close')).toBeNull();
+  });
+});
+
 describe('federation memo autofill on recipient change (K1)', () => {
   it('autofills the memo from a federation lookup when the field is empty', async () => {
     renderPage();

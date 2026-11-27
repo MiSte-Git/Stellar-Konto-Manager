@@ -2596,7 +2596,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           <div ref={popupRef} className="absolute left-0 mt-2 w-80 z-40 bg-white dark:bg-gray-800 border rounded-sm shadow-lg p-3 text-left">
           <div className="flex items-start justify-between">
           <div className="font-semibold mr-4">{t('common:payment.send.reserved')}</div>
-          <button className="text-xs px-2 py-0.5 rounded-sm hover:bg-gray-100 dark:hover:bg-gray-700" onClick={()=>setShowReserveInfo(false)}>×</button>
+          <button type="button" aria-label={t('common:close', 'Schließen')} title={t('common:close', 'Schließen')} className="text-xs px-2 py-0.5 rounded-sm hover:bg-gray-100 dark:hover:bg-gray-700" onClick={()=>setShowReserveInfo(false)} data-testid="reserve-info-close"><span aria-hidden="true">×</span></button>
           </div>
           <div className="text-lg font-bold mt-1">{amountFmt.format(reservedTotal)} XLM</div>
           <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs mt-2">
@@ -3073,7 +3073,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                 }
               } else {
                 if (current < required) {
-                  throw new Error('submitTransaction.failed:' + 'multisig.insufficientWeight');
+                  throw Object.assign(new Error('submitTransaction.failed:multisig.insufficientWeight'), { required, current });
                 }
                 if (current <= 0) {
                   throw new Error('submitTransaction.failed:' + 'multisig.noKeysProvided');

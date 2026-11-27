@@ -22,6 +22,18 @@ async function accountExists(serverUrl, publicKey) {
  * Mainnet-Konten gibt es so keinen Testnet-Aufruf (vorher ein 404 in der Konsole bei
  * jedem neuen Eintrag im Kontoverlauf). Ergebnis unveraendert.
  */
+/**
+ * Wie isTestnetAccount, aber null, wenn ein Netz nicht sicher antwortet (Fehler statt 404). So kippt ein
+ * Netzfehler beim Auffrischen kein bestehendes Testnet-Etikett (Buendel 2).
+ */
+export async function testnetLabelFor(publicKey) {
+  const mainnetExists = await accountExists(NETWORKS.PUBLIC.horizonUrl, publicKey);
+  if (mainnetExists === true) return false;
+  if (mainnetExists === null) return null;
+  const testnetExists = await accountExists(NETWORKS.TESTNET.horizonUrl, publicKey);
+  return testnetExists === null ? null : testnetExists;
+}
+
 export async function isTestnetAccount(publicKey) {
   const mainnetExists = await accountExists(NETWORKS.PUBLIC.horizonUrl, publicKey);
   if (mainnetExists !== false) return false;

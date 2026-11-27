@@ -3,7 +3,7 @@
 // wortgleich (Stand 420c8fb). Kein Kontotyp-Feld wird gespeichert oder ergaenzt.
 import { describe, it, expect, beforeEach } from 'vitest';
 import { Account, Keypair, MuxedAccount, StrKey } from '@stellar/stellar-sdk';
-import { loadRecentWalletsFromStorage, normalizeStoredWallet, walletLookupKey, isTestnetOnlyRecent } from '../recentWallets.js';
+import { loadRecentWalletsFromStorage, normalizeStoredWallet, walletLookupKey, isTestnetOnlyRecent, needsTestnetCheck, TESTNET_LABEL_MAX_AGE_MS } from '../recentWallets.js';
 import { extractBasePublicKeyFromMuxed } from '../stellar/stellarUtils.js';
 
 function oldNormalizeStoredWallet(entry) {
@@ -123,5 +123,27 @@ describe('isTestnetOnlyRecent (T7)', () => {
     expect(isTestnetOnlyRecent([], G)).toBe(false);
     expect(isTestnetOnlyRecent(null, G)).toBe(false);
     expect(isTestnetOnlyRecent([{ publicKey: G, isTestnet: true }], '')).toBe(false);
+  });
+});
+
+describe('Testnet-Etikett auffrischen (Buendel 2)', () => {
+  const PK = Keypair.random().publicKey();
+  const NOW = 1_800_000_000_000;
+
+  it('normalizeStoredWallet behaelt die Pruefzeit, ohne sie bleibt das Format unveraendert', () => {
+    expect(normalizeStoredWallet({ publicKey: PK, isTestnet: true, testnetCheckedAt: NOW })).toEqual({ publicKey: PK, isTestnet: true, testnetCheckedAt: NOW });
+    expect(normalizeStoredWallet({ publicKey: PK, isTestnet: true })).toEqual({ publicKey: PK, isTestnet: true });
+    expect(normalizeStoredWallet({ publicKey: PK, isTestnet: true, testnetCheckedAt: 'x' })).toEqual({ publicKey: PK, isTestnet: true });
+  });
+
+  it('faellig ohne Etikett, ohne Pruefzeit und nach sieben Tagen', () => {
+    expect(needsTestnetCheck({ publicKey: PK }, NOW)).toBe(true);
+    expect(needsTestnetCheck({ publicKey: PK, isTestnet: true }, NOW)).toBe(true);
+    expect(needsTestnetCheck({ publicKey: PK, isTestnet: true, testnetCheckedAt: NOW - TESTNET_LABEL_MAX_AGE_MS - 1 }, NOW)).toBe(true);
+  });
+
+  it('Gegenprobe: frisch geprueft ist nicht faellig', () => {
+    expect(needsTestnetCheck({ publicKey: PK, isTestnet: false, testnetCheckedAt: NOW - 1000 }, NOW)).toBe(false);
+    expect(needsTestnetCheck(null, NOW)).toBe(false);
   });
 });

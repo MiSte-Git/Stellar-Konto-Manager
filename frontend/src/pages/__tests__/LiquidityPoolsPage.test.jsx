@@ -246,6 +246,40 @@ describe('LiquidityPoolsPage', () => {
     expect(screen.queryByTestId('pool-facts')).toBeNull();
   });
 
+  it('fuehrt ?pool= nach: gefundener Pool in die URL, nicht gefunden wieder heraus, Netzfehler aendert nichts (Buendel 2)', async () => {
+    renderPage({ publicKey: '' });
+    expect(window.location.search).toBe('');
+    fireEvent.click(screen.getByRole('tab', { name: 'Pool-ID' }));
+    fireEvent.change(screen.getByLabelText('Pool-ID (64 Hex-Zeichen)'), { target: { value: POOL_ID } });
+    hoisted.poolByIdCall.mockResolvedValueOnce(poolRecord());
+    fireEvent.click(screen.getByRole('button', { name: 'Pool laden' }));
+    await screen.findByTestId('pool-facts');
+    await waitFor(() => expect(window.location.search).toBe(`?pool=${POOL_ID}`));
+    expect(window.location.pathname).toBe('/trading/pools');
+
+    hoisted.poolByIdCall.mockRejectedValueOnce(new Error('Network Error'));
+    fireEvent.click(screen.getByRole('button', { name: 'Pool laden' }));
+    await screen.findByText(/Pool-Daten konnten nicht geladen werden/);
+    expect(window.location.search).toBe(`?pool=${POOL_ID}`);
+
+    hoisted.poolByIdCall.mockRejectedValueOnce(notFoundError());
+    fireEvent.click(screen.getByRole('button', { name: 'Pool laden' }));
+    await screen.findByTestId('pool-not-found');
+    await waitFor(() => expect(window.location.search).toBe(''));
+  });
+
+  it('Gegenprobe: ?pool= beim Oeffnen bleibt waehrend des Ladens stehen', async () => {
+    window.history.replaceState({}, '', `/trading/pools?pool=${POOL_ID}`);
+    let resolve;
+    hoisted.poolByIdCall.mockImplementation(() => new Promise((r) => { resolve = r; }));
+    renderPage({ publicKey: '' });
+    await waitFor(() => expect(hoisted.poolByIdCall).toHaveBeenCalled());
+    expect(window.location.search).toBe(`?pool=${POOL_ID}`);
+    await act(async () => { resolve(poolRecord()); });
+    await screen.findByTestId('pool-facts');
+    expect(window.location.search).toBe(`?pool=${POOL_ID}`);
+  });
+
   it('unterscheidet 404 (neutraler Hinweis) von Netzwerkfehlern', async () => {
     renderPage({ publicKey: '' });
     fireEvent.click(screen.getByRole('tab', { name: 'Pool-ID' }));

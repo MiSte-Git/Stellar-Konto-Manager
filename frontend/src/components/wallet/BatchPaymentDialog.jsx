@@ -81,17 +81,20 @@ function flagsFor(map, addresses) {
   return { compromised: infos.some((i) => i.compromised), deactivated: infos.some((i) => i.deactivated) };
 }
 
-function FlagWarnings({ flags, t }) {
+// role 'source': eigene Texte fuer den Absender (Buendel 2), sonst die des Empfaengers.
+function FlagWarnings({ flags, t, role = 'dest' }) {
   if (!flags?.compromised && !flags?.deactivated) return null;
+  const key = (k) => (role === 'source' ? `batchPayment:flags.source${k[0].toUpperCase()}${k.slice(1)}` : `batchPayment:flags.${k}`);
   return (
     <>
-      {flags.compromised && <div className="text-red-600 dark:text-red-400 font-semibold" role="alert">{t('batchPayment:flags.compromised')}</div>}
-      {flags.deactivated && <div className="text-amber-700 dark:text-amber-300 font-medium">{t('batchPayment:flags.deactivated')}</div>}
+      {flags.compromised && <div className="text-red-600 dark:text-red-400 font-semibold" role="alert">{t(key('compromised'))}</div>}
+      {flags.deactivated && <div className="text-amber-700 dark:text-amber-300 font-medium">{t(key('deactivated'))}</div>}
     </>
   );
 }
 
-function PaymentDetails({ item, t, labelOf }) {
+function PaymentDetails({ item, t, labelOf, flagsOf }) {
+  const sourceFlags = flagsOf ? flagsOf(item.row.source) : null;
   const { i18n } = useTranslation();
   return (
     <div className="space-y-0.5 text-sm">
@@ -99,6 +102,7 @@ function PaymentDetails({ item, t, labelOf }) {
         <span className="text-gray-600 dark:text-gray-400">{t('batchPayment:fields.source')}:</span>{' '}
         {labelOf(item.row.source) && <span className="font-medium">{labelOf(item.row.source)} </span>}
         <AddressCompare address={item.row.source.trim()} />
+        <FlagWarnings flags={sourceFlags} t={t} role="source" />
       </div>
       <div>
         <span className="text-gray-600 dark:text-gray-400">{t('batchPayment:fields.dest')}:</span>{' '}
@@ -1199,6 +1203,7 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                         inputProps={{ 'aria-label': t('batchPayment:fields.source') }}
                       />
                       {labelOf(row.source) && <div className="text-xs text-gray-500 mt-0.5">{labelOf(row.source)}</div>}
+                      <div className="text-xs mt-0.5"><FlagWarnings flags={editFlagsOf(row.source)} t={t} role="source" /></div>
                     </div>
                     <div>
                       <label className="block text-xs mb-0.5">{t('batchPayment:fields.dest')}</label>
@@ -1313,7 +1318,7 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                         aria-label={t('batchPayment:review.include')} />
                     )}
                     <div className="flex-1 min-w-0">
-                      <PaymentDetails item={item} t={t} labelOf={labelOf} />
+                      <PaymentDetails item={item} t={t} labelOf={labelOf} flagsOf={editFlagsOf} />
                       <div className="text-xs mt-1">
                         {phase === 'review' && item.code && <span className="text-red-600">{errorText(item.code, item.params)}</span>}
                         {phase === 'review' && !item.code && item.recent?.status === 'ambiguous' && (
@@ -1460,7 +1465,7 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                 return (
                   <div key={item.row.id} className="border rounded-sm p-3" data-testid="batch-done-row">
                     <div className={`text-sm font-semibold mb-1 ${statusCls(res)}`}>{statusText(res)}</div>
-                    <PaymentDetails item={item} t={t} labelOf={labelOf} />
+                    <PaymentDetails item={item} t={t} labelOf={labelOf} flagsOf={editFlagsOf} />
                     {(res?.status === 'ambiguous' || res?.status === 'maybeSent') && (
                       <AmbiguousStatus entry={res} check={ambiguousChecks[item.row.id]} onCheck={() => recheckAmbiguous(item.row.id)} t={t} />
                     )}

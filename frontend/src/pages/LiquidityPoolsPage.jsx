@@ -5,7 +5,7 @@ import PoolFinder from '../components/liquidity/PoolFinder.jsx';
 import PoolExplainer from '../components/liquidity/PoolExplainer.jsx';
 import usePoolLookup from '../components/liquidity/hooks/usePoolLookup.js';
 import useLiquidityDialogHost from '../components/liquidity/useLiquidityDialogHost.jsx';
-import { readPoolIdFromSearch } from '../components/liquidity/liquidityNavigation.js';
+import { readPoolIdFromSearch, syncPoolSearchParam } from '../components/liquidity/liquidityNavigation.js';
 import { NETWORKS } from '../config/networks.js';
 import { navigateToPath } from '../utils/appNavigation.js';
 import { liquidityPoolDetailSubpath } from '../utils/liquidityPoolRoute.js';
@@ -67,6 +67,18 @@ export default function LiquidityPoolsPage({ publicKey = '', notFound = false, a
     window.addEventListener('popstate', applyFromUrl);
     return () => window.removeEventListener('popstate', applyFromUrl);
   }, []);
+
+  // ?pool= nachfuehren (Buendel 2): gefundener Pool in die URL, nach Zuruecksetzen oder nicht gefunden
+  // wieder heraus. Erst nach der ersten Suche, damit ?pool= beim Oeffnen nicht vor dem Laden verschwindet;
+  // waehrend des Ladens und bei Netzfehlern bleibt die URL, wie sie ist.
+  const lookedUpRef = useRef(false);
+  const foundPoolId = lookup.status === 'found' ? (lookup.pool?.poolId || '') : '';
+  useEffect(() => {
+    if (lookup.status !== 'idle') lookedUpRef.current = true;
+    if (!lookedUpRef.current) return;
+    if (lookup.status === 'found') syncPoolSearchParam(foundPoolId);
+    else if (lookup.status === 'idle' || lookup.status === 'notFound') syncPoolSearchParam('');
+  }, [lookup.status, foundPoolId]);
 
   const openPoolView = (poolId) => navigateToPath(liquidityPoolDetailSubpath(poolId));
 

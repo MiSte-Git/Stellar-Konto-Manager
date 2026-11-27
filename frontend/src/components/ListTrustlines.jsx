@@ -222,7 +222,7 @@ function ListTrustlines({
     // signiert; ein Key ohne Gewicht fuehrte zu tx_bad_auth_extra statt zu einer klaren Meldung.
     const { signers: effectiveSigners, weight: current } = collectEffectiveSigners(collectedSigners, horizonSigners);
     if (current <= 0) throw new Error('submitTransaction.failed:' + 'multisig.noKeysProvided');
-    if (current < required) throw new Error('submitTransaction.failed:' + 'multisig.insufficientWeight');
+    if (current < required) throw Object.assign(new Error('submitTransaction.failed:multisig.insufficientWeight'), { required, current });
 
     const fee = await resolveFeePerOp(server);
     const txb = new TransactionBuilder(account, {
@@ -484,7 +484,7 @@ function ListTrustlines({
           } catch { return acc; }
         }, 0);
         if (current <= 0) throw new Error('submitTransaction.failed:' + 'multisig.noKeysProvided');
-        if (current < required) throw new Error('submitTransaction.failed:' + 'multisig.insufficientWeight');
+        if (current < required) throw Object.assign(new Error('submitTransaction.failed:multisig.insufficientWeight'), { required, current });
       }
 
       // 🔍 Nur Trustlines ohne Guthaben und ohne Pool-Bindung weiterverarbeiten (Pool-Nutzung muss

@@ -1,6 +1,6 @@
 // Liste der zuletzt genutzten Konten (localStorage `recentWallets`): Lesen und Normalisieren
 // an einer Stelle (vorher je eine Kopie in main.jsx und useRecentWalletOptions.js).
-// Gespeichert wird nur { publicKey, isTestnet }; der Kontotyp wird bei Bedarf aus der Adresse
+// Gespeichert wird nur { publicKey, isTestnet, testnetCheckedAt }; der Kontotyp wird bei Bedarf aus der Adresse
 // abgeleitet und nie gespeichert (ADR 0012, C-Konten vorbereiten).
 import { RECENT_WALLETS_KEY, readHistoryArray } from './inputHistory.js';
 import { baseAccountOf } from './stellar/addressType.js';
@@ -13,7 +13,18 @@ export function normalizeStoredWallet(entry) {
   if (!entry || typeof entry !== 'object') return null;
   const pk = entry.publicKey || entry.address || entry.value || '';
   if (!pk) return null;
-  return { publicKey: pk, isTestnet: typeof entry.isTestnet === 'boolean' ? entry.isTestnet : undefined };
+  const out = { publicKey: pk, isTestnet: typeof entry.isTestnet === 'boolean' ? entry.isTestnet : undefined };
+  if (Number.isFinite(entry.testnetCheckedAt)) out.testnetCheckedAt = entry.testnetCheckedAt;
+  return out;
+}
+
+// Testnet-Etikett neu pruefen (Buendel 2): Testnet-Konten verschwinden beim Testnet-Reset, Konten koennen
+// spaeter auf Mainnet entstehen. Faellig ohne Etikett, ohne Pruefzeit oder nach sieben Tagen.
+export const TESTNET_LABEL_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+export function needsTestnetCheck(entry, now = Date.now(), maxAgeMs = TESTNET_LABEL_MAX_AGE_MS) {
+  if (!entry) return false;
+  if (typeof entry.isTestnet !== 'boolean') return true;
+  return !Number.isFinite(entry.testnetCheckedAt) || now - entry.testnetCheckedAt > maxAgeMs;
 }
 
 // Ueber readHistoryArray: Eintraege mit Secret Key fallen weg, der Altbestand wird bereinigt (F-4).

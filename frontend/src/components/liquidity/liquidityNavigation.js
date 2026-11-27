@@ -12,6 +12,25 @@ export function openLiquidityPoolDetail(poolId) {
   } catch { /* noop */ }
 }
 
+/**
+ * ?pool= in der Liste /trading/pools nachfuehren (Buendel 2): gesetzt auf den gefundenen Pool, entfernt
+ * mit ''. replaceState, damit Neuladen und Teilen denselben Pool zeigen, ohne neuen Verlaufseintrag.
+ * Nur auf der Liste, nie auf der Pool-Ansicht oder anderen Seiten.
+ */
+export function syncPoolSearchParam(poolId) {
+  try {
+    const path = window.location.pathname.replace(/\/+$/, '');
+    if (!path.endsWith('/trading/pools')) return;
+    const params = new URLSearchParams(window.location.search);
+    const current = params.get('pool') || '';
+    if (poolId ? current === poolId : !params.has('pool')) return;
+    if (poolId) params.set('pool', poolId);
+    else params.delete('pool');
+    const qs = params.toString();
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${qs ? `?${qs}` : ''}${window.location.hash}`);
+  } catch { /* noop */ }
+}
+
 /** Pool-ID aus ?pool=..., nur wenn gueltig (64 Hex); sonst ''. */
 export function readPoolIdFromSearch(search) {
   try {
