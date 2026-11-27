@@ -7,6 +7,7 @@ import BackgroundResultNote from './BackgroundResultNote.jsx';
 import AccountSendGuardNotice from '../wallet/AccountSendGuardNotice.jsx';
 import { useAccountSendBlock } from '../../utils/submitGuard/useAccountSendBlock.js';
 import { useNavigationGuard } from '../../utils/navigationGuard.js';
+import { blockIfIdentityMode } from '../../utils/identityWriteGuard.js';
 
 /**
  * Gemeinsamer Rahmen fuer Einzahlen, Abheben und Pool-Trustline entfernen auf der Liste (/trading/pools) und in der
@@ -52,9 +53,14 @@ export default function useLiquidityDialogHost({ publicKey, network, hasAccount,
     setBusy(false);
   }, []);
 
-  const openDeposit = useCallback((poolId, firstAsset) => setDialog({ type: 'deposit', poolId, firstAsset }), []);
-  const openWithdraw = useCallback((poolId) => setDialog({ type: 'withdraw', poolId }), []);
-  const openRemoveTrust = useCallback((poolId) => setDialog({ type: 'removeTrust', poolId }), []);
+  // Im Identitaetsmodus signiert das Basiskonto: erst der Hinweis zum Wechsel, kein Dialog (Buendel 3).
+  const openDialog = useCallback((next) => {
+    if (blockIfIdentityMode()) return;
+    setDialog(next);
+  }, []);
+  const openDeposit = useCallback((poolId, firstAsset) => openDialog({ type: 'deposit', poolId, firstAsset }), [openDialog]);
+  const openWithdraw = useCallback((poolId) => openDialog({ type: 'withdraw', poolId }), [openDialog]);
+  const openRemoveTrust = useCallback((poolId) => openDialog({ type: 'removeTrust', poolId }), [openDialog]);
 
   const handleDone = (poolId) => {
     setRefreshToken((v) => v + 1);

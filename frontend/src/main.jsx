@@ -25,6 +25,7 @@ import AddressDropdown from './components/AddressDropdown.jsx';
 import ClearInputButton from './components/ClearInputButton.jsx';
 import { testnetLabelFor } from './utils/stellar/accountUtils.js';
 import { requiresGAccount, isIdentityMode } from './utils/accountMode.js';
+import { setIdentityWriteState } from './utils/identityWriteGuard.js';
 import { confirmNavigation } from './utils/navigationGuard.js';
 import {
   INPUT_HISTORY_CHANGED_EVENT,
@@ -475,6 +476,13 @@ function Main() {
     setSendInit(null);
     setMenuSelection(next);
   }, [sourceMuxedAddress, t, setSendInit, setMenuSelection]);
+
+  // Sendewege ausserhalb des Menues (LP, Claimable, Sammel-Tausch) zeigen im Identitaetsmodus
+  // denselben Hinweis; nach dem Wechsel bleibt die Seite stehen (nextAction leer).
+  useEffect(() => {
+    setIdentityWriteState(isIdentityMode(sourceMuxedAddress), () => setIdentityGuard({ open: true, nextAction: '' }));
+    return () => setIdentityWriteState(false, null);
+  }, [sourceMuxedAddress]);
 
   const closeIdentityGuard = useCallback(() => {
     consumePendingTrustlineAsset();

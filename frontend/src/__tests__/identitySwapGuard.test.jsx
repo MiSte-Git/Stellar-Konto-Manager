@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { Account, MuxedAccount } from '@stellar/stellar-sdk';
 
 // Buendel 3: Im Identitaetsmodus (M-Adresse geladen) signiert Tauschen vom Basiskonto. Wie bei Senden
@@ -38,6 +38,28 @@ describe('Guard fuer Tauschen im Identitaetsmodus', () => {
     await act(async () => { fireEvent.click(swap); });
     expect(await screen.findByText('Muxed-Identität ist schreibgeschützt')).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: /Token suchen/ })).toBeNull();
+  });
+
+  it('M-Adresse: Sendewege ausserhalb des Menues (LP, Claimable, Sammel-Tausch) bekommen denselben Guard', async () => {
+    await mount(M);
+    await screen.findByRole('button', { name: /Tauschen vom Basiskonto/ }, SLOW);
+    const guard = await import('../utils/identityWriteGuard.js');
+    expect(guard.isIdentityWriteBlocked()).toBe(true);
+    let blocked;
+    await act(async () => { blocked = guard.blockIfIdentityMode(); });
+    expect(blocked).toBe(true);
+    expect(await screen.findByText('Muxed-Identität ist schreibgeschützt')).toBeInTheDocument();
+    const dialog = screen.getByTestId('identity-guard-dialog');
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: 'Zum Basiskonto wechseln' })); });
+    await waitFor(() => expect(guard.isIdentityWriteBlocked()).toBe(false));
+    expect(window.location.pathname).toBe('/');
+  });
+
+  it('Gegenprobe: G-Konto sperrt die Sendewege ausserhalb des Menues nicht', async () => {
+    await mount(G);
+    await screen.findByRole('button', { name: /^Tauschen$/ }, SLOW);
+    const guard = await import('../utils/identityWriteGuard.js');
+    expect(guard.isIdentityWriteBlocked()).toBe(false);
   });
 
   it('Gegenprobe: G-Konto oeffnet Tauschen ohne Guard', async () => {

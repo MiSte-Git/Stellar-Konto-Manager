@@ -20,6 +20,7 @@ import { adjustedAccount, guardedSubmit, guardedUnsignedBuild, SendBlockedError 
 import { useAccountSendBlock } from '../../utils/submitGuard/useAccountSendBlock.js';
 import AccountSendGuardNotice from './AccountSendGuardNotice.jsx';
 import SendLockWaiting from './SendLockWaiting.jsx';
+import { blockIfIdentityMode } from '../../utils/identityWriteGuard.js';
 import { LOAD_IN_LOCK_TIMEOUT_MS } from '../../utils/submitGuard/loadTimeout.js';
 import { getRequiredThreshold } from '../../utils/getRequiredThreshold.js';
 import { formatErrorForUi } from '../../utils/formatErrorForUi.js';
@@ -158,7 +159,9 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
     return false;
   };
 
+  // Im Identitaetsmodus signiert das Basiskonto: erst der Hinweis zum Wechsel (Buendel 3).
   const startClaim = (item) => {
+    if (blockIfIdentityMode()) return;
     setInfo('');
     setClaimError('');
     if (sendGuard.block) {
@@ -171,7 +174,7 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
 
   // Multisig: unsignierte Transaktion als Job anlegen, die anderen Signer signieren auf der Webseite.
   const prepareJob = async (item) => {
-    if (inFlightRef.current) return;
+    if (inFlightRef.current || blockIfIdentityMode()) return;
     setInfo('');
     setClaimError('');
     if (!item.claimableNow || item.blockedReason || !reserveOk(item)) return;
@@ -452,7 +455,7 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
           {batchItems.length >= 2 && (
             <button
               type="button"
-              onClick={() => { setInfo(''); setClaimError(''); setShowBatch(true); }}
+              onClick={() => { if (blockIfIdentityMode()) return; setInfo(''); setClaimError(''); setShowBatch(true); }}
               className="rounded-lg border-0 bg-blue-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-blue-700"
             >
               {t('wallet:batchConvert.button', { count: batchItems.length })}
