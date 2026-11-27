@@ -231,6 +231,15 @@ describe('Gesendeter Betrag wird nie nach Nachkommastellen-Einstellung gerundet 
     expect(dialog.textContent).not.toMatch(/1,23 XLM/);
   });
 
+  it('Erfolgsansicht zeigt den gesendeten Betrag mit Tausendertrennern, nicht roh (Sichtpruefung 27.11.)', async () => {
+    hoisted.submitTransactionSafelyMock.mockResolvedValueOnce({ hash: 'abc123' });
+    await openReview('1234,5');
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
+    await waitFor(() => expect(screen.getByTestId('send-success-network')).toBeInTheDocument());
+    expect(document.body.textContent).toMatch(/1\.234,5 XLM/);
+    expect(document.body.textContent).not.toMatch(/1234\.5 XLM/);
+  });
+
   it('Gegenprobe: Reserve-Anzeige folgt weiter der Einstellung', async () => {
     window.localStorage.setItem('stm.decimalsMode', '2');
     renderPage();
