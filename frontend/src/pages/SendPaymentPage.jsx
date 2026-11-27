@@ -308,6 +308,9 @@ async function withPrecheckTimeout(promise) {
 export default function SendPaymentPage({ publicKey, onBack: _onBack, initial }) {
   const { t, i18n } = useTranslation(['common', 'errors', 'publicKey', 'secretKey', 'investedTokens', 'wallet', 'multisig', 'network', 'batchPayment']);
   const numLocale = numberLocale(i18n);
+  // Betraege, die gesendet oder bestaetigt werden, nie nach decimalsMode runden: Signer sehen den vollen
+  // Betrag (AGENTS.md Regel 3, Review AI-5). decimalsMode nur fuer Salden und Reserven.
+  const sendAmountFmt = useMemo(() => amountFormatter(numLocale, { maximumFractionDigits: 7 }), [numLocale]);
   void _onBack;
   const { wallets } = useTrustedWallets();
   const { decimalsMode, multisigTimeoutSeconds, explorers } = useSettings();
@@ -1366,7 +1369,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             summary: {
               source: publicKey,
               recipient: meta.recipient,
-              amount: `${meta.amountDisplay} ${meta.asset}`,
+              amount: `${sendAmountFmt.format(meta.amountDisplay)} ${meta.asset}`,
               memo: meta.memo || '-',
               network: netLabel,
               validUntil: tx?.timeBounds?.maxTime,
@@ -1385,7 +1388,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     } catch (err) {
       handlePaymentError(err);
     }
-  }, [buildUnsignedGuarded, closeConfirmDialogs, handlePaymentError, netLabel, preflight, publicKey, runPreSubmitChecks, showErrorMessage, t]);
+  }, [buildUnsignedGuarded, closeConfirmDialogs, handlePaymentError, netLabel, preflight, publicKey, runPreSubmitChecks, showErrorMessage, t, sendAmountFmt]);
 
   useEffect(() => {
     clearSuccess();
@@ -1592,7 +1595,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             summary: {
               source: publicKey,
               recipient: meta.recipient,
-              amount: `${meta.amountDisplay} ${meta.asset}`,
+              amount: `${sendAmountFmt.format(meta.amountDisplay)} ${meta.asset}`,
               memo: meta.memo || '-',
               network: netLabel,
               validUntil: tx?.timeBounds?.maxTime,
@@ -1632,7 +1635,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       showErrorMessage(detail || '');
       closeConfirmDialogs();
     }
-  }, [accountInfo, buildUnsignedGuarded, runPreSubmitChecks, closeConfirmDialogs, handlePaymentError, isCurrentEpoch, masterWeight, netLabel, openSecretModal, preflight, publicKey, rememberPendingKeys, requiredThreshold, showErrorMessage, t]);
+  }, [accountInfo, buildUnsignedGuarded, runPreSubmitChecks, closeConfirmDialogs, handlePaymentError, isCurrentEpoch, masterWeight, netLabel, openSecretModal, preflight, publicKey, rememberPendingKeys, requiredThreshold, showErrorMessage, t, sendAmountFmt]);
 
   const handleConfirmProceed = useCallback(async () => {
     if (confirmChoice === 'local') {
@@ -1831,9 +1834,6 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, []);
 
   // Zahlformat gemäß Settings
-  // Betraege, die gesendet oder bestaetigt werden, nie nach decimalsMode runden: Signer sehen den vollen
-  // Betrag (AGENTS.md Regel 3, Review AI-5). decimalsMode nur fuer Salden und Reserven.
-  const sendAmountFmt = useMemo(() => amountFormatter(numLocale, { maximumFractionDigits: 7 }), [numLocale]);
   const amountFmt = useMemo(() => {
     const isAuto = decimalsMode === 'auto';
     const n = isAuto ? undefined : Math.max(0, Math.min(7, Number(decimalsMode)));
@@ -1903,7 +1903,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         recipient: result.recipient,
         recipientFederation: result.recipientFederation || '',
         recipientLabel: result.recipientLabel || '',
-        amount: `${result.amountDisplay} ${result.asset}`,
+        amount: `${sendAmountFmt.format(result.amountDisplay)} ${result.asset}`,
         memo: result.memo || '-',
         network: result.network,
       },
@@ -1911,7 +1911,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       feeBumpHash: result.feeBumpHash || '',
       muxedActivationCapture: !!result.muxedActivationCapture,
     });
-  }, [publicKey]);
+  }, [publicKey, sendAmountFmt]);
 
   // After a send, re-read both balances from Horizon so the page reflects the new state
   // without a manual reload. Fire-and-forget: a failed refresh is only logged and must never
@@ -2320,7 +2320,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, [initial, clearSuccess, markMemoManuallyEdited]);
 
   const sentAmountText = sentInfo
-    ? sentInfo.amountDisplay || (Number.isFinite(sentInfo.amount) ? sendAmountFmt.format(sentInfo.amount) : '')
+    ? (sentInfo.amountDisplay ? sendAmountFmt.format(sentInfo.amountDisplay) : (Number.isFinite(sentInfo.amount) ? sendAmountFmt.format(sentInfo.amount) : ''))
     : '';
 
   if (!publicKey) {
@@ -2534,7 +2534,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   {destXlmLoading
                     ? t('common:common.loading', 'Loading…')
                     : (resolvedAccount
-                        ? (destXlmBalance != null ? `${destXlmBalance}` : t('wallet:unfunded', 'Unfunded'))
+                        ? (destXlmBalance != null ? sendAmountFmt.format(destXlmBalance) : t('wallet:unfunded', 'Unfunded'))
                         : '—')}
                 </span>
               </div>

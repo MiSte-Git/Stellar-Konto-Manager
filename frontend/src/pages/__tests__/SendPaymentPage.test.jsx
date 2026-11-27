@@ -249,6 +249,12 @@ describe('Reserve-Hinweis (Buendel 2)', () => {
     fireEvent.click(close);
     expect(screen.queryByTestId('reserve-info-close')).toBeNull();
   });
+  it('XLM-Saldo des Empfaengers mit Tausendertrennern statt roh', async () => {
+    renderPage();
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    await waitFor(() => expect(document.body.textContent).toMatch(/XLM:\s*10\.000(?!\.0000000)/));
+    expect(document.body.textContent).not.toMatch(/10000\.0000000/);
+  });
 });
 
 describe('federation memo autofill on recipient change (K1)', () => {
