@@ -775,6 +775,7 @@ function Main() {
     if (!trimmed) return;
     autoRestoredRef.current = true;
     let cancelled = false;
+    let finished = false;
     const requestId = ++walletOpRequestRef.current;
     (async () => {
       setIsLoading(true);
@@ -805,10 +806,21 @@ function Main() {
           setXlmBalance(null);
         }
       } finally {
+        finished = true;
         if (!cancelled && walletOpRequestRef.current === requestId) setIsLoading(false);
       }
     })();
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      // StrictMode (Dev) raeumt den ersten Lauf sofort auf, ebenso ein Wechsel von t: Hat seitdem kein
+      // anderer Ladevorgang begonnen und ist dieser nicht fertig, darf der naechste Lauf das Konto erneut
+      // wiederherstellen; sonst blieben das Konto leer und isLoading haengen (Pool-Ansicht "wird geladen"
+      // ohne Konto, Sichtpruefung 27.11.). Ein fertiger Lauf bleibt einmalig (kein erneutes Laden nach Entladen).
+      if (!finished && walletOpRequestRef.current === requestId) {
+        autoRestoredRef.current = false;
+        setIsLoading(false);
+      }
+    };
   }, [sourcePublicKey, t, setError]);
 
   // Kontoabhaengige Seiten nur mit existierendem Konto rendern (sonst AccountGate).
