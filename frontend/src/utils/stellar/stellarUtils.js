@@ -20,6 +20,7 @@ import {
   TransactionBuilder,
   Asset
 } from '@stellar/stellar-sdk';
+import { joinedMemo } from './joinedTransaction.js';
 
 // 🌐 Horizon-Serverinstanz für das aktuelle Netzwerk (DEV: Proxy verwenden)
 const HORIZON_URL = import.meta.env.VITE_HORIZON_URL;
@@ -781,8 +782,10 @@ export async function sumIncomingXLMByMemo({
   const txCache = new Map(); // txHash -> txRecord|null
   const txMatchesMemo = async (op) => {
     if (signal?.aborted) throw new Error('error.xlmByMemo.aborted');
-    const embedded = op.transaction || op._embedded?.records?.find?.(() => false);
-    if (embedded?.memo) return embedded.memo.includes(memoQuery);
+    // Eingebettete Transaktion (join) direkt nutzen, auch ohne Memo; vorher las op.transaction die
+    // Lazy-Funktion des SDK und lud jede Transaktion einzeln nach (Buendel 3).
+    const embedded = joinedMemo(op);
+    if (embedded !== null) return !!embedded && embedded.includes(memoQuery);
 
     const txHash = op.transaction_hash;
     if (!txCache.has(txHash)) {

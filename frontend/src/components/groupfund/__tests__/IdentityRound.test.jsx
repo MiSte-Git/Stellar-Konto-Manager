@@ -230,7 +230,7 @@ describe('Identitaetsmodus: Karte, Kopfbereich, gemeinsamer Scan', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Auf M-Adresse empfangen' }));
       fireEvent.click(screen.getByRole('button', { name: 'Tauschen vom Basiskonto' }));
       expect(onAction.mock.calls.map(([id]) => id)).toEqual(['sendPayment', 'receive', 'tradingAssets']);
-      expect(screen.getByTestId('identity-actions-hint')).toHaveTextContent('Senden wechselt zuerst zum Basiskonto.');
+      expect(screen.getByTestId('identity-actions-hint')).toHaveTextContent('Senden und Tauschen wechseln zuerst zum Basiskonto.');
     });
   });
 

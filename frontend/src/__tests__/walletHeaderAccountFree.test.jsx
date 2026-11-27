@@ -29,7 +29,7 @@ const sourceLine = () => Array.from(document.querySelectorAll('p')).find((p) => 
 const badge = () => document.querySelector('[data-testid="network-badge"]');
 const pageRadio = (value) => document.querySelector(`input[name="network"][value="${value}"]`);
 
-async function mountAppWithAccount(network = 'PUBLIC') {
+async function mountAppWithAccount(network = 'PUBLIC', { expectSource = true } = {}) {
   window.localStorage.clear();
   window.localStorage.setItem('SKM_NET_INIT', '1');
   window.localStorage.setItem('SKM_NETWORK', network);
@@ -45,7 +45,8 @@ async function mountAppWithAccount(network = 'PUBLIC') {
     fireEvent.change(input, { target: { value: G } });
     fireEvent.submit(input.form);
   });
-  await waitFor(() => expect(sourceLine()?.textContent).toContain(G), SLOW);
+  // Bei einem Kontofehler ohne nicht gefunden bleibt keine Quellzeile stehen
+  if (expectSource) await waitFor(() => expect(sourceLine()?.textContent).toContain(G), SLOW);
 }
 
 async function openView(id) {
@@ -116,22 +117,22 @@ describe('Wallet-Kopf auf Seiten ohne Kontobezug', () => {
   });
 
   it('zeigt auf createAccount und feedback keine Kontofehler, Script-Fehler aber weiterhin; im Kopf erscheint die Kontomeldung wieder', async () => {
-    hoisted.submit.mockRejectedValue(new Error('Konto nicht gefunden'));
-    await mountAppWithAccount('TESTNET').catch(() => {});
+    hoisted.submit.mockRejectedValue(new Error('Horizon nicht erreichbar'));
+    await mountAppWithAccount('TESTNET', { expectSource: false });
     // Gegenprobe vorab: im Wallet-Kopf steht die Kontomeldung
-    await waitFor(() => expect(headerInput().form.parentElement.parentElement.textContent).toContain('Konto nicht gefunden'), SLOW);
+    await waitFor(() => expect(headerInput().form.parentElement.parentElement.textContent).toContain('Horizon nicht erreichbar'), SLOW);
 
     for (const view of ['createAccount', 'feedback']) {
       await openView(view);
       await waitFor(() => expect(headerInput()).toBeNull(), SLOW);
       expect(document.querySelector('[data-testid="main-error"]')).toBeNull();
-      expect(document.body.textContent).not.toContain('Konto nicht gefunden');
+      expect(document.body.textContent).not.toContain('Horizon nicht erreichbar');
     }
 
     // Zurueck auf eine Seite mit Wallet-Kopf: die Kontomeldung ist wieder da
     await openView('home');
     await waitFor(() => expect(headerInput()).not.toBeNull(), SLOW);
-    expect(document.body.textContent).toContain('Konto nicht gefunden');
+    expect(document.body.textContent).toContain('Horizon nicht erreichbar');
     expect(document.querySelector('[data-testid="main-error"]')).toBeNull();
 
     // Script-Fehler bleiben auf Seiten ohne Kontobezug sichtbar
@@ -149,12 +150,12 @@ describe('Wallet-Kopf auf Seiten ohne Kontobezug', () => {
   });
 
   it('Kontofehler und Script-Fehler bleiben nebeneinander sichtbar, keiner ueberschreibt den anderen', async () => {
-    hoisted.submit.mockRejectedValue(new Error('Konto nicht gefunden'));
-    await mountAppWithAccount('TESTNET').catch(() => {});
+    hoisted.submit.mockRejectedValue(new Error('Horizon nicht erreichbar'));
+    await mountAppWithAccount('TESTNET', { expectSource: false });
     await waitFor(() => expect(document.querySelector('[data-testid="main-error-account"]')).not.toBeNull(), SLOW);
     await act(async () => { window.onerror('Boom im Test', 'http://localhost/src/x.js', 1, 2, new Error('Boom im Test')); });
     await waitFor(() => expect(document.querySelector('[data-testid="main-error-script"]')).not.toBeNull(), SLOW);
-    expect(document.querySelector('[data-testid="main-error-account"]').textContent).toContain('Konto nicht gefunden');
+    expect(document.querySelector('[data-testid="main-error-account"]').textContent).toContain('Horizon nicht erreichbar');
     expect(document.querySelector('[data-testid="main-error-script"]').textContent).toContain('Boom im Test');
     // Neuer Kontoversuch loescht nur die Kontomeldung, der Script-Fehler bleibt
     hoisted.submit.mockImplementation(async () => ({ publicKey: G, summary: { xlmBalance: '10.0000000' } }));
@@ -162,6 +163,20 @@ describe('Wallet-Kopf auf Seiten ohne Kontobezug', () => {
     await act(async () => { fireEvent.change(input, { target: { value: G } }); fireEvent.submit(input.form); });
     await waitFor(() => expect(document.querySelector('[data-testid="main-error-account"]')).toBeNull(), SLOW);
     expect(document.querySelector('[data-testid="main-error-script"]')).not.toBeNull();
+  });
+
+  it('nicht gefunden steht im Kopf nur einmal (Badge), andere Kontofehler weiter als Zeile', async () => {
+    hoisted.submit.mockRejectedValue(new Error("Konto im Netzwerk 'Testnet' nicht gefunden."));
+    await mountAppWithAccount('TESTNET');
+    await waitFor(() => expect(document.body.textContent).toContain("Im 'Testnet' nicht gefunden!"), SLOW);
+    expect(document.querySelector('[data-testid="main-error-account"]')).toBeNull();
+    expect(document.body.textContent).not.toContain("Konto im Netzwerk 'Testnet' nicht gefunden.");
+
+    // Gegenprobe: ein anderer Kontofehler erscheint weiter als Zeile
+    hoisted.submit.mockRejectedValue(new Error('Horizon nicht erreichbar'));
+    const input = headerInput();
+    await act(async () => { fireEvent.change(input, { target: { value: G } }); fireEvent.submit(input.form); });
+    await waitFor(() => expect(document.querySelector('[data-testid="main-error-account"]')?.textContent).toContain('Horizon nicht erreichbar'), SLOW);
   });
 
   it('Seitenfehler (nicht Konto, nicht Script) bleibt auf createAccount sichtbar', async () => {

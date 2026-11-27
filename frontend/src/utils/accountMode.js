@@ -6,6 +6,8 @@ const WRITE_ACTIONS = new Set([
   'multisigJobs',
   'createAccount',
   'muxed',
+  // Buendel 3: Tauschen signiert vom Basiskonto, also wie Senden erst nach Wechsel zum G-Konto
+  'tradingAssets',
 ]);
 
 export function requiresGAccount(actionId) {

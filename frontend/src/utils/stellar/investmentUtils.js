@@ -4,6 +4,7 @@ import { HORIZON_URL } from '../../config';
 import { getHorizonServer } from './stellarUtils';
 import { ensureCoverage } from './syncUtils';
 import { iterateByAccountCreatedRange, getOldestCreatedAt, getNewestCreatedAt, rehydrateEmptyMemos } from '../db/indexedDbClient';
+import { joinedTransaction } from './joinedTransaction.js';
 
 // Simple retry helper to handle transient Horizon errors (429/5xx)
 const sleep = (ms) => new Promise((res) => setTimeout(res, ms));
@@ -139,8 +140,7 @@ export async function fetchGroupfundByMemo({
         if (!isNative) continue;
         // Memo aus eingebetteter TX lesen. Das stellar-sdk macht aus dem Link `transaction`
         // eine Lazy-Funktion; die per join eingebetteten Daten liegen in `transaction_attr`.
-        const txAttr = rec?.transaction_attr
-          || (rec?.transaction && typeof rec.transaction === 'object' ? rec.transaction : null);
+        const txAttr = joinedTransaction(rec);
         if (!txAttr && rec?.transaction_memo == null) { joinMissing += 1; continue; }
         const memoRaw = txAttr?.memo != null
           ? String(txAttr.memo)

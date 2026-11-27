@@ -9,6 +9,7 @@ import { isDustAmount } from './activity.js';
 import { fromStroops, toStroops } from './liquidityPools.js';
 import { cleanMemo } from './queryUtils.js';
 import { isRecordInRound, nativeDeltaOfEffect, opIdOfEffect } from './groupfundRounds.js';
+import { joinedTransaction } from './joinedTransaction.js';
 
 const PAYMENT_TYPES = new Set(['payment', 'path_payment', 'path_payment_strict_send', 'path_payment_strict_receive']);
 
@@ -37,10 +38,7 @@ export function mergeCreditsFromEffects(effects, accountId) {
 }
 
 // Das SDK macht aus transaction eine Lazy-Funktion, die Join-Daten liegen in transaction_attr.
-function joinedTx(record) {
-  if (record?.transaction_attr) return record.transaction_attr;
-  return record?.transaction && typeof record.transaction === 'object' ? record.transaction : null;
-}
+const joinedTx = joinedTransaction;
 
 const memoOf = (record) => cleanMemo(joinedTx(record)?.memo ?? '');
 

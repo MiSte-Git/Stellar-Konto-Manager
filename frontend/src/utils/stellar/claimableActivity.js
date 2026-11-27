@@ -35,6 +35,8 @@ function baseFields(op) {
     transaction_hash: op.transaction_hash,
     transaction_successful: op.transaction_successful,
     transaction: op.transaction,
+    // Join-Daten des SDK mitnehmen, sonst wird das Memo einzeln nachgeladen (Buendel 3)
+    transaction_attr: op.transaction_attr,
     source_account: op.source_account,
   };
 }

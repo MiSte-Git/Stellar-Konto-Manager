@@ -19,6 +19,7 @@ import { ActivityNotices, DustBadge, FakeNativeBadge, LookalikeBadge, UrlBadge }
 import AddressKindTag from '../components/AddressKindTag.jsx';
 import { loadClaimableActivity, mergeActivityRecords } from '../utils/stellar/claimableActivity.js';
 import ClearInputButton from '../components/ClearInputButton.jsx';
+import { joinedMemo, joinedMemoType, joinedTransaction } from '../utils/stellar/joinedTransaction.js';
 
 
 export default function BalancePage({ publicKey, muxedAddress }) {
@@ -67,10 +68,10 @@ const muxedId = useMemo(() => {
       const seen = new Set();
       for (const op of payments) {
         const hash = op.transaction_hash;
-        const embedded = op.transaction;
-        const memo = embedded?.memo || embedded?.memo_text;
+        // Eingebettete Transaktion (join) ist massgeblich, auch ohne Memo: dann nichts nachladen (Buendel 3).
+        // Vorher las op.transaction die Lazy-Funktion des SDK, alle Memos wurden nachgeladen, nur die ersten 50.
         if (!hash) continue;
-        if (memoMap[hash] || memo) continue;
+        if (memoMap[hash] || joinedTransaction(op)) continue;
         if (!seen.has(hash)) { seen.add(hash); missing.push(hash); }
       }
       const limit = missing.slice(0, 50);
@@ -227,11 +228,11 @@ const muxedId = useMemo(() => {
     }
     const memoQuery = paymentsMemoQuery.trim().toLowerCase();
     if (memoQuery) {
-      const txMemo = op.transaction?.memo || op.transaction?.memo_text || memoMap[op.transaction_hash];
+      const txMemo = joinedMemo(op) || memoMap[op.transaction_hash];
       const memoCandidates = [
         txMemo,
         op.memo,
-        op.transaction?.memo_type && op.transaction.memo_type !== 'none' ? op.transaction.memo_type : '',
+        joinedMemoType(op) && joinedMemoType(op) !== 'none' ? joinedMemoType(op) : '',
         op.transaction_hash,
       ];
       const memoMatch = memoCandidates.some((m) => m && String(m).toLowerCase().includes(memoQuery));
@@ -552,8 +553,8 @@ const muxedId = useMemo(() => {
                         return isIncoming ? (from || '') : (to || '');
                       }
                       if (key==='memo') {
-                        const txMemo = op.transaction?.memo || op.transaction?.memo_text || memoMap[op.transaction_hash] || '';
-                        const m = txMemo || (op.memo ? String(op.memo) : '') || (op.transaction?.memo_type && op.transaction.memo_type !== 'none' ? op.transaction.memo_type : '');
+                        const txMemo = joinedMemo(op) || memoMap[op.transaction_hash] || '';
+                        const m = txMemo || (op.memo ? String(op.memo) : '') || (joinedMemoType(op) && joinedMemoType(op) !== 'none' ? joinedMemoType(op) : '');
                         return String(m).toLowerCase();
                       }
                       return 0;
@@ -575,7 +576,7 @@ const muxedId = useMemo(() => {
                   }
                   if (paymentsMemoQuery && paymentsMemoQuery.trim()) {
                     const q = paymentsMemoQuery.trim().toLowerCase();
-                    const txMemo = op.transaction?.memo || op.transaction?.memo_text || memoMap[op.transaction_hash] || '';
+                    const txMemo = joinedMemo(op) || memoMap[op.transaction_hash] || '';
                     const memoLower = (txMemo || (op.memo ? String(op.memo) : '')).toLowerCase();
                     const txLower = String(op.transaction_hash || '').toLowerCase();
                     if (!(memoLower.includes(q) || txLower.includes(q))) return false;
@@ -595,8 +596,8 @@ const muxedId = useMemo(() => {
                   const isNative = op.asset_type === 'native' || op.dest_asset_type === 'native' || op.source_asset_type === 'native' || op.into_asset_type === 'native';
                   const asset = isNative ? 'XLM' : (op.asset_code || op.dest_asset_code || op.source_asset_code || op.into_asset_code || '');
                   const counterparty = direction === t('common:balance.payments.incoming') ? (from || '') : (to || '');
-                  const txMemo = op.transaction?.memo || op.transaction?.memo_text || memoMap[op.transaction_hash] || '';
-                  const memo = txMemo || (op.memo ? String(op.memo) : '') || (op.transaction?.memo_type && op.transaction.memo_type !== 'none' ? op.transaction.memo_type : '');
+                  const txMemo = joinedMemo(op) || memoMap[op.transaction_hash] || '';
+                  const memo = txMemo || (op.memo ? String(op.memo) : '') || (joinedMemoType(op) && joinedMemoType(op) !== 'none' ? joinedMemoType(op) : '');
                   const date = op.created_at || '';
                   const item = normalizedByOp.get(op);
                   // Pool-Einzahlung/-Abhebung: zwei Assets, Richtung und Betraege aus normalizeActivity

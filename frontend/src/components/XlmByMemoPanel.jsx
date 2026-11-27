@@ -10,6 +10,7 @@ import { csvLine } from '../utils/csvEscape.js';
 import { withRetry } from "../utils/stellar/queryUtils";
 import { loadOperations, etaFromRate } from '../utils/stellar/transactionSearch.js';
 import TransactionSearchSection from './TransactionSearchSection.jsx';
+import { joinedTransaction } from '../utils/stellar/joinedTransaction.js';
 
 // Lokales Datum (YYYY-MM-DD) und lokale Uhrzeit (HH:MM oder HH:MM:SS, immer 24 Stunden).
 // toISOString liefert das UTC-Datum und toLocaleTimeString je nach Sprache 12 Stunden mit
@@ -281,11 +282,12 @@ export default function XlmByMemoPanel({ publicKey, horizonUrl = NETWORKS.PUBLIC
         if (signal.aborted) throw new Error(ABORT_MESSAGE);
         const recs = page?.records || [];
         for (const r of recs) {
-          const created = r.created_at || r?.transaction?.created_at || '';
+          const created = r.created_at || joinedTransaction(r)?.created_at || '';
           if (toISOExc && created >= toISOExc) continue;   // obere Grenze exklusiv
           if (fromISO && created < fromISO) { stop = true; break; }
 
-          const memoTx = r?.transaction?.memo;
+          // Lazy-Funktion des SDK ist kein Memo (Buendel 3); ohne eingebettete Transaktion wird nachgeladen
+          const memoTx = joinedTransaction(r)?.memo;
           const memoOp = r?.memo;
           const memoRaw = String((memoTx != null ? memoTx : (memoOp != null ? memoOp : '')));
           const memo_source = memoTx != null ? 'tx' : (memoOp != null ? 'op' : '');

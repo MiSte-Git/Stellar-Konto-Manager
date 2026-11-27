@@ -203,7 +203,6 @@ export default function DrainScreen({ demoTokens, onComplete }) {
   const [statusMsg,    setStatusMsg]    = React.useState('');
   const [isDead,       setIsDead]       = React.useState(false);
   const [showContinue, setShowContinue] = React.useState(false);
-  const cancelRef = React.useRef(false);
 
   // ── Live total value – recomputed from both real and fake balances ────────────
   const totalValue = React.useMemo(() => {
@@ -223,18 +222,20 @@ export default function DrainScreen({ demoTokens, onComplete }) {
 
   // ── Full drain animation sequence (runs once on mount) ───────────────────────
   React.useEffect(() => {
-    cancelRef.current = false;
+    // Eigener Abbruch je Lauf: StrictMode (Dev) startet den Effekt zweimal, ein gemeinsamer Ref
+    // liesse den ersten Lauf nach dem Zuruecksetzen parallel weiterlaufen (27.11.).
+    const runCancel = { current: false };
 
     async function run() {
       // ── Step 0: brief delay + initial status ───────────────────────────────
       setStatusMsg(t('ui.drain.access'));
       await sleep(1000);
-      if (cancelRef.current) return;
+      if (runCancel.current) return;
 
       // ── Step 1: Drain each real token one by one ───────────────────────────
       for (const code of DRAIN_SEQUENCE) {
         const initBal = real[code];
-        if (initBal <= 0 || cancelRef.current) continue;
+        if (initBal <= 0 || runCancel.current) continue;
 
         setActiveToken(code);
         setStatusMsg(
@@ -246,9 +247,9 @@ export default function DrainScreen({ demoTokens, onComplete }) {
 
         await countDown(initBal, DRAIN_DURATION_MS, (val) => {
           setBalances((prev) => ({ ...prev, [code]: val }));
-        }, cancelRef);
+        }, runCancel);
 
-        if (cancelRef.current) return;
+        if (runCancel.current) return;
 
         setDrainedSet((prev) => new Set([...prev, code]));
         setActiveToken(null);
@@ -256,12 +257,12 @@ export default function DrainScreen({ demoTokens, onComplete }) {
       }
 
       // ── Step 2: Fake tokens – one by one with individual countdowns ────────
-      if (fakeTokens.length > 0 && !cancelRef.current) {
+      if (fakeTokens.length > 0 && !runCancel.current) {
         setStatusMsg(t('ui.drain.preparing'));
         await sleep(400);
 
         for (const ft of fakeTokens) {
-          if (cancelRef.current) return;
+          if (runCancel.current) return;
 
           setActiveFakeToken(ft.code);
           setStatusMsg(
@@ -273,9 +274,9 @@ export default function DrainScreen({ demoTokens, onComplete }) {
 
           await countDown(ft.balanceNum, FAKE_TOKEN_DRAIN_DURATION, (val) => {
             setFakeBalances((prev) => ({ ...prev, [ft.code]: val }));
-          }, cancelRef);
+          }, runCancel);
 
-          if (cancelRef.current) return;
+          if (runCancel.current) return;
 
           setDrainedFakeSet((prev) => new Set([...prev, ft.code]));
           setActiveFakeToken(null);
@@ -283,7 +284,7 @@ export default function DrainScreen({ demoTokens, onComplete }) {
         }
       }
 
-      if (cancelRef.current) return;
+      if (runCancel.current) return;
 
       // ── Step 3: XLM drain (longest, most dramatic) ─────────────────────────
       setActiveToken('XLM');
@@ -291,24 +292,24 @@ export default function DrainScreen({ demoTokens, onComplete }) {
 
       await countDown(real['XLM'], XLM_DRAIN_DURATION, (val) => {
         setBalances((prev) => ({ ...prev, XLM: val }));
-      }, cancelRef);
+      }, runCancel);
 
-      if (cancelRef.current) return;
+      if (runCancel.current) return;
 
       setDrainedSet((prev) => new Set([...prev, 'XLM']));
       setActiveToken(null);
       await sleep(700);
-      if (cancelRef.current) return;
+      if (runCancel.current) return;
 
       // ── Step 4: Dead screen ────────────────────────────────────────────────
       setIsDead(true);
       await sleep(1200);
-      if (cancelRef.current) return;
+      if (runCancel.current) return;
       setShowContinue(true);
     }
 
     run();
-    return () => { cancelRef.current = true; };
+    return () => { runCancel.current = true; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Dead screen ──────────────────────────────────────────────────────────────

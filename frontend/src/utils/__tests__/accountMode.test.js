@@ -12,6 +12,7 @@ describe('requiresGAccount', () => {
       'multisigJobs',
       'createAccount',
       'muxed',
+      'tradingAssets',
     ]) {
       expect(requiresGAccount(action)).toBe(true);
     }
@@ -19,6 +20,8 @@ describe('requiresGAccount', () => {
 
   it('returns false for an action not in the write-action set', () => {
     expect(requiresGAccount('viewBalance')).toBe(false);
+    // Gegenprobe: Empfangen bleibt im Identitaetsmodus moeglich
+    expect(requiresGAccount('receive')).toBe(false);
   });
 
   it('returns false for missing/empty/non-string action ids without throwing', () => {

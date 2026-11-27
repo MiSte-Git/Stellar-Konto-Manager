@@ -28,7 +28,7 @@
       "sendFromBase": "Senden vom Basiskonto",
       "receiveOnMuxed": "Auf M-Adresse empfangen",
       "swapFromBase": "Tauschen vom Basiskonto",
-      "identityHint": "Senden wechselt zuerst zum Basiskonto. Tauschen läuft direkt über das Basiskonto."
+      "identityHint": "Senden und Tauschen wechseln zuerst zum Basiskonto."
     },
     "assets": "Assets",
     "manageTrustlines": "Trustlines verwalten",

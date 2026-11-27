@@ -850,6 +850,9 @@ function Main() {
   const hideWalletHeader = ACCOUNT_FREE_PAGES.includes(menuSelection);
   // Auf der Groupfund-Seite sagt der Hinweis alles: keine zweite und dritte Meldung dazu.
   const notFoundOnlyInGate = showAccountGate && notFound && menuSelection === 'groupfund';
+  // Der Kopf zeigt nicht gefunden nur einmal: das Badge neben der Adresse reicht,
+  // die gleichlautende Kontofehlerzeile entfaellt (27.11., Buendel 3).
+  const hideAccountNotFoundLine = notFound && /nicht gefunden|not found/i.test(String(errors.account || ''));
   const accountGateTitle = React.useMemo(() => {
     const nav = MAIN_MENU_NAV.find((item) => item.id === menuSelection);
     return nav ? t(nav.labelKey) : '';
@@ -1043,7 +1046,7 @@ function Main() {
           </>
         )}
 
-        {!notFoundOnlyInGate && errorItems.map((e) => (
+        {!notFoundOnlyInGate && errorItems.filter((e) => !hideAccountNotFoundLine || e.origin !== 'account').map((e) => (
           <p key={e.origin} className="text-red-500 mt-4" data-testid={`main-error-${e.origin}`}>{e.text}</p>
         ))}
       </div>
