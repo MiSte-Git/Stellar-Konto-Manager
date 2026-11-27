@@ -191,7 +191,8 @@
   "amountInput": {
     "ambiguous": "Nicht eindeutig: Bei genau einem Trennzeichen mit drei Ziffern danach ist unklar, ob tausend oder eins gemeint ist. Bitte den Betrag eintippen oder mit Nachkommastellen einfügen.",
     "tooManyDecimals": "Stellar erlaubt höchstens 7 Nachkommastellen.",
-    "invalid": "Hier sind nur Ziffern und ein Dezimalzeichen möglich."
+    "invalid": "Hier sind nur Ziffern und ein Dezimalzeichen möglich.",
+    "decimalKey": "Als Dezimalzeichen gilt hier „{{decimal}}“. Tausendertrenner setzt SKM selbst."
   },
   "close": "Schließen",
   "networkLabel": "Netzwerk",

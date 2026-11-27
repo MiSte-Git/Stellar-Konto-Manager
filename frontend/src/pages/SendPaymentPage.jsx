@@ -1,8 +1,9 @@
-import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
+import React, { useEffect, useId, useMemo, useState, useRef, useCallback } from 'react';
 import { getNetworkConfig, isNetworkEnabled, normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
 import AmountInput from '../components/AmountInput.jsx';
-import { amountFormatter, numberLocale } from '../utils/amountFormat.js';
+import { canonicalAmount } from '../utils/amountInput.js';
+import { amountFormatter, numberLocale, numberSeparators } from '../utils/amountFormat.js';
 import DialogShell, { DialogCloseButton } from '../components/ui/DialogShell.jsx';
 import { btnClass } from '../components/ui/buttonStyles.js';
 import { useStallRelease } from '../components/ui/useStallRelease.js';
@@ -93,9 +94,11 @@ function HistoryInput({
   amount = false,
   formatSuggestion = (s) => s,
 }) {
-  const { t } = useTranslation(['common']);
+  const { t, i18n } = useTranslation(['common']);
+  const amountDecimal = numberSeparators(numberLocale(i18n)).decimal;
   const [open, setOpen] = useState(false);
   const [amountError, setAmountError] = useState('');
+  const amountHintId = useId();
   const wrapperRef = useRef(null);
 
   const filteredSuggestions = useMemo(() => {
@@ -136,9 +139,11 @@ function HistoryInput({
     <div className="relative" ref={wrapperRef}>
       {amount ? (
         <AmountInput
+          {...inputProps}
           className={className}
           value={value}
           showHint={false}
+          hintId={amountHintId}
           onErrorChange={setAmountError}
           onFocus={(event) => { onFocus?.(event); setOpen(true); }}
           onBlur={(event) => {
@@ -148,7 +153,6 @@ function HistoryInput({
             }, 0);
           }}
           onChange={(raw) => { onChange?.(raw); setOpen(true); }}
-          {...inputProps}
         />
       ) : (
       <input
@@ -231,8 +235,11 @@ function HistoryInput({
         </div>
       )}
     </div>
-    {amount && amountError && (
-      <span role="status" className="mt-1 block text-xs text-red-700 dark:text-red-300" data-testid="amount-input-error">{t(`common:amountInput.${amountError}`)}</span>
+    {amount && (
+      // Live-Region immer im DOM, mit dem Feld ueber aria-describedby verknuepft (Review AI-11)
+      <span id={amountHintId} role="status" className={amountError ? 'mt-1 block text-xs text-red-700 dark:text-red-300' : 'sr-only'} data-testid={amountError ? 'amount-input-error' : undefined}>
+        {amountError ? t(`common:amountInput.${amountError}`, { decimal: amountDecimal }) : ''}
+      </span>
     )}
     </div>
   );
@@ -1824,6 +1831,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, []);
 
   // Zahlformat gemäß Settings
+  // Betraege, die gesendet oder bestaetigt werden, nie nach decimalsMode runden: Signer sehen den vollen
+  // Betrag (AGENTS.md Regel 3, Review AI-5). decimalsMode nur fuer Salden und Reserven.
+  const sendAmountFmt = useMemo(() => amountFormatter(numLocale, { maximumFractionDigits: 7 }), [numLocale]);
   const amountFmt = useMemo(() => {
     const isAuto = decimalsMode === 'auto';
     const n = isAuto ? undefined : Math.max(0, Math.min(7, Number(decimalsMode)));
@@ -1847,8 +1857,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       const adjustedAmount = (preflightResult?.activationRequired && assetKey === 'XLM' && preflightResult?.willBump)
         ? preflightResult.adjusted
         : null;
-      const amountEnteredDisplay = amountFmt.format(desiredAmount);
-      const amountToSendDisplay = amountFmt.format(adjustedAmount ?? desiredAmount);
+      const amountEnteredDisplay = sendAmountFmt.format(desiredAmount);
+      const amountToSendDisplay = sendAmountFmt.format(adjustedAmount ?? desiredAmount);
       const sourceInfo = findWalletInfo(walletInfoMap, publicKey) || {};
       setReviewDialog({
         open: true,
@@ -1864,7 +1874,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           amountDisplay: amountEnteredDisplay,
           amountEntered: amountEnteredDisplay,
           amountToSend: amountToSendDisplay,
-          adjustedAmount: adjustedAmount != null ? amountFmt.format(adjustedAmount) : null,
+          adjustedAmount: adjustedAmount != null ? sendAmountFmt.format(adjustedAmount) : null,
           memo: memoDisplay || '-',
           assetLabel,
           network: netLabel,
@@ -1880,7 +1890,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       setError(e?.message || t('errors:unknown', 'Unbekannter Fehler'));
       return false;
     }
-  }, [amountFmt, assetKey, buildMemoObject, dest, isCurrentEpoch, netLabel, normalizeAmountValue, publicKey, recipientCompromised, recipientDeactivated, recipientFederationDisplay, recipientLabel, t, walletInfoMap]);
+  }, [sendAmountFmt, assetKey, buildMemoObject, dest, isCurrentEpoch, netLabel, normalizeAmountValue, publicKey, recipientCompromised, recipientDeactivated, recipientFederationDisplay, recipientLabel, t, walletInfoMap]);
 
   const openSentResultDialog = useCallback((result) => {
     if (!result) return;
@@ -2310,7 +2320,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, [initial, clearSuccess, markMemoManuallyEdited]);
 
   const sentAmountText = sentInfo
-    ? sentInfo.amountDisplay || (Number.isFinite(sentInfo.amount) ? amountFmt.format(sentInfo.amount) : '')
+    ? sentInfo.amountDisplay || (Number.isFinite(sentInfo.amount) ? sendAmountFmt.format(sentInfo.amount) : '')
     : '';
 
   if (!publicKey) {
@@ -2537,11 +2547,15 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           <HistoryInput
             amount
             value={amount}
-            formatSuggestion={(s) => amountFmt.format(s)}
+            formatSuggestion={(s) => sendAmountFmt.format(s)}
             suggestions={historyAmounts}
             className="border rounded-sm pr-9 px-2 py-1 text-base md:text-sm w-full appearance-none [-moz-appearance:textfield]"
             inputProps={{ 'aria-label': t('common:payment.send.amount') }}
-            onBlur={() => { pushHistory(PAYMENT_AMOUNT_HISTORY_KEY, amount, setHistoryAmounts); }}
+            // Nur gueltige Betraege in kanonischer Form in den Verlauf (Review AI-13)
+            onBlur={() => {
+              const canon = canonicalAmount(amount);
+              if (canon && Number(canon) > 0) pushHistory(PAYMENT_AMOUNT_HISTORY_KEY, canon, setHistoryAmounts);
+            }}
             onSelect={(next) => {
               clearSuccess();
               setAmount(String(next || ''));
@@ -2676,9 +2690,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           <div className="flex items-start justify-between gap-2">
             <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.amount')}:</span>
             <span className="text-right">
-              {amountFmt.format(amount)} {(assetKey==='XLM'?'XLM':assetKey.split(':')[0])}
+              {sendAmountFmt.format(amount)} {(assetKey==='XLM'?'XLM':assetKey.split(':')[0])}
               {preflight.activationRequired && assetKey==='XLM' && preflight.willBump && !preflight.loading && !preflight.err && (
-                <span className="ml-2 text-amber-600 dark:text-amber-400">→ {amountFmt.format(preflight.adjusted)} XLM</span>
+                <span className="ml-2 text-amber-600 dark:text-amber-400">→ {sendAmountFmt.format(preflight.adjusted)} XLM</span>
               )}
             </span>
           </div>
@@ -2718,11 +2732,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.minReserve', 'Minimum (2 × base reserve)')}</div>
               <div>{amountFmt.format(preflight.minReserve)} XLM</div>
               <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.yourAmount', 'Entered amount')}</div>
-              <div>{amountFmt.format(preflight.desired)} XLM</div>
+              <div>{sendAmountFmt.format(preflight.desired)} XLM</div>
               {preflight.willBump && (
                 <>
                   <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.adjustedAmount', 'Proposed amount (to activate)')}</div>
-                  <div className="text-amber-600 dark:text-amber-400 font-medium">{amountFmt.format(preflight.adjusted)} XLM</div>
+                  <div className="text-amber-600 dark:text-amber-400 font-medium">{sendAmountFmt.format(preflight.adjusted)} XLM</div>
                 </>
               )}
             </div>
@@ -2834,11 +2848,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.minReserve', 'Minimum (2 × base reserve)')}</div>
                   <div>{amountFmt.format(reviewDialog.preflight.minReserve)} XLM</div>
                   <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.yourAmount', 'Entered amount')}</div>
-                  <div>{amountFmt.format(reviewDialog.preflight.desired)} XLM</div>
+                  <div>{sendAmountFmt.format(reviewDialog.preflight.desired)} XLM</div>
                   {reviewDialog.preflight.willBump && (
                     <>
                       <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.adjustedAmount', 'Proposed amount (to activate)')}</div>
-                      <div className="text-amber-600 dark:text-amber-400 font-medium">{amountFmt.format(reviewDialog.preflight.adjusted)} XLM</div>
+                      <div className="text-amber-600 dark:text-amber-400 font-medium">{sendAmountFmt.format(reviewDialog.preflight.adjusted)} XLM</div>
                     </>
                   )}
                 </div>

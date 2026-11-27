@@ -213,6 +213,31 @@ describe('Betragsfeld mit Tausendertrennern (27.11.)', () => {
   });
 });
 
+describe('Gesendeter Betrag wird nie nach Nachkommastellen-Einstellung gerundet (Review AI-5)', () => {
+  afterEach(() => window.localStorage.removeItem('stm.decimalsMode'));
+
+  async function openReview(value) {
+    renderPage();
+    fireEvent.change(amountInput(), { target: { value } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    return screen.findByTestId('send-review-dialog');
+  }
+
+  it('Einstellung 2 Stellen: Pruefdialog zeigt den vollen Betrag', async () => {
+    window.localStorage.setItem('stm.decimalsMode', '2');
+    const dialog = await openReview('1,2345678');
+    expect(dialog.textContent).toMatch(/1,2345678/);
+    expect(dialog.textContent).not.toMatch(/1,23 XLM/);
+  });
+
+  it('Gegenprobe: Reserve-Anzeige folgt weiter der Einstellung', async () => {
+    window.localStorage.setItem('stm.decimalsMode', '2');
+    renderPage();
+    await waitFor(() => expect(document.body.textContent).toMatch(/1,50 XLM sind vom Stellar Netzwerk reserviert/));
+  });
+});
+
 describe('federation memo autofill on recipient change (K1)', () => {
   it('autofills the memo from a federation lookup when the field is empty', async () => {
     renderPage();

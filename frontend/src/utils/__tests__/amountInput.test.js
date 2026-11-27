@@ -1,4 +1,4 @@
-import { applyAmountEdit, applyAmountPaste, applyAmountReplace, caretInDisplay, displayFromRaw, parsePastedAmount, rawFromValue } from '../amountInput.js';
+import { applyAmountEdit, applyAmountPaste, applyAmountReplace, canonicalAmount, caretInDisplay, displayFromRaw, parsePastedAmount, rawFromValue } from '../amountInput.js';
 
 const DE = 'de';
 const EN = 'en';
@@ -75,12 +75,17 @@ describe('applyAmountEdit: Tippen', () => {
     expect(caretInDisplay(display, mid.caretRaw, DE)).toBe(4);
   });
 
-  it('Punkt und Komma sind beim Tippen die Dezimaltaste, in jeder Sprache', () => {
-    expect(type('1234', '.', DE).raw).toBe('1234.');
+  it('nur das Dezimalzeichen der Sprache ist die Dezimaltaste (Entscheidung Michael 27.11., AI-6)', () => {
     expect(type('1234', ',', DE).raw).toBe('1234.');
-    expect(type('1234', ',', EN).raw).toBe('1234.');
+    expect(type('1234', '.', EN).raw).toBe('1234.');
     expect(type('1234', '.', CH).raw).toBe('1234.');
     expect(displayFromRaw('1234.', DE)).toBe('1.234,');
+  });
+
+  it('Gegenprobe AI-6: die andere Taste aendert nichts und meldet decimalKey (en 1,000 wird nicht eins)', () => {
+    expect(type('1', ',', EN)).toEqual({ error: 'decimalKey', raw: '1' });
+    expect(type('1234', '.', DE)).toEqual({ error: 'decimalKey', raw: '1234' });
+    expect(type('1234', ',', CH)).toEqual({ error: 'decimalKey', raw: '1234' });
   });
 
   it('zweite Dezimaltaste aendert nichts, mehr als 7 Nachkommastellen werden abgelehnt', () => {
@@ -93,9 +98,10 @@ describe('applyAmountEdit: Tippen', () => {
     expect(type('12', '-', DE)).toEqual({ error: 'invalid', raw: '12' });
   });
 
-  it('fuehrende Nullen fallen weg, 0,5 bleibt', () => {
+  it('einzelne 0 vor einer getippten Ziffer faellt weg, 0,5 bleibt, Dezimaltaste am Anfang ergibt 0,', () => {
     expect(type('0', '5', DE).raw).toBe('5');
     expect(type('0.', '5', DE).raw).toBe('0.5');
+    expect(type('', ',', DE)).toEqual({ raw: '0.', caretRaw: 2 });
   });
 });
 
@@ -161,5 +167,79 @@ describe('applyAmountReplace und applyAmountPaste', () => {
   it('Gegenprobe: zweites Dezimalzeichen und zu viele Stellen durch Einfuegen', () => {
     expect(applyAmountPaste({ prevRaw: '1.5', start: 3, end: 3, text: '0,5', locale: DE }).error).toBe('invalid');
     expect(applyAmountPaste({ prevRaw: '1.123456', start: 8, end: 8, text: '78', locale: DE }).error).toBe('tooManyDecimals');
+  });
+});
+
+describe('Review-Befunde AI-1 bis AI-4, AI-7, AI-9, AI-13', () => {
+  it('AI-1: eingefuegte Stuecke behalten ihre Nullen', () => {
+    expect(applyAmountPaste({ prevRaw: '1', start: 1, end: 1, text: '000', locale: DE }).raw).toBe('1000');
+    expect(applyAmountPaste({ prevRaw: '12', start: 2, end: 2, text: '05', locale: DE }).raw).toBe('1205');
+    // mehrere Zeichen auf einmal getippt (Mobil-Tastatur "000")
+    expect(applyAmountEdit({ prevRaw: '1000', nextText: '1.000000', locale: DE, inputType: 'insertText', caret: 8 }).raw).toBe('1000000');
+    // Gegenprobe: ganzes Feld ersetzt, dann gekuerzt
+    expect(applyAmountPaste({ prevRaw: '', start: 0, end: 0, text: '000', locale: DE }).raw).toBe('0');
+  });
+
+  it('AI-2: Tab und Zeilenumbruch ungueltig, Leerzeichen und Apostroph nur mit Dreiergruppen', () => {
+    expect(parsePastedAmount('100\t25')).toEqual({ error: 'invalid' });
+    expect(parsePastedAmount('5\n10')).toEqual({ error: 'invalid' });
+    expect(parsePastedAmount('1 5')).toEqual({ error: 'invalid' });
+    expect(parsePastedAmount('1\u20195')).toEqual({ error: 'invalid' });
+    expect(parsePastedAmount("1'000'0")).toEqual({ error: 'invalid' });
+    expect(parsePastedAmount("1 000'000")).toEqual({ error: 'invalid' });
+    // Gegenprobe: gueltige Gruppen und aeusserer Leerraum
+    expect(parsePastedAmount('  1 000 000,5\n')).toEqual({ value: '1000000.5' });
+    expect(parsePastedAmount('1\u202f000,25')).toEqual({ value: '1000.25' });
+    expect(parsePastedAmount("12'345.678")).toEqual({ value: '12345.678' });
+  });
+
+  it('AI-3: Rueckgaengig wird nach den Trennern der Anzeige gelesen, nicht als 1.234 = eins', () => {
+    expect(applyAmountEdit({ prevRaw: '12345', nextText: '1.234', locale: DE, inputType: 'historyUndo' }).raw).toBe('1234');
+    expect(applyAmountEdit({ prevRaw: '1234', nextText: '12.345', locale: DE, inputType: 'historyRedo' }).raw).toBe('12345');
+    expect(applyAmountEdit({ prevRaw: '12345', nextText: '1,234', locale: EN, inputType: 'historyUndo' }).raw).toBe('1234');
+    expect(applyAmountEdit({ prevRaw: '5', nextText: '1.234,5', locale: DE, inputType: 'historyUndo' }).raw).toBe('1234.5');
+  });
+
+  it('AI-4: erste Ziffer loeschen laesst die Nullen stehen, danach 2 ergibt 2.000.000', () => {
+    const r = applyAmountEdit({ prevRaw: '1000000', nextText: '.000.000', locale: DE, inputType: 'deleteContentBackward', caret: 0 });
+    expect(r.raw).toBe('000000');
+    expect(displayFromRaw(r.raw, DE)).toBe('000.000');
+    const r2 = applyAmountEdit({ prevRaw: '000000', nextText: '2000.000', locale: DE, inputType: 'insertText', caret: 1 });
+    expect(r2.raw).toBe('2000000');
+    expect(applyAmountEdit({ prevRaw: '10000.5', nextText: '0.000,5', locale: DE, inputType: 'deleteContentBackward', caret: 0 }).raw).toBe('0000.5');
+  });
+
+  it('AI-7/AI-13: canonicalAmount fuer Eltern, Verlauf und Verlassen des Felds', () => {
+    expect(canonicalAmount('.5')).toBe('0.5');
+    expect(canonicalAmount('1234.')).toBe('1234');
+    expect(canonicalAmount('000.5')).toBe('0.5');
+    expect(canonicalAmount('00012')).toBe('12');
+    expect(canonicalAmount('1,5')).toBe('1.5');
+    expect(canonicalAmount('1 000')).toBe('1000');
+    expect(canonicalAmount('1.5000000')).toBe('1.5000000');
+    expect(canonicalAmount('')).toBe('');
+    // Gegenprobe: Unlesbares wird leer, nie eine erfundene Zahl
+    expect(canonicalAmount('1e-7')).toBe('');
+    expect(canonicalAmount('1.00000001')).toBe('');
+  });
+
+  it('AI-9: mit Cursor wird die Einfuegung an der echten Stelle erkannt, auch bei gleichen Ziffern', () => {
+    // 1.|000, "0" tippen: Browser meldet "1.0000" mit Cursor 3
+    const r = applyAmountEdit({ prevRaw: '1000', nextText: '1.0000', locale: DE, inputType: 'insertText', caret: 3 });
+    expect(r.raw).toBe('10000');
+    // Cursor hinter der neuen 0 (10|.000), nicht am Ende (Position 6)
+    expect(caretInDisplay(displayFromRaw(r.raw, DE), r.caretRaw, DE)).toBe(2);
+    // Gegenprobe ohne Cursor: der Textvergleich allein landet am Ende
+    const blind = applyAmountEdit({ prevRaw: '1000', nextText: '1.0000', locale: DE, inputType: 'insertText' });
+    expect(caretInDisplay(displayFromRaw(blind.raw, DE), blind.caretRaw, DE)).toBe(6);
+  });
+
+  it('NBSP-Sprachen (fr): Tippen, Ruecktaste am Trenner, Einfuegen mit normalem Leerzeichen', () => {
+    const FR = 'fr';
+    const prev = displayFromRaw('1234', FR);
+    expect(prev).toMatch(/^1[\u00a0\u202f]234$/);
+    expect(applyAmountEdit({ prevRaw: '1234', nextText: `${prev},`, locale: FR, inputType: 'insertText', caret: prev.length + 1 }).raw).toBe('1234.');
+    expect(applyAmountEdit({ prevRaw: '1234', nextText: '1234', locale: FR, inputType: 'deleteContentBackward', caret: 1 }).raw).toBe('234');
+    expect(applyAmountPaste({ prevRaw: '', start: 0, end: 0, text: '1 000,5', locale: FR }).raw).toBe('1000.5');
   });
 });

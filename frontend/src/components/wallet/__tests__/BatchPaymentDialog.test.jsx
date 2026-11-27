@@ -1886,7 +1886,8 @@ describe('BatchPaymentDialog: CSV-Import', () => {
     fireEvent.click(screen.getByTestId('batch-csv-append'));
     await waitFor(() => expect(stored()).toHaveLength(2));
     expect(stored().map((r) => r.dest)).toEqual([DEST_A, DEST_B]);
-    expect(stored()[1]).toMatchObject({ source: SENDER2.publicKey(), amount: '2,5', memoType: 'text', memoVal: 'csv' });
+    // Das Betragsfeld meldet den Importwert 2,5 kanonisch als 2.5 nach oben (Review AI-8)
+    expect(stored()[1]).toMatchObject({ source: SENDER2.publicKey(), amount: '2.5', memoType: 'text', memoVal: 'csv' });
     expect(screen.queryByTestId('batch-csv-preview')).toBeNull();
     expect(hoisted.submitMock).not.toHaveBeenCalled();
   });
