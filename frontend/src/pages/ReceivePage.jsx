@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import AmountInput from '../components/AmountInput.jsx';
 
 import NavIcon from '../components/layout/NavIcon.jsx';
 import QrCode from '../components/QrCode.jsx';
@@ -196,7 +197,7 @@ export default function ReceivePage({ publicKey, muxedAddress }) {
               <p className="text-xs text-gray-600 dark:text-gray-300">{t('wallet:receive.request.intro')}</p>
               <div>
                 <label htmlFor="req-amount" className="block font-medium text-gray-800 dark:text-gray-200">{t('wallet:receive.request.amount')}</label>
-                <input id="req-amount" type="text" inputMode="decimal" value={reqAmount} onChange={(e) => setReqAmount(e.target.value)} className="mt-1 w-40 rounded-sm border px-2 py-1.5 dark:bg-gray-900" />
+                <AmountInput id="req-amount" value={reqAmount} onChange={setReqAmount} className="mt-1 w-40 rounded-sm border px-2 py-1.5 dark:bg-gray-900" />
               </div>
               <fieldset>
                 <legend className="font-medium text-gray-800 dark:text-gray-200">{t('wallet:receive.request.asset')}</legend>

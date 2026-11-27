@@ -6,7 +6,6 @@
   "edit": {
     "hint": "The list is saved in this browser without Secret Key and reloaded the next time the browser is opened. Each line becomes a separate transaction because Stellar only allows one Memo per transaction.",
     "rowLabel": "Payment {{n}}",
-    "decimalPointHint": "Periods and commas are decimal separators, which results in {{value}}. Use an apostrophe for thousands (1'000) or write the number without a separator.",
     "secretWarning": "There is something in this payment that looks like a Secret Key. A Secret Key should never appear in this form. The value is not saved and disappears after the page reloads."
   },
   "fields": {

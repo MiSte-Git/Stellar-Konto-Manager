@@ -6,7 +6,6 @@
   "edit": {
     "hint": "Luettelo tallennetaan tähän selaimeen ilman Secret Key-merkintää ja ladataan uudelleen, kun selain avataan seuraavan kerran. Jokaisesta rivistä tulee erillinen transaktio, koska Stellar sallii vain yhden Memo-merkinnän transaktiota kohti.",
     "rowLabel": "Maksu {{n}}",
-    "decimalPointHint": "Pisteet ja pilkut toimivat desimaalierottimina, mikä johtaa virheeseen {{value}}. Käytä apostrofia tuhansien merkitsemiseen (1'000) tai kirjoita luku ilman erottinta.",
     "secretWarning": "Tässä maksussa on jotain, joka näyttää Secret Key:ltä. Secret Key:ta ei pitäisi koskaan esiintyä tässä lomakkeessa. Arvoa ei tallenneta, ja se katoaa, kun sivu ladataan uudelleen."
   },
   "fields": {

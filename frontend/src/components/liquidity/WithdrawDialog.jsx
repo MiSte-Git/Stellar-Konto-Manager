@@ -11,6 +11,7 @@ import SecretKeyModal from '../SecretKeyModal.jsx';
 import { describeOperations } from '../../utils/multisig/describeOperations.js';
 import { fromStroops, poolAssetFor, quoteWithdraw, toStroops } from '../../utils/stellar/liquidityPools.js';
 import { checkWithdrawPreconditions, findPoolShareLine } from '../../utils/stellar/liquidityChecks.js';
+import AmountInput from '../AmountInput.jsx';
 import { withdrawSharePreview } from './sharePreview.js';
 import { buildLiquidityWithdrawTransaction } from '../../utils/stellar/tradingTransactions.js';
 import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
@@ -237,7 +238,7 @@ export default function WithdrawDialog({ poolId, publicKey, network, onClose, on
         ) : (
           <label className="block text-xs">
             <span className="mb-1 block font-semibold">{t('liquidity:withdraw.shares')}</span>
-            <input value={sharesInput} onChange={(e) => edit(setSharesInput)(e.target.value)} className={INPUT} inputMode="decimal" />
+            <AmountInput value={sharesInput} onChange={edit(setSharesInput)} className={INPUT} />
           </label>
         )}
         {((mode === 'percent' && percentInput && shares === null) || (mode === 'shares' && sharesInput && shares === null)) && (

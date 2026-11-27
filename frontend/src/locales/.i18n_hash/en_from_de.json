@@ -5,7 +5,6 @@
   "batchPayment.network": "5861808c605affc47e469aa4a189632846444b9c39ecfea783bb362b6dff7f03",
   "batchPayment.edit.hint": "e5b212fda3b883700fdedab5636bd189ba7320d418be879d814fbd9731872c16",
   "batchPayment.edit.rowLabel": "2a6af8c0bf93d911c1b362f6dcbda75cb1082bf4ebd486dc84fef0b9dee1b5fe",
-  "batchPayment.edit.decimalPointHint": "1b3f214064e89cd502b8b38310cfd91766bfc67dd0e55f2d3e746cdb525f5fa9",
   "batchPayment.edit.secretWarning": "aabd8ef6eb9ecdd3eb6b2340a0e2d9c1e5fc0b4ffc5303548a3653a3b0fe2d48",
   "batchPayment.fields.source": "c299f9b85cb236ab70e13f7d42b7a57a3dd033420193de237e05fa216d47d332",
   "batchPayment.fields.dest": "2f3ce594bc512d2ea9a29b42abbad561b334202c838236b1351a4de70cbf2e15",

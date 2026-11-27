@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import AmountInput from '../AmountInput.jsx';
 import { formatLocalDateTime } from '../../utils/datetime';
 import { toStroops } from '../../utils/stellar/liquidityPools.js';
 import { formatAmountWithUnit } from '../liquidity/formatPoolAmount.js';
@@ -102,7 +103,7 @@ export default function RoundPicker({
           <div>
             <label className="block">
               <span className="mb-1 block font-semibold">{t('groupfund:corrections.buffer')}</span>
-              <input className={`${FIELD} w-28`} inputMode="decimal" value={bufferXlm} onChange={(e) => onBufferChange(e.target.value)} />
+              <AmountInput className={`${FIELD} w-28`} value={bufferXlm} onChange={onBufferChange} />
             </label>
             <p className="mt-1 text-gray-600 dark:text-gray-300">{t('groupfund:corrections.bufferHint')}</p>
             {!bufferValid && <p className="mt-1 text-red-700 dark:text-red-300">{t('groupfund:corrections.bufferInvalid')}</p>}

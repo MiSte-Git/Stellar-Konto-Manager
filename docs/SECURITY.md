@@ -480,6 +480,7 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 | Node-Rate-Limits liegen im Speicher je Prozess | Node ist das lokale Entwicklungs-Backend. |
 | Federation-Rückwärtssuche bleibt | Wird abgesichert statt entfernt. |
 | Kein eigener Federation-Server | Vorerst nicht angeboten. |
+| Betragsfelder lehnen eingefügtes `1.000` oder `1,250` ab | Ein Trenner mit drei Ziffern danach heißt je nach Quelle tausend oder eins, und Feld wie Bestätigung zeigen in beiden Fällen dasselbe. Getippte Beträge sind eindeutig, weil SKM die Tausendertrenner selbst setzt (`utils/amountInput.js`). |
 
 ## Akzeptierte Restrisiken
 

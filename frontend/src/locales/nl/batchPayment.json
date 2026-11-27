@@ -6,7 +6,6 @@
   "edit": {
     "hint": "De lijst wordt in deze browser opgeslagen zonder Secret Key en wordt opnieuw geladen wanneer de browser de volgende keer wordt geopend. Elke regel wordt een afzonderlijke transactie, omdat Stellar slechts één Memo per transactie toestaat.",
     "rowLabel": "Betaling {{n}}",
-    "decimalPointHint": "Punten en komma's worden als decimaalteken gebruikt, wat resulteert in {{value}}. Gebruik een apostrof voor duizendtallen (1'000) of schrijf het getal zonder scheidingsteken.",
     "secretWarning": "Er zit iets in deze betaling dat lijkt op een Secret Key. Een Secret Key zou in dit formulier nooit mogen voorkomen. De waarde wordt niet opgeslagen en verdwijnt zodra de pagina opnieuw wordt geladen."
   },
   "fields": {

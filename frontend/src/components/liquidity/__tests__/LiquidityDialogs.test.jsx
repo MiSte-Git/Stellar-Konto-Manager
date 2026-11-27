@@ -243,7 +243,7 @@ describe('DepositDialog', () => {
     await enterDeposit('10');
     expect(dialog).toHaveTextContent(/Pool Shares danach3,0 /);
     expect(dialog).toHaveTextContent(/Anteil am Pool danach.*0,99 %/);
-    fireEvent.change(screen.getByLabelText(/^Betrag XLM/), { target: { value: 'x' } });
+    fireEvent.change(screen.getByLabelText(/^Betrag XLM/), { target: { value: '' } });
     expect(dialog).not.toHaveTextContent('Pool Shares danach');
   });
 

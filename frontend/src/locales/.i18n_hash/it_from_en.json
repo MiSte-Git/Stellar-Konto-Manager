@@ -5370,7 +5370,6 @@
   "batchPayment.network": "64a90bd6a59143e3a5a4c7c62dccf8e7f988764869bf302cdf88f6a82b2679f6",
   "batchPayment.edit.hint": "7d7d0d2fef8bc7ea91b01d47ad52051633cb1d80bda66860d30d0ad8e2e95bcc",
   "batchPayment.edit.rowLabel": "2c24c07969e0a0a39d1eeb61ffb89215a3c194ec9686931276752dda09d54307",
-  "batchPayment.edit.decimalPointHint": "04f12f3ff0acfbf44c1d071aaab34814f8e68a6f91cded99a2f37e64601de771",
   "batchPayment.edit.secretWarning": "cf487b5243a0ee450c39e45c6e438fd8e750dbd9dfb320756318d5652924a243",
   "batchPayment.fields.source": "115ccf9610656d3b5afd25f3160d9b5201266fc01eb30943e15838542b36521a",
   "batchPayment.fields.dest": "51fac985e95345d90b3c8a69f5e60003cbbd47a06efdcf0270d76be85b408657",

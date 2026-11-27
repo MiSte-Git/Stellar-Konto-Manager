@@ -188,6 +188,11 @@
     "accountOrFederation": "G... oder user*domain",
     "issuer": "G... (Issuer)"
   },
+  "amountInput": {
+    "ambiguous": "Nicht eindeutig: Bei genau einem Trennzeichen mit drei Ziffern danach ist unklar, ob tausend oder eins gemeint ist. Bitte den Betrag eintippen oder mit Nachkommastellen einfügen.",
+    "tooManyDecimals": "Stellar erlaubt höchstens 7 Nachkommastellen.",
+    "invalid": "Hier sind nur Ziffern und ein Dezimalzeichen möglich."
+  },
   "close": "Schließen",
   "networkLabel": "Netzwerk",
   "loading": "Laden…",

@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import { formatAssetLabel, assetFromOfferSide, formatAssetLabelWithIssuer } from './assetSearchUtils.js';
+import AmountInput from '../AmountInput.jsx';
 import HelpLabel from './HelpLabel.jsx';
 import RatePair from './RatePair.jsx';
 import { ratesFromOffer } from './rateFormat.js';
@@ -71,22 +72,20 @@ export default function LimitOrdersSection({
           <span className="mb-1 block font-semibold">
             <HelpLabel label={t('trading:assetSearch.limitOffer.amount', { asset: limitOfferSellingLabel })} helpKey="trading:assetSearch.help.limitOfferAmount" />
           </span>
-          <input
+          <AmountInput
             value={limitOfferAmount}
-            onChange={(event) => onAmountChange(event.target.value)}
+            onChange={onAmountChange}
             className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
-            inputMode="decimal"
           />
         </label>
         <label className="text-xs">
           <span className="mb-1 block font-semibold">
             <HelpLabel label={t('trading:assetSearch.limitOffer.price', { selling: limitOfferSellingLabel, buying: limitOfferBuyingLabel })} helpKey="trading:assetSearch.help.limitOfferPrice" />
           </span>
-          <input
+          <AmountInput
             value={limitOfferPrice}
-            onChange={(event) => onPriceChange(event.target.value)}
+            onChange={onPriceChange}
             className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
-            inputMode="decimal"
           />
           {typedPrice > 0 && (
             <RatePair base={limitOfferSellingLabel} quote={limitOfferBuyingLabel} rate={typedPrice} locale={rateLocale} className="mt-1 font-mono text-gray-600 dark:text-blue-100" testId="limit-offer-rate" />

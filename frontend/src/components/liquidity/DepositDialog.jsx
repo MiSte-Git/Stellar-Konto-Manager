@@ -27,6 +27,7 @@ import useLiquidityAction from './hooks/useLiquidityAction.js';
 import { assertSignerWeight, describeLiquidityError, loadFreshState, loadIssuerFlags, previewAccount } from './liquiditySubmit.js';
 import { formatAmountWithUnit, formatPrice, formatPriceDecimal, formatSharePercentSig, formatSlippage, parseAmountInput } from './formatPoolAmount.js';
 import { depositSharePreview, ownPoolShares } from './sharePreview.js';
+import AmountInput from '../AmountInput.jsx';
 import RatePair from '../trading/RatePair.jsx';
 import { parseSlippagePercent } from './dialogInputs.js';
 import LiquidityDialogShell, { BTN_PRIMARY, BTN_SECONDARY, FactList, INPUT, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN, OperationsPreview } from './LiquidityDialogShell.jsx';
@@ -288,7 +289,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
         </fieldset>
         <label className="block text-xs">
           <span className="mb-1 block font-semibold">{t('liquidity:deposit.amount', { asset: labelOf(inputAsset) })}</span>
-          <input value={amountInput} onChange={(e) => editInput(setAmountInput)(e.target.value)} className={INPUT} inputMode="decimal" />
+          <AmountInput value={amountInput} onChange={editInput(setAmountInput)} className={INPUT} />
         </label>
         {amountInput && amount === null && <div className={NOTE_ERROR}>{t('liquidity:dialog.invalidAmount')}</div>}
         <SlippageField value={slippageInput} onChange={editInput(setSlippageInput)} valid={slippage.valid} />

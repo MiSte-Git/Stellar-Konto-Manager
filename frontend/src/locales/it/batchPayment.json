@@ -6,7 +6,6 @@
   "edit": {
     "hint": "L'elenco viene salvato in questo browser senza Secret Key e ricaricato alla successiva apertura del browser. Ogni riga diventa una transazione separata perché Stellar consente un solo Memo per transazione.",
     "rowLabel": "Pagamento {{n}}",
-    "decimalPointHint": "I punti e le virgole fungono da separatori decimali, il che genera l'errore {{value}}. Utilizza l'apostrofo per separare le migliaia (1'000) oppure scrivi il numero senza alcun separatore.",
     "secretWarning": "In questo pagamento c'è qualcosa che sembra un Secret Key. Un Secret Key non dovrebbe mai comparire in questa forma. Il valore non viene salvato e scompare dopo il ricaricamento della pagina."
   },
   "fields": {

@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import { formatDetailedAssetPath } from './assetSearchUtils.js';
+import AmountInput from '../AmountInput.jsx';
 import HelpLabel from './HelpLabel.jsx';
 
 /**
@@ -55,12 +56,10 @@ export default function TrustlineSection({
       <label className="block text-xs font-semibold" htmlFor="trustline-limit-input">
         <HelpLabel label={t('trading:assetSearch.trustlineConfirm.limit')} helpKey="trading:assetSearch.help.trustlineLimit" />
       </label>
-      <input
+      <AmountInput
         id="trustline-limit-input"
-        type="text"
-        inputMode="decimal"
         value={trustlineLimit}
-        onChange={(event) => onLimitChange(event.target.value)}
+        onChange={onLimitChange}
         className="mt-1 w-full max-w-xs rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
       />
       <p className="mt-2 text-xs text-gray-700 dark:text-blue-100">
@@ -108,11 +107,9 @@ export default function TrustlineSection({
         <div className="grid gap-3 sm:grid-cols-3">
           <label className="block text-xs">
             <span className="mb-1 block font-semibold">{t('trading:assetSearch.swapPreview.sendAmount', { asset: 'XLM' })}</span>
-            <input
-              type="text"
-              inputMode="decimal"
+            <AmountInput
               value={swapAmount}
-              onChange={(event) => onSwapAmountChange(event.target.value)}
+              onChange={onSwapAmountChange}
               className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
             />
           </label>

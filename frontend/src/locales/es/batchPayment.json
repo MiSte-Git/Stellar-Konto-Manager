@@ -6,7 +6,6 @@
   "edit": {
     "hint": "La lista se guarda en este navegador sin Secret Key y se vuelve a cargar la próxima vez que se abra el navegador. Cada línea se convierte en una transacción independiente, ya que Stellar solo permite un Memo por transacción.",
     "rowLabel": "Pago {{n}}",
-    "decimalPointHint": "Los puntos y las comas se utilizan como separadores decimales, lo que da como resultado {{value}}. Utiliza un apóstrofo para los miles (1'000) o escribe el número sin separador.",
     "secretWarning": "Hay algo en este pago que parece un Secret Key. Un Secret Key nunca debería aparecer en este formulario. El valor no se guarda y desaparece tras recargar la página."
   },
   "fields": {

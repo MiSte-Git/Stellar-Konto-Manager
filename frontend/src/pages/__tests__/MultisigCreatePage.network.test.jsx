@@ -189,12 +189,13 @@ describe('MultisigCreatePage: Netzschalter ist der globale Netzschalter', () => 
     const { getByText, getByTestId, container } = view;
     await act(async () => { fireEvent.click(getByText(i18n.t('multisigCreate:generateKeys'))); });
     const balance = () => container.querySelector('#create-starting-balance');
-    expect(balance().value).toBe('1.5000000');
+    // Anzeige mit Dezimalkomma nach Zahlensprache (AmountInput, 27.11.)
+    expect(balance().value).toBe('1,5000000');
     // Mit Multisig steigt die noetige Reserve (Basisreserve 0.5 x (2 + Signer) + 0.5)
     await act(async () => { fireEvent.click(getByTestId('create-mode-multisig')); });
-    await waitFor(() => expect(balance().value).toBe('2.0000000'));
+    await waitFor(() => expect(balance().value).toBe('2,0000000'));
     await act(async () => { fireEvent.click(getByTestId('create-mode-account')); });
-    await waitFor(() => expect(balance().value).toBe('1.5000000'));
+    await waitFor(() => expect(balance().value).toBe('1,5000000'));
     // Eigene Eingabe bleibt beim Moduswechsel erhalten
     await act(async () => { fireEvent.change(balance(), { target: { value: '7' } }); });
     await act(async () => { fireEvent.click(getByTestId('create-mode-multisig')); });

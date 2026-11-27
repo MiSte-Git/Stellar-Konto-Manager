@@ -2,6 +2,7 @@ import React, { useMemo, useState, useEffect, useRef } from 'react';
 import { friendbotUrlFor, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { assertFlowNetwork, useGlobalNetwork } from '../utils/globalNetwork.js';
 import { useTranslation } from 'react-i18next';
+import AmountInput from '../components/AmountInput.jsx';
 import SecretKeyModal from '../components/SecretKeyModal.jsx';
 import MultiSigHelpDialog from '../components/multisig/MultiSigHelpDialog.jsx';
 import MultisigConfigForm from '../components/multisig/MultisigConfigForm.jsx';
@@ -1215,14 +1216,11 @@ export default function MultisigCreatePage() {
               <div className="mt-2 grid gap-2 sm:grid-cols-2">
                 <div>
                   <label className="block text-sm font-semibold mb-1" htmlFor="create-starting-balance">{t('multisigCreate:startingBalance')}</label>
-                  <input
+                  <AmountInput
                     id="create-starting-balance"
                     data-testid="create-starting-balance"
-                    type="number"
-                    step="0.0000001"
-                    min="0"
                     value={startingBalance}
-                    onChange={(e) => { startingBalanceEditedRef.current = true; setStartingBalance(e.target.value); }}
+                    onChange={(raw) => { startingBalanceEditedRef.current = true; setStartingBalance(raw); }}
                     disabled={locked}
                     className="w-full border rounded-sm px-2 py-1"
                   />

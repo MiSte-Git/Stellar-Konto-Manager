@@ -6,7 +6,6 @@
   "edit": {
     "hint": "Die Liste wird ohne Secret Key in diesem Browser gespeichert und beim nächsten Öffnen wieder geladen. Jede Zeile wird eine eigene Transaktion, weil Stellar nur ein Memo pro Transaktion erlaubt.",
     "rowLabel": "Zahlung {{n}}",
-    "decimalPointHint": "Punkt und Komma sind Dezimaltrennzeichen, das ergibt {{value}}. Für Tausender ein Apostroph verwenden (1'000) oder ohne Trennzeichen schreiben.",
     "secretWarning": "In dieser Zahlung steht etwas, das wie ein Secret Key aussieht. Ein Secret Key gehört nie in dieses Formular. Der Wert wird nicht gespeichert und ist nach dem Neuladen weg."
   },
   "fields": {

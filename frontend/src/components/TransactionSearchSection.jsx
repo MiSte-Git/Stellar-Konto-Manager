@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import AmountInput from './AmountInput.jsx';
 import { formatAmount, numberLocale } from '../utils/amountFormat.js';
 import { formatLocalDateTime } from '../utils/datetime';
 import { memoLooksLikeUrl, sanitizeMemo } from '../utils/stellar/activity.js';
@@ -187,7 +188,7 @@ export default function TransactionSearchSection({ rows, incomplete, memoIncompl
   const shown = sorted.slice(0, MAX_SHOWN);
   const amountLabel = amount
     ? t('xlmByMemo:search.chips.amount', {
-      from: amount.min || '…', to: amount.max || '…',
+      from: amount.min ? amountText(amount.min) : '…', to: amount.max ? amountText(amount.max) : '…',
       asset: amount.asset === 'custom' ? amount.code : 'XLM',
     })
     : '';
@@ -274,12 +275,12 @@ export default function TransactionSearchSection({ rows, incomplete, memoIncompl
           ) : (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <input className={`${inputCls} w-28`} inputMode="decimal" autoFocus aria-label={t('xlmByMemo:search.editor.from')} placeholder={t('xlmByMemo:search.editor.from')}
-                  value={amountDraft.min} onChange={(e) => setAmountDraft((d) => ({ ...d, min: e.target.value }))}
+                <AmountInput className={`${inputCls} w-28`} autoFocus aria-label={t('xlmByMemo:search.editor.from')} placeholder={t('xlmByMemo:search.editor.from')}
+                  value={amountDraft.min} onChange={(raw) => setAmountDraft((d) => ({ ...d, min: raw }))}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitAmount(); } }} />
                 <span aria-hidden="true">–</span>
-                <input className={`${inputCls} w-28`} inputMode="decimal" aria-label={t('xlmByMemo:search.editor.to')} placeholder={t('xlmByMemo:search.editor.to')}
-                  value={amountDraft.max} onChange={(e) => setAmountDraft((d) => ({ ...d, max: e.target.value }))}
+                <AmountInput className={`${inputCls} w-28`} aria-label={t('xlmByMemo:search.editor.to')} placeholder={t('xlmByMemo:search.editor.to')}
+                  value={amountDraft.max} onChange={(raw) => setAmountDraft((d) => ({ ...d, max: raw }))}
                   onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commitAmount(); } }} />
                 <Seg
                   value={amountDraft.asset}

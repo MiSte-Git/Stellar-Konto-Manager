@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState, useRef, useCallback } from 'react';
 import { getNetworkConfig, isNetworkEnabled, normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
+import AmountInput from '../components/AmountInput.jsx';
 import { amountFormatter, numberLocale } from '../utils/amountFormat.js';
 import DialogShell, { DialogCloseButton } from '../components/ui/DialogShell.jsx';
 import { btnClass } from '../components/ui/buttonStyles.js';
@@ -88,9 +89,13 @@ function HistoryInput({
   className = '',
   inputProps = {},
   rightAdornment = null,
+  // amount: Betragsfeld mit Tausendertrennern (AmountInput), onChange bekommt dann den rohen Wert.
+  amount = false,
+  formatSuggestion = (s) => s,
 }) {
   const { t } = useTranslation(['common']);
   const [open, setOpen] = useState(false);
+  const [amountError, setAmountError] = useState('');
   const wrapperRef = useRef(null);
 
   const filteredSuggestions = useMemo(() => {
@@ -127,7 +132,25 @@ function HistoryInput({
   const showDropdown = open && (filteredSuggestions.length > 0 || canClearSuggestions);
 
   return (
+    <div>
     <div className="relative" ref={wrapperRef}>
+      {amount ? (
+        <AmountInput
+          className={className}
+          value={value}
+          showHint={false}
+          onErrorChange={setAmountError}
+          onFocus={(event) => { onFocus?.(event); setOpen(true); }}
+          onBlur={(event) => {
+            onBlur?.(event);
+            window.setTimeout(() => {
+              if (wrapperRef.current && !wrapperRef.current.contains(document.activeElement)) setOpen(false);
+            }, 0);
+          }}
+          onChange={(raw) => { onChange?.(raw); setOpen(true); }}
+          {...inputProps}
+        />
+      ) : (
       <input
         className={className}
         value={value}
@@ -150,6 +173,7 @@ function HistoryInput({
         autoComplete="off"
         {...inputProps}
       />
+      )}
       {rightAdornment}
       {showDropdown && (
         <div className="absolute z-20 mt-1 w-full max-h-48 overflow-y-auto rounded-sm border bg-white dark:bg-gray-900 shadow-lg">
@@ -172,7 +196,7 @@ function HistoryInput({
                   setOpen(false);
                 }}
               >
-                <span className="break-all">{suggestion}</span>
+                <span className="break-all">{formatSuggestion(suggestion)}</span>
               </button>
               {typeof onRemoveSuggestion === 'function' && (
                 <button
@@ -206,6 +230,10 @@ function HistoryInput({
           )}
         </div>
       )}
+    </div>
+    {amount && amountError && (
+      <span role="status" className="mt-1 block text-xs text-red-700 dark:text-red-300" data-testid="amount-input-error">{t(`common:amountInput.${amountError}`)}</span>
+    )}
     </div>
   );
 }
@@ -292,7 +320,6 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   });
   const [dest, setDest] = useState(restoredDraft ? restoredDraft.dest : (initial?.recipient || ''));
   const [amount, setAmount] = useState(restoredDraft?.amount ?? '');
-  const [amountFocused, setAmountFocused] = useState(false);
   const [assetKey, setAssetKey] = useState(restoredDraft?.assetKey ?? 'XLM'); // 'XLM' or 'CODE:ISSUER'
   const [memoType, setMemoType] = useState(restoredDraft?.memoType ?? 'text'); // 'none' | 'text' | 'id' | 'hash' | 'return'
   const [memoVal, setMemoVal] = useState(restoredDraft?.memoVal ?? '');
@@ -2508,12 +2535,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           <div className="flex flex-col min-w-0">
           <label className="text-sm">{t('common:payment.send.amount')}</label>
           <HistoryInput
-            value={amountFocused ? amount : (amount ? amountFmt.format(Number(amount) || 0) : '')}
+            amount
+            value={amount}
+            formatSuggestion={(s) => amountFmt.format(s)}
             suggestions={historyAmounts}
             className="border rounded-sm pr-9 px-2 py-1 text-base md:text-sm w-full appearance-none [-moz-appearance:textfield]"
-            inputProps={{ type: 'text', inputMode: 'decimal' }}
-            onFocus={() => setAmountFocused(true)}
-            onBlur={() => { setAmountFocused(false); pushHistory(PAYMENT_AMOUNT_HISTORY_KEY, amount, setHistoryAmounts); }}
+            inputProps={{ 'aria-label': t('common:payment.send.amount') }}
+            onBlur={() => { pushHistory(PAYMENT_AMOUNT_HISTORY_KEY, amount, setHistoryAmounts); }}
             onSelect={(next) => {
               clearSuccess();
               setAmount(String(next || ''));
@@ -2521,18 +2549,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             }}
             onRemoveSuggestion={(next) => removeFromHistory(PAYMENT_AMOUNT_HISTORY_KEY, next, setHistoryAmounts)}
             onClearSuggestions={() => clearHistory(PAYMENT_AMOUNT_HISTORY_KEY, setHistoryAmounts)}
-            onChange={(e) => {
+            // Tausendertrenner live, roher Wert mit Punkt (AmountInput, 27.11.)
+            onChange={(raw) => {
               clearSuccess();
-              let s = e.target.value || '';
-              s = s.replace(/,/g, '.');
-              s = s.replace(/[^0-9.]/g, '');
-              const i = s.indexOf('.');
-              if (i !== -1) {
-                s = s.slice(0, i + 1) + s.slice(i + 1).replace(/\./g, '');
-                const decimals = s.length - i - 1;
-                if (decimals > 7) s = s.slice(0, i + 1 + 7);
-              }
-              setAmount(s);
+              setAmount(raw);
             }}
             rightAdornment={amount ? (
               <ClearInputButton onClick={()=>{ clearSuccess(); setAmount(''); }} />
@@ -2656,7 +2676,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           <div className="flex items-start justify-between gap-2">
             <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.amount')}:</span>
             <span className="text-right">
-              {amountFmt.format(Number(amount))} {(assetKey==='XLM'?'XLM':assetKey.split(':')[0])}
+              {amountFmt.format(amount)} {(assetKey==='XLM'?'XLM':assetKey.split(':')[0])}
               {preflight.activationRequired && assetKey==='XLM' && preflight.willBump && !preflight.loading && !preflight.err && (
                 <span className="ml-2 text-amber-600 dark:text-amber-400">→ {amountFmt.format(preflight.adjusted)} XLM</span>
               )}

@@ -6,7 +6,6 @@
   "edit": {
     "hint": "Popis se sprema u ovom pregledniku bez Secret Key i ponovno se učitava sljedeći put kad se preglednik otvori. Svaki redak postaje zasebna transakcija jer Stellar dopušta samo jedan Memo po transakciji.",
     "rowLabel": "Plaćanje {{n}}",
-    "decimalPointHint": "Tojke i zarezi su razdjelnici decimalnog broja, što rezultira {{value}}. Koristite apostrof za tisuće (1'000) ili napišite broj bez razdjelnika.",
     "secretWarning": "U ovoj uplati nešto izgleda kao Secret Key. Secret Key se nikada ne bi smio pojaviti u ovom obliku. Vrijednost se ne sprema i nestaje nakon ponovnog učitavanja stranice."
   },
   "fields": {

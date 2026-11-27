@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import { shortenKey, formatAssetPath, formatReserveAsset } from './assetSearchUtils.js';
 import { factValue } from './assetFactsUtils.js';
+import AmountInput from '../AmountInput.jsx';
 import HelpLabel from './HelpLabel.jsx';
 import RatePair from './RatePair.jsx';
 import { ratesFromOffer } from './rateFormat.js';
@@ -125,11 +126,10 @@ export default function SwapSection({
           <span className="mb-1 block font-semibold">
             {t('trading:assetSearch.swapPreview.sendAmount', { asset: swapSourceLabel })}
           </span>
-          <input
+          <AmountInput
             value={swapAmount}
-            onChange={(event) => onAmountChange(event.target.value)}
+            onChange={onAmountChange}
             className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
-            inputMode="decimal"
           />
         </label>
         <label className="text-xs">

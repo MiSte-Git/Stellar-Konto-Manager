@@ -195,6 +195,24 @@ describe('Eingabe-Historie ohne Secret Key (F-4)', () => {
   });
 });
 
+describe('Betragsfeld mit Tausendertrennern (27.11.)', () => {
+  it('zeigt Trenner, speichert roh, Verlauf zeigt formatiert; mehrdeutiges Einfuegen aendert nichts', async () => {
+    const AMOUNT_HISTORY_KEY = 'stm.hist.amounts';
+    window.localStorage.removeItem(AMOUNT_HISTORY_KEY);
+    renderPage();
+    fireEvent.change(amountInput(), { target: { value: '12.345,5' } });
+    expect(amountInput().value).toBe('12.345,5');
+    fireEvent.blur(amountInput());
+    expect(JSON.parse(window.localStorage.getItem(AMOUNT_HISTORY_KEY) || '[]')).toEqual(['12345.5']);
+    fireEvent.change(amountInput(), { target: { value: '1.000' } });
+    expect(amountInput().value).toBe('12.345,5');
+    expect(screen.getByTestId('amount-input-error')).toHaveTextContent('Nicht eindeutig');
+    fireEvent.change(amountInput(), { target: { value: '' } });
+    fireEvent.focus(amountInput());
+    await waitFor(() => expect(Array.from(document.querySelectorAll('div.absolute button')).map((b) => b.textContent)).toContain('12.345,5'));
+  });
+});
+
 describe('federation memo autofill on recipient change (K1)', () => {
   it('autofills the memo from a federation lookup when the field is empty', async () => {
     renderPage();

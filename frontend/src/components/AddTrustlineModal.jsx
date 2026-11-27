@@ -1,5 +1,6 @@
 import React, { useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import AmountInput from './AmountInput.jsx';
 import DialogShell from './ui/DialogShell.jsx';
 import { btnClass } from './ui/buttonStyles.js';
 
@@ -85,12 +86,9 @@ function AddTrustlineModal({ onSubmit, onCancel, initialCode = '', initialIssuer
           </div>
           <div>
             <label className="block text-sm font-semibold mb-1">{t('trustline:add.limitLabel')}</label>
-            <input
-              type="number"
-              min="0"
-              step="0.0000001"
+            <AmountInput
               value={limit}
-              onChange={(e) => setLimit(e.target.value)}
+              onChange={setLimit}
               placeholder={t('trustline:add.limitPlaceholder')}
               className="w-full border rounded-sm px-2 py-1"
             />

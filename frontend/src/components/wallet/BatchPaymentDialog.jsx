@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import AmountInput from '../AmountInput.jsx';
 import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import DialogShell from '../ui/DialogShell.jsx';
 import { StrKey } from '@stellar/stellar-sdk';
@@ -22,7 +23,7 @@ import { useTrustedWallets } from '../../utils/useTrustedWallets.js';
 import { useSettings } from '../../utils/useSettings';
 import { createWalletInfoMap, findWalletInfo } from '../../utils/walletInfo.js';
 import {
-  MAX_ROWS, MEMO_TYPES, createEmptyRow, isStorageWritable, loadBatchRows, looksLikeThousandsSeparator,
+  MAX_ROWS, MEMO_TYPES, createEmptyRow, isStorageWritable, loadBatchRows,
   listSentEntryKeys, normalizeAmount, pruneSentLog, readSentEntry, readSentEntryByKey, recentSendOf, saveBatchRows,
   sentEntryKey, writeSentEntry, writeSentEntryByKey,
 } from '../../utils/batchPayment/batchPaymentStore.js';
@@ -1227,13 +1228,9 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                     </div>
                     <div className="md:col-span-3">
                       <label className="block text-xs mb-0.5">{t('batchPayment:fields.amount')}</label>
-                      <input className={inputCls} inputMode="decimal" value={row.amount} disabled={locked} aria-label={t('batchPayment:fields.amount')}
-                        onChange={(e) => updateRow(row.id, { amount: e.target.value })} />
-                      {looksLikeThousandsSeparator(row.amount) && (
-                        <div className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
-                          {t('batchPayment:edit.decimalPointHint', { value: normalizeAmount(row.amount) || row.amount })}
-                        </div>
-                      )}
+                      {/* Tausendertrenner live, roher Wert; Mehrdeutiges wie 1.000 lehnt AmountInput ab (27.11.) */}
+                      <AmountInput className={inputCls} value={row.amount} disabled={locked} aria-label={t('batchPayment:fields.amount')}
+                        onChange={(raw) => updateRow(row.id, { amount: raw })} />
                     </div>
                     <div className="md:col-span-2">
                       <label className="block text-xs mb-0.5">{t('batchPayment:fields.memoType')}</label>

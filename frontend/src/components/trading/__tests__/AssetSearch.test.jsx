@@ -306,7 +306,7 @@ describe('AssetSearch - Kurs in beide Richtungen (26.11.)', () => {
     expect(await within(swapSection).findByText('12.345.678,1234567 FOO')).toBeInTheDocument();
   });
 
-  it('Limit-Order: eingegebener Preis zusaetzlich umgekehrt, ungueltiger Preis zeigt nichts', async () => {
+  it('Limit-Order: eingegebener Preis zusaetzlich umgekehrt, Preis 0 zeigt nichts', async () => {
     renderPage();
     await searchAndSelectAsset();
     const limitSection = screen.getByText('Limit-Orders').closest('section');
@@ -318,8 +318,10 @@ describe('AssetSearch - Kurs in beide Richtungen (26.11.)', () => {
     fireEvent.click(within(limitSection).getByRole('button', { name: 'Limit-Order platzieren' }));
     expect(lines(await screen.findByTestId('confirm-offer-rate'))).toEqual(['1 FOO = 0,75 XLM', '1 XLM = 1,3333333 FOO']);
     fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    // Buchstaben lehnt das Betragsfeld ab (27.11.): Preis bleibt, Hinweis erscheint
     fireEvent.change(priceInput, { target: { value: 'abc' } });
-    expect(within(limitSection).queryByTestId('limit-offer-rate')).toBeNull();
+    expect(within(limitSection).getByTestId('amount-input-error')).toBeInTheDocument();
+    expect(lines(within(limitSection).getByTestId('limit-offer-rate'))).toEqual(['1 FOO = 0,75 XLM', '1 XLM = 1,3333333 FOO']);
     fireEvent.change(priceInput, { target: { value: '0' } });
     expect(within(limitSection).queryByTestId('limit-offer-rate')).toBeNull();
   });
