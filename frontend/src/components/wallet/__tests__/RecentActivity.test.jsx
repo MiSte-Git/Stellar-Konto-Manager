@@ -6,11 +6,11 @@ import i18n from '../../../i18n.js';
 const call = vi.fn();
 const opsCall = vi.fn(async () => ({ records: [] }));
 const effectsCall = vi.fn(async () => ({ records: [] }));
-vi.mock('../../../utils/stellar/stellarUtils.js', () => {
+vi.mock('../../../utils/stellar/stellarUtils.js', async () => {
   const chain = { forAccount: () => chain, order: () => chain, limit: () => chain, join: () => chain, call: (...a) => call(...a) };
   const ops = { forAccount: () => ops, order: () => ops, limit: () => ops, join: () => ops, call: (...a) => opsCall(...a) };
   const fx = { forOperation: () => fx, limit: () => fx, call: (...a) => effectsCall(...a) };
-  return { getHorizonServer: () => ({ payments: () => chain, operations: () => ops, effects: () => fx }) };
+  return (await import('../../../test/horizonMock.js')).withNetworkServer({ getHorizonServer: () => ({ payments: () => chain, operations: () => ops, effects: () => fx }) });
 });
 
 const settings = { explorers: [], defaultExplorerKey: '' };

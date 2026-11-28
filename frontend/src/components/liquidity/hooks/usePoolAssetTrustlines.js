@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { horizonUrlFor } from '../../../config/networks.js';
-import { getHorizonServer } from '../../../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork } from '../../../utils/stellar/stellarUtils.js';
 import { getAssetCode, getAssetIssuer, getAssetTrustlineCountNumber } from '../../trading/assetSearchUtils.js';
 
 /**
@@ -28,7 +27,7 @@ export default function usePoolAssetTrustlines(assets, network) {
     setState(initial);
     if (!keys.length) return () => { cancelled = true; };
 
-    const server = getHorizonServer(horizonUrlFor(network));
+    const server = getHorizonServerForNetwork(network);
     keys.forEach(async ({ code, issuer }) => {
       const key = `${code}:${issuer}`;
       let next = { status: 'unavailable', count: null };

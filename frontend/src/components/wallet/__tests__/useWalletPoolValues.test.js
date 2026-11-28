@@ -15,7 +15,7 @@ const pools = Array.from({ length: 7 }, (_, i) => {
   return { id, record: { id, fee_bp: 30, total_shares: '10', reserves: [{ asset: 'native', amount: '10' }, { asset, amount: '20' }] } };
 });
 const hoisted = vi.hoisted(() => ({ call: vi.fn() }));
-vi.mock('../../../utils/stellar/stellarUtils.js', () => ({
+vi.mock('../../../utils/stellar/stellarUtils.js', async () => (await import('../../../test/horizonMock.js')).withNetworkServer({
   getHorizonServer: () => ({ liquidityPools: () => ({ liquidityPoolId: (id) => ({ call: () => hoisted.call(id) }) }) }),
 }));
 

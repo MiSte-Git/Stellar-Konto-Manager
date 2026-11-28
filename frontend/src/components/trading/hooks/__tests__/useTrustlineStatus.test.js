@@ -4,7 +4,7 @@ import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 
 const loadTrustlines = vi.fn();
-vi.mock('../../../../utils/stellar/stellarUtils.js', () => ({
+vi.mock('../../../../utils/stellar/stellarUtils.js', async () => (await import('../../../../test/horizonMock.js')).withNetworkServer({
   getHorizonServer: () => ({}),
   loadTrustlines: (...args) => loadTrustlines(...args),
 }));

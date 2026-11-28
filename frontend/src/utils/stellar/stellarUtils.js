@@ -23,7 +23,6 @@ import {
 import { joinedMemo } from './joinedTransaction.js';
 
 // 🌐 Horizon-Serverinstanz für das aktuelle Netzwerk (DEV: Proxy verwenden)
-const HORIZON_URL = import.meta.env.VITE_HORIZON_URL;
 
 // Simple retry helper for Horizon 429 rate limits
 function sleep(ms) { return new Promise((res) => setTimeout(res, ms)); }
@@ -120,30 +119,16 @@ function devHorizonOverride() {
   }
 }
 
+// Ohne URL gilt das gespeicherte Netz (SKM_NETWORK). Eine uebergebene URL gilt immer wie uebergeben
+// (Netz-Konsistenz Teil 3, 28.11.): Frueher galt auch die Mainnet-URL als "Default", wenn sie gleich
+// VITE_HORIZON_URL war, und wurde still auf das gespeicherte Netz umgebogen.
 function resolveHorizonUrl(url) {
-  // Global/Dev-Override: Hauptschalter über LocalStorage (SKM_NETWORK) oder explizite URL (SKM_HORIZON_URL, nur Dev)
-  let base = url || HORIZON_URL || NETWORKS.PUBLIC.horizonUrl;
-  try {
-    const lsUrl = devHorizonOverride();
-    const lsNet = window?.localStorage?.getItem('SKM_NETWORK'); // 'PUBLIC' | 'TESTNET'
-
-    // Treat calls that pass the default (or nothing) as "not explicit" → network selection wins
-    const isDefault = (url == null) || String(url) === String(HORIZON_URL);
-
-    if (isDefault) {
-      // Network is the source of truth on startup
-      base = horizonUrlFor(readStoredNetworkId());
-      // Ignore SKM_HORIZON_URL when using the default path to avoid stale overrides across reloads
-    } else if (!url && lsUrl) {
-      // Only consider custom override when caller did not pass any url AND we are not in default-path check
-      base = lsUrl;
-    }
-
-    if (typeof window !== 'undefined') {
-      try { console.debug('[SKM] resolveHorizonUrl →', base, '(net=', lsNet || 'PUBLIC', ')'); } catch { /* noop */ }
-    }
-  } catch { /* noop */ }
-
+  // Leere URL: im Dev-Modus die eigene Horizon-URL (SKM_HORIZON_URL), wie bisher.
+  if (url === '') {
+    const custom = devHorizonOverride();
+    if (custom) return finalizeHorizonUrl(custom);
+  }
+  const base = url == null || url === '' ? horizonUrlFor(readStoredNetworkId()) : url;
   return finalizeHorizonUrl(base);
 }
 
@@ -166,7 +151,6 @@ function finalizeHorizonUrl(base) {
 function allowHttpFor(resolvedUrl) {
   return typeof resolvedUrl === 'string' && resolvedUrl.startsWith('http://');
 }
-const RESOLVED_URL = resolveHorizonUrl(HORIZON_URL);
 // Hinweis: Für konsistenten Umgang wird eine neue Instanz via getHorizonServer() erzeugt.
 
 /**
@@ -174,16 +158,14 @@ const RESOLVED_URL = resolveHorizonUrl(HORIZON_URL);
  * @param {string} url - Optionale URL, sonst Standard aus Umgebungsvariable
  * @returns {Server} - Horizon-Serverinstanz
  */
-export function getHorizonServer(url = HORIZON_URL) {
+export function getHorizonServer(url) {
   const resolved = resolveHorizonUrl(url);
   return new Horizon.Server(resolved, { allowHttp: allowHttpFor(resolved) });
 }
 
 /**
- * Horizon-Instanz fuer genau dieses Netz. Anders als getHorizonServer(url) liest sie
- * SKM_NETWORK nicht: Die Mainnet-URL ist zugleich VITE_HORIZON_URL und gilt dort als
- * "Default", dann gewinnt das gespeicherte Netz. Fuer Ablaeufe, bei denen Konto,
- * Sequence und Passphrase sicher aus demselben Netz stammen muessen.
+ * Horizon-Instanz fuer genau dieses Netz, unabhaengig von SKM_NETWORK. Fuer alle Ablaeufe mit
+ * bekanntem Netz, besonders wenn Konto, Sequence und Passphrase aus demselben Netz stammen muessen.
  * @param {string} network - Netz-ID (PUBLIC, TESTNET, ...)
  * @returns {Server}
  */
@@ -527,7 +509,7 @@ export async function handleSourceSubmit(sourceInput, t, networkOverride /* 'PUB
 
   try {
     const server = normalizeNetworkId(networkOverride)
-      ? getHorizonServer(horizonUrlFor(networkOverride))
+      ? getHorizonServerForNetwork(networkOverride)
       : undefined;
 
     if (!includeTrustlines) {

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { horizonUrlFor } from '../../../config/networks.js';
-import { getHorizonServer } from '../../../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork } from '../../../utils/stellar/stellarUtils.js';
 
 /**
  * Limit-order (manageSellOffer) state: direction/amount/price form fields,
@@ -39,7 +38,7 @@ export default function useLimitOffers({ selectedAsset, accountId, network }) {
     const loadOffers = async () => {
       setLimitOfferStatus((current) => ({ ...current, loading: true, error: '' }));
       try {
-        const server = getHorizonServer(horizonUrlFor(network));
+        const server = getHorizonServerForNetwork(network);
         // Neueste zuerst und bis 200: Ohne order('desc') liefert Horizon aufsteigend, bei mehr als 30
         // offenen Offers fehlte das gerade platzierte.
         const response = await server.offers().forAccount(accountId).order('desc').limit(200).call();

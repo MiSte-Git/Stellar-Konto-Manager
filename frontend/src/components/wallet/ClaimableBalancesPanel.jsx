@@ -1,5 +1,5 @@
 import React from 'react';
-import { getNetworkConfig, horizonUrlFor, passphraseFor } from '../../config/networks.js';
+import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { useTranslation } from 'react-i18next';
 
 import SecretKeyModal from '../SecretKeyModal.jsx';
@@ -9,7 +9,7 @@ import { createMultisigJobFromXdr } from '../../utils/multisigApi.js';
 import { assetLabel } from '../../utils/stellar/batchConvert.js';
 import { needsMultipleSignatures } from '../../utils/stellar/isMultisigAccount.js';
 import { useSettings } from '../../utils/useSettings.js';
-import { getHorizonServer, getHorizonServerForNetwork } from '../../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork } from '../../utils/stellar/stellarUtils.js';
 import { assertFlowNetwork, NETWORK_CHANGED_CODE } from '../../utils/globalNetwork.js';
 import { shortenAddress } from '../../utils/stellar/walletSummary.js';
 import { isDustAmount, looksLikeNativeCode } from '../../utils/stellar/activity.js';
@@ -63,7 +63,6 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
   const amt = (v) => (fmt ? fmt(v, { min: 0, max: 7 }) : String(v ?? ''));
   const { t } = useTranslation(['wallet', 'common', 'secretKey']);
   const isTestnet = network === 'TESTNET';
-  const horizonUrl = horizonUrlFor(network);
   const networkPassphrase = passphraseFor(network);
 
   const [records, setRecords] = React.useState([]);
@@ -109,7 +108,7 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
     if (!publicKey) return undefined;
     let cancelled = false;
     setLoadError('');
-    fetchClaimableBalances(getHorizonServer(horizonUrl), publicKey)
+    fetchClaimableBalances(getHorizonServerForNetwork(network), publicKey)
       .then(({ records: recs, truncated: trunc }) => {
         if (cancelled) return;
         setRecords(recs);
@@ -122,7 +121,7 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
         setLoadError(t('wallet:claimable.loadError'));
       });
     return () => { cancelled = true; };
-  }, [publicKey, horizonUrl, reloadToken, t]);
+  }, [publicKey, network, reloadToken, t]);
 
 
   const items = React.useMemo(() => classifyClaimableBalances(records, account), [records, account]);

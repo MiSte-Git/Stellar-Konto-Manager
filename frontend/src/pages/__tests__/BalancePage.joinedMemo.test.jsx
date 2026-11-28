@@ -24,16 +24,16 @@ const records = Array.from({ length: 60 }, (_, i) => ({
   transaction_attr: i === 0 ? { memo_type: 'none' } : { memo_type: 'text', memo: `Memo-${i}` },
 }));
 
-vi.mock('../../utils/stellar/stellarUtils.js', () => {
+vi.mock('../../utils/stellar/stellarUtils.js', async () => {
   const chain = { forAccount: () => chain, order: () => chain, limit: () => chain, join: () => chain, call: async () => ({ records, next: null }) };
-  return {
+  return (await import('../../test/horizonMock.js')).withNetworkServer({
     getHorizonServer: () => ({
       loadAccount: async () => ({ balances: [] }),
       payments: () => chain,
       transactions: () => ({ transaction: () => ({ call: async () => { hoisted.txCalls += 1; return { memo: 'nachgeladen' }; } }) }),
     }),
     extractMuxedIdFromAddress: () => '',
-  };
+  });
 });
 
 vi.mock('../../utils/useSettings.js', () => ({ useSettings: () => ({ decimalsMode: 'auto', explorers: [], defaultExplorerKey: '' }) }));

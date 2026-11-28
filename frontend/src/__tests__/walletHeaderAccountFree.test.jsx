@@ -5,7 +5,7 @@ const hoisted = vi.hoisted(() => ({ submit: vi.fn() }));
 
 vi.mock('../utils/stellar/stellarUtils.js', async (importOriginal) => {
   const orig = await importOriginal();
-  return {
+  return (await import('../test/horizonMock.js')).withNetworkServer({
     ...orig,
     handleSourceSubmit: (...args) => hoisted.submit(...args),
     // Kein Live-Horizon: Das Testkonto existiert auf keinem Netz, Horizon antwortet 404. Vorher lief der
@@ -17,7 +17,7 @@ vi.mock('../utils/stellar/stellarUtils.js', async (importOriginal) => {
       server.ledgers = () => ({ order: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) });
       return server;
     },
-  };
+  });
 });
 
 const G = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';

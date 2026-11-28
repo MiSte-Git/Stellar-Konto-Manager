@@ -1,9 +1,8 @@
 import React from 'react';
-import { horizonUrlFor } from '../../config/networks.js';
 import { useTranslation } from 'react-i18next';
 
 import NavIcon from '../layout/NavIcon.jsx';
-import { getHorizonServer } from '../../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork } from '../../utils/stellar/stellarUtils.js';
 import { buildExplorerUrl } from '../../utils/stellar/accountUtils.js';
 import {
   findLookalikeCounterparties,
@@ -34,7 +33,7 @@ function useRecentPayments(publicKey, network, reloadToken) {
     }
     let cancelled = false;
     setState((prev) => ({ ...prev, loading: true, error: '' }));
-    const server = getHorizonServer(horizonUrlFor(network));
+    const server = getHorizonServerForNetwork(network);
     // Claimable Balances (Anlegen/Einloesen) kommen nicht ueber /payments, sondern separat.
     // Scheitert nur dieser Teil, bleiben die Zahlungen sichtbar.
     const claimable = loadClaimableActivity(server, publicKey, { limit: FETCH_LIMIT }).catch((err) => {

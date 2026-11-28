@@ -1,5 +1,4 @@
 import React from 'react';
-import { horizonUrlFor } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
 import { formatAmount, numberLocale } from '../utils/amountFormat.js';
 
@@ -7,7 +6,7 @@ import NavIcon from '../components/layout/NavIcon.jsx';
 import RecentActivity from '../components/wallet/RecentActivity.jsx';
 import ClaimableBalancesPanel from '../components/wallet/ClaimableBalancesPanel.jsx';
 import IdentityRoundCard from '../components/groupfund/IdentityRoundCard.jsx';
-import { getHorizonServer } from '../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork } from '../utils/stellar/stellarUtils.js';
 import { computeWalletSummary, shortenAddress } from '../utils/stellar/walletSummary.js';
 import { looksLikeNativeCode } from '../utils/stellar/activity.js';
 import { useSettings } from '../utils/useSettings.js';
@@ -53,7 +52,7 @@ function useAccountOverview(publicKey, reloadToken) {
     }
     let cancelled = false;
     setState((prev) => ({ ...prev, loading: true, error: '', notFound: false }));
-    const server = getHorizonServer(horizonUrlFor(network));
+    const server = getHorizonServerForNetwork(network);
     server
       .loadAccount(publicKey)
       .then((account) => {

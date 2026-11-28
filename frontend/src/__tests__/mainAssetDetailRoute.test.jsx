@@ -30,14 +30,14 @@ vi.mock('../pages/TradingAssetsPage.jsx', async () => {
 
 vi.mock('../utils/stellar/stellarUtils.js', async (importOriginal) => {
   const orig = await importOriginal();
-  return {
+  return (await import('../test/horizonMock.js')).withNetworkServer({
     ...orig,
     getHorizonServer: (...args) => {
       const server = orig.getHorizonServer(...args);
       server.ledgers = () => ({ order: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) });
       return server;
     },
-  };
+  });
 });
 
 vi.setConfig({ testTimeout: 45000 });

@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { horizonUrlFor } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
 import { formatAmount, numberLocale } from '../utils/amountFormat.js';
-import { getHorizonServer, extractMuxedIdFromAddress } from '../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork, extractMuxedIdFromAddress } from '../utils/stellar/stellarUtils.js';
 import { useSettings } from '../utils/useSettings.js';
 import { buildExplorerUrl } from '../utils/stellar/accountUtils.js';
 import {
@@ -55,7 +54,7 @@ const muxedId = useMemo(() => {
 }, [muxedAddress]);
  
   const server = useMemo(
-    () => getHorizonServer(horizonUrlFor(netLabel)),
+    () => getHorizonServerForNetwork(netLabel),
     [netLabel]
   );
 

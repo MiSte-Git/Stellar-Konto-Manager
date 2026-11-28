@@ -15,16 +15,16 @@ const records = [
   { id: '4', type: 'payment', from: FRIEND, to: ME, amount: '3', asset_type: 'credit_alphanum4', asset_code: 'XLM', asset_issuer: FRIEND, transaction_hash: H('d'), created_at: '2026-10-11T10:00:00Z', transaction: { memo_type: 'text', memo: 'x' } },
 ];
 
-vi.mock('../../utils/stellar/stellarUtils.js', () => {
+vi.mock('../../utils/stellar/stellarUtils.js', async () => {
   const chain = { forAccount: () => chain, order: () => chain, limit: () => chain, join: () => chain, call: async () => ({ records, next: null }) };
-  return {
+  return (await import('../../test/horizonMock.js')).withNetworkServer({
     getHorizonServer: () => ({
       loadAccount: async () => ({ balances: [] }),
       payments: () => chain,
       transactions: () => ({ transaction: () => ({ call: async () => ({ memo: '' }) }) }),
     }),
     extractMuxedIdFromAddress: () => '',
-  };
+  });
 });
 
 const settings = { decimalsMode: 'auto', explorers: [{ key: 'bad', name: 'Bad', txTemplate: 'javascript:alert({tx})' }], defaultExplorerKey: 'bad' };

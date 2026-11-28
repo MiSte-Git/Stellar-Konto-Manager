@@ -7,7 +7,7 @@ const hoisted = vi.hoisted(() => ({ existing: new Set() }));
 
 vi.mock('../utils/stellar/stellarUtils.js', async (importOriginal) => {
   const orig = await importOriginal();
-  return {
+  return (await import('../test/horizonMock.js')).withNetworkServer({
     ...orig,
     // Kein echter Horizon-Aufruf
     getHorizonServer: (...args) => {
@@ -19,7 +19,7 @@ vi.mock('../utils/stellar/stellarUtils.js', async (importOriginal) => {
       };
       return server;
     },
-  };
+  });
 });
 
 const SLOW = { timeout: 20000 };

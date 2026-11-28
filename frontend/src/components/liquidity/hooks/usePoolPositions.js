@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { horizonUrlFor } from '../../../config/networks.js';
-import { getHorizonServer } from '../../../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork } from '../../../utils/stellar/stellarUtils.js';
 import { normalizeNativePool, positionFromBalance } from '../../../utils/stellar/liquidityPools.js';
 import { isHorizonNotFound } from './poolErrors.js';
 
@@ -30,7 +29,7 @@ export default function usePoolPositions(publicKey, network) {
       return;
     }
     setState({ loading: true, error: '', positions: [] });
-    const server = getHorizonServer(horizonUrlFor(network));
+    const server = getHorizonServerForNetwork(network);
     let account;
     try {
       account = await server.accounts().accountId(publicKey).call();

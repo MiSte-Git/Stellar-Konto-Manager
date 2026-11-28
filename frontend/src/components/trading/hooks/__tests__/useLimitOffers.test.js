@@ -5,7 +5,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 
 const calls = [];
 const call = vi.fn(async () => ({ records: [{ id: '1' }] }));
-vi.mock('../../../../utils/stellar/stellarUtils.js', () => ({
+vi.mock('../../../../utils/stellar/stellarUtils.js', async () => (await import('../../../../test/horizonMock.js')).withNetworkServer({
   getHorizonServer: () => ({
     offers: () => {
       const builder = {

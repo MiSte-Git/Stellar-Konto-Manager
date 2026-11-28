@@ -15,7 +15,7 @@ const page = (records) => ({
   next: () => (hoisted.hangNext ? new Promise(() => {}) : Promise.resolve({ records: [], next: async () => ({ records: [] }) })),
 });
 
-vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => ({
+vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await import('../../test/horizonMock.js')).withNetworkServer({
   ...(await importOriginal()),
   getHorizonServer: () => ({
     loadAccount: hoisted.loadAccount,

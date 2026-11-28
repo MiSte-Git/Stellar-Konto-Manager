@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { numberLocale } from '../../utils/amountFormat.js';
-import { getNetworkConfig, horizonUrlFor, passphraseFor } from '../../config/networks.js';
-import { getHorizonServer } from '../../utils/stellar/stellarUtils.js';
+import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
+import { getHorizonServerForNetwork } from '../../utils/stellar/stellarUtils.js';
 import { resolveFeePerOp } from '../../utils/stellar/fees.js';
 import { needsMultipleSignatures } from '../../utils/stellar/isMultisigAccount.js';
 import { getRequiredThreshold } from '../../utils/getRequiredThreshold.js';
@@ -141,7 +141,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
       .filter((a) => !a.isNative() && !isOwnIssuedAsset(data.account, a) && !findAssetLine(data.account, a));
     if (!missing.length) return undefined;
     let cancelled = false;
-    loadIssuerFlags(getHorizonServer(horizonUrlFor(network)), missing)
+    loadIssuerFlags(getHorizonServerForNetwork(network), missing)
       .then((flags) => { if (!cancelled) setIssuerFlags(flags); })
       .catch(() => {});
     return () => { cancelled = true; };

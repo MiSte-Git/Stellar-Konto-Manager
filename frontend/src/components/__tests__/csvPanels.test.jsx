@@ -29,14 +29,14 @@ vi.mock('../../utils/stellar/stellarUtils', async (importOriginal) => {
     const builder = { forAccount: () => builder, order: () => builder, limit: () => builder, cursor: () => builder, call: async () => result() };
     return builder;
   };
-  return {
+  return (await import('../../test/horizonMock.js')).withNetworkServer({
     ...(await importOriginal()),
     getHorizonServer: () => ({
       ledgers: () => chain(() => ({ records: [] })),
       operations: () => chain(hoisted.operations),
       transactions: () => chain(() => ({ records: [] })),
     }),
-  };
+  });
 });
 
 vi.mock('../../utils/db/indexedDbClient', () => ({ getNewestCreatedAt: vi.fn(async () => '') }));

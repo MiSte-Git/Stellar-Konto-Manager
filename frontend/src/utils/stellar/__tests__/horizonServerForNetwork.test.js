@@ -1,8 +1,8 @@
 import { getHorizonServer, getHorizonServerForNetwork } from '../stellarUtils.js';
 import { horizonUrlFor } from '../../../config/networks.js';
 
-// Review Netzwechsel N2: getHorizonServer(Mainnet-URL) gilt als Default-Aufruf und nimmt
-// das Netz aus localStorage. getHorizonServerForNetwork haelt sich an das uebergebene Netz.
+// Review Netzwechsel N2: getHorizonServerForNetwork haelt sich an das uebergebene Netz. Seit Teil 3
+// (28.11.) gilt auch bei getHorizonServer(url) die URL wie uebergeben; nur ohne URL zaehlt SKM_NETWORK.
 const urlOf = (server) => String(server.serverURL);
 
 describe('getHorizonServerForNetwork', () => {
@@ -18,9 +18,18 @@ describe('getHorizonServerForNetwork', () => {
     expect(urlOf(getHorizonServerForNetwork('TESTNET'))).toContain('horizon-testnet.stellar.org');
   });
 
-  it('Hintergrund: der Default-Pfad folgt localStorage (darum die eigene Variante)', () => {
+  // Netz-Konsistenz Teil 3 (28.11.): Eine uebergebene URL gilt wie uebergeben, auch die Mainnet-URL.
+  // Vorher wurde sie still auf das gespeicherte Netz umgebogen (hier TESTNET).
+  it('getHorizonServer mit Mainnet-URL bleibt Mainnet, auch wenn localStorage TESTNET zeigt', () => {
     window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
-    expect(urlOf(getHorizonServer(horizonUrlFor('PUBLIC')))).toContain('horizon-testnet.stellar.org');
+    expect(urlOf(getHorizonServer(horizonUrlFor('PUBLIC')))).not.toContain('horizon-testnet.stellar.org');
+  });
+
+  it('getHorizonServer ohne URL folgt dem gespeicherten Netz', () => {
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    expect(urlOf(getHorizonServer())).toContain('horizon-testnet.stellar.org');
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    expect(urlOf(getHorizonServer())).not.toContain('horizon-testnet.stellar.org');
   });
 });
 

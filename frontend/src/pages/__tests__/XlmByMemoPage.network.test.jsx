@@ -14,13 +14,13 @@ vi.mock('../../utils/stellar/stellarUtils', async (importOriginal) => {
     const b = { forAccount: () => b, order: () => b, limit: () => b, cursor: () => b, call: async () => ({ records: [] }) };
     return b;
   };
-  return {
+  return (await import('../../test/horizonMock.js')).withNetworkServer({
     ...(await importOriginal()),
     getHorizonServer: (url) => {
       hoisted.urls.push(url);
       return { operations: chain, transactions: chain };
     },
-  };
+  });
 });
 
 const PK = Keypair.random().publicKey();

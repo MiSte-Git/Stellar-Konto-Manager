@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { horizonUrlFor } from '../../../config/networks.js';
-import { getHorizonServer } from '../../../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork } from '../../../utils/stellar/stellarUtils.js';
 import { isValidPoolId, normalizeNativePool, poolIdFor } from '../../../utils/stellar/liquidityPools.js';
 import { isHorizonNotFound } from './poolErrors.js';
 
@@ -35,7 +34,7 @@ export default function usePoolLookup(network) {
     const isStale = () => requestRef.current !== requestId;
     setState({ status: 'loading', pool: null, error: '' });
     try {
-      const record = await fetchRecord(getHorizonServer(horizonUrlFor(network)));
+      const record = await fetchRecord(getHorizonServerForNetwork(network));
       if (isStale()) return;
       if (!record) {
         setState({ status: 'notFound', pool: null, error: '' });

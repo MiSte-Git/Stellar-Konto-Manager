@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { horizonUrlFor } from '../../../config/networks.js';
-import { getHorizonServer } from '../../../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork } from '../../../utils/stellar/stellarUtils.js';
 import { minimumReserveStroops } from '../../../utils/stellar/liquidityChecks.js';
 import { analyzeRounds } from '../../../utils/stellar/groupfundRounds.js';
 import {
@@ -16,7 +15,7 @@ export { clearGroupfundSessions } from './groupfundScanStore.js';
  * autoExtend: laedt nach, wenn eine Korrektur der gewuenschten Runde den Start nimmt.
  */
 export default function useGroupfundScan({ accountId, network, bufferStroops, dismissed, manual, autoExtend = true }) {
-  const server = useMemo(() => getHorizonServer(horizonUrlFor(network)), [network]);
+  const server = useMemo(() => getHorizonServerForNetwork(network), [network]);
   const entry = getScanEntry(network, accountId);
   const subscribe = useCallback((listener) => subscribeScanEntry(entry, listener), [entry]);
   const version = useSyncExternalStore(subscribe, () => entry.version);

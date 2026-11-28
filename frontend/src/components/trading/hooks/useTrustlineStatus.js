@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { horizonUrlFor } from '../../../config/networks.js';
-import { getHorizonServer, loadTrustlines } from '../../../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork, loadTrustlines } from '../../../utils/stellar/stellarUtils.js';
 import { DEFAULT_TRUSTLINE_LIMIT } from '../assetSearchUtils.js';
 
 /**
@@ -53,7 +52,7 @@ export default function useTrustlineStatus({ accountId, network, accountInput, s
     }
 
     setTrustlineStatus({ loading: true, state: 'loading', error: '', balance: null, limit: null, isAuthorized: null, isAuthorizedToMaintainLiabilities: null });
-    const server = getHorizonServer(horizonUrlFor(network));
+    const server = getHorizonServerForNetwork(network);
     // Nach einer Aktion (trustlineRefreshToken > 0) ohne Zwischenspeicher lesen: Sonst zeigt das Panel
     // bis zu 10 s lang noch den Stand vor der Trustline ("Trustline fehlt").
     loadTrustlines(accountId, server, { includeOps: false, ttlMs: trustlineRefreshToken > 0 ? 0 : 10000 })

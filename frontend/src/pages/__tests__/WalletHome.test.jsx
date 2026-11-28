@@ -5,14 +5,14 @@ import i18n from '../../i18n.js';
 
 const loadAccount = vi.fn();
 const poolCall = vi.fn();
-vi.mock('../../utils/stellar/stellarUtils.js', () => {
+vi.mock('../../utils/stellar/stellarUtils.js', async () => {
   const chain = { forAccount: () => chain, order: () => chain, limit: () => chain, join: () => chain, call: async () => ({ records: [] }) };
-  return { getHorizonServer: () => ({
+  return (await import('../../test/horizonMock.js')).withNetworkServer({ getHorizonServer: () => ({
     loadAccount,
     payments: () => chain,
     claimableBalances: () => ({ claimant: () => chain }),
     liquidityPools: () => ({ liquidityPoolId: (id) => ({ call: () => poolCall(id) }) }),
-  }) };
+  }) });
 });
 
 import WalletHome from '../WalletHome.jsx';

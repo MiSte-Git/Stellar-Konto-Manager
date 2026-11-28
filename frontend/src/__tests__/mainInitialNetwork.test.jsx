@@ -16,7 +16,7 @@ vi.mock('../components/AddressDropdown.jsx', () => ({
 
 vi.mock('../utils/stellar/stellarUtils.js', async (importOriginal) => {
   const orig = await importOriginal();
-  return {
+  return (await import('../test/horizonMock.js')).withNetworkServer({
     ...orig,
     // Kein echter Horizon-Aufruf
     getHorizonServer: (...args) => {
@@ -24,7 +24,7 @@ vi.mock('../utils/stellar/stellarUtils.js', async (importOriginal) => {
       server.ledgers = () => ({ order: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) });
       return server;
     },
-  };
+  });
 });
 
 vi.setConfig({ testTimeout: 45000 });

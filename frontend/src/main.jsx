@@ -4,18 +4,12 @@ import { useTranslation } from 'react-i18next';
 import DialogShell from './components/ui/DialogShell.jsx';
 import { btnClass } from './components/ui/buttonStyles.js';
 import JobDetailDialog from './components/multisig/JobDetailDialog.jsx';
-import { horizonUrlFor, readStoredNetworkId } from './config/networks.js';
+import { readStoredNetworkId } from './config/networks.js';
 import React, { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import { Link } from 'react-router-dom';
 import { BACKEND_URL } from './config';
-import { 
-  loadTrustlines, 
-  handleSourceSubmit as submitSourceInput,
-  getHorizonServer,
-  resolveOrValidateAccount,
-  extractMuxedIdFromAddress
- } from './utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork, loadTrustlines, handleSourceSubmit as submitSourceInput, resolveOrValidateAccount, extractMuxedIdFromAddress } from './utils/stellar/stellarUtils.js';
 import { loadRecentWalletsFromStorage, normalizeStoredWallet, walletLookupKey, isTestnetOnlyRecent, needsTestnetCheck } from './utils/recentWallets.js';
 import { runLimited } from './utils/limitConcurrency.js';
 import TestnetOnlyHint from './components/TestnetOnlyHint.jsx';
@@ -144,9 +138,7 @@ const isDev = import.meta.env.MODE !== 'production';
 function Main() {
 	//console.log('main.jsx In function Main');
   const { t, i18n } = useTranslation(['common', 'quiz', 'learn', 'glossary', 'legal']);
-  const HORIZON_URL = import.meta.env.VITE_HORIZON_URL;
   const { wallets } = useTrustedWallets();
-  //console.log('[DEBUG] Aktive Horizon URL:', HORIZON_URL);
   // Innerhalb der Main-Funktion (nach useState-Aufrufen):
   const [trustlines, setTrustlines] = useState([]);
   const [trustlinesOwner, setTrustlinesOwner] = useState('');
@@ -690,7 +682,7 @@ function Main() {
     setIsLoading(true);
     (async () => {
       try {
-        const server = getHorizonServer(horizonUrlFor(devTestnet ? 'TESTNET' : 'PUBLIC'));
+        const server = getHorizonServerForNetwork(devTestnet ? 'TESTNET' : 'PUBLIC');
         const tls = await loadTrustlines(sourcePublicKey, server);
         if (cancelled) return;
         setTrustlines(tls);

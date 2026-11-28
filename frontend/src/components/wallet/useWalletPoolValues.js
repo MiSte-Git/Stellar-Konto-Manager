@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { horizonUrlFor } from '../../config/networks.js';
-import { getHorizonServer } from '../../utils/stellar/stellarUtils.js';
+import { getHorizonServerForNetwork } from '../../utils/stellar/stellarUtils.js';
 import { normalizeNativePool, positionFromBalance } from '../../utils/stellar/liquidityPools.js';
 import { runLimited } from '../../utils/limitConcurrency.js';
 
@@ -29,7 +28,7 @@ export default function useWalletPoolValues(account, network, enabled) {
       return undefined;
     }
     let cancelled = false;
-    const server = getHorizonServer(horizonUrlFor(network));
+    const server = getHorizonServerForNetwork(network);
     setValues((prev) => {
       const next = {};
       balances.forEach((b) => {
