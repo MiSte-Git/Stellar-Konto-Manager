@@ -20,7 +20,7 @@ import { assertSignerWeight, describeLiquidityError, loadFreshState, previewAcco
 import { formatAmountWithUnit, formatSlippage, parseAmountInput } from './formatPoolAmount.js';
 import { parseSlippagePercent, sharesFromPercent } from './dialogInputs.js';
 import LiquidityDialogShell, { BTN_PRIMARY, BTN_SECONDARY, FactList, INPUT, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN, OperationsPreview } from './LiquidityDialogShell.jsx';
-import { CheckProblems, ResultNote, SlippageField } from './dialogParts.jsx';
+import { CheckProblems, ResultNote, DetailsWithSlippage, SummaryBox } from './dialogParts.jsx';
 import { JobNotes, LiquidityResultDialog, LiquiditySigningOptions } from './jobParts.jsx';
 import AccountSendGuardNotice from '../wallet/AccountSendGuardNotice.jsx';
 import SendLockWaiting from '../wallet/SendLockWaiting.jsx';
@@ -245,19 +245,26 @@ export default function WithdrawDialog({ poolId, publicKey, network, onClose, on
           <div className={NOTE_ERROR}>{t('liquidity:dialog.invalidAmount')}</div>
         )}
         {sharesTooMany && <div className={NOTE_ERROR}>{t('liquidity:withdraw.tooMany')}</div>}
-        <SlippageField value={slippageInput} onChange={edit(setSlippageInput)} valid={slippage.valid} />
         {quote && (
-          <FactList rows={[
-            [t('liquidity:withdraw.sharesToWithdraw'), sharesWithUnit(shares)],
-            // Vorschau (26.11.): vorhanden steht oben, hier danach
-            sharesAfter && [t('liquidity:withdraw.sharesAfter'), sharesWithUnit(sharesAfter.after)],
+          <SummaryBox testId="withdraw-summary" rows={[
             [t('liquidity:withdraw.expected', { asset: codeA }), formatAmountWithUnit(quote.amountA, labelA, locale)],
             [t('liquidity:withdraw.expected', { asset: codeB }), formatAmountWithUnit(quote.amountB, labelB, locale)],
+            // Vorschau (26.11.): vorhanden steht oben, hier danach
+            sharesAfter && [t('liquidity:withdraw.sharesAfter'), sharesWithUnit(sharesAfter.after)],
+          ]} />
+        )}
+        <DetailsWithSlippage
+          testId="withdraw-details"
+          slippageValue={slippageInput}
+          onSlippageChange={edit(setSlippageInput)}
+          slippageValid={slippage.valid}
+          rows={quote ? [
+            [t('liquidity:withdraw.sharesToWithdraw'), sharesWithUnit(shares)],
             [t('liquidity:withdraw.minimum', { asset: codeA }), formatAmountWithUnit(quote.minAmountA, labelA, locale), { hint: t('liquidity:withdraw.minimumHint') }],
             [t('liquidity:withdraw.minimum', { asset: codeB }), formatAmountWithUnit(quote.minAmountB, labelB, locale), { hint: t('liquidity:withdraw.minimumHint') }],
             check && [t('liquidity:dialog.fee'), formatAmountWithUnit(check.feeStroops, 'XLM', locale), { hint: t('liquidity:dialog.feeHint') }],
-          ]} />
-        )}
+          ] : []}
+        />
         {quote && quote.status !== 'ok' && <div className={NOTE_NEUTRAL}>{t(`liquidity:withdraw.status.${quote.status}`)}</div>}
         {isFull && (
           <label className="flex items-start gap-2 text-xs">

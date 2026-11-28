@@ -112,6 +112,12 @@ const renderWithdraw = (props = {}) => wrap(
   <WithdrawDialog poolId={POOL_ID} publicKey={owner.publicKey()} network="PUBLIC" onClose={vi.fn()} onDone={vi.fn()} {...props} />
 );
 
+// Seit 28.11. liegen Slippage, Preis und weitere Fakten eingeklappt unter Details und Slippage.
+function openDetails(testId) {
+  const toggle = within(screen.getByTestId(testId)).getAllByRole('button')[0];
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+}
+
 async function enterDeposit(value) {
   await screen.findByLabelText(/^Betrag XLM/);
   fireEvent.change(screen.getByLabelText(/^Betrag XLM/), { target: { value } });
@@ -140,6 +146,8 @@ describe('DepositDialog', () => {
     expect(dialog).toHaveTextContent(new RegExp(`Einzahlung USDHöchstbetrag1,0 USD:${issuer.slice(0, 8)}\\.\\.\\.${issuer.slice(-8)}`));
     expect(dialog).toHaveTextContent('Einzahlung XLMHöchstbetrag10,0 XLM');
     expect(dialog).toHaveTextContent('Zusätzliche Mindestreserve1,0 XLM');
+    expect(dialog).not.toHaveTextContent('Zulässiger Preis');
+    openDetails('deposit-details');
     expect(dialog).toHaveTextContent(/Zulässiger Preis.*9,95 bis 10,05 XLM je USD:/);
 
     fireEvent.click(screen.getByRole('button', { name: 'Operationen prüfen' }));
@@ -226,6 +234,7 @@ describe('DepositDialog', () => {
     hoisted.loadAccount.mockImplementation(async () => makeAccount({ shares: '30.0000000' }));
     renderDeposit();
     await enterDeposit('10');
+    openDetails('deposit-details');
     const dialog = screen.getByTestId('deposit-dialog');
     // 10 XLM in 1000/100 mit 300 Shares: 3 neue; 30 + 3 = 33 von 303
     expect(dialog).toHaveTextContent(/Deine Pool Shares30,0 /);
@@ -237,6 +246,7 @@ describe('DepositDialog', () => {
   it('Vorschau ohne bisherige Shares: 0 vorhanden, Anteil nur aus den neuen; ohne gueltigen Betrag kein danach', async () => {
     renderDeposit();
     await screen.findByLabelText(/^Betrag XLM/);
+    openDetails('deposit-details');
     const dialog = screen.getByTestId('deposit-dialog');
     expect(dialog).toHaveTextContent(/Deine Pool Shares0,0 /);
     expect(dialog).not.toHaveTextContent('Pool Shares danach');
@@ -251,6 +261,7 @@ describe('DepositDialog', () => {
     hoisted.loadAccount.mockImplementation(async () => makeAccount({ shares: 'kaputt' }));
     renderDeposit();
     await enterDeposit('10');
+    openDetails('deposit-details');
     const dialog = screen.getByTestId('deposit-dialog');
     expect(dialog).toHaveTextContent(/Deine Pool Shares—/);
     expect(dialog).not.toHaveTextContent('Pool Shares danach');
@@ -259,14 +270,31 @@ describe('DepositDialog', () => {
   it('zeigt die Nutzerreihenfolge (USD zuerst) mit invertiertem Preis', async () => {
     renderDeposit({ firstAsset: usd });
     await screen.findByLabelText(/^Betrag USD/);
+    openDetails('deposit-details');
     expect(screen.getByTestId('deposit-current-price').children[0]).toHaveTextContent(/^1 XLM = 0,1 USD:\S+$/);
     // Kurs in beide Richtungen (26.11.): zweite Zeile umgekehrt
     expect(screen.getByTestId('deposit-current-price').children[1]).toHaveTextContent(/^1 USD:\S+ = 10 XLM$/);
   });
 
+  it('Entschlackung 28.11.: Details eingeklappt, ungueltige Slippage bleibt auch zugeklappt sichtbar', async () => {
+    renderDeposit();
+    await enterDeposit('10');
+    const dialog = screen.getByTestId('deposit-dialog');
+    expect(screen.getByTestId('deposit-summary')).toHaveTextContent('Erwartete Pool Shares');
+    expect(screen.queryByLabelText(/^Slippage-Toleranz/)).toBeNull();
+    openDetails('deposit-details');
+    fireEvent.change(screen.getByLabelText(/^Slippage-Toleranz/), { target: { value: '9' } });
+    // zuklappen: Hinweis bleibt, Pruefen gesperrt
+    fireEvent.click(within(screen.getByTestId('deposit-details')).getAllByRole('button')[0]);
+    expect(screen.queryByLabelText(/^Slippage-Toleranz/)).toBeNull();
+    expect(dialog).toHaveTextContent('Bitte eine Slippage zwischen 0,1 und 5 %');
+    expect(screen.getByRole('button', { name: 'Operationen prüfen' })).toBeDisabled();
+  });
+
   it('zeigt den Pool-Preis in Pool-Reihenfolge ebenfalls in beide Richtungen', async () => {
     renderDeposit();
     await screen.findByLabelText(/^Betrag XLM/);
+    openDetails('deposit-details');
     expect(screen.getByTestId('deposit-current-price').children[0]).toHaveTextContent(/^1 USD:\S+ = 10 XLM$/);
     expect(screen.getByTestId('deposit-current-price').children[1]).toHaveTextContent(/^1 XLM = 0,1 USD:\S+$/);
   });

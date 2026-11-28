@@ -4,9 +4,10 @@ import { useSettings } from '../../utils/useSettings.js';
 import { buildExplorerUrl } from '../../utils/stellar/accountUtils.js';
 import { safeHttpUrl } from '../../utils/stellar/activity.js';
 import { formatAssetLabelWithIssuer } from '../trading/assetSearchUtils.js';
-import { BTN_SECONDARY, INPUT, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN } from './LiquidityDialogShell.jsx';
+import { BTN_SECONDARY, FactList, INPUT, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN } from './LiquidityDialogShell.jsx';
+import Collapsible from '../trading/Collapsible.jsx';
 
-export function SlippageField({ value, onChange, valid }) {
+export function SlippageField({ value, onChange, valid, showError = true }) {
   const { t } = useTranslation(['liquidity']);
   return (
     <>
@@ -14,7 +15,42 @@ export function SlippageField({ value, onChange, valid }) {
         <span className="mb-1 block font-semibold">{t('liquidity:dialog.slippage')}</span>
         <input value={value} onChange={(e) => onChange(e.target.value)} className={`${INPUT} max-w-[8rem]`} inputMode="decimal" />
       </label>
-      {!valid && <div className={NOTE_ERROR}>{t('liquidity:dialog.slippageRange')}</div>}
+      {showError && !valid && <div className={NOTE_ERROR}>{t('liquidity:dialog.slippageRange')}</div>}
+    </>
+  );
+}
+
+/**
+ * Entschlackung 28.11.: das Wesentliche (was man gibt und bekommt) hervorgehoben, alles andere eingeklappt.
+ * SummaryBox: hervorgehobene Faktenliste. DetailsWithSlippage: eingeklappt Slippage-Eingabe plus weitere Fakten;
+ * eine ungueltige Slippage meldet der Bereich auch zugeklappt (sonst waere der Grund fuer den gesperrten Knopf
+ * unsichtbar).
+ */
+export function SummaryBox({ rows, testId }) {
+  if (!rows.filter(Boolean).length) return null;
+  return (
+    <div className="rounded-sm border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-800 dark:bg-blue-950" data-testid={testId}>
+      <FactList rows={rows} />
+    </div>
+  );
+}
+
+export function DetailsWithSlippage({ slippageValue, onSlippageChange, slippageValid, rows, testId }) {
+  const { t } = useTranslation(['liquidity']);
+  return (
+    <>
+      {!slippageValid && <div className={NOTE_ERROR}>{t('liquidity:dialog.slippageRange')}</div>}
+      <Collapsible
+        headerClassName="text-xs"
+        title={t('liquidity:dialog.details')}
+        summary={t('liquidity:dialog.slippageSummary', { value: slippageValue })}
+        testId={testId}
+      >
+        <div className="space-y-2">
+          <SlippageField value={slippageValue} onChange={onSlippageChange} valid={slippageValid} showError={false} />
+          <FactList rows={rows} />
+        </div>
+      </Collapsible>
     </>
   );
 }

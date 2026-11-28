@@ -100,7 +100,9 @@
     "ambiguousBody": "Die Transaktion konnte nicht eindeutig bestätigt werden (Zeitüberschreitung oder Serverfehler). Das Konto ist in diesem Browser gesperrt, bis Horizon den Ausgang zeigt (siehe Hinweis). Ein neuer Versuch ist erst danach möglich. Sende nicht von einem anderen Gerät oder aus einer anderen Wallet erneut, bevor Horizon geprüft ist.",
     "feeHint": "Höchstbetrag",
     "signingSummary": "Zusammenfassung",
-    "leaveGuard": "Ein Einzahlen oder Abheben läuft gerade. Wenn du die Seite jetzt verlässt, läuft der Vorgang weiter, sein Ergebnis wird hier aber nicht mehr angezeigt. Seite trotzdem verlassen?"
+    "leaveGuard": "Ein Einzahlen oder Abheben läuft gerade. Wenn du die Seite jetzt verlässt, läuft der Vorgang weiter, sein Ergebnis wird hier aber nicht mehr angezeigt. Seite trotzdem verlassen?",
+    "details": "Details und Slippage",
+    "slippageSummary": "Slippage {{value}} %"
   },
   "background": {
     "success": "Eine Pool-Transaktion wurde nach dem Schließen des Dialogs erfolgreich gesendet.",

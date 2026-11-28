@@ -31,7 +31,7 @@ import AmountInput from '../AmountInput.jsx';
 import RatePair from '../trading/RatePair.jsx';
 import { parseSlippagePercent } from './dialogInputs.js';
 import LiquidityDialogShell, { BTN_PRIMARY, BTN_SECONDARY, FactList, INPUT, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN, OperationsPreview } from './LiquidityDialogShell.jsx';
-import { CheckInfos, CheckProblems, ResultNote, SlippageField } from './dialogParts.jsx';
+import { CheckInfos, CheckProblems, DetailsWithSlippage, ResultNote, SummaryBox } from './dialogParts.jsx';
 import { JobNotes, LiquidityResultDialog, LiquiditySigningOptions } from './jobParts.jsx';
 import AccountSendGuardNotice from '../wallet/AccountSendGuardNotice.jsx';
 import SendLockWaiting from '../wallet/SendLockWaiting.jsx';
@@ -292,18 +292,25 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
           <AmountInput value={amountInput} onChange={editInput(setAmountInput)} className={INPUT} />
         </label>
         {amountInput && amount === null && <div className={NOTE_ERROR}>{t('liquidity:dialog.invalidAmount')}</div>}
-        <SlippageField value={slippageInput} onChange={editInput(setSlippageInput)} valid={slippage.valid} />
-        <FactList rows={[
-          [t('liquidity:deposit.currentPrice'), currentPrice],
-          data.account && [t('liquidity:deposit.ownShares'), ownShares == null ? '—' : sharesWithUnit(ownShares)],
+        <SummaryBox testId="deposit-summary" rows={[
           ...(quote ? sides.map((s) => [t('liquidity:deposit.provide', { asset: getAssetCode(s.asset) }), formatAmountWithUnit(amountOf(s.asset), labelOf(s.asset), locale), { hint: t('liquidity:deposit.provideHint') }]) : []),
           quote && [t('liquidity:deposit.expectedShares'), sharesWithUnit(quote.expectedShares), { hint: t('liquidity:deposit.expectedSharesHint'), glossary: 'poolShares' }],
           sharePreview && [t('liquidity:deposit.sharesAfter'), sharesWithUnit(sharePreview.after)],
           sharePreview && [t('liquidity:deposit.poolShareAfter'), `${formatSharePercentSig(sharePreview.shareAfter, locale)} %`, { hint: t('liquidity:deposit.poolShareAfterHint') }],
-          quote?.minPrice && quote?.maxPrice && [t('liquidity:deposit.priceBounds'), priceRange(quote), { hint: t('liquidity:deposit.priceBoundsHint') }],
-          check && [t('liquidity:deposit.reserveIncrease'), formatAmountWithUnit(check.reserveIncrease, 'XLM', locale)],
-          check && [t('liquidity:dialog.fee'), formatAmountWithUnit(check.feeStroops, 'XLM', locale), { hint: t('liquidity:dialog.feeHint') }],
+          check && check.reserveIncrease > 0n && [t('liquidity:deposit.reserveIncrease'), formatAmountWithUnit(check.reserveIncrease, 'XLM', locale)],
         ]} />
+        <DetailsWithSlippage
+          testId="deposit-details"
+          slippageValue={slippageInput}
+          onSlippageChange={editInput(setSlippageInput)}
+          slippageValid={slippage.valid}
+          rows={[
+            [t('liquidity:deposit.currentPrice'), currentPrice],
+            data.account && [t('liquidity:deposit.ownShares'), ownShares == null ? '—' : sharesWithUnit(ownShares)],
+            quote?.minPrice && quote?.maxPrice && [t('liquidity:deposit.priceBounds'), priceRange(quote), { hint: t('liquidity:deposit.priceBoundsHint') }],
+            check && [t('liquidity:dialog.fee'), formatAmountWithUnit(check.feeStroops, 'XLM', locale), { hint: t('liquidity:dialog.feeHint') }],
+          ]}
+        />
         {statusText && <div className={NOTE_NEUTRAL}>{statusText}</div>}
         {check && <CheckInfos infos={check.infos} pool={pool} />}
         {check && <CheckProblems problems={check.problems} pool={pool} onAddTrustline={action.processing ? undefined : handleAddTrustline} />}
