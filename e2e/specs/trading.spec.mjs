@@ -62,11 +62,18 @@ async function openTradingWithSkma(page, fx) {
   await expect(page.getByText('Trustline vorhanden').first()).toBeVisible({ timeout: 30000 });
 }
 
-const limitSection = (page) => page.getByText('Limit-Orders', { exact: true }).first().locator('xpath=ancestor::section[1]');
-const swapSection = (page) => page.getByText('Swap-Preview', { exact: true }).first().locator('xpath=ancestor::section[1]');
+const limitSection = (page) => page.getByTestId('limit-orders').locator('xpath=ancestor::section[1]');
+const swapSection = (page) => page.getByTestId('swap-section');
+
+// Limit-Orders sind seit 28.11. eingeklappt (offen, sobald offene Offers existieren).
+async function openLimitOrders(page) {
+  const toggle = page.getByTestId('limit-orders').getByRole('button').first();
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+}
 
 // Preis 5 XLM je SKMA liegt ueber dem Gebot des Issuers (1): die Order bleibt offen und fuellt sich nicht.
 async function placeOffer(page) {
+  await openLimitOrders(page);
   const section = limitSection(page);
   const boxes = section.getByRole('textbox');
   await boxes.nth(0).fill('5');
@@ -98,8 +105,8 @@ test('Key im Dialog merken: Limit-Order und Swap danach ohne Key-Dialog', async 
   const swap = swapSection(page);
   await swap.getByRole('button', { name: 'Token -> XLM' }).click();
   await swap.getByRole('textbox').nth(0).fill('5');
-  await swap.getByRole('button', { name: 'Preis prüfen' }).click();
-  await expect(swap.getByText('Geschätzt erhalten')).toBeVisible({ timeout: 30000 });
+  // Kein Knopf Preis pruefen mehr: die Vorschau kommt nach der Eingabe von selbst.
+  await expect(swap.getByTestId('swap-quote-amount')).toBeVisible({ timeout: 30000 });
   await swap.getByRole('button', { name: 'Swap ausführen' }).click();
   await page.getByRole('button', { name: 'Weiter zur Signatur' }).click();
   await expect(page.getByText(/Swap wurde ausgeführt/)).toBeVisible({ timeout: 40000 });

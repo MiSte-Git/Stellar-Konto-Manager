@@ -65,7 +65,8 @@
       "limitOfferDirection": "Legt fest, welches Asset du verkaufst und welches du dafür erhalten möchtest.",
       "limitOfferAmount": "Menge des Assets, das du in der Limit-Order verkaufen möchtest.",
       "limitOfferPrice": "Preis pro 1 verkauftem Asset, angegeben im gekauften Asset.",
-      "expertDirectory": "Abgleich mit dem öffentlich gepflegten Verzeichnis von stellar.expert (Drittanbieter). Ein Eintrag ist nur ein Hinweis und keine Echtheits- oder Sicherheitsgarantie. Ein fehlender Eintrag ist umgekehrt kein Betrugsindiz. Prüfe die Issuer-Adresse immer zusätzlich über die offizielle Website des Herausgebers."
+      "expertDirectory": "Abgleich mit dem öffentlich gepflegten Verzeichnis von stellar.expert (Drittanbieter). Ein Eintrag ist nur ein Hinweis und keine Echtheits- oder Sicherheitsgarantie. Ein fehlender Eintrag ist umgekehrt kein Betrugsindiz. Prüfe die Issuer-Adresse immer zusätzlich über die offizielle Website des Herausgebers.",
+      "slippage": "Wie weit der Preis bis zur Ausführung höchstens schlechter werden darf. Fällt er stärker, wird der Swap nicht ausgeführt."
     },
     "mode": {
       "code": "Suche nach Asset-Code",
@@ -99,7 +100,7 @@
       "unauthorized": "Nicht autorisiert"
     },
     "swapPreview": {
-      "title": "Swap-Preview",
+      "title": "Swap",
       "direction": {
         "xlmToToken": "XLM -> Token",
         "tokenToXlm": "Token -> XLM",
@@ -134,11 +135,19 @@
       "destinationTrustlineMissing": "Für den Ziel-Token fehlt in diesem Account noch die Trustline.",
       "destinationTrustlineUnauthorized": "Die Ziel-Trustline ist noch nicht vom Issuer autorisiert.",
       "minimumMissing": "Der Mindestbetrag konnte nicht berechnet werden.",
-      "previewRequired": "Bitte zuerst den Preis prüfen.",
+      "previewRequired": "Bitte warten, bis der Preis für den eingegebenen Betrag berechnet ist.",
       "noRoute": "Keine Swap-Route gefunden.",
       "failed": "Swap-Preview konnte nicht geladen werden.",
-      "quoteWorseThanMinimum": "Die frische Route liegt unter dem bestätigten Mindestbetrag. Bitte den Preis erneut prüfen.",
-      "success": "Swap wurde ausgeführt. Transaktion:"
+      "quoteWorseThanMinimum": "Die frische Route liegt unter dem bestätigten Mindestbetrag. Bitte den Preis neu berechnen.",
+      "success": "Swap wurde ausgeführt. Transaktion:",
+      "youReceive": "Du erhältst ca.",
+      "atLeast": "Mindestens {{amount}} {{asset}} (bei {{slippage}} % Slippage)",
+      "calculating": "Preis wird berechnet …",
+      "enterAmount": "Betrag eingeben, dann erscheint hier der Preis.",
+      "chooseTarget": "Ziel-Token wählen, dann erscheint hier der Preis.",
+      "recalculate": "Neu berechnen",
+      "details": "Details und Slippage",
+      "slippageSummary": "Slippage {{value}} %"
     },
     "swapConfirm": {
       "title": "Swap bestätigen",
@@ -162,8 +171,8 @@
       "disclaimer": "Nur eine Kursreferenz, keine Bewertung. Bei größeren Beträgen kann der tatsächliche Preis abweichen (Slippage)."
     },
     "market": {
-      "title": "Orderbook / AMM",
-      "load": "Marktdaten laden",
+      "title": "Orderbook und Pools",
+      "load": "Neu laden",
       "orderbook": "Orderbook",
       "bids": "Bids",
       "asks": "Asks",
@@ -177,7 +186,8 @@
       "bestBid": "Bester Bid",
       "bestAsk": "Bester Ask",
       "depthCoversAmount": "Tiefe deckt Betrag",
-      "poolCount": "AMM-Pools"
+      "poolCount": "AMM-Pools",
+      "forAdvanced": "Für Fortgeschrittene"
     },
     "limitOffer": {
       "title": "Limit-Orders",
@@ -212,7 +222,8 @@
         "amount": "Menge",
         "price": "Preis",
         "actions": "Aktionen"
-      }
+      },
+      "openCount": "{{count}} offen"
     },
     "trustlineConfirm": {
       "title": "Trustline bestätigen",
@@ -227,7 +238,7 @@
       "reserveAfter": "Mindestreserve danach",
       "spendableAfter": "XLM frei nach Reserve",
       "authRequiredHint": "Dieses Asset nutzt auth_required. Die Trustline kann angelegt werden, aber der Issuer muss sie autorisieren, bevor du den Token empfangen oder per Swap kaufen kannst.",
-      "combinedTitle": "Optional: Trustline + Swap",
+      "combinedTitle": "Oder direkt: Trustline hinzufügen und tauschen",
       "combinedAction": "Trustline + Swap ausführen",
       "combinedConfirmTitle": "Trustline + Swap bestätigen",
       "combinedWarning": "Diese Transaktion legt zuerst die Trustline an und führt danach den Swap aus. Die Route wird direkt vor der Signatur erneut geprüft.",
@@ -237,7 +248,10 @@
       "invalidLimit": "Bitte ein gültiges Trustline-Limit größer 0 eingeben.",
       "limitBelowExpected": "Das Trustline-Limit liegt unter dem erwarteten Empfangsbetrag.",
       "alreadyPresent": "Die Trustline ist inzwischen bereits vorhanden. Bitte neu laden und den normalen Swap verwenden.",
-      "combinedSuccess": "Trustline und Swap wurden ausgeführt. Transaktion:"
+      "combinedSuccess": "Trustline und Swap wurden ausgeführt. Transaktion:",
+      "intro": "Um diesen Token zu halten, braucht dein Konto eine Trustline.",
+      "reserveLine": "Kostet {{extra}} XLM zusätzliche Mindestreserve. Danach frei: {{spendable}} XLM.",
+      "reserveLineUnknown": "Kostet {{extra}} XLM zusätzliche Mindestreserve."
     },
     "facts": {
       "title": "Token-Fakten",

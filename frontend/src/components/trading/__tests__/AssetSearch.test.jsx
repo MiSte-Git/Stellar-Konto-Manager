@@ -27,6 +27,9 @@ const hoisted = vi.hoisted(() => ({
   resolveOrValidateAccountMock: vi.fn(async (input) => ({ accountId: input, muxedAddress: null })),
   offersRecords: { value: [] },
   pathRecords: { value: [] },
+  // Swap-Vorschau: gefragte Betraege und optional eine zurueckgehaltene Antwort (28.11.)
+  strictSendCalls: [],
+  pathDeferred: { value: null },
   createJob: vi.fn(),
   pendingRemember: [],
 }));
@@ -61,7 +64,13 @@ vi.mock('../../../utils/stellar/stellarUtils.js', async (importOriginal) => (awa
     }),
     orderbook: () => ({ call: async () => ({ bids: [], asks: [] }) }),
     liquidityPools: () => ({ forAssets: () => ({ call: async () => ({ records: [] }) }) }),
-    strictSendPaths: () => ({ call: async () => ({ records: hoisted.pathRecords.value }) }),
+    strictSendPaths: (_source, amount) => ({
+      call: async () => {
+        hoisted.strictSendCalls.push(amount);
+        if (hoisted.pathDeferred.value) return hoisted.pathDeferred.value;
+        return { records: hoisted.pathRecords.value };
+      },
+    }),
     root: async () => ({ network_passphrase: Networks.PUBLIC }),
   }),
   loadTrustlines: hoisted.loadTrustlinesMock,
@@ -109,6 +118,25 @@ function mockFetch() {
     }
     return { ok: true, json: async () => ({}) };
   });
+}
+
+// Seit 28.11. eingeklappt bzw. ohne Knopf Preis pruefen (Entschlackung Token-Dialog).
+function openLimitSection() {
+  const section = screen.getByTestId('limit-orders').closest('section');
+  const toggle = within(section).getAllByRole('button')[0];
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+  return section;
+}
+
+function openSwapDetails(swapSection) {
+  const details = within(swapSection).getByTestId('swap-quote-details');
+  const toggle = within(details).getAllByRole('button')[0];
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+  return within(details).getByRole('textbox');
+}
+
+function waitForSwapQuote(swapSection) {
+  return within(swapSection).findByTestId('swap-quote-amount', {}, { timeout: 3000 });
 }
 
 function renderPage() {
@@ -164,6 +192,8 @@ beforeEach(() => {
   hoisted.resolveOrValidateAccountMock.mockClear();
   hoisted.offersRecords.value = [];
   hoisted.pathRecords.value = [{ destination_amount: '100.0000000', path: [], source_asset_type: 'native' }];
+  hoisted.strictSendCalls.length = 0;
+  hoisted.pathDeferred.value = null;
 });
 
 afterEach(async () => {
@@ -180,7 +210,7 @@ describe('AssetSearch - Limit-Order erstellen (manageSellOffer)', () => {
     renderPage();
     await searchAndSelectAsset();
 
-    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    const limitSection = openLimitSection();
     const [amountInput, priceInput] = within(limitSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '50' } });
     fireEvent.change(priceInput, { target: { value: '0.75' } });
@@ -208,7 +238,9 @@ describe('AssetSearch - Limit-Order erstellen (manageSellOffer)', () => {
   it('signiert mit dem Server des Ablaufnetzes und bricht nach einem Wechsel in einem anderen Tab ab', async () => {
     renderPage();
     await searchAndSelectAsset();
-    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    // Die automatische Swap-Vorschau liest Horizon im Netz der Ansicht: vor dem Zaehlen abwarten.
+    await waitForSwapQuote(screen.getByTestId('swap-section'));
+    const limitSection = openLimitSection();
     const [amountInput, priceInput] = within(limitSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '50' } });
     fireEvent.change(priceInput, { target: { value: '0.75' } });
@@ -234,7 +266,7 @@ describe('AssetSearch - Limit-Order erstellen (manageSellOffer)', () => {
     renderPage();
     await searchAndSelectAsset();
 
-    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    const limitSection = openLimitSection();
     const [amountInput, priceInput] = within(limitSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '50' } });
     fireEvent.change(priceInput, { target: { value: '-1' } });
@@ -258,7 +290,7 @@ describe('AssetSearch - Limit-Order erstellen (manageSellOffer)', () => {
     renderPage();
     await searchAndSelectAsset();
 
-    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    const limitSection = openLimitSection();
     const [amountInput, priceInput] = within(limitSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '50' } });
     fireEvent.change(priceInput, { target: { value: '0.75' } });
@@ -281,11 +313,12 @@ describe('AssetSearch - Kurs in beide Richtungen (26.11.)', () => {
   it('Tausch-Vorschau: effektiver Kurs und Mindestkurs je zwei Zeilen, Gegenrichtung aus den Betraegen', async () => {
     renderPage();
     await searchAndSelectAsset();
-    const swapSection = screen.getByText('Swap-Preview').closest('section');
-    const [amountInput, slippageInput] = within(swapSection).getAllByRole('textbox');
+    const swapSection = screen.getByTestId('swap-section');
+    const [amountInput] = within(swapSection).getAllByRole('textbox');
+    const slippageInput = openSwapDetails(swapSection);
     fireEvent.change(amountInput, { target: { value: '20' } });
     fireEvent.change(slippageInput, { target: { value: '2' } });
-    fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
+    await waitForSwapQuote(swapSection);
     const effective = await within(swapSection).findByTestId('swap-effective-rate');
     expect(lines(effective)).toEqual(['1 XLM = 5 FOO', '1 FOO = 0,2 XLM']);
     // 98 FOO Minimum fuer 20 XLM: 4,9 und 20/98
@@ -299,17 +332,17 @@ describe('AssetSearch - Kurs in beide Richtungen (26.11.)', () => {
     hoisted.pathRecords.value = [{ destination_amount: '12345678.1234567', path: [], source_asset_type: 'native' }];
     renderPage();
     await searchAndSelectAsset();
-    const swapSection = screen.getByText('Swap-Preview').closest('section');
+    const swapSection = screen.getByTestId('swap-section');
     const [amountInput] = within(swapSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '20' } });
-    fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
+    await waitForSwapQuote(swapSection);
     expect(await within(swapSection).findByText('12.345.678,1234567 FOO')).toBeInTheDocument();
   });
 
   it('Limit-Order: eingegebener Preis zusaetzlich umgekehrt, Preis 0 zeigt nichts', async () => {
     renderPage();
     await searchAndSelectAsset();
-    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    const limitSection = openLimitSection();
     const [, priceInput] = within(limitSection).getAllByRole('textbox');
     fireEvent.change(priceInput, { target: { value: '0,75' } });
     expect(lines(within(limitSection).getByTestId('limit-offer-rate'))).toEqual(['1 FOO = 0,75 XLM', '1 XLM = 1,3333333 FOO']);
@@ -339,7 +372,7 @@ describe('AssetSearch - Kurs in beide Richtungen (26.11.)', () => {
     }];
     renderPage();
     await searchAndSelectAsset();
-    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    const limitSection = openLimitSection();
     await within(limitSection).findByRole('button', { name: 'Löschen' });
     const cell = within(limitSection).getByText('1 XLM = 3 FOO').closest('td');
     expect(cell).toHaveTextContent('1 FOO = 0,3333333 XLM1 XLM = 3 FOO');
@@ -362,7 +395,7 @@ describe('AssetSearch - Limit-Order stornieren', () => {
     renderPage();
     await searchAndSelectAsset();
 
-    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    const limitSection = openLimitSection();
     fireEvent.click(await within(limitSection).findByRole('button', { name: 'Löschen' }));
 
     // Confirmation dialog with the cancel-specific warning must appear first.
@@ -391,7 +424,7 @@ describe('AssetSearch - Ziel-Token-Picker im Swap', () => {
   async function openTargetPicker() {
     renderPage();
     await searchAndSelectAsset();
-    const swapSection = screen.getByText('Swap-Preview').closest('section');
+    const swapSection = screen.getByTestId('swap-section');
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Token -> Token' }));
     return swapSection;
   }
@@ -426,16 +459,85 @@ describe('AssetSearch - Ziel-Token-Picker im Swap', () => {
   });
 });
 
+describe('AssetSearch - Swap-Vorschau automatisch (28.11.)', () => {
+  const route = (amount) => ({ records: [{ destination_amount: amount, path: [], source_asset_type: 'native' }] });
+  const deferPath = () => {
+    let resolve;
+    hoisted.pathDeferred.value = new Promise((r) => { resolve = r; });
+    return (value) => resolve(value);
+  };
+
+  it('ohne Knopf Preis pruefen: neuer Betrag rechnet neu, bis dahin kein alter Preis und Swap gesperrt', async () => {
+    renderPage();
+    await searchAndSelectAsset();
+    const swapSection = screen.getByTestId('swap-section');
+    expect(within(swapSection).queryByRole('button', { name: 'Preis prüfen' })).toBeNull();
+    expect((await waitForSwapQuote(swapSection)).textContent).toBe('100 FOO');
+    expect(hoisted.strictSendCalls).toEqual(['10']);
+
+    const release = deferPath();
+    const [amountInput] = within(swapSection).getAllByRole('textbox');
+    fireEvent.change(amountInput, { target: { value: '100' } });
+    // Sofort: die Vorschau fuer 10 XLM gilt nicht mehr fuer 100 XLM
+    expect(within(swapSection).queryByTestId('swap-quote-amount')).toBeNull();
+    expect(within(swapSection).getByTestId('swap-quote-pending')).toBeInTheDocument();
+    expect(within(swapSection).getByRole('button', { name: 'Swap ausführen' })).toBeDisabled();
+    await waitFor(() => expect(hoisted.strictSendCalls.at(-1)).toBe('100'));
+    expect(within(swapSection).getByRole('button', { name: 'Swap ausführen' })).toBeDisabled();
+
+    hoisted.pathDeferred.value = null;
+    await act(async () => { release(route('1000.0000000')); });
+    expect((await waitForSwapQuote(swapSection)).textContent).toBe('1.000 FOO');
+    expect(within(swapSection).getByTestId('swap-quote-minimum').textContent).toContain('995');
+    expect(within(swapSection).getByRole('button', { name: 'Swap ausführen' })).toBeEnabled();
+  });
+
+  it('spaete Antwort zu einem frueheren Betrag ueberschreibt die neuere Eingabe nicht', async () => {
+    renderPage();
+    await searchAndSelectAsset();
+    const swapSection = screen.getByTestId('swap-section');
+    await waitForSwapQuote(swapSection);
+    const [amountInput] = within(swapSection).getAllByRole('textbox');
+
+    const releaseOld = deferPath();
+    fireEvent.change(amountInput, { target: { value: '50' } });
+    await waitFor(() => expect(hoisted.strictSendCalls.at(-1)).toBe('50'));
+    hoisted.pathDeferred.value = null;
+    fireEvent.change(amountInput, { target: { value: '70' } });
+    expect((await waitForSwapQuote(swapSection)).textContent).toBe('100 FOO');
+    expect(hoisted.strictSendCalls.at(-1)).toBe('70');
+
+    await act(async () => { releaseOld(route('5000.0000000')); });
+    expect(within(swapSection).getByTestId('swap-quote-amount').textContent).toBe('100 FOO');
+  });
+
+  it('leerer Betrag: keine Abfrage, kein Fehler, Hinweis statt Preis', async () => {
+    renderPage();
+    await searchAndSelectAsset();
+    const swapSection = screen.getByTestId('swap-section');
+    await waitForSwapQuote(swapSection);
+    const calls = hoisted.strictSendCalls.length;
+    const [amountInput] = within(swapSection).getAllByRole('textbox');
+    fireEvent.change(amountInput, { target: { value: '' } });
+    expect(await within(swapSection).findByText('Betrag eingeben, dann erscheint hier der Preis.')).toBeInTheDocument();
+    await act(async () => { await new Promise((r) => setTimeout(r, 500)); });
+    expect(hoisted.strictSendCalls.length).toBe(calls);
+    expect(within(swapSection).queryByRole('alert')).toBeNull();
+    expect(within(swapSection).getByRole('button', { name: 'Swap ausführen' })).toBeDisabled();
+  });
+});
+
 describe('AssetSearch - Market-Swap ausführen', () => {
   it('computes the slippage-adjusted minimum and executes the swap', async () => {
     renderPage();
     await searchAndSelectAsset();
 
-    const swapSection = screen.getByText('Swap-Preview').closest('section');
-    const [amountInput, slippageInput] = within(swapSection).getAllByRole('textbox');
+    const swapSection = screen.getByTestId('swap-section');
+    const [amountInput] = within(swapSection).getAllByRole('textbox');
+    const slippageInput = openSwapDetails(swapSection);
     fireEvent.change(amountInput, { target: { value: '20' } });
     fireEvent.change(slippageInput, { target: { value: '2' } });
-    fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
+    await waitForSwapQuote(swapSection);
 
     // 100 destination units at 2% slippage -> minimum of 98.
     await within(swapSection).findByText(/98\s*FOO/);
@@ -467,7 +569,7 @@ describe('AssetSearch - Market-Swap ausführen', () => {
     // Neither the swap nor the limit-order UI may render for an account that
     // was never funded/created on the network - both live behind the same
     // "trustline present" gate, which an unresolvable account can never reach.
-    expect(screen.queryByText('Swap-Preview')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('swap-section')).not.toBeInTheDocument();
     expect(screen.queryByText('Limit-Orders')).not.toBeInTheDocument();
     expect(hoisted.submitTransactionMock).not.toHaveBeenCalled();
   });
@@ -621,10 +723,10 @@ describe('AssetSearch - Multisig-Ablauf', () => {
     hoisted.loadAccountMock.mockImplementation(async () => makeTwoOfTwo(makeFundedAccount(ACCOUNT.publicKey)));
     renderPage();
     await searchAndSelectAsset();
-    const swapSection = screen.getByText('Swap-Preview').closest('section');
+    const swapSection = screen.getByTestId('swap-section');
     const [amountInput] = within(swapSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '20' } });
-    fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
+    await waitForSwapQuote(swapSection);
     await within(swapSection).findByText(/^100 FOO$/);
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Swap ausführen' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Weiter zur Signatur' }));
@@ -641,10 +743,10 @@ describe('AssetSearch - Multisig-Ablauf', () => {
   const contextChangedText = () => i18n.t('trading:assetSearch.multisig.contextChanged');
 
   async function openSwapOptions() {
-    const swapSection = screen.getByText('Swap-Preview').closest('section');
+    const swapSection = screen.getByTestId('swap-section');
     const [amountInput] = within(swapSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '20' } });
-    fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
+    await waitForSwapQuote(swapSection);
     await within(swapSection).findByText(/^100 FOO$/);
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Swap ausführen' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Weiter zur Signatur' }));
@@ -729,7 +831,7 @@ describe('AssetSearch - Multisig-Ablauf', () => {
     hoisted.loadAccountMock.mockImplementation(async () => makeTwoOfTwo(makeFundedAccount(ACCOUNT.publicKey)));
     renderPage();
     await searchAndSelectAsset();
-    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    const limitSection = openLimitSection();
     const [amountInput, priceInput] = within(limitSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '50' } });
     fireEvent.change(priceInput, { target: { value: '0.75' } });
@@ -747,7 +849,7 @@ describe('AssetSearch - Multisig-Ablauf', () => {
     hoisted.loadAccountMock.mockImplementation(async () => makeTwoOfTwo(makeFundedAccount(ACCOUNT.publicKey)));
     renderPage();
     await searchAndSelectAsset();
-    const limitSection = screen.getByText('Limit-Orders').closest('section');
+    const limitSection = openLimitSection();
     const [amountInput, priceInput] = within(limitSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '50' } });
     fireEvent.change(priceInput, { target: { value: '0.75' } });
@@ -779,7 +881,7 @@ describe('AssetSearch - gemerkter Session-Key', () => {
     await screen.findByText('Limit-Order bestätigen');
     fireEvent.click(screen.getByRole('button', { name: 'Weiter zur Signatur' }));
   }
-  const limitSectionOf = () => screen.getByText('Limit-Orders').closest('section');
+  const limitSectionOf = () => openLimitSection();
 
   it('Merken im Dialog (Standard): die zweite Limit-Order signiert ohne Key-Dialog', async () => {
     renderPage();
@@ -842,11 +944,12 @@ describe('AssetSearch - gemerkter Session-Key', () => {
     await setSessionSecrets(ACCOUNT.publicKey, { [ACCOUNT.publicKey]: ACCOUNT.secret });
     renderPage();
     await searchAndSelectAsset();
-    const swapSection = screen.getByText('Swap-Preview').closest('section');
-    const [amountInput, slippageInput] = within(swapSection).getAllByRole('textbox');
+    const swapSection = screen.getByTestId('swap-section');
+    const [amountInput] = within(swapSection).getAllByRole('textbox');
+    const slippageInput = openSwapDetails(swapSection);
     fireEvent.change(amountInput, { target: { value: '20' } });
     fireEvent.change(slippageInput, { target: { value: '2' } });
-    fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
+    await waitForSwapQuote(swapSection);
     await within(swapSection).findByText(/98\s*FOO/);
     fireEvent.click(within(swapSection).getByRole('button', { name: 'Swap ausführen' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Weiter zur Signatur' }));

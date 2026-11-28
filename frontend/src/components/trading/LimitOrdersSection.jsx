@@ -1,9 +1,11 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
 import { formatAssetLabel, assetFromOfferSide, formatAssetLabelWithIssuer } from './assetSearchUtils.js';
 import AmountInput from '../AmountInput.jsx';
 import HelpLabel from './HelpLabel.jsx';
+import Collapsible from './Collapsible.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 import RatePair from './RatePair.jsx';
 import { ratesFromOffer } from './rateFormat.js';
 import { normalizeAmount } from './assetSearchUtils.js';
@@ -13,6 +15,9 @@ import { normalizeAmount } from './assetSearchUtils.js';
  * asset's own open offers with cancel action. Extracted from AssetSearch.jsx
  * (step 3 of the file-split) without any behavior change - pure presentation,
  * all state/handlers stay in the container and are passed in as props.
+ *
+ * Seit 28.11. eingeklappt (Funktion fuer Fortgeschrittene), offen sobald es offene Offers fuer den Token gibt,
+ * bis man selbst auf- oder zuklappt.
  */
 export default function LimitOrdersSection({
   limitOfferStatus,
@@ -35,18 +40,27 @@ export default function LimitOrdersSection({
   const { t, i18n } = useTranslation(['trading', 'common']);
   const rateLocale = numberLocale(i18n);
   const typedPrice = Number(normalizeAmount(limitOfferPrice));
+  const hasOffers = selectedRelatedOffers.length > 0;
+  const [userOpen, setUserOpen] = useState(null);
+  const open = userOpen ?? hasOffers;
 
   return (
     <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
-      <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <h3 className="text-sm font-semibold">
-          {t('trading:assetSearch.limitOffer.title')}
-        </h3>
+      <Collapsible
+        title={t('trading:assetSearch.limitOffer.title')}
+        summary={hasOffers
+          ? t('trading:assetSearch.limitOffer.openCount', { count: selectedRelatedOffers.length })
+          : t('trading:assetSearch.market.forAdvanced')}
+        open={open}
+        onToggle={setUserOpen}
+        testId="limit-orders"
+      >
+      <div className="mb-2 flex justify-end">
         <button
           type="button"
           onClick={onRefresh}
           disabled={limitOfferStatus.loading}
-          className="rounded-sm border border-gray-300 px-3 py-2 text-xs font-semibold hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-800"
+          className={btnClass('secondary', 'sm')}
         >
           {limitOfferStatus.loading
             ? t('common:loading', 'Loading...')
@@ -160,6 +174,7 @@ export default function LimitOrdersSection({
           </div>
         )}
       </div>
+      </Collapsible>
     </section>
   );
 }

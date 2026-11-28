@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { useTranslation } from 'react-i18next';
-import { numberLocale as numberLocaleOf } from '../../utils/amountFormat.js';
+import { formatAmount, numberLocale as numberLocaleOf } from '../../utils/amountFormat.js';
 import { amountFormatter as createAmountFormatter } from '../../utils/amountFormat.js';
 import DialogShell from '../ui/DialogShell.jsx';
 import { Asset } from '@stellar/stellar-sdk';
@@ -56,6 +56,8 @@ import {
 } from './assetSearchUtils.js';
 import HelpLabel from './HelpLabel.jsx';
 import TokenFactsSummary from './TokenFactsSummary.jsx';
+import Collapsible from './Collapsible.jsx';
+import { SWAP_QUOTE_DEBOUNCE_MS, assetKeyOf, swapQuoteKey } from './swapQuote.js';
 import TokenExchangeRate from './TokenExchangeRate.jsx';
 import LimitOrdersSection from './LimitOrdersSection.jsx';
 import SwapSection from './SwapSection.jsx';
@@ -600,12 +602,45 @@ export default function AssetSearch() {
         return;
       }
       const best = [...records].sort((a, b) => Number(b.destination_amount || 0) - Number(a.destination_amount || 0))[0];
-      setSwapPreview({ loading: false, error: '', path: best, loadedAt: Date.now(), refreshComparison: null });
+      setSwapPreview({
+        loading: false, error: '', path: best, loadedAt: Date.now(), refreshComparison: null,
+        quoteKey: swapQuoteKey(sourceAmount, swapSourceAsset, swapDestinationAsset),
+      });
     } catch {
       if (isStale()) return;
       setSwapPreview({ loading: false, error: t('trading:assetSearch.swapPreview.failed'), path: null, loadedAt: null, refreshComparison: null });
     }
   };
+
+  // Automatische Vorschau (28.11.): statt Knopf Preis pruefen nach jeder Aenderung von Betrag, Richtung, Ziel oder
+  // Trustline-Zustand neu rechnen. 'swap' bei vorhandener Trustline, 'combined' fuer Trustline + Swap.
+  const swapQuoteMode = trustlineStatus.state === 'present' && !selectedTrustlineUnauthorized
+    ? 'swap'
+    : (canPreviewTrustlineSwap ? 'combined' : null);
+  const swapTargetKey = targetStellarAsset ? assetKeyOf(targetStellarAsset) : '';
+  const swapQuoteWaitsForTarget = swapDirection === 'token-to-token' && !targetStellarAsset;
+  const handleSwapPreviewRef = useRef(handleSwapPreview);
+  handleSwapPreviewRef.current = handleSwapPreview;
+  useEffect(() => {
+    if (!selectedAsset || !swapQuoteMode) return undefined;
+    // Leerer Betrag oder fehlendes Ziel: nichts abfragen, keine Fehlermeldung waehrend der Eingabe.
+    if (!String(swapAmount || '').trim() || swapQuoteWaitsForTarget) {
+      swapPreviewRequestRef.current += 1;
+      setSwapPreview({ loading: false, error: '', path: null, loadedAt: null, refreshComparison: null });
+      return undefined;
+    }
+    const timer = setTimeout(() => {
+      handleSwapPreviewRef.current({ allowMissingDestinationTrustline: swapQuoteMode === 'combined' });
+    }, SWAP_QUOTE_DEBOUNCE_MS);
+    return () => clearTimeout(timer);
+  }, [selectedAsset, network, accountId, swapQuoteMode, swapAmount, swapDirection, swapTargetKey, swapQuoteWaitsForTarget, setSwapPreview, swapPreviewRequestRef]);
+  const currentSwapQuoteKey = swapQuoteKey(normalizeAmount(swapAmount), swapSourceAsset, swapDestinationAsset);
+  const swapQuoteCurrent = Boolean(swapPreview.path) && swapPreview.quoteKey === currentSwapQuoteKey;
+  let swapQuoteState = 'pending';
+  if (!String(swapAmount || '').trim() || swapQuoteWaitsForTarget) swapQuoteState = 'idle';
+  else if (swapPreview.loading) swapQuoteState = 'pending';
+  else if (swapPreview.error) swapQuoteState = 'error';
+  else if (swapQuoteCurrent) swapQuoteState = 'ready';
 
   const handleLoadMarketData = async () => {
     if (!selectedAsset) return;
@@ -738,6 +773,10 @@ export default function AssetSearch() {
     }
     const pairError = validateSwapPair();
     if (pairError) throw new Error(pairError);
+    // Vorschau muss zu Betrag und Paar passen, sonst gehoert der Mindestbetrag zu einer anderen Eingabe (fail-closed).
+    if (swapPreview.quoteKey !== swapQuoteKey(sendAmount, swapSourceAsset, swapDestinationAsset)) {
+      throw new Error(t('trading:assetSearch.swapPreview.previewRequired'));
+    }
 
     const { account, feePromise } = await loadAccountAndFee(server, { flow, checkAccount, deferred, adjustAccount });
 
@@ -796,6 +835,9 @@ export default function AssetSearch() {
     const slippage = Number(String(swapSlippage || '').replace(',', '.'));
     if (!Number.isFinite(slippage) || slippage < 0 || slippage > 50) {
       throw new Error(t('trading:assetSearch.swapPreview.invalidSlippage'));
+    }
+    if (swapPreview.quoteKey !== swapQuoteKey(sendAmount, Asset.native(), selectedStellarAsset)) {
+      throw new Error(t('trading:assetSearch.swapPreview.previewRequired'));
     }
 
     const { account, feePromise } = await loadAccountAndFee(server, { flow, checkAccount, deferred, adjustAccount });
@@ -1087,7 +1129,7 @@ export default function AssetSearch() {
       setActionMessage(message);
       return;
     }
-    if (!swapPreview.path) {
+    if (!swapPreview.path || !swapQuoteCurrent) {
       const message = t('trading:assetSearch.swapPreview.previewRequired');
       setModalError(message);
       setActionMessage(message);
@@ -1118,7 +1160,7 @@ export default function AssetSearch() {
   };
 
   const openSwapModal = () => {
-    if (!swapPreview.path) {
+    if (!swapPreview.path || !swapQuoteCurrent) {
       setActionMessage(t('trading:assetSearch.swapPreview.previewRequired'));
       return;
     }
@@ -1466,10 +1508,6 @@ export default function AssetSearch() {
           panelClass="border border-blue-200 bg-blue-50 text-gray-900 dark:border-blue-900 dark:bg-blue-950 dark:text-gray-100"
         >
           <div className="text-sm">
-          {/* Badge nicht im Titel, damit der Name des Dialogs nur der Code ist (Review DE-7). */}
-          <span className="mb-2 inline-block rounded-sm bg-white px-2 py-1 text-xs text-blue-800 dark:bg-blue-900 dark:text-blue-100">
-            {t('trading:assetSearch.detail.status.ledgerKnown', 'Known in Horizon')}
-          </span>
           {assetViewStalled && (
             <p className="mb-2 text-sm text-amber-700 dark:text-amber-300" role="status" data-testid="trading-asset-stalled">{t('common:option.confirm.stalled')}</p>
           )}
@@ -1481,35 +1519,16 @@ export default function AssetSearch() {
               {multisig.error}
             </p>
           )}
+          {/* Entschlackung 28.11.: oben nur Issuer, Trustline-Status und Guthaben. Mengen, Limit, Autorisierung,
+              Kurs und Token-Fakten liegen eingeklappt unter Token-Fakten. Badge In Horizon bekannt entfaellt,
+              der Hinweis darunter sagt dasselbe. */}
           <dl className="grid gap-2">
             <div>
               <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.result.columns.issuer')} helpKey='trading:assetSearch.help.issuer' /></dt>
-              <dd className="break-all font-mono">{selectedAsset.assetIssuer}</dd>
+              <dd className="break-all font-mono text-xs">{selectedAsset.assetIssuer}</dd>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div>
-                <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.result.columns.numAccounts', 'Trustlines')} helpKey='trading:assetSearch.help.trustlines' /></dt>
-                <dd>{formatTrustlineCount(selectedAsset)}</dd>
-              </div>
-              <div>
-                <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.result.columns.amount', 'Amount')} helpKey='trading:assetSearch.help.totalAmount' /></dt>
-                <dd>{formatAssetAmount(selectedAsset)}</dd>
-                {(() => {
-                  const breakdown = getAssetAmountBreakdown(selectedAsset);
-                  if (!breakdown) return null;
-                  return (
-                    <dd className="mt-1 text-xs text-gray-600 dark:text-blue-200">
-                      {t('trading:assetSearch.facts.amountBreakdown.trustlines', { amount: breakdown.trustlines })}
-                      {breakdown.claimable && <>, {t('trading:assetSearch.facts.amountBreakdown.claimable', { amount: breakdown.claimable })}</>}
-                      {breakdown.pools && <>, {t('trading:assetSearch.facts.amountBreakdown.pools', { amount: breakdown.pools })}</>}
-                      {breakdown.contracts && <>, {t('trading:assetSearch.facts.amountBreakdown.contracts', { amount: breakdown.contracts })}</>}
-                    </dd>
-                  );
-                })()}
-              </div>
-            </div>
-            <div>
-              <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.trustlineStatus.label')} helpKey='trading:assetSearch.help.trustlineStatus' /></dt>
+            <div className="flex flex-wrap items-center gap-3">
+              <dt className="sr-only">{t('trading:assetSearch.trustlineStatus.label')}</dt>
               <dd>
                 <span className={`inline-flex rounded-sm px-2 py-1 text-xs font-semibold ${
                   trustlineStatus.state === 'present'
@@ -1523,29 +1542,17 @@ export default function AssetSearch() {
                   {trustlineStatusLabel()}
                 </span>
               </dd>
+              {trustlineStatus.state === 'present' && (
+                <dd className="text-sm" data-testid="trading-asset-balance">
+                  {t('trading:assetSearch.trustlineStatus.balance')}:{' '}
+                  <span className="font-mono font-semibold">
+                    {trustlineStatus.balance != null ? formatAmount(trustlineStatus.balance, amountLocale) : '—'} {selectedAsset.assetCode}
+                  </span>
+                </dd>
+              )}
             </div>
-            {trustlineStatus.state === 'present' && (
-              <div className="grid gap-2 sm:grid-cols-2">
-                <div>
-                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.trustlineStatus.balance')} helpKey='trading:assetSearch.help.trustlineBalance' /></dt>
-                  <dd>{trustlineStatus.balance ?? '—'}</dd>
-                </div>
-                <div>
-                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.trustlineStatus.limit')} helpKey='trading:assetSearch.help.trustlineLimit' /></dt>
-                  <dd>{trustlineStatus.limit ?? '—'}</dd>
-                </div>
-                <div>
-                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.trustlineStatus.authorization')} helpKey='trading:assetSearch.help.authorization' /></dt>
-                  <dd>
-                    {trustlineStatus.isAuthorized === false
-                      ? t('trading:assetSearch.trustlineStatus.unauthorized')
-                      : t('trading:assetSearch.trustlineStatus.authorized')}
-                  </dd>
-                </div>
-              </div>
-            )}
           </dl>
-          <p className="mt-3 text-xs text-blue-900 dark:text-blue-100">
+          <p className="mt-2 text-xs text-gray-600 dark:text-blue-200">
             {t('trading:assetSearch.detail.nextStepHint', 'Known in Horizon only. Check issuer and trust before signing a trustline or swap.')}
           </p>
           {selectedTrustlineUnauthorized && (
@@ -1554,32 +1561,60 @@ export default function AssetSearch() {
             </p>
           )}
           <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
-            <button
-              type="button"
-              onClick={() => setTokenFactsExpanded((value) => !value)}
-              aria-expanded={tokenFactsExpanded}
-              className="flex w-full items-center justify-between gap-3 text-left text-sm font-semibold"
+            <Collapsible
+              title={t('trading:assetSearch.facts.title')}
+              open={tokenFactsExpanded}
+              onToggle={setTokenFactsExpanded}
+              testId="trading-token-facts"
             >
-              <span>{t('trading:assetSearch.facts.title')}</span>
-              <span className="rounded-sm border border-gray-300 px-2 py-1 text-xs font-semibold text-gray-700 dark:border-blue-800 dark:text-blue-100">
-                {tokenFactsExpanded
-                  ? t('trading:assetSearch.facts.collapse')
-                  : t('trading:assetSearch.facts.expand')}
-              </span>
-            </button>
-            {tokenFactsExpanded && (
-              <div className="mt-3">
-                {selectedStellarAsset && !selectedStellarAsset.isNative() && (
-                  <TokenExchangeRate
-                    tokenLabel={formatAssetLabel(selectedStellarAsset)}
-                    exchangeRate={exchangeRate}
-                    ratioFormatter={ratioFormatter}
-                    formatQuoteAge={formatQuoteAge}
-                  />
+              <dl className="mb-3 grid gap-2 text-sm sm:grid-cols-2">
+                <div>
+                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.result.columns.numAccounts', 'Trustlines')} helpKey='trading:assetSearch.help.trustlines' /></dt>
+                  <dd>{formatTrustlineCount(selectedAsset)}</dd>
+                </div>
+                <div>
+                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.result.columns.amount', 'Amount')} helpKey='trading:assetSearch.help.totalAmount' /></dt>
+                  <dd>{formatAssetAmount(selectedAsset)}</dd>
+                  {(() => {
+                    const breakdown = getAssetAmountBreakdown(selectedAsset);
+                    if (!breakdown) return null;
+                    return (
+                      <dd className="mt-1 text-xs text-gray-600 dark:text-blue-200">
+                        {t('trading:assetSearch.facts.amountBreakdown.trustlines', { amount: breakdown.trustlines })}
+                        {breakdown.claimable && <>, {t('trading:assetSearch.facts.amountBreakdown.claimable', { amount: breakdown.claimable })}</>}
+                        {breakdown.pools && <>, {t('trading:assetSearch.facts.amountBreakdown.pools', { amount: breakdown.pools })}</>}
+                        {breakdown.contracts && <>, {t('trading:assetSearch.facts.amountBreakdown.contracts', { amount: breakdown.contracts })}</>}
+                      </dd>
+                    );
+                  })()}
+                </div>
+                {trustlineStatus.state === 'present' && (
+                  <>
+                    <div>
+                      <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.trustlineStatus.limit')} helpKey='trading:assetSearch.help.trustlineLimit' /></dt>
+                      <dd>{trustlineStatus.limit != null ? formatAmount(trustlineStatus.limit, amountLocale) : '—'}</dd>
+                    </div>
+                    <div>
+                      <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.trustlineStatus.authorization')} helpKey='trading:assetSearch.help.authorization' /></dt>
+                      <dd>
+                        {trustlineStatus.isAuthorized === false
+                          ? t('trading:assetSearch.trustlineStatus.unauthorized')
+                          : t('trading:assetSearch.trustlineStatus.authorized')}
+                      </dd>
+                    </div>
+                  </>
                 )}
-                <TokenFactsSummary facts={assetFacts} asset={selectedAsset} includeDisclaimer routeStatus={swapRouteStatus} />
-              </div>
-            )}
+              </dl>
+              {selectedStellarAsset && !selectedStellarAsset.isNative() && (
+                <TokenExchangeRate
+                  tokenLabel={formatAssetLabel(selectedStellarAsset)}
+                  exchangeRate={exchangeRate}
+                  ratioFormatter={ratioFormatter}
+                  formatQuoteAge={formatQuoteAge}
+                />
+              )}
+              <TokenFactsSummary facts={assetFacts} asset={selectedAsset} includeDisclaimer routeStatus={swapRouteStatus} />
+            </Collapsible>
           </section>
           {trustlineStatus.state === 'missing' && accountId && (
             <TrustlineSection
@@ -1597,6 +1632,9 @@ export default function AssetSearch() {
               onSwapSlippageChange={setSwapSlippage}
               onPreviewCombined={() => handleSwapPreview({ allowMissingDestinationTrustline: canPreviewTrustlineSwap })}
               swapPreview={swapPreview}
+              quoteState={swapQuoteState}
+              formatQuoteAge={formatQuoteAge}
+              formatPercent={formatPercent}
               canPreviewTrustlineSwap={canPreviewTrustlineSwap}
               selectedAssetAuthRequired={selectedAssetAuthRequired}
               bestDestinationAmount={bestDestinationAmount}
@@ -1643,6 +1681,8 @@ export default function AssetSearch() {
               onSlippageChange={setSwapSlippage}
               onPreview={() => handleSwapPreview()}
               swapPreview={swapPreview}
+              quoteState={swapQuoteState}
+              idleText={swapQuoteWaitsForTarget ? t('trading:assetSearch.swapPreview.chooseTarget') : undefined}
               selectedTrustlineUnauthorized={selectedTrustlineUnauthorized}
               minimumDestinationAmount={minimumDestinationAmount}
               quoteDetails={quoteDetails}

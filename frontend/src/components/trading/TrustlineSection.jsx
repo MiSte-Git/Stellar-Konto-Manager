@@ -1,9 +1,12 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
-import { formatDetailedAssetPath } from './assetSearchUtils.js';
+import { formatAssetPath } from './assetSearchUtils.js';
 import AmountInput from '../AmountInput.jsx';
 import HelpLabel from './HelpLabel.jsx';
+import Collapsible from './Collapsible.jsx';
+import SwapQuoteResult from './SwapQuoteResult.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 
 /**
  * "Trustline missing" section: limit input + reserve preview + "add
@@ -19,6 +22,9 @@ import HelpLabel from './HelpLabel.jsx';
  * swapAmount/swapSlippage/swapPreview are the SAME container state the main
  * SwapSection reads/writes (the combined flow reuses the "trustline present"
  * swap form's fields) - this is intentional shared state, not a duplicate.
+ *
+ * Entschlackung 28.11.: Reserve als ein Satz, Limit eingeklappt (Vorgabe bleibt), kombinierter Swap mit
+ * automatischer Vorschau ueber SwapQuoteResult statt Knopf Preis pruefen.
  */
 export default function TrustlineSection({
   trustlineLimit,
@@ -35,6 +41,7 @@ export default function TrustlineSection({
   onSwapSlippageChange,
   onPreviewCombined,
   swapPreview,
+  quoteState,
   canPreviewTrustlineSwap,
   selectedAssetAuthRequired,
   bestDestinationAmount,
@@ -45,134 +52,110 @@ export default function TrustlineSection({
   swapDestinationAsset,
   onOpenTrustlineSwapModal,
   isSubmittingSwap,
+  formatQuoteAge,
+  formatPercent,
 }) {
   const { t, i18n } = useTranslation(['trading', 'common']);
   const amountLocale = numberLocale(i18n);
+  const reserveText = trustlineReserveSummary
+    ? (trustlineReserveSummary.spendableAfterTrustline == null
+      ? t('trading:assetSearch.trustlineFlow.reserveLineUnknown', {
+        extra: amountFormatter.format(trustlineReserveSummary.extraReserve),
+      })
+      : t('trading:assetSearch.trustlineFlow.reserveLine', {
+        extra: amountFormatter.format(trustlineReserveSummary.extraReserve),
+        spendable: amountFormatter.format(trustlineReserveSummary.spendableAfterTrustline),
+      }))
+    : '';
   return (
     <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
-      <h3 className="mb-3 text-sm font-semibold">
+      <h3 className="mb-2 text-sm font-semibold">
         {t('trading:assetSearch.trustlineFlow.title')}
       </h3>
-      <label className="block text-xs font-semibold" htmlFor="trustline-limit-input">
-        <HelpLabel label={t('trading:assetSearch.trustlineConfirm.limit')} helpKey="trading:assetSearch.help.trustlineLimit" />
-      </label>
-      <AmountInput
-        id="trustline-limit-input"
-        value={trustlineLimit}
-        onChange={onLimitChange}
-        className="mt-1 w-full max-w-xs rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
-      />
-      <p className="mt-2 text-xs text-gray-700 dark:text-blue-100">
-        {t('trading:assetSearch.trustlineFlow.limitHelp')}
-      </p>
-      {trustlineReserveSummary && (
-        <dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2">
-          <div>
-            <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.trustlineFlow.reserveIncrease')} helpKey="trading:assetSearch.help.reserveIncrease" /></dt>
-            <dd>{amountFormatter.format(trustlineReserveSummary.extraReserve)} XLM</dd>
-          </div>
-          <div>
-            <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.trustlineFlow.reserveAfter')} helpKey="trading:assetSearch.help.reserveAfter" /></dt>
-            <dd>{amountFormatter.format(trustlineReserveSummary.afterTrustlineMinimum)} XLM</dd>
-          </div>
-          <div>
-            <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.trustlineFlow.spendableAfter')} helpKey="trading:assetSearch.help.spendableAfter" /></dt>
-            <dd>
-              {trustlineReserveSummary.spendableAfterTrustline == null
-                ? t('trading:assetSearch.swapPreview.notAvailable')
-                : `${amountFormatter.format(trustlineReserveSummary.spendableAfterTrustline)} XLM`}
-            </dd>
-          </div>
-        </dl>
+      <p className="text-xs text-gray-700 dark:text-blue-100">{t('trading:assetSearch.trustlineFlow.intro')}</p>
+      {reserveText && (
+        <p className="mt-2 text-xs text-gray-700 dark:text-blue-100" data-testid="trustline-reserve-line">
+          <HelpLabel label={reserveText} helpKey="trading:assetSearch.help.reserveIncrease" />
+        </p>
       )}
       {selectedAssetNeedsAuthorization && (
         <p className="mt-3 rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
           {t('trading:assetSearch.trustlineFlow.authRequiredHint')}
         </p>
       )}
-      <div className="mt-4 flex flex-wrap gap-3">
-      <button
-        type="button"
-        onClick={onAddTrustline}
-        disabled={isSubmittingTrustline || !!pendingAmbiguousSubmission}
-        className="rounded-sm bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
-      >
-        {isSubmittingTrustline
-          ? t('common:main.processing')
-          : t('trading:assetSearch.actions.trustlineAdd', 'Add trustline')}
-      </button>
+      <div className="mt-3">
+        <button
+          type="button"
+          onClick={onAddTrustline}
+          disabled={isSubmittingTrustline || !!pendingAmbiguousSubmission}
+          className={btnClass('primary')}
+        >
+          {isSubmittingTrustline
+            ? t('common:main.processing')
+            : t('trading:assetSearch.actions.trustlineAdd', 'Add trustline')}
+        </button>
       </div>
-      <div className="mt-5 border-t border-gray-200 pt-4 dark:border-gray-700">
+      <Collapsible
+        className="mt-3"
+        headerClassName="text-xs"
+        title={t('trading:assetSearch.trustlineConfirm.limit')}
+        summary={trustlineLimit ? formatAmount(trustlineLimit, amountLocale) : ''}
+        testId="trustline-limit-toggle"
+      >
+        <AmountInput
+          id="trustline-limit-input"
+          aria-label={t('trading:assetSearch.trustlineConfirm.limit')}
+          value={trustlineLimit}
+          onChange={onLimitChange}
+          className="w-full max-w-xs rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
+        />
+        <p className="mt-2 text-xs text-gray-700 dark:text-blue-100">
+          {t('trading:assetSearch.trustlineFlow.limitHelp')}
+        </p>
+      </Collapsible>
+      <div className="mt-4 border-t border-gray-200 pt-4 dark:border-gray-700">
         <h4 className="mb-2 text-sm font-semibold">{t('trading:assetSearch.trustlineFlow.combinedTitle')}</h4>
-        <div className="grid gap-3 sm:grid-cols-3">
-          <label className="block text-xs">
-            <span className="mb-1 block font-semibold">{t('trading:assetSearch.swapPreview.sendAmount', { asset: 'XLM' })}</span>
-            <AmountInput
-              value={swapAmount}
-              onChange={onSwapAmountChange}
-              className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
-            />
-          </label>
-          <label className="block text-xs">
-            <span className="mb-1 block font-semibold">{t('trading:assetSearch.swapPreview.slippage')}</span>
-            <input
-              type="text"
-              inputMode="decimal"
-              value={swapSlippage}
-              onChange={(event) => onSwapSlippageChange(event.target.value)}
-              className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
-            />
-          </label>
-          <div className="flex items-end gap-2">
-            <button
-              type="button"
-              onClick={onPreviewCombined}
-              disabled={swapPreview.loading || !canPreviewTrustlineSwap}
-              className="rounded-sm border border-blue-300 px-3 py-2 text-xs font-semibold text-blue-800 hover:bg-blue-50 disabled:opacity-50 dark:border-blue-700 dark:text-blue-100 dark:hover:bg-blue-900"
-            >
-              {swapPreview.loading ? t('common:loading', 'Loading...') : t('trading:assetSearch.swapPreview.check')}
-            </button>
-          </div>
-        </div>
-        {!canPreviewTrustlineSwap && (
-          <p className="mt-3 rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
+        {!canPreviewTrustlineSwap ? (
+          <p className="rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100">
             {selectedAssetAuthRequired
               ? t('trading:assetSearch.trustlineFlow.authRequiredCombinedBlocked')
               : t('trading:assetSearch.trustlineFlow.combinedOnlyXlm')}
           </p>
-        )}
-        {swapPreview.error && (
-          <div className="mt-3 rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-            {swapPreview.error}
-          </div>
-        )}
-        {swapPreview.path && (
-          <div className="mt-3 rounded-sm border border-blue-100 bg-blue-50 p-3 text-xs text-blue-950 dark:border-blue-900 dark:bg-blue-950 dark:text-blue-100">
-            <dl className="grid gap-2 sm:grid-cols-2">
-              <div>
-                <dt className="font-semibold">{t('trading:assetSearch.swapPreview.expected')}</dt>
-                <dd className="font-mono">{formatAmount(bestDestinationAmount, amountLocale)} {swapDestinationLabel}</dd>
-              </div>
-              <div>
-                <dt className="font-semibold">{t('trading:assetSearch.swapPreview.minimum')}</dt>
-                <dd className="font-mono">{minimumDestinationAmount ? formatAmount(minimumDestinationAmount, amountLocale) : '—'} {swapDestinationLabel}</dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="font-semibold">{t('trading:assetSearch.swapPreview.routeDetailed')}</dt>
-                <dd className="break-all font-mono">{quoteDetails?.detailedRoute || formatDetailedAssetPath(swapPreview.path.path, swapSourceAsset, swapDestinationAsset)}</dd>
-              </div>
-            </dl>
-            <button
-              type="button"
-              onClick={onOpenTrustlineSwapModal}
-              disabled={isSubmittingSwap || !canPreviewTrustlineSwap || !!pendingAmbiguousSubmission}
-              className="mt-3 rounded-sm bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              {isSubmittingSwap
+        ) : (
+          <>
+            <label className="block text-xs">
+              <span className="mb-1 block font-semibold">{t('trading:assetSearch.swapPreview.sendAmount', { asset: 'XLM' })}</span>
+              <AmountInput
+                value={swapAmount}
+                onChange={onSwapAmountChange}
+                className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
+              />
+            </label>
+            <SwapQuoteResult
+              testId="combined-quote"
+              quoteState={quoteState}
+              error={swapPreview.error}
+              destinationAmount={bestDestinationAmount}
+              minimumAmount={minimumDestinationAmount}
+              sourceLabel="XLM"
+              destinationLabel={swapDestinationLabel}
+              slippage={swapSlippage}
+              onSlippageChange={onSwapSlippageChange}
+              quoteDetails={quoteDetails}
+              route={swapPreview.path ? formatAssetPath(swapPreview.path.path, swapSourceAsset, swapDestinationAsset) : ''}
+              refreshComparison={swapPreview.refreshComparison}
+              amountFormatter={amountFormatter}
+              formatQuoteAge={formatQuoteAge}
+              formatPercent={formatPercent}
+              onRefresh={onPreviewCombined}
+              refreshDisabled={swapPreview.loading}
+              actionLabel={isSubmittingSwap
                 ? t('common:main.processing')
                 : t('trading:assetSearch.trustlineFlow.combinedAction')}
-            </button>
-          </div>
+              onAction={onOpenTrustlineSwapModal}
+              actionDisabled={isSubmittingSwap || !!pendingAmbiguousSubmission}
+            />
+          </>
         )}
       </div>
     </section>

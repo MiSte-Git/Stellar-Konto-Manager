@@ -113,6 +113,18 @@ function mockFetch() {
   });
 }
 
+// Seit 28.11. eingeklappt bzw. ohne Knopf Preis pruefen (Entschlackung Token-Dialog).
+function openLimitSection() {
+  const section = screen.getByTestId('limit-orders').closest('section');
+  const toggle = within(section).getAllByRole('button')[0];
+  if (toggle.getAttribute('aria-expanded') !== 'true') fireEvent.click(toggle);
+  return section;
+}
+
+function waitForSwapQuote(swapSection) {
+  return within(swapSection).findByTestId('swap-quote-amount', {}, { timeout: 3000 });
+}
+
 function renderPage() {
   return render(
     <I18nextProvider i18n={i18n}>
@@ -183,7 +195,7 @@ const H = (c) => c.repeat(64);
 async function openLimitOrder() {
   renderPage();
   await searchAndSelectAsset();
-  const limitSection = screen.getByText('Limit-Orders').closest('section');
+  const limitSection = openLimitSection();
   const [amountInput, priceInput] = within(limitSection).getAllByRole('textbox');
   fireEvent.change(amountInput, { target: { value: '50' } });
   fireEvent.change(priceInput, { target: { value: '0.75' } });
@@ -258,10 +270,10 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
     });
     renderPage();
     await searchAndSelectAsset();
-    const swapSection = screen.getByText('Swap-Preview').closest('section');
+    const swapSection = screen.getByTestId('swap-section');
     const [amountInput] = within(swapSection).getAllByRole('textbox');
     fireEvent.change(amountInput, { target: { value: '20' } });
-    fireEvent.click(within(swapSection).getByRole('button', { name: 'Preis prüfen' }));
+    await waitForSwapQuote(swapSection);
     await within(swapSection).findByText(/^100 FOO$/);
     expect(within(swapSection).getByRole('button', { name: 'Swap ausführen' })).toBeDisabled();
     expect(hoisted.submitTransactionMock).not.toHaveBeenCalled();

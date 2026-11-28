@@ -8,6 +8,9 @@ import HelpLabel from './HelpLabel.jsx';
 import RatePair from './RatePair.jsx';
 import { ratesFromOffer } from './rateFormat.js';
 import TokenFactsSummary from './TokenFactsSummary.jsx';
+import SwapQuoteResult from './SwapQuoteResult.jsx';
+import Collapsible from './Collapsible.jsx';
+import { btnClass } from '../ui/buttonStyles.js';
 import AssetPickerField from './AssetPickerField.jsx';
 import { isValidPoolId } from '../../utils/stellar/liquidityPools.js';
 import { liquidityPoolDetailPath } from '../../utils/liquidityPoolRoute.js';
@@ -16,7 +19,8 @@ import { openLiquidityPoolDetail } from '../liquidity/liquidityNavigation.js';
 /**
  * Market-swap section: direction picker, token-to-token target search +
  * facts, swap preview (path/slippage/quote details), execute button, and the
- * orderbook/liquidity-pool market-data panel. Extracted from AssetSearch.jsx
+ * orderbook/liquidity-pool market-data panel. Seit 28.11. ohne Knopf Preis pruefen: der Container rechnet die
+ * Vorschau nach jeder Eingabe neu (quoteState), Ergebnis und Details zeigt SwapQuoteResult, Marktdaten eingeklappt. Extracted from AssetSearch.jsx
  * (step 3 of the file-split) without any behavior change - pure presentation,
  * all state/handlers stay in the container and are passed in as props.
  *
@@ -49,6 +53,8 @@ export default function SwapSection({
   onSlippageChange,
   onPreview,
   swapPreview,
+  quoteState,
+  idleText,
   selectedTrustlineUnauthorized,
   minimumDestinationAmount,
   quoteDetails,
@@ -68,7 +74,7 @@ export default function SwapSection({
   const { t, i18n } = useTranslation(['trading', 'common', 'liquidity']);
   const rateLocale = numberLocale(i18n);
   return (
-    <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
+    <section data-testid="swap-section" className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
       <h3 className="mb-3 text-sm font-semibold">
         {t('trading:assetSearch.swapPreview.title')}
       </h3>
@@ -121,127 +127,53 @@ export default function SwapSection({
           </AssetPickerField>
         </div>
       )}
-      <div className="grid gap-3 sm:grid-cols-[1fr_140px_auto]">
-        <label className="text-xs">
-          <span className="mb-1 block font-semibold">
-            {t('trading:assetSearch.swapPreview.sendAmount', { asset: swapSourceLabel })}
-          </span>
-          <AmountInput
-            value={swapAmount}
-            onChange={onAmountChange}
-            className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
-          />
-        </label>
-        <label className="text-xs">
-          <span className="mb-1 block font-semibold">{t('trading:assetSearch.swapPreview.slippage')}</span>
-          <input
-            value={swapSlippage}
-            onChange={(event) => onSlippageChange(event.target.value)}
-            className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
-            inputMode="decimal"
-          />
-        </label>
-        <div className="flex items-end">
-          <button
-            type="button"
-            onClick={onPreview}
-            disabled={swapPreview.loading || selectedTrustlineUnauthorized}
-            className="w-full rounded-sm bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {swapPreview.loading
-              ? t('common:loading', 'Loading...')
-              : t('trading:assetSearch.swapPreview.check')}
-          </button>
-        </div>
-      </div>
-      <div className="mt-3 text-xs text-gray-700 dark:text-blue-100">
-        {swapPreview.error && (
-          <div className="rounded-sm border border-red-200 bg-red-50 px-3 py-2 text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
-            {swapPreview.error}
-          </div>
-        )}
-        {swapPreview.path && (
-          <dl className="grid gap-2 sm:grid-cols-2">
-            <div>
-              <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.expected')} helpKey="trading:assetSearch.help.expected" /></dt>
-              <dd className="font-mono">{formatAmount(swapPreview.path.destination_amount, rateLocale)} {swapDestinationLabel}</dd>
-            </div>
-            <div>
-              <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.minimum')} helpKey="trading:assetSearch.help.minimum" /></dt>
-              <dd className="font-mono">{minimumDestinationAmount ? formatAmount(minimumDestinationAmount, rateLocale) : '—'} {swapDestinationLabel}</dd>
-            </div>
-            <div className="sm:col-span-2">
-              <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.route')} helpKey="trading:assetSearch.help.route" /></dt>
-              <dd className="font-mono">{formatAssetPath(swapPreview.path.path, swapSourceAsset, swapDestinationAsset)}</dd>
-            </div>
-            {quoteDetails && (
-              <>
-                <div>
-                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.effectiveRate')} helpKey="trading:assetSearch.help.effectiveRate" /></dt>
-                  <dd className="font-mono">
-                    <RatePair base={swapSourceLabel} quote={swapDestinationLabel} rate={quoteDetails.effectiveRate} inverse={quoteDetails.effectiveRateInverse} locale={rateLocale} testId="swap-effective-rate" />
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.minimumRate')} helpKey="trading:assetSearch.help.minimumRate" /></dt>
-                  <dd className="font-mono">
-                    {quoteDetails.minimumRate
-                      ? <RatePair base={swapSourceLabel} quote={swapDestinationLabel} rate={quoteDetails.minimumRate} inverse={quoteDetails.minimumRateInverse} locale={rateLocale} testId="swap-minimum-rate" />
-                      : '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.slippageBuffer')} helpKey="trading:assetSearch.help.slippageBuffer" /></dt>
-                  <dd className="font-mono">
-                    {quoteDetails.slippageBuffer != null ? `${amountFormatter.format(Math.max(0, quoteDetails.slippageBuffer))} ${swapDestinationLabel}` : '—'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.hops')} helpKey="trading:assetSearch.help.hops" /></dt>
-                  <dd className="font-mono">{quoteDetails.hops}</dd>
-                </div>
-                <div>
-                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.quoteAge')} helpKey="trading:assetSearch.help.quoteAge" /></dt>
-                  <dd className="font-mono">{formatQuoteAge(quoteDetails.ageSeconds)}</dd>
-                </div>
-                <div className="sm:col-span-2">
-                  <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.swapPreview.routeDetailed')} helpKey="trading:assetSearch.help.routeDetailed" /></dt>
-                  <dd className="break-all font-mono">{quoteDetails.detailedRoute}</dd>
-                </div>
-                {swapPreview.refreshComparison && (
-                  <div className="sm:col-span-2 rounded-sm border border-blue-200 bg-blue-50 px-3 py-2 dark:border-blue-900 dark:bg-blue-950">
-                    <dt className="font-semibold">{t('trading:assetSearch.swapPreview.refreshComparison')}</dt>
-                    <dd className="font-mono">
-                      {swapPreview.refreshComparison.previousDestinationAmount} {'->'} {swapPreview.refreshComparison.latestDestinationAmount} {swapDestinationLabel}
-                      {' '}({formatPercent(swapPreview.refreshComparison.deltaPercent)})
-                    </dd>
-                  </div>
-                )}
-              </>
-            )}
-            <div className="sm:col-span-2">
-              <button
-                type="button"
-                onClick={onOpenSwapModal}
-                disabled={isSubmittingSwap || !minimumDestinationAmount || selectedTrustlineUnauthorized || !!pendingAmbiguousSubmission}
-                className="rounded-sm bg-green-600 px-4 py-2 text-sm font-semibold text-white hover:bg-green-700 disabled:opacity-50"
-              >
-                {isSubmittingSwap
-                  ? t('trading:assetSearch.swapPreview.executing')
-                  : t('trading:assetSearch.swapPreview.execute')}
-              </button>
-            </div>
-          </dl>
-        )}
-      </div>
-      <div className="mt-4 border-t border-gray-200 pt-3 dark:border-blue-900">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <h4 className="text-sm font-semibold">{t('trading:assetSearch.market.title')}</h4>
+      <label className="block text-xs">
+        <span className="mb-1 block font-semibold">
+          {t('trading:assetSearch.swapPreview.sendAmount', { asset: swapSourceLabel })}
+        </span>
+        <AmountInput
+          value={swapAmount}
+          onChange={onAmountChange}
+          className="w-full rounded-sm border border-gray-300 px-3 py-2 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
+        />
+      </label>
+      <SwapQuoteResult
+        quoteState={quoteState}
+        error={swapPreview.error}
+        destinationAmount={swapPreview.path?.destination_amount}
+        minimumAmount={minimumDestinationAmount}
+        sourceLabel={swapSourceLabel}
+        destinationLabel={swapDestinationLabel}
+        slippage={swapSlippage}
+        onSlippageChange={onSlippageChange}
+        quoteDetails={quoteDetails}
+        route={swapPreview.path ? formatAssetPath(swapPreview.path.path, swapSourceAsset, swapDestinationAsset) : ''}
+        refreshComparison={swapPreview.refreshComparison}
+        amountFormatter={amountFormatter}
+        formatQuoteAge={formatQuoteAge}
+        formatPercent={formatPercent}
+        onRefresh={onPreview}
+        refreshDisabled={swapPreview.loading || selectedTrustlineUnauthorized}
+        actionLabel={isSubmittingSwap
+          ? t('trading:assetSearch.swapPreview.executing')
+          : t('trading:assetSearch.swapPreview.execute')}
+        onAction={onOpenSwapModal}
+        actionDisabled={isSubmittingSwap || !minimumDestinationAmount || selectedTrustlineUnauthorized || !!pendingAmbiguousSubmission}
+        idleText={idleText}
+      />
+      <Collapsible
+        className="mt-4 border-t border-gray-200 pt-3 dark:border-blue-900"
+        title={t('trading:assetSearch.market.title')}
+        summary={t('trading:assetSearch.market.forAdvanced')}
+        onToggle={(open) => { if (open && !marketData.loading && !marketData.loadedAt) onLoadMarketData(); }}
+        testId="swap-market"
+      >
+        <div className="flex justify-end">
           <button
             type="button"
             onClick={onLoadMarketData}
             disabled={marketData.loading}
-            className="rounded-sm border border-gray-300 px-3 py-2 text-xs font-semibold hover:bg-gray-50 disabled:opacity-50 dark:border-gray-700 dark:hover:bg-gray-800"
+            className={btnClass('secondary', 'sm')}
           >
             {marketData.loading
               ? t('common:loading', 'Loading...')
@@ -350,7 +282,7 @@ export default function SwapSection({
           </div>
           </div>
         )}
-      </div>
+      </Collapsible>
     </section>
   );
 }

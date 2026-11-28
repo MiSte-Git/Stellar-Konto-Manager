@@ -185,3 +185,15 @@ describe('bestPathDestinationAmount', () => {
     expect(bestPathDestinationAmount({ records: [{ destination_amount: 'not-a-number' }] })).toBe(null);
   });
 });
+
+describe('swapQuoteKey (28.11.)', () => {
+  it('unterscheidet Betrag und Asset-Paar', async () => {
+    const { swapQuoteKey } = await import('../swapQuote.js');
+    const { Asset } = await import('@stellar/stellar-sdk');
+    const foo = new Asset('FOO', 'GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N');
+    expect(swapQuoteKey('10', Asset.native(), foo)).toBe(swapQuoteKey('10', Asset.native(), foo));
+    expect(swapQuoteKey('10', Asset.native(), foo)).not.toBe(swapQuoteKey('100', Asset.native(), foo));
+    expect(swapQuoteKey('10', Asset.native(), foo)).not.toBe(swapQuoteKey('10', foo, Asset.native()));
+    expect(swapQuoteKey('', Asset.native(), foo)).not.toBe(swapQuoteKey('10', Asset.native(), foo));
+  });
+});
