@@ -19,8 +19,20 @@ import { getStoredAccountInput, getStoredNetwork } from '../assetSearchUtils.js'
  * calls this hook's setAccountInfo once both hooks' values are available -
  * see AssetSearch.jsx's own comment at that effect.
  */
-export default function useTradingAccount({ t }) {
-  const [accountInput, setAccountInput] = useState(() => getStoredAccountInput());
+export default function useTradingAccount({ t, account, accountLoading = false }) {
+  // account: aktives Konto der App (main.jsx), Vorrang vor dem Browser-Speicher (28.11.: Dialog zeigte
+  // Kein Account geladen, obwohl oben ein Konto geladen war). undefined = alter Weg nur ueber den Speicher.
+  const [accountInput, setAccountInput] = useState(() => (
+    typeof account === 'string' && account.trim() ? account.trim() : getStoredAccountInput()
+  ));
+
+  useEffect(() => {
+    if (typeof account !== 'string') return;
+    const next = account.trim();
+    // Waehrend die App das Konto noch laedt (Wiederherstellen), den Speicherwert nicht wegwerfen.
+    if (!next && accountLoading) return;
+    setAccountInput(next);
+  }, [account, accountLoading]);
   const [accountId, setAccountId] = useState('');
   const [accountStatus, setAccountStatus] = useState({ loading: false, error: '' });
   const [accountInfo, setAccountInfo] = useState(null);

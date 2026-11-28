@@ -83,7 +83,8 @@
       "none": "Kein Account geladen",
       "missing": "Kein Account geladen",
       "loading": "Account wird geprüft...",
-      "invalid": "Der geladene Account ist ungültig."
+      "invalid": "Der geladene Account ist ungültig.",
+      "loadHint": "Lade oben ein Konto, um zu tauschen oder eine Trustline anzulegen."
     },
     "trustlineStatus": {
       "label": "Trustline-Status",

@@ -459,6 +459,45 @@ describe('AssetSearch - Ziel-Token-Picker im Swap', () => {
   });
 });
 
+describe('AssetSearch - Konto aus der App (28.11.)', () => {
+  const renderWith = (props) => {
+    const ui = (p) => (
+      <I18nextProvider i18n={i18n}>
+        <AssetSearch {...p} />
+      </I18nextProvider>
+    );
+    const view = render(ui(props));
+    return { rerender: (next) => view.rerender(ui(next)) };
+  };
+
+  it('folgt dem oben geladenen Konto, auch wenn der Browser-Speicher leer ist', async () => {
+    window.localStorage.removeItem('SKM_LAST_ACCOUNT');
+    const { rerender } = renderWith({ account: '' });
+    switchToBlockchain();
+    fireEvent.change(screen.getByPlaceholderText('USDC, G... oder USDC:G...'), { target: { value: ASSET_CODE } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    // Gegenprobe ohne Konto: Hinweis statt Badge, kein Swap
+    expect(await screen.findByTestId('trading-asset-no-account')).toHaveTextContent('Lade oben ein Konto');
+    expect(screen.queryByTestId('swap-section')).toBeNull();
+
+    rerender({ account: ACCOUNT.publicKey });
+    await waitFor(() => expect(screen.getAllByText('Trustline vorhanden').length).toBeGreaterThan(0));
+    expect(screen.queryByTestId('trading-asset-no-account')).toBeNull();
+    expect(screen.getByTestId('swap-section')).toBeInTheDocument();
+
+    // Konto oben entladen: die Seite folgt
+    rerender({ account: '' });
+    expect(await screen.findByTestId('trading-asset-no-account')).toBeInTheDocument();
+  });
+
+  it('waehrend die App das Konto noch laedt, bleibt der Speicherwert', async () => {
+    renderWith({ account: '', accountLoading: true });
+    await searchAndSelectAsset();
+    expect(screen.queryByTestId('trading-asset-no-account')).toBeNull();
+  });
+});
+
 describe('AssetSearch - Swap-Vorschau automatisch (28.11.)', () => {
   const route = (amount) => ({ records: [{ destination_amount: amount, path: [], source_asset_type: 'native' }] });
   const deferPath = () => {

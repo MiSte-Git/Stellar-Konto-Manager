@@ -86,7 +86,7 @@ import { attachSignatures } from '../../utils/signers/signTransaction.js';
 // tradingTransactions.js), kleiner als MAX_SEND_VALIDITY_SECONDS des Sendeschutzes.
 const TRADING_SUBMIT_TIMEOUT_SECONDS = 60;
 
-export default function AssetSearch() {
+export default function AssetSearch({ account, accountLoading = false } = {}) {
   const { t, i18n } = useTranslation(['trading', 'common', 'liquidity', 'secretKey']);
   const [tokenFactsExpanded, setTokenFactsExpanded] = useState(false);
   // Modus der Seite: Token des Kontos (Standard mit Konto) oder Suche auf der Blockchain
@@ -99,7 +99,7 @@ export default function AssetSearch() {
     accountInfo,
     setAccountInfo,
     network,
-  } = useTradingAccount({ t });
+  } = useTradingAccount({ t, account, accountLoading });
   const {
     assetQuery,
     setAssetQuery,
@@ -1527,6 +1527,14 @@ export default function AssetSearch() {
               <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.result.columns.issuer')} helpKey='trading:assetSearch.help.issuer' /></dt>
               <dd className="break-all font-mono text-xs">{selectedAsset.assetIssuer}</dd>
             </div>
+            {!accountInput && !accountStatus.loading ? (
+              <div>
+                <dt className="sr-only">{t('trading:assetSearch.trustlineStatus.label')}</dt>
+                <dd className="rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100" data-testid="trading-asset-no-account">
+                  {t('trading:assetSearch.account.loadHint')}
+                </dd>
+              </div>
+            ) : (
             <div className="flex flex-wrap items-center gap-3">
               <dt className="sr-only">{t('trading:assetSearch.trustlineStatus.label')}</dt>
               <dd>
@@ -1551,6 +1559,7 @@ export default function AssetSearch() {
                 </dd>
               )}
             </div>
+            )}
           </dl>
           <p className="mt-2 text-xs text-gray-600 dark:text-blue-200">
             {t('trading:assetSearch.detail.nextStepHint', 'Known in Horizon only. Check issuer and trust before signing a trustline or swap.')}

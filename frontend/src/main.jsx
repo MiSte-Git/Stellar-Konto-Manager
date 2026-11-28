@@ -1173,7 +1173,10 @@ function Main() {
       )}
       {menuSelection === 'tradingAssets' && (
         <div className="max-w-6xl mx-auto px-3">
-          <TradingAssetsPage />
+          <TradingAssetsPage
+            account={sourceMuxedAddress || sourcePublicKey || ''}
+            accountLoading={isLoading && !sourcePublicKey}
+          />
         </div>
       )}
       {menuSelection === 'liquidityPools' && (
