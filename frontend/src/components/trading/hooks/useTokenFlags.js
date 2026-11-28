@@ -6,10 +6,12 @@ import { runLimited } from '../../../utils/limitConcurrency.js';
 import { isExpertFlagged } from '../assetFactsUtils.js';
 
 const CONCURRENCY = 4;
-// Referenzmenge fuer die Marktpruefung: gibt es einen Pfad von 1 Einheit des Tokens nach XLM
-// (Orderbuch oder Pool), hat der Token einen Marktpreis. Eine leere Antwort zaehlt als kein Pfad
-// (Horizon unterscheidet das nicht von "kein Markt"; bekannte Grenze, siehe README).
-const MARKET_PROBE_AMOUNT = '1';
+// Referenzmengen fuer die Marktpruefung: gibt es einen Pfad von 1 Einheit des Tokens nach XLM
+// (Orderbuch oder Pool), hat der Token einen Marktpreis. Ist die Antwort fuer 1 Einheit leer
+// (duenne Liquiditaet, bei Token mit sehr kleinem Kurs reicht schon 1 Einheit nicht), wird mit
+// 0,0001 nachgefragt (Review W9, 28.11.). Erst wenn auch das leer bleibt, gilt der Token als ohne
+// Marktpreis. Horizon unterscheidet eine leere Antwort nicht von "kein Markt" (bekannte Grenze).
+const MARKET_PROBE_AMOUNTS = ['1', '0.0001'];
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
 // Ergebnisse auf Modulebene, Schluessel immer mit Netz: ueberlebt den Wechsel Im Konto /
@@ -51,8 +53,12 @@ async function checkScam(issuer, network, signal) {
 async function checkMarket(token, network) {
   try {
     const server = getHorizonServerForNetwork(network);
-    const page = await server.strictSendPaths(new Asset(token.code, token.issuer), MARKET_PROBE_AMOUNT, [Asset.native()]).call();
-    return Array.isArray(page?.records) && page.records.length > 0 ? 'yes' : 'no';
+    const asset = new Asset(token.code, token.issuer);
+    for (const amount of MARKET_PROBE_AMOUNTS) {
+      const page = await server.strictSendPaths(asset, amount, [Asset.native()]).call();
+      if (Array.isArray(page?.records) && page.records.length > 0) return 'yes';
+    }
+    return 'no';
   } catch {
     return 'unknown';
   }
@@ -62,7 +68,7 @@ async function checkMarket(token, network) {
  * Prueft fuer die Kontoliste im Trading lazy, was der Ausblende-Filter braucht:
  * - scam: StellarExpert-Eintrag mit Warn-Tag (#malicious/#unsafe) je Issuer, ueber das Backend
  *   (trade/assets/expert). Einmal je Issuer und Netz.
- * - market: Pfad von 1 Token nach XLM (Horizon strictSendPaths). Einmal je Token und Netz.
+ * - market: Pfad von 1 Token nach XLM, bei leerer Antwort von 0,0001 (Horizon strictSendPaths). Einmal je Token und Netz.
  * Laedt nur, was enabled verlangt, hoechstens 4 Anfragen gleichzeitig, Ergebnisse 15 Minuten je
  * Netz gecacht. Ein Fehler ergibt 'unknown' (der Token wird dann nicht ausgeblendet).
  *

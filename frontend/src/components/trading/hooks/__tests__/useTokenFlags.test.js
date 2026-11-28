@@ -9,11 +9,13 @@ const hoisted = vi.hoisted(() => ({ paths: vi.fn() }));
 vi.mock('../../../../utils/stellar/stellarUtils.js', async (orig) => ({
   ...(await orig()),
   getHorizonServerForNetwork: (network) => ({
-    strictSendPaths: (source) => ({ call: () => hoisted.paths(network, source.getCode()) }),
+    strictSendPaths: (source, amount) => ({ call: () => hoisted.paths(network, source.getCode(), amount) }),
   }),
 }));
 
 const tokens = [{ code: 'AAA', issuer: A, balance: '1' }, { code: 'BBB', issuer: B, balance: '1' }];
+// feste Referenz: eine neue Liste je Render wuerde die Effekte endlos neu starten
+const onlyA = [tokens[0]];
 
 function deferredFetch() {
   const pending = [];
@@ -78,5 +80,30 @@ describe('useTokenFlags', () => {
     expect(peak).toBeLessThanOrEqual(4);
     expect(result.current.market[`T0:${A}`]).toBe('yes');
     expect(result.current.market[`T1:${A}`]).toBe('no');
+  });
+
+  it('W9: leere Antwort fuer 1 Einheit, Nachfrage mit 0,0001 findet einen Pfad: Marktpreis vorhanden', async () => {
+    hoisted.paths.mockImplementation(async (network, code, amount) => ({ records: amount === '0.0001' ? [{}] : [] }));
+    const { result } = renderHook(() => useTokenFlags(onlyA, 'PUBLIC', { market: true }));
+    await waitFor(() => expect(result.current.market[`AAA:${A}`]).toBe('yes'));
+    expect(hoisted.paths.mock.calls.map((c) => c[2])).toEqual(['1', '0.0001']);
+  });
+
+  it('W9: beide Antworten leer: kein Marktpreis; Pfad schon bei 1 Einheit: keine Nachfrage', async () => {
+    hoisted.paths.mockImplementation(async (network, code) => ({ records: code === 'BBB' ? [{}] : [] }));
+    const { result } = renderHook(() => useTokenFlags(tokens, 'PUBLIC', { market: true }));
+    await waitFor(() => expect(result.current.market[`AAA:${A}`]).toBe('no'));
+    await waitFor(() => expect(result.current.market[`BBB:${B}`]).toBe('yes'));
+    expect(hoisted.paths.mock.calls.filter((c) => c[1] === 'AAA').map((c) => c[2])).toEqual(['1', '0.0001']);
+    expect(hoisted.paths.mock.calls.filter((c) => c[1] === 'BBB').map((c) => c[2])).toEqual(['1']);
+  });
+
+  it('W9: Fehler bei der Nachfrage: unbekannt, nicht ausgeblendet', async () => {
+    hoisted.paths.mockImplementation(async (network, code, amount) => {
+      if (amount === '0.0001') throw new Error('timeout');
+      return { records: [] };
+    });
+    const { result } = renderHook(() => useTokenFlags(onlyA, 'PUBLIC', { market: true }));
+    await waitFor(() => expect(result.current.market[`AAA:${A}`]).toBe('unknown'));
   });
 });

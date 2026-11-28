@@ -104,7 +104,8 @@ describe('AccountTokenList', () => {
     await waitFor(() => expect(codes()).toEqual(['LDEX', 'OFFL', 'USDC']));
     fireEvent.click(screen.getByTestId('account-tokens-hide-market'));
     await waitFor(() => expect(codes()).toEqual(['USDC']));
-    expect(hoisted.paths).toHaveBeenCalledTimes(4);
+    // 4 Token je eine Probe mit 1 Einheit, die 3 ohne Pfad zusaetzlich mit 0,0001 (W9, 28.11.)
+    expect(hoisted.paths).toHaveBeenCalledTimes(7);
   });
 
   it('Marktpruefung mit Fehler blendet nicht aus', async () => {
