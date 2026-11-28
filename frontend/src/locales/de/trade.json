@@ -18,7 +18,7 @@
       "columns": {
         "code": "Code",
         "issuer": "Issuer",
-        "numAccounts": "Accounts",
+        "numAccounts": "Konten",
         "amount": "Gesamtmenge"
       }
     },

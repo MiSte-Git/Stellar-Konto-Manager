@@ -108,7 +108,7 @@
   },
   "xlmByMemo": {
     "aborted": "Vorgang vom Benutzer abgebrochen",
-    "accountInvalid": "Ungültiger Account",
+    "accountInvalid": "Ungültiges Konto",
     "dateInvalid": "Ungültiges Datum",
     "dateRange": "Ungültiger Datumsbereich",
     "failedUnknown": "Unbekannter Fehler",

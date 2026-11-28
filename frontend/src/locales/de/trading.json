@@ -22,11 +22,11 @@
     },
     "help": {
       "issuer": "Stellar-Konto, das diesen Token ausgegeben hat. Code und Issuer zusammen identifizieren das Asset eindeutig.",
-      "trustlines": "Anzahl der Accounts, die laut Horizon eine Trustline zu diesem Asset haben. Das ist ein Nutzungssignal, aber kein Echtheitsbeweis.",
+      "trustlines": "Anzahl der Konten, die laut Horizon eine Trustline zu diesem Asset haben. Das ist ein Nutzungssignal, aber kein Echtheitsbeweis.",
       "totalAmount": "Von Horizon gemeldete Gesamtmenge dieses Assets – Trustlines, Claimable Balances, Liquidity Pools und Contracts zusammengerechnet. Die Menge allein sagt nichts über Qualität oder Seriosität aus.",
-      "trustlineStatus": "Zeigt, ob dein aktueller Account dieses Asset bereits halten darf.",
+      "trustlineStatus": "Zeigt, ob dein aktuelles Konto dieses Asset bereits halten darf.",
       "trustlineBalance": "Aktueller Bestand dieses Assets auf deiner Trustline.",
-      "trustlineLimit": "Maximaler Bestand dieses Assets, den dein Account über diese Trustline halten darf.",
+      "trustlineLimit": "Maximaler Bestand dieses Assets, den dein Konto über diese Trustline halten darf.",
       "authorization": "Bei auth_required-Assets muss der Issuer deine Trustline freigeben, bevor du den Token empfangen oder handeln kannst.",
       "homeDomain": "Domain, die der Issuer im Stellar-Konto hinterlegt hat. Sie hilft beim Auffinden der stellar.toml.",
       "issuerMasterWeight": "Gewicht des Issuer-Hauptschlüssels. 0 bedeutet, dass der Master-Key allein nicht mehr signieren kann.",
@@ -38,10 +38,10 @@
       "authRequired": "Der Issuer muss Trustlines einzeln autorisieren.",
       "authRevocable": "Der Issuer kann eine bestehende Autorisierung später widerrufen.",
       "authImmutable": "Die Autorisierungs-Flags des Issuers können nicht mehr geändert werden.",
-      "clawbackEnabled": "Der Issuer kann Token unter bestimmten Regeln von Accounts zurückholen.",
+      "clawbackEnabled": "Der Issuer kann Token unter bestimmten Regeln von Konten zurückholen.",
       "liquidityRoute": "Zeigt, ob für die aktuelle Swap-Richtung eine Route gefunden wurde.",
       "reserveIncrease": "Zusätzliche XLM-Mindestreserve, die durch eine neue Trustline gesperrt wird.",
-      "reserveAfter": "Geschätztes Mindestguthaben, das nach dem Hinzufügen der Trustline im Account verbleiben muss.",
+      "reserveAfter": "Geschätztes Mindestguthaben, das nach dem Hinzufügen der Trustline im Konto verbleiben muss.",
       "spendableAfter": "Geschätztes XLM-Guthaben, das nach der zusätzlichen Reserve noch frei verfügbar wäre.",
       "expected": "Geschätzter Empfangsbetrag der aktuellen Quote.",
       "minimum": "Mindestbetrag nach Slippage-Toleranz. Darunter wird der Swap abgebrochen.",
@@ -78,12 +78,12 @@
       "trustlineAdd": "Trustline hinzufügen"
     },
     "account": {
-      "active": "Aktiver Account",
+      "active": "Aktives Konto",
       "network": "Netzwerk",
-      "none": "Kein Account geladen",
-      "missing": "Kein Account geladen",
-      "loading": "Account wird geprüft...",
-      "invalid": "Der geladene Account ist ungültig.",
+      "none": "Kein Konto geladen",
+      "missing": "Kein Konto geladen",
+      "loading": "Konto wird geprüft …",
+      "invalid": "Das geladene Konto ist ungültig.",
       "loadHint": "Lade oben ein Konto, um zu tauschen oder eine Trustline anzulegen."
     },
     "trustlineStatus": {
@@ -133,7 +133,7 @@
       "invalidSlippage": "Bitte eine Slippage zwischen 0 und 50 Prozent eingeben.",
       "invalidTarget": "Bitte einen Ziel-Token suchen und auswählen oder exakt als CODE:ISSUER eingeben.",
       "sameAsset": "Quelle und Ziel dürfen nicht dasselbe Asset sein.",
-      "destinationTrustlineMissing": "Für den Ziel-Token fehlt in diesem Account noch die Trustline.",
+      "destinationTrustlineMissing": "Für den Ziel-Token fehlt in diesem Konto noch die Trustline.",
       "destinationTrustlineUnauthorized": "Die Ziel-Trustline ist noch nicht vom Issuer autorisiert.",
       "minimumMissing": "Der Mindestbetrag konnte nicht berechnet werden.",
       "previewRequired": "Bitte warten, bis der Preis für den eingegebenen Betrag berechnet ist.",
@@ -229,7 +229,7 @@
     "trustlineConfirm": {
       "title": "Trustline bestätigen",
       "limit": "Trustline-Limit",
-      "warning": "Eine Trustline erlaubt diesem Asset, in deinem Account gehalten zu werden. Prüfe die Fakten, insbesondere Issuer, Home Domain, stellar.toml, Authorization und Clawback, bevor du signierst.",
+      "warning": "Eine Trustline erlaubt diesem Asset, in deinem Konto gehalten zu werden. Prüfe die Fakten, insbesondere Issuer, Home Domain, stellar.toml, Authorization und Clawback, bevor du signierst.",
       "continue": "Weiter zur Signatur"
     },
     "trustlineFlow": {
@@ -262,7 +262,7 @@
       "collapse": "Ausblenden",
       "disclaimer": "Das ist keine Bewertung und keine Empfehlung. Die App zeigt nur gefundene Daten, die Entscheidung liegt beim Nutzer.",
       "loading": "Token-Fakten werden geladen...",
-      "issuerLoadFailed": "Issuer-Account konnte nicht geladen werden.",
+      "issuerLoadFailed": "Issuer-Konto konnte nicht geladen werden.",
       "notAvailable": "Nicht verfügbar",
       "notChecked": "Nicht geprüft",
       "yes": "Ja",
@@ -287,7 +287,7 @@
           "connectionError": "Verbindung zur Domain nicht möglich.",
           "invalidFormat": "Die Datei ist erreichbar, aber nicht lesbar oder falsch formatiert."
         },
-        "noHomeDomain": "Keine Home Domain im Issuer-Account",
+        "noHomeDomain": "Keine Home Domain im Issuer-Konto",
         "assetListed": "Asset in stellar.toml gelistet",
         "currencyCount": "CURRENCIES-Einträge"
       },
@@ -334,7 +334,8 @@
       "status": {
         "ledgerKnown": "In Horizon bekannt"
       },
-      "nextStepHint": "Nur in Horizon bekannt. Prüfe Issuer und Vertrauen, bevor du eine Trustline oder einen Swap signierst."
+      "nextStepHint": "Nur in Horizon bekannt. Prüfe Issuer und Vertrauen, bevor du eine Trustline oder einen Swap signierst.",
+      "checking": "Konto und Trustline werden geprüft …"
     },
     "result": {
       "empty": "Keine Assets gefunden.",
@@ -350,14 +351,14 @@
         "actions": "Aktionen"
       },
       "columnHelp": {
-        "numAccounts": "Anzahl der Trustlines/Accounts laut Horizon.",
+        "numAccounts": "Anzahl der Trustlines/Konten laut Horizon.",
         "amount": "Von Horizon gemeldete Gesamtmenge dieses Assets. Falls Horizon Authorization-Kategorien liefert, werden diese summiert."
       },
       "sort": {
         "numAccounts": "Nach Trustlines sortieren"
       },
       "factLabels": {
-        "domain": "Issuer-Account hat eine Home Domain",
+        "domain": "Issuer-Konto hat eine Home Domain",
         "toml": "Asset ist in der stellar.toml dieses Issuers gelistet"
       },
       "duplicateCodeWarning": "Achtung: Für {{codes}} gibt es mehrere Treffer mit unterschiedlichen Ausstellern. Der Code allein sagt nichts über Echtheit aus – nur die Issuer-Adresse entscheidet. Vergleiche sie sorgfältig, bevor du eine Trustline anlegst oder tauschst.",

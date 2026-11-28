@@ -21,7 +21,7 @@ import { getStoredAccountInput, getStoredNetwork } from '../assetSearchUtils.js'
  */
 export default function useTradingAccount({ t, account, accountLoading = false }) {
   // account: aktives Konto der App (main.jsx), Vorrang vor dem Browser-Speicher (28.11.: Dialog zeigte
-  // Kein Account geladen, obwohl oben ein Konto geladen war). undefined = alter Weg nur ueber den Speicher.
+  // Kein Konto geladen, obwohl oben ein Konto geladen war). undefined = alter Weg nur ueber den Speicher.
   const [accountInput, setAccountInput] = useState(() => (
     typeof account === 'string' && account.trim() ? account.trim() : getStoredAccountInput()
   ));

@@ -467,7 +467,7 @@
       "lpTrustlines": "LP‑Trustlines",
       "offers": "Offene Angebote",
       "signers": "Zusätzliche Signer",
-      "accountData": "Account‑Daten",
+      "accountData": "Konto‑Daten",
       "sponsoring": "Sponsoring",
       "sponsored": "Gesponsert",
       "sendButton": "Senden",
@@ -770,7 +770,7 @@
     },
     "xlmByMemo": {
       "aborted": "Vorgang vom Benutzer abgebrochen",
-      "accountInvalid": "Ungültiger Account",
+      "accountInvalid": "Ungültiges Konto",
       "dateInvalid": "Ungültiges Datum",
       "dateRange": "Ungültiger Datumsbereich",
       "failedUnknown": "Unbekannter Fehler",

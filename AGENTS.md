@@ -43,7 +43,8 @@ Vor einem Security-Review ist `docs/SECURITY.md` Pflicht. Dort steht, was gewoll
    Gilt für jeden Text, auch für Hinweise und Farben.
 5. **Texte nur über i18n.** Neue Texte nur in `de/` anlegen, die anderen Sprachen erzeugt die Pipeline.
    Stellar-Fachbegriffe bleiben englisch, auch im Deutschen (Trustline, Memo, Signer, Threshold, Secret Key, ...).
-   Begriffe in der UI: M-Adresse, Trustline.
+   Begriffe in der UI: Konto (nicht Account; englisch nur in Stellar-Namen wie Muxed Account, Create Account,
+   Min. Account Sequence), M-Adresse, Trustline.
 6. **README.md aktuell halten** bei Änderungen an Befehlen, Struktur, Env-Variablen, Features oder Endpunkten
    (siehe [CLAUDE.md](CLAUDE.md)).
 7. **Tests** zu jeder Änderung an Logik. Bestehende Tests nicht abschwächen, um sie grün zu bekommen.
