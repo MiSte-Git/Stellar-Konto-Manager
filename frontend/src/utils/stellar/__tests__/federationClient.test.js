@@ -41,6 +41,11 @@ describe('resolveFederationAddress', () => {
     await expect(resolveFederationAddress('alice*example.com')).rejects.toThrow('error.noFederationId');
   });
 
+  it('throws error.noFederationServer when the domain has no FEDERATION_SERVER (28.11.)', async () => {
+    stubFetch(404, { ok: false, error: 'federation.noFederationServer' });
+    await expect(resolveFederationAddress('alice*example.com')).rejects.toThrow('error.noFederationServer');
+  });
+
   it('throws error.noFederationId when the backend is unreachable', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
     await expect(resolveFederationAddress('alice*example.com')).rejects.toThrow('error.noFederationId');

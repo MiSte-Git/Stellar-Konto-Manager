@@ -95,17 +95,24 @@ function tomlUrlFor(domain) {
  * Deliberately a small line parser rather than a full TOML parser, so the
  * PHP twin can apply exactly the same rules.
  */
+function looksLikeHtml(tomlText) {
+  return /^\s*<(!doctype|html)/i.test(String(tomlText ?? '').replace(/^\uFEFF/, ''));
+}
+
 function extractFederationServer(tomlText) {
   const text = String(tomlText ?? '').replace(/^\uFEFF/, '');
-  if (/^\s*<(!doctype|html)/i.test(text)) return null;
+  if (looksLikeHtml(text)) return null;
+  let seenKey = false;
   for (const rawLine of text.split(/\r?\n/)) {
     const line = rawLine.trim();
     if (!line || line.startsWith('#')) continue;
     if (line.startsWith('[')) break;
     const m = line.match(/^FEDERATION_SERVER\s*=\s*(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$/);
     if (m) return m[1] ?? m[2];
+    if (/^FEDERATION_SERVER\s*=/.test(line)) seenKey = true;
   }
-  return null;
+  // '' = Eintrag vorhanden, aber nicht lesbar (wird als ungueltig abgewiesen); null = kein Eintrag.
+  return seenKey ? '' : null;
 }
 
 /**
@@ -166,7 +173,12 @@ async function loadFederationServer(domain, fetchText) {
   } catch (error) {
     throw new FederationError(/^HTTP 404$/.test(String(error?.message)) ? 'notFound' : 'unavailable');
   }
-  const server = validateFederationServerUrl(extractFederationServer(tomlText));
+  const raw = extractFederationServer(tomlText);
+  // Lesbare stellar.toml ohne FEDERATION_SERVER: eigener Code, damit die UI sagen kann, dass die
+  // Domain keine Foederationsadressen anbietet (28.11.). HTML statt toml und ungueltige Werte
+  // bleiben notFound.
+  if (raw == null) throw new FederationError(looksLikeHtml(tomlText) ? 'notFound' : 'noFederationServer');
+  const server = validateFederationServerUrl(raw);
   if (!server) throw new FederationError('notFound');
   return server;
 }
@@ -268,7 +280,7 @@ async function reverseFederationLookup(accountId, { loadHomeDomain, fetchText = 
   }
 }
 
-const STATUS_BY_CODE = { invalidInput: 400, notFound: 404, contractAddress: 422, loopDetected: 508, unavailable: 502 };
+const STATUS_BY_CODE = { invalidInput: 400, notFound: 404, noFederationServer: 404, contractAddress: 422, loopDetected: 508, unavailable: 502 };
 
 /**
  * Framework-free request handler, shared by server.js and the tests.

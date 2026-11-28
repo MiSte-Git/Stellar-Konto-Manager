@@ -31,7 +31,7 @@ const FEDERATION_HOP_HEADER = 'X-SKM-Federation-Hop';
 const FEDERATION_MEMO_TYPES = ['text', 'id', 'hash'];
 
 final class FederationException extends RuntimeException {
-    public string $federationCode; // invalidInput | notFound | contractAddress | unavailable
+    public string $federationCode; // invalidInput | notFound | noFederationServer | contractAddress | unavailable
     public function __construct(string $code) {
         parent::__construct('federation.' . $code);
         $this->federationCode = $code;
@@ -79,9 +79,15 @@ function federation_toml_url(string $domain): string {
     return 'https://' . $domain . '/.well-known/stellar.toml';
 }
 
+function federation_looks_like_html(string $tomlText): bool {
+    $text = preg_replace('/^\xEF\xBB\xBF/', '', $tomlText) ?? '';
+    return preg_match('/^\s*<(!doctype|html)/i', $text) === 1;
+}
+
 function federation_extract_server(string $tomlText): ?string {
     $text = preg_replace('/^\xEF\xBB\xBF/', '', $tomlText) ?? '';
-    if (preg_match('/^\s*<(!doctype|html)/i', $text)) return null;
+    if (federation_looks_like_html($text)) return null;
+    $seenKey = false;
     foreach (preg_split('/\r?\n/', $text) ?: [] as $rawLine) {
         $line = trim($rawLine);
         if ($line === '' || $line[0] === '#') continue;
@@ -89,8 +95,10 @@ function federation_extract_server(string $tomlText): ?string {
         if (preg_match('/^FEDERATION_SERVER\s*=\s*(?:"([^"\\\\]*)"|\'([^\']*)\')\s*(?:#.*)?$/', $line, $m)) {
             return ($m[1] ?? '') !== '' ? $m[1] : ($m[2] ?? '');
         }
+        if (preg_match('/^FEDERATION_SERVER\s*=/', $line)) $seenKey = true;
     }
-    return null;
+    // '' = Eintrag vorhanden, aber nicht lesbar (wird als ungueltig abgewiesen); null = kein Eintrag.
+    return $seenKey ? '' : null;
 }
 
 // https on port 443 only, printable ASCII, no credentials/query/fragment.
@@ -122,7 +130,9 @@ function federation_load_server(string $domain, callable $fetch): string {
     } catch (Throwable $e) {
         throw new FederationException($e->getMessage() === 'HTTP 404' ? 'notFound' : 'unavailable');
     }
-    $server = federation_validate_server_url(federation_extract_server((string)$toml));
+    $raw = federation_extract_server((string)$toml);
+    if ($raw === null) throw new FederationException(federation_looks_like_html((string)$toml) ? 'notFound' : 'noFederationServer');
+    $server = federation_validate_server_url($raw);
     if ($server === null) throw new FederationException('notFound');
     return $server;
 }
@@ -223,7 +233,7 @@ function federation_reverse_lookup($accountId, callable $loadHomeDomain, ?callab
 // Returns ['status' => int, 'body' => array]; same contract as
 // handleFederationRequest() in services/federationService.js.
 function federation_handle_request(array $query, callable $loadHomeDomain, ?callable $fetch = null, bool $incomingHop = false): array {
-    $statusByCode = ['invalidInput' => 400, 'notFound' => 404, 'contractAddress' => 422, 'loopDetected' => 508, 'unavailable' => 502];
+    $statusByCode = ['invalidInput' => 400, 'notFound' => 404, 'noFederationServer' => 404, 'contractAddress' => 422, 'loopDetected' => 508, 'unavailable' => 502];
     if ($incomingHop) {
         return ['status' => 508, 'body' => ['ok' => false, 'error' => 'federation.loopDetected']];
     }

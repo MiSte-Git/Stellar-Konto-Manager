@@ -530,7 +530,7 @@
       }
     },
     {
-      "description": "forward: stellar.toml without FEDERATION_SERVER",
+      "description": "forward: stellar.toml without FEDERATION_SERVER is its own code (noFederationServer)",
       "query": {
         "type": "name",
         "q": "alice*example.com"
@@ -544,12 +544,12 @@
         "status": 404,
         "body": {
           "ok": false,
-          "error": "federation.notFound"
+          "error": "federation.noFederationServer"
         }
       }
     },
     {
-      "description": "forward: FEDERATION_SERVER only inside a table is ignored",
+      "description": "forward: FEDERATION_SERVER only inside a table is ignored is its own code (noFederationServer)",
       "query": {
         "type": "name",
         "q": "alice*example.com"
@@ -563,7 +563,7 @@
         "status": 404,
         "body": {
           "ok": false,
-          "error": "federation.notFound"
+          "error": "federation.noFederationServer"
         }
       }
     },
@@ -2007,6 +2007,25 @@
           "ok": true,
           "stellar_address": "alice*example.com",
           "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: empty stellar.toml has no FEDERATION_SERVER (noFederationServer)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": ""
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.noFederationServer"
         }
       }
     }

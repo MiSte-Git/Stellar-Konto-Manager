@@ -191,7 +191,8 @@ async function fetchFederation(params) {
  * die account_id trotzdem noch einmal validiert.
  * @param {string} federationAddress - z.B. user*lobstr.co
  * @returns {Promise<{accountId: string, memo?: string, memoType?: string}>}
- * @throws {Error} - error.noFederationId, wenn nichts Gueltiges gefunden wird
+ * @throws {Error} - error.noFederationId, wenn nichts Gueltiges gefunden wird; error.noFederationServer,
+ *   wenn die Domain keinen FEDERATION_SERVER hat
  */
 export async function resolveFederationAddress(federationAddress) {
   let result;
@@ -205,6 +206,10 @@ export async function resolveFederationAddress(federationAddress) {
   // statt "nicht aufloesbar" (Backend: federation.contractAddress).
   if (data?.error === 'federation.contractAddress' || isContractAddress(data?.account_id)) {
     throw new Error(CONTRACT_ADDRESS_ERROR);
+  }
+  // Domain ohne FEDERATION_SERVER in der stellar.toml: eigener Hinweis statt nicht aufloesbar (28.11.).
+  if (data?.error === 'federation.noFederationServer') {
+    throw new Error('error.noFederationServer');
   }
   if (!result.ok || !data?.ok || typeof data.account_id !== 'string' || !StrKey.isValidEd25519PublicKey(data.account_id)) {
     throw new Error('error.noFederationId');

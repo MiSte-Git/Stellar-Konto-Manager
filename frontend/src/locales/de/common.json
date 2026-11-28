@@ -779,7 +779,8 @@
       "serverInvalid": "Ungültiger Server"
     },
     "rateLimited": "Horizon-Rate-Limit überschritten. Bitte ein paar Sekunden warten und erneut versuchen.",
-    "noFederationId": "Föderationsadresse konnte nicht aufgelöst werden."
+    "noFederationId": "Föderationsadresse konnte nicht aufgelöst werden.",
+    "noFederationServer": "Diese Domain bietet keine Föderationsadressen an (kein FEDERATION_SERVER in der stellar.toml)."
   },
   "investedTokens": {
     "columns": {

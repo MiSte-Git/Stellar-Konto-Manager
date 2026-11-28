@@ -21,7 +21,7 @@ describe('Fehlerschluessel der Adressaufloesung', () => {
   const keys = [...new Set([...thrown, CONTRACT_ADDRESS_ERROR])];
 
   it('findet die bekannten Schluessel', () => {
-    expect(keys).toEqual(expect.arrayContaining(['resolveOrValidatePublicKey.invalid', 'resolveOrValidatePublicKey.empty', 'error.noFederationId']));
+    expect(keys).toEqual(expect.arrayContaining(['resolveOrValidatePublicKey.invalid', 'resolveOrValidatePublicKey.empty', 'error.noFederationId', 'error.noFederationServer']));
   });
 
   it.each(keys)('%s hat einen DE-Text in common', (key) => {
