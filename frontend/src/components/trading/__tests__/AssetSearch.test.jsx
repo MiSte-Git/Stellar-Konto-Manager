@@ -491,6 +491,26 @@ describe('AssetSearch - Konto aus der App (28.11.)', () => {
     expect(await screen.findByTestId('trading-asset-no-account')).toBeInTheDocument();
   });
 
+  it('waehrend Konto und Trustline geprueft werden: nur Ladehinweis, kein halber Dialog', async () => {
+    let release;
+    hoisted.loadTrustlinesMock.mockImplementation(() => new Promise((resolve) => { release = () => resolve([PRESENT_TRUSTLINE]); }));
+    renderWith({ account: ACCOUNT.publicKey });
+    switchToBlockchain();
+    fireEvent.change(screen.getByPlaceholderText('USDC, G... oder USDC:G...'), { target: { value: ASSET_CODE } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    const dialog = await screen.findByTestId('trading-asset-dialog');
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    expect(within(dialog).getByTestId('trading-asset-checking')).toHaveTextContent('Konto und Trustline werden geprüft');
+    expect(within(dialog).queryByTestId('trading-token-facts')).toBeNull();
+    expect(within(dialog).queryByText(/geprüft\.\.\./)).toBeNull();
+    await act(async () => { release(); });
+    await waitFor(() => expect(within(dialog).queryByTestId('trading-asset-checking')).toBeNull());
+    expect(within(dialog).getAllByText('Trustline vorhanden').length).toBeGreaterThan(0);
+    expect(within(dialog).getByTestId('trading-token-facts')).toBeInTheDocument();
+    expect(within(dialog).getByTestId('swap-section')).toBeInTheDocument();
+  });
+
   it('waehrend die App das Konto noch laedt, bleibt der Speicherwert', async () => {
     renderWith({ account: '', accountLoading: true });
     await searchAndSelectAsset();

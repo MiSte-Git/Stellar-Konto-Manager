@@ -335,6 +335,11 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
   const selectedAssetAuthRequired = getAccountFlag(assetFacts.issuerAccount, 'auth_required', 'authRequired');
   const selectedAssetNeedsAuthorization = selectedAssetAuthRequired && trustlineStatus.state !== 'present';
   const selectedTrustlineUnauthorized = trustlineStatus.state === 'present' && trustlineStatus.isAuthorized === false;
+  // Token-Dialog (28.11.): solange Konto oder Trustline noch geprueft werden, nur ein Ladehinweis in voller Hoehe statt
+  // eines halben Dialogs, der Sekundenbruchteile spaeter umspringt. Fehler beim Konto zeigt weiter der Status.
+  const assetViewChecking = !accountStatus.error && (
+    accountStatus.loading || (Boolean(accountInput) && ['unknown', 'loading'].includes(trustlineStatus.state))
+  );
   const trustlineReserveSummary = useMemo(() => getTrustlineReserveSummary(accountInfo), [accountInfo]);
   const canPreviewTrustlineSwap = Boolean(
     selectedAsset &&
@@ -1527,7 +1532,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
               <dt className="font-semibold"><HelpLabel label={t('trading:assetSearch.result.columns.issuer')} helpKey='trading:assetSearch.help.issuer' /></dt>
               <dd className="break-all font-mono text-xs">{selectedAsset.assetIssuer}</dd>
             </div>
-            {!accountInput && !accountStatus.loading ? (
+            {assetViewChecking ? null : !accountInput && !accountStatus.loading ? (
               <div>
                 <dt className="sr-only">{t('trading:assetSearch.trustlineStatus.label')}</dt>
                 <dd className="rounded-sm border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-100" data-testid="trading-asset-no-account">
@@ -1569,6 +1574,12 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
               {t('trading:assetSearch.swapPreview.destinationTrustlineUnauthorized')}
             </p>
           )}
+          {assetViewChecking && (
+            <div role="status" data-testid="trading-asset-checking" className="mt-4 flex min-h-[30rem] items-center justify-center text-sm text-gray-600 dark:text-blue-200">
+              {t('trading:assetSearch.detail.checking')}
+            </div>
+          )}
+          {!assetViewChecking && (
           <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
             <Collapsible
               title={t('trading:assetSearch.facts.title')}
@@ -1625,6 +1636,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
               <TokenFactsSummary facts={assetFacts} asset={selectedAsset} includeDisclaimer routeStatus={swapRouteStatus} />
             </Collapsible>
           </section>
+          )}
           {trustlineStatus.state === 'missing' && accountId && (
             <TrustlineSection
               trustlineLimit={trustlineLimit}
