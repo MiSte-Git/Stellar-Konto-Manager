@@ -490,4 +490,6 @@ module.exports = {
   TOML_MAX_STRUCTURE_DEPTH,
   TOML_MAX_NODES,
   TOML_MAX_KEYS_PER_TABLE,
+  // Fuer services/domainListing.js (dieselben Grenzen, Review HD-15)
+  assertStructureDepth,
 };

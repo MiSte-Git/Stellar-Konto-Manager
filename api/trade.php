@@ -338,7 +338,7 @@ function domain_listing_route(): void {
         json_out(['ok' => false, 'error' => 'too_many_requests', 'retryAfter' => $retryAfter], 429);
     }
     $listing = skm_fetch_domain_listing(
-        $_GET['domain'] ?? null,
+        skm_domain_param_from_query((string)($_SERVER['QUERY_STRING'] ?? ''), $_GET['domain'] ?? null),
         skm_network_from_query($_GET['network'] ?? null),
         fn(string $url) => fetch_text($url)
     );
@@ -346,20 +346,21 @@ function domain_listing_route(): void {
     json_out($listing);
 }
 
+// Auch die Fallback-Ordner ohne Rewrite (trade/<route>/index.php, mit oder ohne Schraegstrich), Review HD-16.
 $path = request_path();
-if (preg_match('#/api/trade/assets/search$#', $path)) {
+if (preg_match('#/api/trade/assets/search(/(index\.php)?)?$#', $path)) {
     search_assets();
 }
-if (preg_match('#/api/trade/assets/facts$#', $path)) {
+if (preg_match('#/api/trade/assets/facts(/(index\.php)?)?$#', $path)) {
     asset_facts();
 }
-if (preg_match('#/api/trade/assets/expert$#', $path)) {
+if (preg_match('#/api/trade/assets/expert(/(index\.php)?)?$#', $path)) {
     expert_directory();
 }
-if (preg_match('#/api/trade/assets/logo$#', $path)) {
+if (preg_match('#/api/trade/assets/logo(/(index\.php)?)?$#', $path)) {
     asset_logo_route();
 }
-if (preg_match('#/api/trade/domain$#', $path)) {
+if (preg_match('#/api/trade/domain(/(index\.php)?)?$#', $path)) {
     domain_listing_route();
 }
 

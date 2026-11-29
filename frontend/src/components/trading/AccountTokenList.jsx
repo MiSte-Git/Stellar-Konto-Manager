@@ -210,7 +210,7 @@ export default function AccountTokenList({
                   <div className="truncate font-mono text-xs text-gray-500 dark:text-gray-400" title={tk.issuer}>{shortenKey(tk.issuer)}</div>
                   {matchesOnlyByHomeDomain(withDomain(tk), query) && (
                     <div className="truncate font-mono text-xs text-gray-600 dark:text-gray-300" data-testid="account-token-domain">
-                      {t('common:homeDomainFilter.rowLabel', 'Home-Domain')}: {homeDomains.domains[tk.issuer]}
+                      {t('common:homeDomainFilter.rowLabel', 'Home-Domain laut Issuer-Konto')}: {homeDomains.domains[tk.issuer]}
                     </div>
                   )}
                 </div>

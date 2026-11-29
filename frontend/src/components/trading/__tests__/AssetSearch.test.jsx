@@ -1323,5 +1323,55 @@ describe('AssetSearch: Domain-Suche', () => {
     expect(await screen.findByText(i18n.t('trading:assetSearch.failed.generic'))).toBeInTheDocument();
     expect(screen.queryByTestId('domain-listing')).toBeNull();
   });
+
+  // Review HD-9: spaete Antwort der Code-Suche ueberschreibt eine laufende Domain-Suche nicht
+  it('Code-Suche antwortet erst nach der Domain-Suche: keine Treffer, Ladeanzeige bleibt bis zur Domain-Antwort', async () => {
+    let releaseSearch;
+    let releaseDomain;
+    const listing = {
+      domain: 'example.org', url: 'https://example.org/.well-known/stellar.toml', status: 'loaded', error: '',
+      fileNetwork: 'public', networkMatches: true, currencies: [], accounts: [], skipped: 0,
+      truncated: { currencies: false, accounts: false },
+    };
+    vi.stubGlobal('fetch', vi.fn((url) => {
+      const u = String(url);
+      if (u.includes('trade/assets/search')) return new Promise((r) => { releaseSearch = () => r({ ok: true, status: 200, json: async () => ({ items: [ASSET_SEARCH_RESULT] }) }); });
+      if (u.includes('trade/domain')) return new Promise((r) => { releaseDomain = () => r({ ok: true, status: 200, json: async () => listing }); });
+      return mockFetch()(url);
+    }));
+    renderPage();
+    switchToBlockchain();
+    const input = screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com');
+    fireEvent.change(input, { target: { value: ASSET_CODE } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    fireEvent.change(input, { target: { value: 'example.org' } });
+    fireEvent.submit(input.closest('form'));
+    await waitFor(() => expect(typeof releaseDomain).toBe('function'));
+    await act(async () => { releaseSearch(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Laden|Loading/ })).toBeDisabled();
+    await act(async () => { releaseDomain(); await new Promise((r) => setTimeout(r, 0)); });
+    expect(await screen.findByTestId('domain-listing')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
+  });
+
+  it('Netzwechsel nach der Domain-Suche: Liste des alten Netzes wird nicht gezeigt', async () => {
+    const listing = {
+      domain: 'example.org', url: 'https://example.org/.well-known/stellar.toml', status: 'loaded', error: '',
+      fileNetwork: 'public', networkMatches: true, currencies: [], accounts: [], skipped: 0,
+      truncated: { currencies: false, accounts: false },
+    };
+    vi.stubGlobal('fetch', domainFetch(listing));
+    renderPage();
+    switchToBlockchain();
+    fireEvent.change(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com'), { target: { value: 'example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    await screen.findByTestId('domain-listing');
+    await act(async () => {
+      window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' }));
+    });
+    await waitFor(() => expect(screen.queryByTestId('domain-listing')).toBeNull());
+  });
 });
 

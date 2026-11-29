@@ -50,6 +50,32 @@ for (const c of fx.toml) {
   });
 }
 
+// Strukturgrenzen mit Gegenprobe knapp unter der Grenze (Review HD-13)
+const limitText = (c) => {
+  if (c.kind === 'depth') return `[${Array(c.n).fill('a').join('.')}]\nx=1\n`;
+  if (c.kind === 'nodes') return `ACCOUNTS=[${Array(c.n).fill('1').join(',')}]\n`;
+  return `[t]\n${Array.from({ length: c.n }, (_, i) => `k${i}=1`).join('\n')}\n`;
+};
+for (const c of fx.limits) {
+  test(`Grenze: ${c.name} ${c.valid ? 'gueltig' : 'ungueltig'}`, () => {
+    if (c.valid) assert.doesNotThrow(() => parseDomainListingToml(limitText(c), passphrase('public')));
+    else assert.throws(() => parseDomainListingToml(limitText(c), passphrase('public')), /invalidFormat/);
+  });
+}
+
+test('Antwort enthaelt nie den Text der Passphrase (Review HD-1)', async () => {
+  const c = fx.toml.find((x) => x.name.startsWith('HD-1'));
+  const res = await fetchDomainListing({ domain: 'example.org', network: 'public', fetchText: async () => c.text });
+  assert.equal(res.fileNetwork, 'unknown');
+  assert.ok(!JSON.stringify(res).includes('geprueft'));
+  assert.ok(!('networkPassphrase' in res));
+});
+
+test('Ablauf: HTML mit Leerraum davor ist ungueltig', async () => {
+  const res = await fetchDomainListing({ domain: 'example.org', network: 'public', fetchText: async () => '  \n <html><body>x' });
+  assert.equal(res.error, 'invalidFormat');
+});
+
 test('Ablauf: URL nur https unter .well-known, Netz der Anfrage, ungueltige Eingabe ohne Abruf', async () => {
   const calls = [];
   const ok = await fetchDomainListing({
@@ -106,7 +132,11 @@ test('Route: 400 ohne Abruf, gezaehlt wird vorher, danach 429 too_many_requests'
   assert.ok(up, 'server did not start');
   const url = `http://127.0.0.1:${PORT}/api/trade/domain?domain=localhost&network=testnet`;
   const area = limits.areas.domainListing;
-  for (let i = 0; i < area.max; i += 1) {
+  // Review HD-14: mehrfaches domain= ist ungueltig (wie PHP)
+  const dup = await fetch(`http://127.0.0.1:${PORT}/api/trade/domain?domain=a.com&domain=b.com`);
+  assert.equal(dup.status, 400);
+  assert.equal((await dup.json()).error, 'domainSearch.invalidInput:domainInvalid');
+  for (let i = 0; i < area.max - 1; i += 1) {
     const r = await fetch(url);
     const body = await r.json();
     assert.equal(r.status, 400);
@@ -115,6 +145,7 @@ test('Route: 400 ohne Abruf, gezaehlt wird vorher, danach 429 too_many_requests'
   }
   const r = await fetch(url);
   const body = await r.json();
+  assert.equal(r.headers.get('cache-control'), 'no-store'); // Review HD-5
   assert.equal(r.status, area.status);
   assert.equal(body.error, area.error);
   assert.ok(Number(r.headers.get('retry-after')) >= 1);

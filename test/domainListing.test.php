@@ -58,6 +58,29 @@ foreach ($fx['toml'] as $c) {
     if (!$ok) echo '   erhalten: ' . json_encode($got) . "\n   erwartet: " . json_encode($c['expect']) . "\n";
 }
 
+// Strukturgrenzen mit Gegenprobe knapp unter der Grenze (Review HD-13)
+foreach ($fx['limits'] as $c) {
+    if ($c['kind'] === 'depth') $text = '[' . implode('.', array_fill(0, $c['n'], 'a')) . "]\nx=1\n";
+    elseif ($c['kind'] === 'nodes') $text = 'ACCOUNTS=[' . implode(',', array_fill(0, $c['n'], '1')) . "]\n";
+    else { $keys = []; for ($i = 0; $i < $c['n']; $i++) $keys[] = "k{$i}=1"; $text = "[t]\n" . implode("\n", $keys) . "\n"; }
+    $threw = false;
+    try { skm_parse_domain_listing_toml($text, $pass('public')); } catch (Throwable $e) { $threw = true; }
+    check("Grenze: {$c['name']} " . ($c['valid'] ? 'gueltig' : 'ungueltig'), $threw === !$c['valid']);
+}
+
+foreach ($fx['toml'] as $c) {
+    if (strpos($c['name'], 'HD-1') !== 0) continue;
+    $res = skm_fetch_domain_listing('example.org', 'public', fn() => $c['text']);
+    check('Antwort enthaelt nie den Text der Passphrase (Review HD-1)', $res['fileNetwork'] === 'unknown'
+        && strpos(json_encode($res), 'geprueft') === false && !array_key_exists('networkPassphrase', $res));
+}
+check('HTML mit Leerraum davor ist ungueltig', skm_fetch_domain_listing('example.org', 'public', fn() => "  \n <html><body>x")['error'] === 'invalidFormat');
+
+// Review HD-14: mehrfaches domain= in der Query
+check('Query: ein domain= bleibt', skm_domain_param_from_query('domain=a.com&network=public', 'a.com') === 'a.com');
+check('Query: zweimal domain= ist ungueltig', skm_domain_param_from_query('domain=a.com&domain=b.com', 'b.com') === null);
+check('Query: domain[]= zaehlt mit', skm_domain_param_from_query('domain=a.com&domain%5B%5D=b.com', 'a.com') === null);
+
 $calls = [];
 $ok = skm_fetch_domain_listing('https://Example.org/x', 'testnet', function (string $url) use (&$calls, $fx) { $calls[] = $url; return $fx['toml'][4]['text']; });
 check('Ablauf: URL nur https unter .well-known, Netz der Anfrage', $calls === ['https://example.org/.well-known/stellar.toml']

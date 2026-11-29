@@ -173,7 +173,7 @@ describe('AccountTokenList: Filter nach Home-Domain', () => {
     await waitFor(() => expect(screen.queryByTestId('account-tokens-domain-pending')).toBeNull());
     expect(codes()).toEqual(['DUSTCOIN', 'LDEX', 'USDC']);
     expect(screen.getAllByTestId('account-token-domain').map((el) => el.textContent)).toEqual([
-      'Home-Domain: centre.io', 'Home-Domain: centre.io.evil.example', 'Home-Domain: centre.io',
+      'Home-Domain laut Issuer-Konto: centre.io', 'Home-Domain laut Issuer-Konto: centre.io.evil.example', 'Home-Domain laut Issuer-Konto: centre.io',
     ]);
     expect(screen.getByTestId('account-tokens-domain-hint')).toHaveTextContent('Die Home-Domain trägt jedes Konto selbst ein');
     // DOWN nicht ladbar: Hinweis, OFFL kein Treffer

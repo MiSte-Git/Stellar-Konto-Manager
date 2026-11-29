@@ -5,8 +5,8 @@ import { useTranslation } from 'react-i18next';
 
 export default function HomeDomainFilterNote({ status, anyByDomain, testIdPrefix = 'home-domain-filter' }) {
   const { t } = useTranslation(['common']);
-  const { pending = 0, failed = 0, total = 0 } = status || {};
-  if (!pending && !failed && !anyByDomain) return null;
+  const { pending = 0, failed = 0, notChecked = 0, total = 0 } = status || {};
+  if (!pending && !failed && !notChecked && !anyByDomain) return null;
   return (
     <div className="mt-1 space-y-0.5 text-xs text-gray-600 dark:text-gray-300">
       {pending > 0 && (
@@ -17,6 +17,11 @@ export default function HomeDomainFilterNote({ status, anyByDomain, testIdPrefix
       {failed > 0 && (
         <p data-testid={`${testIdPrefix}-failed`}>
           {t('common:homeDomainFilter.failed', { count: failed })}
+        </p>
+      )}
+      {notChecked > 0 && (
+        <p data-testid={`${testIdPrefix}-notchecked`}>
+          {t('common:homeDomainFilter.notChecked', { count: notChecked, max: total })}
         </p>
       )}
       {anyByDomain && (

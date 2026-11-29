@@ -143,16 +143,30 @@ try {
     check("Logo: die naechste -> 429 {$area['error']} mit retryAfter und Retry-After", isLimited($res, $area));
     check('Logo: 400 und 429 no-store', $res['cacheControl'] === 'no-store');
 
+    // Review HD-16: Fallback-Ordner ohne Rewrite (trade/<route>/ und trade/<route>/index.php) treffen die Route.
+    $fallbackOk = true;
+    foreach (['/trade/assets/search?code=!!', '/trade/assets/search/?code=!!', '/trade/assets/search/index.php?code=!!'] as $p) {
+        $res = send('GET', BASE . $p);
+        if ($res['status'] !== 400 || ($res['body']['error'] ?? '') !== 'assetSearch.invalidInput:codeInvalid') $fallbackOk = false;
+    }
+    check('Fallback: /trade/assets/search mit und ohne Schraegstrich und index.php -> 400 statt 404', $fallbackOk);
+    check('Gegenprobe: unbekannte Route bleibt 404', send('GET', BASE . '/trade/assets/searchx')['status'] === 404);
+
     // Domain-Liste: ungueltige Domain ergibt 400 ohne Abruf nach aussen, gezaehlt wird vorher; no-store.
+    $dup = send('GET', BASE . '/trade/domain/?domain=a.com&domain=b.com');
+    check('Domain-Liste: Fallback-Pfad und mehrfaches domain= -> 400 domainInvalid (Review HD-14, HD-16)',
+        $dup['status'] === 400 && ($dup['body']['error'] ?? '') === 'domainSearch.invalidInput:domainInvalid');
     $area = $limits['areas']['domainListing'];
     $domainUrl = BASE . '/trade/domain?domain=localhost&network=testnet';
     $within = true;
-    for ($i = 0; $i < $area['max']; $i++) {
+    for ($i = 0; $i < $area['max'] - 1; $i++) {
         $res = send('GET', $domainUrl);
         if ($res['status'] !== 400 || ($res['body']['error'] ?? '') !== 'domainSearch.invalidInput:domainInvalid' || $res['cacheControl'] !== 'no-store') $within = false;
     }
     check("Domain-Liste: {$area['max']} Anfragen ohne 429 (400 domainInvalid, no-store)", $within);
-    check("Domain-Liste: die naechste -> 429 {$area['error']} mit retryAfter und Retry-After", isLimited(send('GET', $domainUrl), $area));
+    $res = send('GET', $domainUrl);
+    check("Domain-Liste: die naechste -> 429 {$area['error']} mit retryAfter und Retry-After", isLimited($res, $area));
+    check('Domain-Liste: 429 no-store', $res['cacheControl'] === 'no-store');
 
     // Job anlegen: leerer Body ergibt 400 invalid_network, gezaehlt wird vorher.
     $area = $limits['areas']['jobCreate'];

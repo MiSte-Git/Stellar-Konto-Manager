@@ -1,6 +1,6 @@
 import { NotFoundError } from '@stellar/stellar-sdk';
 import {
-  ERROR_TTL_MS, cachedIssuerHomeDomain, cleanHomeDomain, clearIssuerHomeDomainCache, loadIssuerHomeDomain,
+  ERROR_TTL_MS, cachedIssuerHomeDomain, cleanHomeDomain, clearIssuerHomeDomainCache, isRetryDue, loadIssuerHomeDomain,
 } from '../issuerHomeDomains.js';
 
 const ISSUER = 'GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N';
@@ -24,9 +24,9 @@ describe('issuerHomeDomains', () => {
     expect(server.loadAccount).toHaveBeenCalledTimes(2);
   });
 
-  it('Konto nicht im Netz: leere Domain; Fehler: error, nach ERROR_TTL_MS neuer Versuch', async () => {
+  it('Konto nicht im Netz: missing ohne Domain; Fehler: error, bleibt bis zum neuen Versuch nach ERROR_TTL_MS', async () => {
     const notFound = { loadAccount: vi.fn(async () => { throw new NotFoundError('nf', {}); }) };
-    expect(await loadIssuerHomeDomain('PUBLIC', ISSUER, { server: notFound })).toEqual({ status: 'ok', domain: '' });
+    expect(await loadIssuerHomeDomain('PUBLIC', ISSUER, { server: notFound })).toEqual({ status: 'missing', domain: '' });
 
     vi.useFakeTimers({ toFake: ['Date'] });
     const down = { loadAccount: vi.fn(async () => { throw new Error('net'); }) };
@@ -34,6 +34,9 @@ describe('issuerHomeDomains', () => {
     expect((await loadIssuerHomeDomain('PUBLIC', OTHER, { server: down })).status).toBe('error');
     expect(down.loadAccount).toHaveBeenCalledTimes(1);
     vi.setSystemTime(Date.now() + ERROR_TTL_MS + 1);
+    // Review HD-6: Der abgelaufene Fehler bleibt lesbar (kein Zurueck auf noch nicht geladen), ist aber faellig
+    expect(cachedIssuerHomeDomain('PUBLIC', OTHER).status).toBe('error');
+    expect(isRetryDue(cachedIssuerHomeDomain('PUBLIC', OTHER))).toBe(true);
     const up = { loadAccount: vi.fn(async () => ({ home_domain: 'x.org' })) };
     expect(await loadIssuerHomeDomain('PUBLIC', OTHER, { server: up })).toEqual({ status: 'ok', domain: 'x.org' });
   });

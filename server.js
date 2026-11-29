@@ -1661,8 +1661,8 @@ app.get('/api/trade/assets/facts', async (req, res) => {
 // Was eine Domain in ihrer stellar.toml nennt (Token, Konten, Netz), services/domainListing.js, Gegenstueck
 // api/domainListing.php. Eigenes Rate-Limit (Abruf nach aussen je Anfrage), der globale Limiter gilt zusaetzlich.
 const domainListingLimiter = createDomainListingLimiter();
-app.get('/api/trade/domain', domainListingLimiter, async (req, res) => {
-  res.set('Cache-Control', 'no-store');
+// no-store vor dem Limiter, damit auch 429 nicht zwischengespeichert wird (Review HD-5, PHP setzt es fuer trade.php).
+app.get('/api/trade/domain', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, domainListingLimiter, async (req, res) => {
   try {
     const listing = await fetchDomainListing({ domain: req.query?.domain, network: stellarNetworks.networkFromQuery(req.query?.network) });
     res.json(listing);

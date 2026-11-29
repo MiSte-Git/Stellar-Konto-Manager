@@ -36,21 +36,48 @@ function domain_listing_ascii_trim(string $s): string {
     return trim($s, " \t\n\r\0\x0B");
 }
 
-/** Gleich wie normalizeDomainInput in services/domainListing.js; null bei ungueltiger Eingabe. */
+/**
+ * Gleich wie normalizeDomainInput in services/domainListing.js; null bei ungueltiger Eingabe. Alle Muster mit
+ * \z bzw. D: $ passt in PCRE sonst auch vor einem abschliessenden Zeilenumbruch (Review HD-2). Die letzte Stufe
+ * darf keine Zahl sein, auch nicht hexadezimal (Review HD-4).
+ */
 function skm_normalize_domain_input($raw): ?string {
     if (!is_string($raw) || strlen($raw) > DOMAIN_LISTING_MAX_INPUT_LENGTH) return null;
     $d = domain_listing_ascii_trim($raw);
     $d = (string)preg_replace('#^https?://#i', '', $d);
-    $d = (string)preg_replace('#[/?\#].*$#s', '', $d);
-    $d = strtolower((string)preg_replace('/\.$/', '', $d));
-    if ($d === '' || strlen($d) > 253 || !preg_match('/^[a-z0-9.-]+$/', $d)) return null;
+    $d = (string)preg_replace('#[/?\#].*\z#s', '', $d);
+    $d = (string)preg_replace('/\.\z/', '', $d);
+    if ($d === '' || strlen($d) > 253 || !preg_match('/^[A-Za-z0-9.-]+\z/', $d)) return null;
+    $d = strtolower($d);
     $labels = explode('.', $d);
     if (count($labels) < 2) return null;
     foreach ($labels as $label) {
         if ($label === '' || strlen($label) > 63 || $label[0] === '-' || substr($label, -1) === '-') return null;
     }
-    if (preg_match('/^[0-9]+$/', $labels[count($labels) - 1])) return null;
+    if (preg_match('/^(0x[0-9a-f]*|[0-9]+)\z/', $labels[count($labels) - 1])) return null;
     return $d;
+}
+
+/** Netz laut NETWORK_PASSPHRASE als Kennung, nie als Freitext (Review HD-1). Gleich wie fileNetworkOf in Node. */
+function skm_file_network_of(?string $passphrase): ?string {
+    if ($passphrase === null) return null;
+    foreach (SKM_NETWORKS as $id => $cfg) {
+        if ($cfg['passphrase'] === $passphrase) return $id;
+    }
+    return 'unknown';
+}
+
+/**
+ * Mehrfaches domain= in der Query (PHP nimmt sonst den letzten Wert, Express liefert ein Array und damit 400):
+ * gleich behandeln, Review HD-14.
+ */
+function skm_domain_param_from_query(string $queryString, $parsed) {
+    $count = 0;
+    foreach (explode('&', $queryString) as $pair) {
+        $name = urldecode(explode('=', $pair, 2)[0]);
+        if ($name === 'domain' || strpos($name, 'domain[') === 0) $count++;
+    }
+    return $count > 1 ? null : $parsed;
 }
 
 /** Gleich wie parseDomainListingToml in services/domainListing.js. Wirft RuntimeException bei ungueltiger Datei. */
@@ -98,7 +125,7 @@ function skm_parse_domain_listing_toml(string $text, string $expectedPassphrase)
         }
     }
     return [
-        'networkPassphrase' => $passphrase ?? '',
+        'fileNetwork' => skm_file_network_of($passphrase),
         'networkMatches' => $passphrase === null ? null : $passphrase === $expectedPassphrase,
         'currencies' => $currencies,
         'accounts' => $accounts,
@@ -116,7 +143,7 @@ function skm_fetch_domain_listing($rawDomain, string $network, callable $fetchTe
     if ($domain === null) return null;
     $url = 'https://' . $domain . '/.well-known/stellar.toml';
     $empty = [
-        'domain' => $domain, 'url' => $url, 'networkPassphrase' => '', 'networkMatches' => null,
+        'domain' => $domain, 'url' => $url, 'fileNetwork' => null, 'networkMatches' => null,
         'currencies' => [], 'accounts' => [], 'skipped' => 0,
         'truncated' => ['currencies' => false, 'accounts' => false],
     ];

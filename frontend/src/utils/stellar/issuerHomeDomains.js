@@ -3,28 +3,29 @@
 // selbst ein; sie wird nur angezeigt und zum Filtern genutzt, nie als Beleg fuer den Herausgeber.
 //
 // Speicher-Cache je Netz und Issuer (nichts gespeichert): Treffer bis zum Neuladen der Seite, Fehler
-// ERROR_TTL_MS lang, damit ein kurzer Ausfall nicht dauerhaft "nicht pruefbar" bleibt. Gleiche laufende
-// Abfragen werden geteilt. Konto nicht im Netz (404): leere Domain (Fakt, kein Fehler).
+// ERROR_TTL_MS lang, damit ein kurzer Ausfall nicht dauerhaft "nicht pruefbar" bleibt. Ein abgelaufener Fehler
+// bleibt stehen, bis der neue Versuch fertig ist (kein Zurueckfallen auf "wird geladen", Review HD-6). Gleiche
+// laufende Abfragen werden geteilt. Konto nicht im Netz (404): Stand missing (Fakt, kein Fehler, keine Domain,
+// Review HD-7).
 import { getHorizonServerForNetwork } from './stellarUtils.js';
 import { isNotFoundError } from './memoRequired.js';
 import { isClassicAccount } from './addressType.js';
 
 export const ERROR_TTL_MS = 60 * 1000;
 const MAX_ENTRIES = 2000;
-const cache = new Map(); // key -> { status: 'ok', domain } | { status: 'error', at }
+const cache = new Map(); // key -> { status: 'ok', domain } | { status: 'missing', domain: '' } | { status: 'error', at }
 const inflight = new Map();
 
 const keyOf = (network, issuer) => `${network}:${issuer}`;
 
-/** Bekannter Stand: { status: 'ok', domain } oder { status: 'error' }, sonst null (noch nicht geladen). */
+/** Bekannter Stand ({ status: 'ok' | 'missing', domain } oder { status: 'error', at }), sonst null (noch nicht geladen). */
 export function cachedIssuerHomeDomain(network, issuer) {
-  const entry = cache.get(keyOf(network, issuer));
-  if (!entry) return null;
-  if (entry.status === 'error' && Date.now() - entry.at > ERROR_TTL_MS) {
-    cache.delete(keyOf(network, issuer));
-    return null;
-  }
-  return entry;
+  return cache.get(keyOf(network, issuer)) || null;
+}
+
+/** Fehler, dessen Wartezeit um ist (neuer Versuch faellig)? */
+export function isRetryDue(entry, now = Date.now()) {
+  return !!entry && entry.status === 'error' && now - entry.at > ERROR_TTL_MS;
 }
 
 function remember(key, entry) {
@@ -46,7 +47,7 @@ export function loadIssuerHomeDomain(network, issuer, { server } = {}) {
   if (!isClassicAccount(issuer)) return Promise.resolve({ status: 'error' });
   const key = keyOf(network, issuer);
   const known = cachedIssuerHomeDomain(network, issuer);
-  if (known) return Promise.resolve(known);
+  if (known && !isRetryDue(known)) return Promise.resolve(known);
   if (inflight.has(key)) return inflight.get(key);
   const run = (async () => {
     try {
@@ -57,7 +58,7 @@ export function loadIssuerHomeDomain(network, issuer, { server } = {}) {
       return entry;
     } catch (err) {
       if (isNotFoundError(err)) {
-        const entry = { status: 'ok', domain: '' };
+        const entry = { status: 'missing', domain: '' };
         remember(key, entry);
         return entry;
       }

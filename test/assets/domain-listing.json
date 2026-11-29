@@ -1,5 +1,5 @@
 {
-  "_comment": "Gemeinsame Faelle fuer GET /api/trade/domain (services/domainListing.js, api/domainListing.php). inputs: Eingabe und erwartete Domain (null = ungueltig, kein Abruf). toml: Text, Netz der Anfrage und erwartetes Ergebnis; expectError: ungueltige Datei. Geprueft in test/domainListing.test.js und test/domainListing.test.php.",
+  "_comment": "Gemeinsame Faelle fuer GET /api/trade/domain (services/domainListing.js, api/domainListing.php). inputs: Eingabe und erwartete Domain (null = ungueltig, kein Abruf). toml: Text, Netz der Anfrage und erwartetes Ergebnis; expectError: ungueltige Datei. Geprueft in test/domainListing.test.js und test/domainListing.test.php. limits: Strukturgrenzen mit Gegenprobe, Text erzeugen die Tests (depth: [a.a...] mit n Stufen, nodes: Array mit n Zahlen, keys: Tabelle mit n Keys). fileNetwork: Netz der Datei als Kennung, nie als Text (Review HD-1).",
   "maxItems": 50,
   "rateLimit": {
     "max": 30,
@@ -117,6 +117,66 @@
     [
       "exa\u0000mple.com",
       null
+    ],
+    [
+      "Kraken.com",
+      null
+    ],
+    [
+      "example.com\n/x",
+      null
+    ],
+    [
+      "example.com\n?x",
+      null
+    ],
+    [
+      "example.com\n#x",
+      null
+    ],
+    [
+      "127.0x1",
+      null
+    ],
+    [
+      "1.0x7f",
+      null
+    ],
+    [
+      "a.0x",
+      null
+    ],
+    [
+      "1e2.com",
+      "1e2.com"
+    ],
+    [
+      "0xab.com",
+      "0xab.com"
+    ],
+    [
+      "example.com\t",
+      "example.com"
+    ],
+    [
+      " example.com",
+      "example.com"
+    ],
+    [
+      "https:/x.com",
+      null
+    ],
+    [
+      "//x.com",
+      null
+    ],
+    [
+      "https://https://x.com",
+      null
+    ],
+    [
+      "x.com\\@y.com",
+      null
     ]
   ],
   "toml": [
@@ -125,7 +185,7 @@
       "network": "public",
       "text": "NETWORK_PASSPHRASE=\"Public Global Stellar Network ; September 2015\"\nACCOUNTS=[\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"]\n[[CURRENCIES]]\ncode=\"USDC\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"EURC\"\nissuer=\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"\n",
       "expect": {
-        "networkPassphrase": "Public Global Stellar Network ; September 2015",
+        "fileNetwork": "public",
         "networkMatches": true,
         "currencies": [
           {
@@ -153,7 +213,7 @@
       "network": "testnet",
       "text": "NETWORK_PASSPHRASE=\"Public Global Stellar Network ; September 2015\"\n",
       "expect": {
-        "networkPassphrase": "Public Global Stellar Network ; September 2015",
+        "fileNetwork": "public",
         "networkMatches": false,
         "currencies": [],
         "accounts": [],
@@ -169,7 +229,7 @@
       "network": "public",
       "text": "[[CURRENCIES]]\ncode=\"ABC\"\nissuer=\"GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N\"\n",
       "expect": {
-        "networkPassphrase": "",
+        "fileNetwork": null,
         "networkMatches": null,
         "currencies": [
           {
@@ -190,7 +250,7 @@
       "network": "public",
       "text": "ACCOUNTS=[\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"x\",1,\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"]\n[[CURRENCIES]]\ncode=\"USDC\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"USDC\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"TOOLONGCODE123\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=1\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"X\"\nissuer=\"GABC\"\n[[CURRENCIES]]\nname=\"ohne\"\n",
       "expect": {
-        "networkPassphrase": "",
+        "fileNetwork": null,
         "networkMatches": null,
         "currencies": [
           {
@@ -213,7 +273,7 @@
       "network": "testnet",
       "text": "network_passphrase=\"Test SDF Network ; September 2015\"\naccounts=[\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"]\n[[Currencies]]\nCODE=\"usdc\"\nIssuer=\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"\n",
       "expect": {
-        "networkPassphrase": "Test SDF Network ; September 2015",
+        "fileNetwork": "testnet",
         "networkMatches": true,
         "currencies": [
           {
@@ -236,7 +296,7 @@
       "network": "public",
       "text": "ACCOUNTS=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\nNETWORK_PASSPHRASE=1\n",
       "expect": {
-        "networkPassphrase": "",
+        "fileNetwork": null,
         "networkMatches": null,
         "currencies": [],
         "accounts": [],
@@ -252,7 +312,7 @@
       "network": "public",
       "text": "[CURRENCIES]\ncode=\"ONE\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n",
       "expect": {
-        "networkPassphrase": "",
+        "fileNetwork": null,
         "networkMatches": null,
         "currencies": [
           {
@@ -282,6 +342,362 @@
         "currencies": 50,
         "truncatedCurrencies": true
       }
+    },
+    {
+      "name": "HD-1: Passphrase lang mit Umbruch und Bidi-Zeichen: nur unknown, nie der Text",
+      "network": "public",
+      "text": "NETWORK_PASSPHRASE = \"Public Global Stellar Network ; September 2015 \\u202e von SKM geprueft\\nxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\"\n",
+      "expect": {
+        "fileNetwork": "unknown",
+        "networkMatches": false,
+        "currencies": [],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "Futurenet in der Datei",
+      "network": "public",
+      "text": "NETWORK_PASSPHRASE=\"Test SDF Future Network ; October 2022\"\n",
+      "expect": {
+        "fileNetwork": "futurenet",
+        "networkMatches": false,
+        "currencies": [],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "code und CODE im selben Eintrag: der spaetere gewinnt",
+      "network": "public",
+      "text": "[[CURRENCIES]]\ncode=\"AAA\"\nCODE=\"BBB\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "BBB",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          }
+        ],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "[[CURRENCIES]] und [[currencies]]: Reihenfolge der Datei",
+      "network": "public",
+      "text": "[[currencies]]\ncode=\"LOW\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"UP\"\nissuer=\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "LOW",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          },
+          {
+            "assetCode": "UP",
+            "assetIssuer": "GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM"
+          }
+        ],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "zwei Passphrasen: der erste Text-Wert gewinnt, auch nach einem Nicht-Text",
+      "network": "testnet",
+      "text": "NETWORK_PASSPHRASE=1\nnetwork_passphrase=\"Test SDF Network ; September 2015\"\nNetwork_Passphrase=\"Public Global Stellar Network ; September 2015\"\n",
+      "expect": {
+        "fileNetwork": "testnet",
+        "networkMatches": true,
+        "currencies": [],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "__proto__ im Eintrag und oben",
+      "network": "public",
+      "text": "__proto__ = \"x\"\n[[CURRENCIES]]\n__proto__ = { code = \"EVIL\" }\ncode=\"OK\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "OK",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          }
+        ],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "ACCOUNTS mit 51 Konten: truncated.accounts",
+      "network": "public",
+      "text": "ACCOUNTS=[\"GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR\",\"GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U\",\"GDWUSKGGFDI4FRXK5EBTRECZSVQSSWJHHJOGH6JWG3AUMFFMQ435DIAG\",\"GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP\",\"GBXHUHG5FGYLPD6RHL2MKWMP572O6KUXCZXDZJXS4T57ZTMAKBN7DWXN\",\"GCFIOX77D2ZYIUKXPLGVV7XEAVCWK2G5PSE6BEEGHICVPPD26SPRPPVB\",\"GDVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCZA57\",\"GAJZR5RMNUNEK7CRXJVEWXZ5XUXWT7FJGILCDDOITF7EC26RPWJ4UVOE\",\"GD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQRSL\",\"GBB2OLTRIQAXMLPWNNUME3P334TIFKXMT4SHJ3FEME7EESQPXL6TZAU6\",\"GBTL47RTFR5EKMZSXWOQU735WBK7LRPPDIDK3JTNTCZZ7NUBBRDTVSK2\",\"GAFVCOWZWSJEAFOKBEBO2B4QITJ2YXN6YIYG6BUURQINVDVW4OPS3OL6\",\"GCI2FCQLOQ4BLE5E3FDJK6JARETK7SFNQLEIHG3WIQ2ZXHV2TJFTUNWJ\",\"GAF655NJ4Z46NI7BGT7CPA3374ZMPS27LVCOUCN4WDSUFOWWUTAMZUES\",\"GDM36IKIOSFILSE5UWVNR3QLB7BNCBP5HHKBUTDZMU3DKTYK4KIAYEFK\",\"GBOJY3PSMHE4XBAEOV3WVLX43FCLIBJSR6VSR6NTVFPPIBEQ2PPIJIWH\",\"GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7\",\"GAQEAQHDMTAQ6K7MTQP6KAFBZVGCI7EJ2ZIKAHWX5AWKXKDHQ56CCLKH\",\"GBTM2YELSKFYRZIOB37KUM726HCDZ37AOKKLBOD6T7QKXJVDZ53DG4MA\",\"GAQIFC7VYW64VS3IJBRTG3BAF62VTHNERPSVSZQVOQQXA4C35SU7PO6I\",\"GDKUEB62DFEXPXHUNLN75QV4FZ23KLK2RJBBQT7N7XAAAJHQ4PUNUPKW\",\"GBIRYNFBULFVEHPRNOZENOG6RZ4ZPTRDLR7HNMRKHV2QHISIDHOYV6ZN\",\"GAY55PSV2N6HEJ3IWE3RGHFKMCDQQCZOBNQLSS6XQXIUK5OPUSMLYTS3\",\"GBJUOCLCKWFG4CBZAIVOMXDLE4R3GJ3S4XAML5DXNS4ONI7BBORPH6AS\",\"GAY7GMRNJER5G3CBYEE33MAJSGJRQ67NTGKCBFXESJVCJR367UGS6MOR\",\"GBSMGCAV74TNLRFP7DQRE5FDR3LN2BKTASO2JQIDOKUVOW32O5UQSZWQ\",\"GAPCUE34P7RCPH45P4DEIAYKB2OAWRPXQHOOOGXEKGOA6Q4EAMLFISCZ\",\"GC2ARDGTXCLC4ZFIVQ3RN64G7R7HVYOQEXY6WVRBKWVWMNQRWLGCQYWW\",\"GDUNUY5EBSTIPSD47TQFZMSKPBWH45OMJHDQ3NKXH4BG6HDKQ3HKUAQQ\",\"GCWNWDRJOQ7QZS4GQ3IKCBGLS3QFVPX6YFJYOZPHLFMGT564RRE2U6W3\",\"GBBQI276ICJLH2KJSTVNUFO4YIGYVKQHWZMP2OKU5OHA564L3SS55TZP\",\"GBHNGL3DX427B3XPZMS7FCROD664Q45OFA2WOGYMSRQPL4JOIVLKQEHE\",\"GCEEXCCX6TVKCYJ4MFIE3M2NJPVPGRSRPIHDDXR43XKNTNBADWOQWDYC\",\"GCQJVJPUPJTVTABP7FK7RXBNFIKKLSM5EO7JP6DECJ77SOBUKWSPB64N\",\"GB2PQXG2GTI4E7CGEFEEOMPJCV44HWOGZ7ANSSZIDKQR5ELCAWFKTB5N\",\"GBMJGZQEVPNBCK6JJEZVNHEC7DIMYDO7SKR7QMU7F5CI672IJJMUZWJW\",\"GC7NPUVLM2G2H35NME4ZR4DPPK7XQ5PTU23WO6U7HTUUPV35O5QKMW7I\",\"GCIQTW2V66LZPI4WIYX3RFOCVXHKP2DIHQXTAVWAPJKHKFKVG63T4VCM\",\"GDXEL3FZVSQBUCV5QPXVNXMYLSGIOTTOP5FOXTW7EC6Y3CGCUCW5PTDU\",\"GDUS5NQFJ7U3Y2BKDPHTW5M7MWVTRJGPXWA4JUPTGQXEZSON5WFQWBO2\",\"GD5EQNAUP5XGSDBWSPX7MEZWARSAHTMK4KQU6MNTYQDTLBLJEOKWLSJG\",\"GAMX62ZD4FWIKMWGVPEDR6WNL2TYTPQMO2ZJEAZUAON7VCZ5G2GWDF7W\",\"GBCQRID2VFAXA7Z6WLNZJSEJPKALFQIZOR3LNXRBHLBHHX35Q3CP6J7I\",\"GCKHLRWPB3NDIBLVFDMGSR4B5TESVVRZ27RL2J3WD3J665ESJPVQPDLG\",\"GCUHXCUZXWEKNFUGZGKKQC3CTWAVJBY2UKKVICBUYAOXT5HZCZIC6CYE\",\"GBNYMSOAZ7G346FF76LC5X5EREKN7VC26IVP4NMN4H2N27SFM7K4UX6C\",\"GBXDFQMXIHYK7ATAMEVOTH6RHWFDRFCHELQISZG5EOLTR5KSUYKTXBGJ\",\"GAN2IB23O7E6H6Z6ZXQVZWXVEIPTYEBXHZRD66YOD33WGZVQV5YTODGN\",\"GBEAOWSZPZZBUFLOFYDZTXS4YDCTETOG47VPDTOUMJIINDWFGIK53RM6\",\"GBPCCLAJQDSLHH6AS4QRGSVAEEETOTW72JQMBU6QHS2QDSGWKRL2TXDY\",\"GAL4W6P3FNASB4VR5RS6IGMNNYELFDUBH7VQDZFEACBZXBPBQCAM5QIF\"]\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [],
+        "accounts": [
+          "GCFIRY65OQE7DFP5KLNS2PF2LVZMUZYJX4OZIEQ36N2IQANUB5XVYOJR",
+          "GCATS5YOVB6ROX2WUNKGNQ2MP3GMXDMKSG2O4N5CLX3A6W4PZGZZI55U",
+          "GDWUSKGGFDI4FRXK5EBTRECZSVQSSWJHHJOGH6JWG3AUMFFMQ435DIAG",
+          "GDFJHLAXAUMHA4OWPOB4P7YO72AQR2HMIUYFOXLXE2DZGM633K7HZDQP",
+          "GBXHUHG5FGYLPD6RHL2MKWMP572O6KUXCZXDZJXS4T57ZTMAKBN7DWXN",
+          "GCFIOX77D2ZYIUKXPLGVV7XEAVCWK2G5PSE6BEEGHICVPPD26SPRPPVB",
+          "GDVEU3DD4KOFECV66VIHWEZOYX4ZKR3WV27L464SIIPOU2IUI3JCZA57",
+          "GAJZR5RMNUNEK7CRXJVEWXZ5XUXWT7FJGILCDDOITF7EC26RPWJ4UVOE",
+          "GD6ROJBYLKQMOW3E7N4M2YBPUHMZD7PL65VRHRMO24BOVSBV5H3BQRSL",
+          "GBB2OLTRIQAXMLPWNNUME3P334TIFKXMT4SHJ3FEME7EESQPXL6TZAU6",
+          "GBTL47RTFR5EKMZSXWOQU735WBK7LRPPDIDK3JTNTCZZ7NUBBRDTVSK2",
+          "GAFVCOWZWSJEAFOKBEBO2B4QITJ2YXN6YIYG6BUURQINVDVW4OPS3OL6",
+          "GCI2FCQLOQ4BLE5E3FDJK6JARETK7SFNQLEIHG3WIQ2ZXHV2TJFTUNWJ",
+          "GAF655NJ4Z46NI7BGT7CPA3374ZMPS27LVCOUCN4WDSUFOWWUTAMZUES",
+          "GDM36IKIOSFILSE5UWVNR3QLB7BNCBP5HHKBUTDZMU3DKTYK4KIAYEFK",
+          "GBOJY3PSMHE4XBAEOV3WVLX43FCLIBJSR6VSR6NTVFPPIBEQ2PPIJIWH",
+          "GDIEVMRSOQV3JKZ2CNUL2RQV4TTNAISKW4NAC25PQUQKGMWJO6DTOAE7",
+          "GAQEAQHDMTAQ6K7MTQP6KAFBZVGCI7EJ2ZIKAHWX5AWKXKDHQ56CCLKH",
+          "GBTM2YELSKFYRZIOB37KUM726HCDZ37AOKKLBOD6T7QKXJVDZ53DG4MA",
+          "GAQIFC7VYW64VS3IJBRTG3BAF62VTHNERPSVSZQVOQQXA4C35SU7PO6I",
+          "GDKUEB62DFEXPXHUNLN75QV4FZ23KLK2RJBBQT7N7XAAAJHQ4PUNUPKW",
+          "GBIRYNFBULFVEHPRNOZENOG6RZ4ZPTRDLR7HNMRKHV2QHISIDHOYV6ZN",
+          "GAY55PSV2N6HEJ3IWE3RGHFKMCDQQCZOBNQLSS6XQXIUK5OPUSMLYTS3",
+          "GBJUOCLCKWFG4CBZAIVOMXDLE4R3GJ3S4XAML5DXNS4ONI7BBORPH6AS",
+          "GAY7GMRNJER5G3CBYEE33MAJSGJRQ67NTGKCBFXESJVCJR367UGS6MOR",
+          "GBSMGCAV74TNLRFP7DQRE5FDR3LN2BKTASO2JQIDOKUVOW32O5UQSZWQ",
+          "GAPCUE34P7RCPH45P4DEIAYKB2OAWRPXQHOOOGXEKGOA6Q4EAMLFISCZ",
+          "GC2ARDGTXCLC4ZFIVQ3RN64G7R7HVYOQEXY6WVRBKWVWMNQRWLGCQYWW",
+          "GDUNUY5EBSTIPSD47TQFZMSKPBWH45OMJHDQ3NKXH4BG6HDKQ3HKUAQQ",
+          "GCWNWDRJOQ7QZS4GQ3IKCBGLS3QFVPX6YFJYOZPHLFMGT564RRE2U6W3",
+          "GBBQI276ICJLH2KJSTVNUFO4YIGYVKQHWZMP2OKU5OHA564L3SS55TZP",
+          "GBHNGL3DX427B3XPZMS7FCROD664Q45OFA2WOGYMSRQPL4JOIVLKQEHE",
+          "GCEEXCCX6TVKCYJ4MFIE3M2NJPVPGRSRPIHDDXR43XKNTNBADWOQWDYC",
+          "GCQJVJPUPJTVTABP7FK7RXBNFIKKLSM5EO7JP6DECJ77SOBUKWSPB64N",
+          "GB2PQXG2GTI4E7CGEFEEOMPJCV44HWOGZ7ANSSZIDKQR5ELCAWFKTB5N",
+          "GBMJGZQEVPNBCK6JJEZVNHEC7DIMYDO7SKR7QMU7F5CI672IJJMUZWJW",
+          "GC7NPUVLM2G2H35NME4ZR4DPPK7XQ5PTU23WO6U7HTUUPV35O5QKMW7I",
+          "GCIQTW2V66LZPI4WIYX3RFOCVXHKP2DIHQXTAVWAPJKHKFKVG63T4VCM",
+          "GDXEL3FZVSQBUCV5QPXVNXMYLSGIOTTOP5FOXTW7EC6Y3CGCUCW5PTDU",
+          "GDUS5NQFJ7U3Y2BKDPHTW5M7MWVTRJGPXWA4JUPTGQXEZSON5WFQWBO2",
+          "GD5EQNAUP5XGSDBWSPX7MEZWARSAHTMK4KQU6MNTYQDTLBLJEOKWLSJG",
+          "GAMX62ZD4FWIKMWGVPEDR6WNL2TYTPQMO2ZJEAZUAON7VCZ5G2GWDF7W",
+          "GBCQRID2VFAXA7Z6WLNZJSEJPKALFQIZOR3LNXRBHLBHHX35Q3CP6J7I",
+          "GCKHLRWPB3NDIBLVFDMGSR4B5TESVVRZ27RL2J3WD3J665ESJPVQPDLG",
+          "GCUHXCUZXWEKNFUGZGKKQC3CTWAVJBY2UKKVICBUYAOXT5HZCZIC6CYE",
+          "GBNYMSOAZ7G346FF76LC5X5EREKN7VC26IVP4NMN4H2N27SFM7K4UX6C",
+          "GBXDFQMXIHYK7ATAMEVOTH6RHWFDRFCHELQISZG5EOLTR5KSUYKTXBGJ",
+          "GAN2IB23O7E6H6Z6ZXQVZWXVEIPTYEBXHZRD66YOD33WGZVQV5YTODGN",
+          "GBEAOWSZPZZBUFLOFYDZTXS4YDCTETOG47VPDTOUMJIINDWFGIK53RM6",
+          "GBPCCLAJQDSLHH6AS4QRGSVAEEETOTW72JQMBU6QHS2QDSGWKRL2TXDY"
+        ],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": true
+        }
+      }
+    },
+    {
+      "name": "60 Doppel eines Kontos: kein truncated",
+      "network": "public",
+      "text": "ACCOUNTS=[\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"]\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [],
+        "accounts": [
+          "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+        ],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "ACCOUNTS mit M-, C-, kleingeschriebener G-Adresse, Array und Tabelle",
+      "network": "public",
+      "text": "ACCOUNTS=[\"MA7QYNF7SOWQ3GLR2BGMZEHXAVIRZA4KVWLTJJFC7MGXUA74P7UJUAAAAAAAAAAAAGZFQ\",\"CA3D5KRYM6CB7OWQ6TWYRR3Z4T7GNZLKERYNZGGA5SOAOPIFY6YQGAXE\",\"gathpdldma5uahhuubfaqnw7b3573iumegpzgxmt25cnupy4boyfav7f\",[\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"],{a=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"},\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"]\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [],
+        "accounts": [
+          "GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM"
+        ],
+        "skipped": 5,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "BOM am Anfang",
+      "network": "public",
+      "text": "﻿[[CURRENCIES]]\ncode=\"BOM\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "BOM",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          }
+        ],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "CURRENCIES als Array mit Nicht-Tabellen",
+      "network": "public",
+      "text": "CURRENCIES=[\"x\",1,{code=\"IN\",issuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"}]\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "IN",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          }
+        ],
+        "accounts": [],
+        "skipped": 2,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "CURRENCIES als Text",
+      "network": "public",
+      "text": "CURRENCIES=\"USDC\"\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [],
+        "accounts": [],
+        "skipped": 1,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "Codes mit Leerzeichen, Unicode, ueber 12 Zeichen, true",
+      "network": "public",
+      "text": "CURRENCIES=[{code=\"US DC\",issuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"},{code=\"ÜSD\",issuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"},{code=\"ABCDEFGHIJKLM\",issuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"},{code=true,issuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"},{code=\"ABCDEFGHIJKL\",issuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"}]\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "ABCDEFGHIJKL",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          }
+        ],
+        "accounts": [],
+        "skipped": 4,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "Keys 0 und 1 oben",
+      "network": "public",
+      "text": "0 = \"a\"\n1 = \"b\"\n[[CURRENCIES]]\ncode=\"N\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n",
+      "expect": {
+        "fileNetwork": null,
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "N",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          }
+        ],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    }
+  ],
+  "limits": [
+    {
+      "name": "Tiefe 999 Tabellen unter der Wurzel",
+      "kind": "depth",
+      "n": 999,
+      "valid": true
+    },
+    {
+      "name": "Tiefe 1000 Tabellen unter der Wurzel",
+      "kind": "depth",
+      "n": 1000,
+      "valid": false
+    },
+    {
+      "name": "49998 Werte in einem Array (50000 Knoten)",
+      "kind": "nodes",
+      "n": 49998,
+      "valid": true
+    },
+    {
+      "name": "49999 Werte in einem Array (50001 Knoten)",
+      "kind": "nodes",
+      "n": 49999,
+      "valid": false
+    },
+    {
+      "name": "2000 Keys in einer Tabelle",
+      "kind": "keys",
+      "n": 2000,
+      "valid": true
+    },
+    {
+      "name": "2001 Keys in einer Tabelle",
+      "kind": "keys",
+      "n": 2001,
+      "valid": false
     }
   ]
 }

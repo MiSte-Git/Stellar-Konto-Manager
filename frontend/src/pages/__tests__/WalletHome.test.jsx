@@ -241,7 +241,7 @@ describe('WalletHome', () => {
     await waitFor(() => expect(list().textContent).toContain('USDC'));
     expect(list().textContent).not.toContain('LDEX');
     expect(list().textContent).not.toContain('OFFL');
-    expect(screen.getByTestId('wallet-home-asset-domain')).toHaveTextContent('Home-Domain: centre.io');
+    expect(screen.getByTestId('wallet-home-asset-domain')).toHaveTextContent('Home-Domain laut Issuer-Konto: centre.io');
     expect(screen.getByTestId('wallet-home-domain-hint')).toBeInTheDocument();
     await waitFor(() => expect(screen.getByTestId('wallet-home-domain-failed')).toHaveTextContent('Bei 1 Issuer'));
   });

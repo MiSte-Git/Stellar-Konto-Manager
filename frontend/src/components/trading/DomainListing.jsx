@@ -11,13 +11,13 @@ import { useTranslation } from 'react-i18next';
 import useIssuerHomeDomains from '../../utils/useIssuerHomeDomains.js';
 import { cachedIssuerHomeDomain } from '../../utils/stellar/issuerHomeDomains.js';
 import { shortenKey } from './assetSearchUtils.js';
-import { passphraseFor } from '../../config/networks.js';
 
 function HomeDomainCell({ account, domain, network, domains, t }) {
   // Stand aus dem Cache (vom Hook geladen); domains ist der Stand des Hooks fuer diese Liste
   const entry = cachedIssuerHomeDomain(network, account);
   if (!entry) return <span className="text-gray-500 dark:text-gray-400">{t('trading:domainListing.homeDomain.loading')}</span>;
   if (entry.status === 'error') return <span data-testid="domain-listing-home-failed">{t('trading:domainListing.homeDomain.failed')}</span>;
+  if (entry.status === 'missing') return <span data-testid="domain-listing-home-missing">{t('trading:domainListing.homeDomain.missing')}</span>;
   const own = domains[account] || '';
   if (!own) return <span data-testid="domain-listing-home-none">{t('trading:domainListing.homeDomain.none')}</span>;
   if (own === domain) {
@@ -53,12 +53,16 @@ export default function DomainListing({ listing, network, onSelectAsset }) {
     );
   }
 
-  let expected = '';
-  try { expected = passphraseFor(network); } catch { expected = ''; }
+  // Netz der Datei nur als Kennung vom Backend, nie ihr Freitext (Review HD-1)
+  const fileNetworkName = {
+    public: t('trading:domainListing.network.names.public'),
+    testnet: t('trading:domainListing.network.names.testnet'),
+    futurenet: t('trading:domainListing.network.names.futurenet'),
+  }[listing.fileNetwork] || t('trading:domainListing.network.names.unknown');
   const networkNote = listing.networkMatches === true
     ? null
     : listing.networkMatches === false
-      ? t('trading:domainListing.network.other', { passphrase: listing.networkPassphrase })
+      ? t('trading:domainListing.network.other', { network: fileNetworkName })
       : t('trading:domainListing.network.none');
 
   return (
@@ -71,7 +75,7 @@ export default function DomainListing({ listing, network, onSelectAsset }) {
         {t('trading:domainListing.note', { domain })}
       </p>
       {networkNote && (
-        <p className="text-xs text-gray-700 dark:text-gray-200" data-testid="domain-listing-network" title={expected}>
+        <p className="text-xs text-gray-700 dark:text-gray-200" data-testid="domain-listing-network">
           {networkNote}
         </p>
       )}

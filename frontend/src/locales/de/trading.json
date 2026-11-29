@@ -468,8 +468,14 @@
     "failed": "Die stellar.toml von {{domain}} konnte nicht geladen werden.",
     "note": "Diese Liste ist die Aussage von {{domain}} in ihrer stellar.toml. Eine Domain kann jedes Konto nennen, und jedes Konto trägt seine Home-Domain selbst ein. Deshalb steht je Zeile auch, welche Home-Domain das Konto selbst nennt.",
     "network": {
-      "other": "Die Datei nennt ein anderes Netz als das gewählte: {{passphrase}}",
-      "none": "Die Datei nennt kein Netz (NETWORK_PASSPHRASE fehlt)."
+      "other": "Die Datei nennt ein anderes Netz als das gewählte: {{network}}.",
+      "none": "Die Datei nennt kein Netz (NETWORK_PASSPHRASE fehlt).",
+      "names": {
+        "public": "Mainnet",
+        "testnet": "Testnet",
+        "futurenet": "Futurenet",
+        "unknown": "ein unbekanntes Netz"
+      }
     },
     "currencies": {
       "title": "Token in [[CURRENCIES]] ({{count}})",
@@ -493,7 +499,8 @@
       "failed": "nicht ladbar",
       "none": "keine",
       "same": "{{domain}} (dieselbe Domain)",
-      "other": "{{domain}} (eine andere Domain)"
+      "other": "{{domain}} (eine andere Domain)",
+      "missing": "Konto im gewählten Netz nicht gefunden"
     },
     "select": "Auswählen",
     "selectAria": "{{code}} auswählen",

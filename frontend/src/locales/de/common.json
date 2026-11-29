@@ -1378,6 +1378,8 @@
     "failed_one": "Bei {{count}} Issuer konnte die Home-Domain nicht geladen werden. Seine Token zählen nicht als Treffer über die Domain.",
     "failed_other": "Bei {{count}} Issuern konnte die Home-Domain nicht geladen werden. Ihre Token zählen nicht als Treffer über die Domain.",
     "hint": "Treffer über die Home-Domain: Die Home-Domain trägt jedes Konto selbst ein. Sie sagt nichts darüber, wem das Konto gehört.",
-    "rowLabel": "Home-Domain"
+    "rowLabel": "Home-Domain laut Issuer-Konto",
+    "notChecked_one": "{{count}} Issuer wurde nicht geprüft (höchstens {{max}} je Liste). Seine Token zählen nicht als Treffer über die Domain.",
+    "notChecked_other": "{{count}} Issuer wurden nicht geprüft (höchstens {{max}} je Liste). Ihre Token zählen nicht als Treffer über die Domain."
   }
 }

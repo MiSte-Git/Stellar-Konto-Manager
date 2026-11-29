@@ -118,8 +118,9 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
     setSelectedAsset,
   } = useAssetSearch({ network });
   // Domain-Suche (DomainListing.jsx): Ergebnis gehoert zum Netz der Suche; Netzwechsel verwirft es.
+  // searchRunRef: nur die letzte Suche (Code oder Domain) schreibt Ergebnis, Fehler und Ladezustand.
   const [domainListingState, setDomainListing] = useState(null);
-  const domainRunRef = useRef(0);
+  const searchRunRef = useRef(0);
   const domainListing = domainListingState && domainListingState.network === network ? domainListingState : null;
   const {
     trustlineStatus,
@@ -1371,7 +1372,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
     setAssetResultFacts({});
     setSelectedAsset(null);
     setDomainListing(null);
-    const runId = ++domainRunRef.current;
+    const runId = ++searchRunRef.current;
     setAssetLoading(true);
     if (query.mode === 'domain') {
       // Was die Domain in ihrer stellar.toml nennt (components/trading/DomainListing.jsx). Nur die letzte Suche zaehlt.
@@ -1379,15 +1380,15 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
         const params = new URLSearchParams({ domain: query.domain, network });
         const resp = await fetch(`${apiUrl('trade/domain')}?${params.toString()}`);
         const data = await resp.json().catch(() => ({}));
-        if (runId !== domainRunRef.current) return;
+        if (runId !== searchRunRef.current) return;
         if (resp.status === 400) { setAssetError(t('trading:assetSearch.invalidInput.domainInvalid')); return; }
         if (resp.status === 429) { setAssetError(t('trading:domainListing.rateLimited')); return; }
         if (!resp.ok || !data || typeof data !== 'object' || data.domain !== query.domain) throw new Error('domainSearch.failed');
         setDomainListing({ ...data, network });
       } catch {
-        if (runId === domainRunRef.current) setAssetError(t('trading:assetSearch.failed.generic'));
+        if (runId === searchRunRef.current) setAssetError(t('trading:assetSearch.failed.generic'));
       } finally {
-        if (runId === domainRunRef.current) setAssetLoading(false);
+        if (runId === searchRunRef.current) setAssetLoading(false);
       }
       return;
     }
@@ -1400,6 +1401,8 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
       const searchUrl = `${apiUrl('trade/assets/search')}?${params.toString()}`;
       const resp = await fetch(searchUrl);
       const data = await resp.json().catch(() => ({}));
+      // Nur die letzte Suche zaehlt, auch gegenueber einer Domain-Suche (Review HD-9)
+      if (runId !== searchRunRef.current) return;
       if (!resp.ok) {
         const message = data?.error || 'assetSearch.failed:generic';
         throw new Error(message);
@@ -1416,6 +1419,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
         if (exact) setSelectedAsset(exact);
       }
     } catch (err) {
+      if (runId !== searchRunRef.current) return;
       const msg = err?.message || '';
       if (msg.startsWith('assetSearch.invalidInput:queryMissing')) {
         setAssetError(t('trading:assetSearch.invalidInput.queryMissing'));
@@ -1427,7 +1431,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
         setAssetError(t('trading:assetSearch.failed.generic'));
       }
     } finally {
-      setAssetLoading(false);
+      if (runId === searchRunRef.current) setAssetLoading(false);
     }
   };
 

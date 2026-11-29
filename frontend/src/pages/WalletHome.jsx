@@ -595,7 +595,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                   </div>
                   {matchesOnlyByHomeDomain(asset, assetQuery) && (
                     <div className="truncate font-mono text-xs text-gray-600 dark:text-gray-300" data-testid="wallet-home-asset-domain">
-                      {t('common:homeDomainFilter.rowLabel', 'Home-Domain')}: {asset.homeDomain}
+                      {t('common:homeDomainFilter.rowLabel', 'Home-Domain laut Issuer-Konto')}: {asset.homeDomain}
                     </div>
                   )}
                   {asset.isPool && poolValues[asset.issuer] && (
