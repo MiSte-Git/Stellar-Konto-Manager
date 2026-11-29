@@ -2,15 +2,18 @@
 // erzeugten Schluessel auf "Neues Konto erstellen").
 //
 // Eine Seite meldet sich mit useNavigationGuard(aktiv, text) an. Solange ein Waechter
-// angemeldet ist:
-// - Menuewechsel in main.jsx (setMenuSelection) fragt per confirmNavigation() nach.
+// angemeldet ist, fragt ein Dialog der App (components/NavigationGuardDialog.jsx, KS-9) nach:
+// Bleiben (Anfangsfokus) oder Trotzdem verlassen. Die Rueckfrage ist asynchron: Der Wechsel
+// wird angehalten und erst nach Trotzdem verlassen ausgefuehrt (requestNavigation).
+// Ist kein Dialog angemeldet oder schon einer offen, bleibt die Seite (fail-closed).
+// - Menuewechsel in main.jsx (setMenuSelection) fragt per requestNavigation() nach.
 // - Wechsel auf eigene Routen (navigateToPath in appNavigation.js) fragt nach.
-// - Browser-Zurueck/Vor innerhalb der App (popstate) fragt nach. Bei Abbrechen geht der
-//   Browser an den alten Eintrag zurueck, ohne einen neuen anzulegen, und das Ereignis
-//   erreicht Router und Main nicht.
+// - Browser-Zurueck/Vor innerhalb der App (popstate): Der Browser geht sofort an den alten
+//   Eintrag zurueck, ohne einen neuen anzulegen, und das Ereignis erreicht Router und Main
+//   nicht. Nach Trotzdem verlassen wird das Ziel erneut angesteuert.
 // - Klicks auf Links innerhalb der App (React-Router-Link, <a href> gleicher Origin unter der
-//   Basis der App, ohne target, ohne Modifier-Taste) fragen in der Capture-Phase nach, bevor
-//   Router oder Browser navigieren (KS-6). Bei Abbrechen passiert nichts.
+//   Basis der App, ohne target, ohne Modifier-Taste) werden in der Capture-Phase angehalten,
+//   bevor Router oder Browser navigieren (KS-6), und nach Trotzdem verlassen ausgefuehrt.
 // - Overlays ueber Main (Glossar, Backup) lassen die Seite gemountet: keine Rueckfrage, auch
 //   nicht beim Schliessen zurueck auf die Route, von der aus das Overlay geoeffnet wurde.
 // - Nur der Anker aendert sich (#...): gleiche Ansicht, keine Rueckfrage.
@@ -43,6 +46,14 @@ export const RESTORE_TIMEOUT_MS = 1000;
 // Nach einer bestaetigten Rueckfrage gilt sie fuer den Rest dieses Ereignisses (z. B.
 // popstate-Waechter und danach setMenuSelection in main.jsx), damit nicht doppelt gefragt wird.
 let approvedUntilNextTask = false;
+// Nach Trotzdem verlassen ein Schritt per history.go auf das Ziel: dieses popstate durchlassen.
+let leavingIdx = null;
+let leavingTimer = null;
+// Verlassen, das auf den Rueckweg des Abbrechens wartet (sonst kaeme der Rueckweg danach).
+let afterRestore = null;
+// Dialog der App: (text) => Promise<boolean>. Ohne Dialog bleibt die Seite.
+let promptHandler = null;
+let promptOpen = false;
 
 function currentUrl() {
   try {
@@ -146,25 +157,73 @@ export function hasNavigationGuard() {
   return guards.length > 0;
 }
 
-/**
- * Vor einem Wechsel weg von der aktuellen Ansicht aufrufen. true: Wechsel erlaubt (kein
- * Waechter oder Nutzer hat bestaetigt), false: auf der Seite bleiben.
- */
-export function confirmNavigation() {
-  if (!guards.length || approvedUntilNextTask) return true;
+function approve() {
+  approvedUntilNextTask = true;
+  setTimeout(() => { approvedUntilNextTask = false; }, 0);
+}
+
+function currentMessage() {
   const guard = guards[guards.length - 1];
-  const raw = typeof guard.getMessage === 'function' ? guard.getMessage() : guard.getMessage;
-  let ok = false;
   try {
-    ok = !!window.confirm(String(raw || ''));
+    const raw = typeof guard.getMessage === 'function' ? guard.getMessage() : guard.getMessage;
+    return String(raw || '');
   } catch {
-    ok = false;
+    return '';
   }
-  if (ok) {
-    approvedUntilNextTask = true;
-    setTimeout(() => { approvedUntilNextTask = false; }, 0);
+}
+
+/**
+ * Meldet den Dialog der App an, der die Rueckfrage stellt: fn(text) liefert true
+ * (Trotzdem verlassen) oder false (Bleiben), auch als Promise. Rueckgabe: Abmelden.
+ */
+export function setNavigationPrompt(fn) {
+  promptHandler = typeof fn === 'function' ? fn : null;
+  return () => { if (promptHandler === fn) promptHandler = null; };
+}
+
+/** Steht gerade eine Rueckfrage offen? */
+export function isNavigationPromptOpen() {
+  return promptOpen;
+}
+
+/**
+ * Wechsel weg von der aktuellen Ansicht. Ohne Waechter (oder im selben Ereignis schon
+ * bestaetigt) laeuft onLeave sofort, Rueckgabe true. Sonst fragt der Dialog nach, Rueckgabe
+ * false: onLeave laeuft erst nach Trotzdem verlassen, onStay bei Bleiben. Fehlt der Dialog
+ * oder ist schon einer offen, laeuft onStay sofort (fail-closed).
+ */
+export function requestNavigation(onLeave, onStay) {
+  const leave = () => { try { onLeave?.(); } catch { /* noop */ } };
+  const stay = () => { try { onStay?.(); } catch { /* noop */ } };
+  if (!guards.length || approvedUntilNextTask) {
+    leave();
+    return true;
   }
-  return ok;
+  if (promptOpen || !promptHandler) {
+    stay();
+    return false;
+  }
+  promptOpen = true;
+  let answer;
+  try {
+    answer = Promise.resolve(promptHandler(currentMessage()));
+  } catch {
+    answer = Promise.resolve(false);
+  }
+  answer.then((ok) => ok === true, () => false).then((ok) => {
+    promptOpen = false;
+    if (!ok) { stay(); return; }
+    approve();
+    leave();
+  });
+  return false;
+}
+
+/** Wie requestNavigation, als Promise: true Wechsel erlaubt, false auf der Seite bleiben. */
+export function confirmNavigation() {
+  return new Promise((resolve) => {
+    requestNavigation(() => resolve(true), () => resolve(false));
+  });
 }
 
 /**
@@ -185,13 +244,64 @@ export function runWithoutPopStateGuard(fn) {
 function expectRestore(idx) {
   restoringIdx = idx;
   if (restoringTimer) clearTimeout(restoringTimer);
-  restoringTimer = setTimeout(() => { restoringIdx = null; restoringTimer = null; }, RESTORE_TIMEOUT_MS);
+  restoringTimer = setTimeout(() => { restoringIdx = null; restoringTimer = null; runAfterRestore(); }, RESTORE_TIMEOUT_MS);
 }
 
 function clearRestore() {
   restoringIdx = null;
   if (restoringTimer) clearTimeout(restoringTimer);
   restoringTimer = null;
+}
+
+function runAfterRestore() {
+  const fn = afterRestore;
+  afterRestore = null;
+  if (fn) fn();
+}
+
+function expectLeave(idx) {
+  leavingIdx = idx;
+  if (leavingTimer) clearTimeout(leavingTimer);
+  leavingTimer = setTimeout(() => { leavingIdx = null; leavingTimer = null; }, RESTORE_TIMEOUT_MS);
+}
+
+function clearLeave() {
+  leavingIdx = null;
+  if (leavingTimer) clearTimeout(leavingTimer);
+  leavingTimer = null;
+}
+
+// Ziel ohne Schritt in der History anzeigen: Eintrag setzen und Router/Main per popstate
+// informieren (wie navigateToPath).
+function showTarget(push, state, url) {
+  runWithoutPopStateGuard(() => {
+    if (push) window.history.pushState(state, '', url);
+    else window.history.replaceState(state, '', url);
+    window.dispatchEvent(new PopStateEvent('popstate', { state }));
+  });
+}
+
+// Nach Trotzdem verlassen: das angehaltene Ziel eines popstate erneut ansteuern.
+function leaveToPopTarget(mode, targetIdx, targetState, targetUrl) {
+  const go = () => {
+    try {
+      const cur = idxOf(window.history.state);
+      if (mode === 'go' && cur !== null && targetIdx !== null && cur !== targetIdx) {
+        expectLeave(targetIdx);
+        window.history.go(targetIdx - cur);
+        return;
+      }
+      if (mode === 'go' && cur === targetIdx) {
+        // Rueckweg blieb ohne Wirkung: Der Browser steht schon auf dem Ziel
+        showTarget(false, window.history.state, currentUrl());
+        return;
+      }
+      // Ziel ohne Nummer oder ersetzte URL: wieder anzeigen
+      showTarget(mode === 'push', withoutIdx(targetState), targetUrl);
+    } catch { /* noop */ }
+  };
+  if (restoringIdx !== null) afterRestore = go;
+  else go();
 }
 
 function withoutIdx(state) {
@@ -207,18 +317,19 @@ function restoreLastEntry(targetIdx) {
       if (delta === 0) {
         // URL des aktuellen Eintrags wurde ersetzt (replaceState + popstate): zuruecksetzen
         window.history.replaceState(lastState, '', lastUrl);
-      } else {
-        // Browser-Zurueck/Vor oder pushState + popstate: Schritt rueckgaengig machen
-        expectRestore(lastIdx);
-        window.history.go(delta);
+        return 'replace';
       }
-      return;
+      // Browser-Zurueck/Vor oder pushState + popstate: Schritt rueckgaengig machen
+      expectRestore(lastIdx);
+      window.history.go(delta);
+      return 'go';
     }
     // Eintrag ohne Nummer (Position unbekannt): alte URL als neuen Eintrag, ebenfalls ohne
     // Nummer. Die alte Nummer mitzunehmen ergaebe zwei Eintraege mit derselben Nummer und
     // spaeter falsche Schritte bei history.go.
     window.history.pushState(withoutIdx(lastState), '', lastUrl);
   } catch { /* noop */ }
+  return 'push';
 }
 
 // Anker-Sprung: neuer Eintrag direkt nach dem bisherigen, vom Browser ohne State angelegt.
@@ -240,9 +351,22 @@ function onPopState(event) {
       // Rueckweg nach Abbrechen: Ansicht hat sich nie geaendert
       clearRestore();
       event.stopImmediatePropagation();
+      runAfterRestore();
       return;
     }
     clearRestore();
+    afterRestore = null;
+  }
+  if (leavingIdx !== null) {
+    const expected = leavingIdx;
+    const arrived = idxOf(event.state ?? window.history.state);
+    clearLeave();
+    if (arrived === expected) {
+      // Ziel nach Trotzdem verlassen: durchlassen, ohne erneut zu fragen
+      approve();
+      rememberCurrent();
+      return;
+    }
   }
   const target = currentUrl();
   if (lastUrl && withoutHash(target) === withoutHash(lastUrl)) numberFragmentEntry(target);
@@ -255,13 +379,17 @@ function onPopState(event) {
     rememberCurrent();
     return;
   }
-  if (keepsMainMounted(lastUrl, target) || confirmNavigation()) {
+  if (keepsMainMounted(lastUrl, target) || approvedUntilNextTask) {
     rememberCurrent();
     return;
   }
-  // Abbrechen: Router und Main sehen das Ereignis nicht.
+  // Anhalten: Router und Main sehen das Ereignis nicht, der alte Eintrag kommt sofort zurueck.
+  // Nach Trotzdem verlassen wird das Ziel erneut angesteuert.
   event.stopImmediatePropagation();
-  restoreLastEntry(idxOf(event.state ?? window.history.state));
+  const targetState = event.state ?? window.history.state;
+  const targetIdx = idxOf(targetState);
+  const mode = restoreLastEntry(targetIdx);
+  requestNavigation(() => leaveToPopTarget(mode, targetIdx, targetState, target));
 }
 
 // Jeder Eintrag der App bekommt eine laufende Nummer, damit Abbrechen den Schritt mit
@@ -316,15 +444,24 @@ function inAppLinkTarget(event) {
 // behandeln. Capture-Phase am document: vor dem onClick von React (Root-Container) und vor
 // der Standardaktion des Browsers.
 function onDocumentClick(event) {
-  if (!guards.length) return;
+  if (!guards.length || approvedUntilNextTask) return;
   const to = inAppLinkTarget(event);
   if (!to) return;
   const from = currentUrl();
   if (withoutHash(to) === withoutHash(from)) return; // nur Anker: gleiche Ansicht
   if (keepsMainMounted(from, to)) return;
-  if (confirmNavigation()) return;
+  // Anhalten, nach Trotzdem verlassen denselben Link erneut ausloesen (Router oder Browser)
   event.preventDefault();
   event.stopPropagation();
+  const link = event.target?.closest?.('a[href]') || event.target?.parentElement?.closest?.('a[href]');
+  requestNavigation(() => {
+    if (link && link.isConnected && typeof link.click === 'function') {
+      link.click();
+      return;
+    }
+    // Link nicht mehr im Dokument: Ziel direkt ansteuern
+    showTarget(true, {}, to);
+  });
 }
 
 // Einmal beim ersten Import: vor dem Listener von react-router (der erst beim Mounten von

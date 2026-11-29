@@ -5,6 +5,7 @@ import i18n from '../../i18n.js';
 import MultisigCreatePage, { FRIENDBOT_TIMEOUT_MS } from '../MultisigCreatePage.jsx';
 import { setGlobalNetwork } from '../../utils/globalNetwork.js';
 import { autoAnswerConfirmDialog } from '../../test/confirmDialogHelper.js';
+import { mockNavigationPrompt } from '../../test/navigationPromptHelper.js';
 import { confirmNavigation, hasNavigationGuard } from '../../utils/navigationGuard.js';
 import { SESSION_LOCKED_EVENT } from '../../utils/sessionSecrets.js';
 
@@ -128,6 +129,7 @@ const json = (status, body) => new Response(JSON.stringify(body), { status, head
 
 beforeAll(async () => { await i18n.changeLanguage('de'); });
 let autoDialog;
+let navPrompt;
 beforeEach(() => {
   window.localStorage.clear();
   hoisted.loads = [];
@@ -146,8 +148,10 @@ beforeEach(() => {
   // Rueckfragen (neue Schluessel ersetzen) bestaetigen
   vi.spyOn(window, 'confirm').mockReturnValue(true);
   autoDialog = autoAnswerConfirmDialog(true);
+  // Rueckfrage des Navigationswaechters (Dialog der App): Bleiben
+  navPrompt = mockNavigationPrompt(false);
 });
-afterEach(() => { autoDialog?.stop(); vi.restoreAllMocks(); });
+afterEach(() => { autoDialog?.stop(); navPrompt?.stop(); vi.restoreAllMocks(); });
 
 describe('Checkbox: Secret Key gesichert ist Pflicht vor jeder Aktivierung', () => {
   it.each(['TESTNET', 'PUBLIC'])('%s: ohne Haken gesperrt, mit Haken moeglich; neue Schluessel setzen den Haken zurueck', async (network) => {
@@ -740,10 +744,9 @@ describe('KS-1: Seite verlassen, bevor die Aktivierung gesendet ist', () => {
     window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
     const view = renderPage();
     const release = await confirmFunderAndHold(view);
-    window.confirm.mockReturnValue(false);
-    // main.jsx fragt bei jedem Menuewechsel ueber confirmNavigation()
-    expect(confirmNavigation()).toBe(false);
-    expect(window.confirm).toHaveBeenLastCalledWith(tx('multisigCreate:leaveGuard.confirmKeys'));
+    // main.jsx fragt bei jedem Menuewechsel ueber den Navigationswaechter
+    expect(await confirmNavigation()).toBe(false);
+    expect(navPrompt).toHaveBeenLastCalledWith(tx('multisigCreate:leaveGuard.confirmKeys'));
     expect(beforeUnloadPrevented()).toBe(true);
     // Gegenprobe: ohne Aushaengen laeuft der Ablauf zu Ende und sendet einmal
     release();
@@ -796,9 +799,8 @@ describe('KS-2: Waechter fuer erzeugte Schluessel ohne Aktivierung', () => {
     window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
     const view = renderPage();
     const { sec } = await generate(view);
-    window.confirm.mockReturnValue(false);
-    expect(confirmNavigation()).toBe(false);
-    expect(window.confirm).toHaveBeenLastCalledWith(tx('multisigCreate:leaveGuard.confirmKeys'));
+    expect(await confirmNavigation()).toBe(false);
+    expect(navPrompt).toHaveBeenLastCalledWith(tx('multisigCreate:leaveGuard.confirmKeys'));
     expect(beforeUnloadPrevented()).toBe(true);
     expect(view.getByTestId('create-secret').textContent).toBe(sec);
 
@@ -815,9 +817,9 @@ describe('KS-2: Waechter fuer erzeugte Schluessel ohne Aktivierung', () => {
     expect(view.container.textContent).not.toContain(sec);
     expect(hasNavigationGuard()).toBe(false);
     expect(beforeUnloadPrevented()).toBe(false);
-    window.confirm.mockClear();
-    expect(confirmNavigation()).toBe(true);
-    expect(window.confirm).not.toHaveBeenCalled();
+    navPrompt.mockClear();
+    expect(await confirmNavigation()).toBe(true);
+    expect(navPrompt).not.toHaveBeenCalled();
   });
 
   it('Schluessel verwerfen und Fertig sind waehrend eines laufenden Ablaufs gesperrt', async () => {

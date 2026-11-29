@@ -1364,5 +1364,10 @@
   "glossaryIcon": {
     "label": "Glossar: {{term}}",
     "newTab": "(öffnet in neuem Tab)"
+  },
+  "navigationGuard": {
+    "title": "Seite verlassen?",
+    "stay": "Bleiben",
+    "leave": "Trotzdem verlassen"
   }
 }

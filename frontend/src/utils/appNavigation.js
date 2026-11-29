@@ -20,7 +20,7 @@ import {
   isStoryPath,
 } from './basePath.js';
 import { SIDEBAR_FOOTER_ITEMS, SIDEBAR_SECTIONS } from '../config/mainNavigation.js';
-import { confirmNavigation, isOverlayPath, keepsMainMounted, runWithoutPopStateGuard } from './navigationGuard.js';
+import { isOverlayPath, keepsMainMounted, requestNavigation, runWithoutPopStateGuard } from './navigationGuard.js';
 
 export const MENU_CHANGED_EVENT = 'stm:menuChanged';
 export const ACCOUNT_CHANGED_EVENT = 'stm:activeAccountChanged';
@@ -99,10 +99,13 @@ export function getActiveAccount() {
 
 /**
  * Navigiert per pushState und informiert Router/Listener. Mit angemeldetem
- * Navigationswaechter (utils/navigationGuard.js) erst nach Rueckfrage.
- * @returns {boolean} false, wenn der Nutzer auf der Seite bleiben wollte
+ * Navigationswaechter (utils/navigationGuard.js) erst nach Rueckfrage im Dialog der App:
+ * Der Wechsel laeuft dann spaeter, nach Trotzdem verlassen, oder gar nicht.
+ * onBeforeNavigate laeuft direkt vor dem Wechsel (nicht bei Bleiben).
+ * @returns {boolean} true, wenn sofort navigiert wurde; false, wenn eine Rueckfrage offen ist
+ *   oder der Nutzer bleibt
  */
-export function navigateToPath(subpath, { rememberPrevPath = false } = {}) {
+export function navigateToPath(subpath, { rememberPrevPath = false, onBeforeNavigate } = {}) {
   let url;
   try { url = buildPath(subpath || ''); } catch { url = ''; }
   const current = typeof window !== 'undefined' ? window.location.pathname : '';
@@ -110,7 +113,14 @@ export function navigateToPath(subpath, { rememberPrevPath = false } = {}) {
   // Overlays (Glossar, Backup) liegen ueber Main: Oeffnen und Schliessen (zurueck auf die
   // Startroute von Main) laesst die aktuelle Ansicht gemountet, nur andere Routen nicht.
   const keepsMain = keepsMainMounted(current, url);
-  if (changes && !keepsMain && !confirmNavigation()) return false;
+  const go = () => doNavigate(url, rememberPrevPath, onBeforeNavigate);
+  if (changes && !keepsMain) return requestNavigation(go);
+  go();
+  return true;
+}
+
+function doNavigate(url, rememberPrevPath, onBeforeNavigate) {
+  try { onBeforeNavigate?.(); } catch { /* noop */ }
   try {
     if (rememberPrevPath && window.sessionStorage) {
       window.sessionStorage.setItem('SKM_PREV_PATH', window.location.pathname);
@@ -125,7 +135,6 @@ export function navigateToPath(subpath, { rememberPrevPath = false } = {}) {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
   } catch { /* noop */ }
-  return true;
 }
 
 
@@ -133,8 +142,8 @@ export function navigateToPath(subpath, { rememberPrevPath = false } = {}) {
 export function openMainView(id) {
   if (!id) return;
   if (!mainMounted) {
-    pendingMainView = id;
-    navigateToPath('');
+    // Erst beim Wechsel vormerken: Bleibt der Nutzer, wird nichts spaeter ungefragt geoeffnet
+    navigateToPath('', { onBeforeNavigate: () => { pendingMainView = id; } });
     return;
   }
   // Glossar/Backup liegen als Overlay ueber Main: zuerst schliessen.

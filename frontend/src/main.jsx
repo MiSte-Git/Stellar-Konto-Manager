@@ -20,7 +20,7 @@ import ClearInputButton from './components/ClearInputButton.jsx';
 import { testnetLabelFor } from './utils/stellar/accountUtils.js';
 import { requiresGAccount, isIdentityMode } from './utils/accountMode.js';
 import { setIdentityWriteState } from './utils/identityWriteGuard.js';
-import { confirmNavigation } from './utils/navigationGuard.js';
+import { requestNavigation } from './utils/navigationGuard.js';
 import {
   INPUT_HISTORY_CHANGED_EVENT,
   RECENT_WALLETS_KEY,
@@ -157,9 +157,11 @@ function Main() {
     const prev = menuSelectionRef.current;
     const value = typeof next === 'function' ? next(prev) : next;
     if (value === prev) return;
-    if (!confirmNavigation()) return;
-    menuSelectionRef.current = value;
-    setMenuSelectionState(value);
+    // Mit Waechter erst nach Trotzdem verlassen im Dialog der App (spaeter oder gar nicht)
+    requestNavigation(() => {
+      menuSelectionRef.current = value;
+      setMenuSelectionState(value);
+    });
   }, []);
   const autoRestoredRef = useRef(false);
   // Shared "latest wins" token for the wallet-identity operations below

@@ -10,11 +10,23 @@ test('Konto erstellen: Guards fuer nicht gesicherte Schluessel', async ({ page }
   const keysShown = page.getByText('Schlüssel jetzt sichern!');
   await expect(keysShown).toBeVisible();
 
-  // Menuewechsel: Rueckfrage, bei "Abbrechen" bleiben Seite und Schluessel.
-  let message = '';
-  page.once('dialog', (d) => { message = d.message(); d.dismiss(); });
+  // Menuewechsel: Rueckfrage im Dialog der App (KS-9, kein Browser-Dialog), bei Bleiben
+  // bleiben Seite und Schluessel.
+  let nativeDialog = false;
+  page.on('dialog', (d) => { nativeDialog = true; d.dismiss(); });
+  const leaveDialog = page.getByRole('dialog', { name: 'Seite verlassen?' });
   await openMenuItem(page, 'Wallet');
-  await expect.poll(() => message).toContain('Trotzdem verlassen?');
+  await expect(leaveDialog).toBeVisible();
+  await expect(leaveDialog).toContainText('Trotzdem verlassen?');
+  await expect(leaveDialog.getByRole('button', { name: 'Bleiben' })).toBeFocused();
+  await leaveDialog.getByRole('button', { name: 'Bleiben' }).click();
+  await expect(leaveDialog).toHaveCount(0);
+  await expect(keysShown).toBeVisible();
+  // Escape heisst ebenfalls Bleiben
+  await openMenuItem(page, 'Wallet');
+  await expect(leaveDialog).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(leaveDialog).toHaveCount(0);
   await expect(keysShown).toBeVisible();
 
   // Netzwechsel auf Mainnet: Testnet-Schluessel sind gesperrt, Hinweis erscheint.
@@ -28,8 +40,9 @@ test('Konto erstellen: Guards fuer nicht gesicherte Schluessel', async ({ page }
   await page.keyboard.press('Escape');
   await expect(keysShown).toBeVisible();
 
-  // Bei "OK" im Rueckfrage-Dialog wird verlassen, die Schluessel sind weg.
-  page.once('dialog', (d) => d.accept());
+  // Bei Trotzdem verlassen wird verlassen, die Schluessel sind weg.
   await openMenuItem(page, 'Wallet');
+  await leaveDialog.getByRole('button', { name: 'Trotzdem verlassen' }).click();
   await expect(page.getByText('Konto + Multisig erstellen')).toHaveCount(0);
+  expect(nativeDialog).toBe(false);
 });

@@ -1,8 +1,9 @@
 import { act, fireEvent, waitFor } from '@testing-library/react';
 
 // Review N21-3: Nach gesendeter Aktivierung fragt die App vor dem Verlassen von "Neues Konto
-// erstellen" nach (Menue, Browser-Zurueck). Abbrechen behaelt Seite und Secret Key, nach
+// erstellen" nach (Menue, Browser-Zurueck). Bleiben behaelt Seite und Secret Key, nach
 // "Fertig, Key gesichert" wird nicht mehr gefragt. main.jsx mountet beim Import selbst.
+// KS-9: Die Rueckfrage ist ein Dialog der App (NavigationGuardDialog), kein window.confirm.
 const hoisted = vi.hoisted(() => ({ existing: new Set() }));
 
 vi.mock('../utils/stellar/stellarUtils.js', async (importOriginal) => {
@@ -32,6 +33,20 @@ const openView = (id) => act(async () => { window.dispatchEvent(new CustomEvent(
 
 let i18n;
 let confirmSpy;
+
+// Rueckfrage des Navigationswaechters (am Knopf Trotzdem verlassen erkennbar)
+const guardDialog = () => Array.from(document.querySelectorAll('[data-testid="confirm-dialog"]'))
+  .find((d) => d.textContent.includes(i18n.t('common:navigationGuard.leave')));
+const guardTexts = [];
+async function answerGuard(leave) {
+  await waitFor(() => expect(guardDialog()).toBeTruthy(), SLOW);
+  const dlg = guardDialog();
+  guardTexts.push(dlg.querySelector('p')?.textContent || '');
+  await act(async () => {
+    fireEvent.click(dlg.querySelector(leave ? '[data-testid="confirm-dialog-ok"]' : '[data-testid="confirm-dialog-cancel"]'));
+  });
+  expect(guardDialog()).toBeFalsy();
+}
 
 async function mountOnCreateAccountWithActivation({ activate = true } = {}) {
   window.localStorage.clear();
@@ -67,6 +82,7 @@ describe('Neues Konto erstellen: Verlassen mit offenem Vermerk', () => {
         : new Response('{}', { status: 200 })
     ));
     confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    guardTexts.length = 0;
   });
   afterEach(() => { vi.restoreAllMocks(); });
 
@@ -75,14 +91,31 @@ describe('Neues Konto erstellen: Verlassen mit offenem Vermerk', () => {
     const leaveText = i18n.t('multisigCreate:leaveGuard.confirm');
 
     await openView('feedback');
-    expect(confirmSpy).toHaveBeenCalledWith(leaveText);
+    // Dialog der App: Titel, Text der Seite, Anfangsfokus auf Bleiben
+    await waitFor(() => expect(guardDialog()).toBeTruthy(), SLOW);
+    const dlg = guardDialog();
+    expect(dlg.textContent).toContain(i18n.t('common:navigationGuard.title'));
+    expect(dlg.querySelector('[data-testid="confirm-dialog-cancel"]').textContent).toBe(i18n.t('common:navigationGuard.stay'));
+    expect(document.activeElement).toBe(dlg.querySelector('[data-testid="confirm-dialog-cancel"]'));
+    expect(confirmSpy).not.toHaveBeenCalled();
+    // Escape heisst Bleiben
+    await act(async () => { fireEvent.keyDown(document.activeElement, { key: 'Escape' }); });
+    expect(guardDialog()).toBeFalsy();
     expect(pageRadio('TESTNET')).not.toBeNull();
     expect(byTestId('create-secret').textContent).toBe(sec);
 
-    confirmSpy.mockReturnValue(true);
     await openView('feedback');
+    await answerGuard(false);
+    expect(guardTexts).toEqual([leaveText]);
+    expect(pageRadio('TESTNET')).not.toBeNull();
+    expect(byTestId('create-secret').textContent).toBe(sec);
+
+    await openView('feedback');
+    expect(pageRadio('TESTNET')).not.toBeNull();
+    await answerGuard(true);
     await waitFor(() => expect(pageRadio('TESTNET')).toBeNull(), SLOW);
     expect(document.body.textContent).not.toContain(sec);
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 
   it('Browser-Zurueck innerhalb der App fragt nach; Abbrechen behaelt Seite, Key und URL', async () => {
@@ -90,7 +123,9 @@ describe('Neues Konto erstellen: Verlassen mit offenem Vermerk', () => {
     // Browser geht zurueck auf eine eigene Route (unmountet sonst Main samt Seite)
     window.history.replaceState({}, '', '/quiz');
     await act(async () => { window.dispatchEvent(new PopStateEvent('popstate')); });
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    // Eintrag sofort wiederhergestellt, waehrend der Dialog fragt
+    expect(window.location.pathname).toBe('/');
+    await answerGuard(false);
     expect(window.location.pathname).toBe('/');
     expect(pageRadio('TESTNET')).not.toBeNull();
     expect(byTestId('create-secret').textContent).toBe(sec);
@@ -102,19 +137,19 @@ describe('Neues Konto erstellen: Verlassen mit offenem Vermerk', () => {
   it('KS-2: nur erzeugte Schluessel: Menuewechsel fragt nach; nach Schluessel verwerfen ohne Nachfrage', async () => {
     const { sec } = await mountOnCreateAccountWithActivation({ activate: false });
     await openView('feedback');
-    expect(confirmSpy).toHaveBeenCalledWith(i18n.t('multisigCreate:leaveGuard.confirmKeys'));
+    await answerGuard(false);
+    expect(guardTexts).toEqual([i18n.t('multisigCreate:leaveGuard.confirmKeys')]);
     expect(pageRadio('TESTNET')).not.toBeNull();
     expect(byTestId('create-secret').textContent).toBe(sec);
 
     // Schluessel verwerfen (Rueckfrage bestaetigen), danach verlaesst der Menuewechsel direkt
-    confirmSpy.mockReturnValue(true);
     await act(async () => { fireEvent.click(byTestId('create-keys-discard')); });
     await act(async () => { fireEvent.click(byTestId('confirm-dialog-ok')); });
     expect(byTestId('create-secret')).toBeNull();
-    confirmSpy.mockClear();
     await openView('feedback');
     await waitFor(() => expect(pageRadio('TESTNET')).toBeNull(), SLOW);
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(guardDialog()).toBeFalsy();
+    expect(guardTexts).toHaveLength(1);
   });
 
   it('Gegenprobe: nach Fertig, Key gesichert verlaesst der Menuewechsel ohne Nachfrage', async () => {
@@ -122,7 +157,7 @@ describe('Neues Konto erstellen: Verlassen mit offenem Vermerk', () => {
     await act(async () => { fireEvent.click(byTestId('create-activation-finish')); });
     await openView('feedback');
     await waitFor(() => expect(pageRadio('TESTNET')).toBeNull(), SLOW);
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(guardDialog()).toBeFalsy();
   });
   // KS-6: React-Router-Link im Footer von Main (Impressum) haengte die Seite ohne Rueckfrage aus
   const imprintLink = () => document.querySelector('a[href$="/legal"]');
@@ -135,29 +170,29 @@ describe('Neues Konto erstellen: Verlassen mit offenem Vermerk', () => {
     expect(imprintLink()).not.toBeNull();
 
     await clickLink(imprintLink());
-    expect(confirmSpy).toHaveBeenCalledWith(i18n.t('multisigCreate:leaveGuard.confirmKeys'));
+    await answerGuard(false);
+    expect(guardTexts).toEqual([i18n.t('multisigCreate:leaveGuard.confirmKeys')]);
     expect(window.location.pathname).toBe('/');
     expect(pageRadio('TESTNET')).not.toBeNull();
     expect(byTestId('create-secret').textContent).toBe(sec);
 
-    confirmSpy.mockReturnValue(true);
     await clickLink(imprintLink());
+    expect(window.location.pathname).toBe('/');
+    await answerGuard(true);
     await waitFor(() => expect(window.location.pathname).toBe('/legal'), SLOW);
     await waitFor(() => expect(pageRadio('TESTNET')).toBeNull(), SLOW);
     expect(document.body.textContent).not.toContain(sec);
-    expect(confirmSpy).toHaveBeenCalledTimes(2);
+    expect(guardTexts).toHaveLength(2);
   });
 
   it('Gegenprobe: ohne Schluessel navigiert der Impressum-Link ohne Rueckfrage', async () => {
     const { sec } = await mountOnCreateAccountWithActivation({ activate: false });
-    confirmSpy.mockReturnValue(true);
     await act(async () => { fireEvent.click(byTestId('create-keys-discard')); });
     await act(async () => { fireEvent.click(byTestId('confirm-dialog-ok')); });
     expect(document.body.textContent).not.toContain(sec);
-    confirmSpy.mockClear();
 
     await clickLink(imprintLink());
     await waitFor(() => expect(window.location.pathname).toBe('/legal'), SLOW);
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(guardDialog()).toBeFalsy();
   });
 });

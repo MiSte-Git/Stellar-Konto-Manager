@@ -19,6 +19,7 @@ import { isBugtrackerPath, isGlossaryPath, isLearnPath, isLessonQuizPath, isQuiz
 import scenarios from './data/learn/scam-scenarios/scenarios.js';
 
 import ErrorBoundary from './components/ErrorBoundary.jsx';
+import NavigationGuardDialog from './components/NavigationGuardDialog.jsx';
 
 console.log('App.jsx loaded');
 
@@ -294,6 +295,7 @@ export default function App() {
   return (
     <BrowserRouter basename={import.meta.env.BASE_URL}>
       <AppShell />
+      <NavigationGuardDialog />
     </BrowserRouter>
   );
 }

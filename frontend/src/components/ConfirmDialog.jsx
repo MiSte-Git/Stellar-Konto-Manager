@@ -12,7 +12,7 @@ import { useTranslation } from 'react-i18next';
 import DialogShell from './ui/DialogShell.jsx';
 import { btnClass } from './ui/buttonStyles.js';
 
-export default function ConfirmDialog({ title, message, confirmLabel, cancelLabel, danger = false, risky = false, onConfirm, onCancel }) {
+export default function ConfirmDialog({ title, message, confirmLabel, cancelLabel, danger = false, risky = false, zClass, onConfirm, onCancel }) {
   const { t } = useTranslation(['common']);
   const confirmRef = useRef(null);
   const cancelRef = useRef(null);
@@ -20,6 +20,7 @@ export default function ConfirmDialog({ title, message, confirmLabel, cancelLabe
     <DialogShell
       title={title || t('common:option.confirm.action.title')}
       onClose={onCancel}
+      zClass={zClass}
       initialFocusRef={danger || risky ? cancelRef : confirmRef}
       testId="confirm-dialog"
       closeTestId="confirm-dialog-x"

@@ -1,16 +1,21 @@
-import { RESTORE_TIMEOUT_MS, confirmNavigation, hasNavigationGuard, registerNavigationGuard } from '../navigationGuard.js';
-import { navigateToPath } from '../appNavigation.js';
+import {
+  RESTORE_TIMEOUT_MS, confirmNavigation, hasNavigationGuard, isNavigationPromptOpen, registerNavigationGuard,
+  requestNavigation, setNavigationPrompt,
+} from '../navigationGuard.js';
+import { navigateToPath, openMainView, consumePendingMainView, setMainMounted } from '../appNavigation.js';
+import { answered, mockNavigationPrompt } from '../../test/navigationPromptHelper.js';
 
-// Navigationswaechter (Review N21-3): fragt vor dem Verlassen nach, bei Abbrechen bleibt die Seite.
+// Navigationswaechter (Review N21-3, KS-9): fragt im Dialog der App vor dem Verlassen nach,
+// bei Bleiben bleibt die Seite, nach Trotzdem verlassen wird der Wechsel ausgefuehrt.
 describe('navigationGuard', () => {
-  let confirmSpy;
+  let prompt;
   let unregister = null;
   // Spaeter registrierter Listener steht fuer Router und Main
   const later = vi.fn();
 
   beforeEach(() => {
     window.history.replaceState({}, '', '/');
-    confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    prompt = mockNavigationPrompt(false);
     later.mockReset();
     window.addEventListener('popstate', later);
   });
@@ -18,7 +23,7 @@ describe('navigationGuard', () => {
     unregister?.();
     unregister = null;
     window.removeEventListener('popstate', later);
-    confirmSpy.mockRestore();
+    prompt.stop();
     // Freigabe einer bestaetigten Rueckfrage gilt bis zum naechsten Task
     await new Promise((r) => setTimeout(r, 0));
   });
@@ -29,19 +34,22 @@ describe('navigationGuard', () => {
     return ev.defaultPrevented;
   };
 
-  it('ohne Waechter: keine Rueckfrage, kein beforeunload', () => {
+  it('ohne Waechter: keine Rueckfrage, Wechsel sofort, kein beforeunload', async () => {
     expect(hasNavigationGuard()).toBe(false);
-    expect(confirmNavigation()).toBe(true);
-    expect(confirmSpy).not.toHaveBeenCalled();
+    const leave = vi.fn();
+    expect(requestNavigation(leave)).toBe(true);
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(await confirmNavigation()).toBe(true);
+    expect(prompt).not.toHaveBeenCalled();
     expect(beforeUnloadPrevented()).toBe(false);
   });
 
-  it('mit Waechter: fragt mit dem Text der Seite, beforeunload gesetzt; nach Abmelden beides weg', () => {
+  it('mit Waechter: fragt mit dem Text der Seite, beforeunload gesetzt; nach Abmelden beides weg', async () => {
     unregister = registerNavigationGuard(() => 'Key sichern?');
     expect(hasNavigationGuard()).toBe(true);
     expect(beforeUnloadPrevented()).toBe(true);
-    expect(confirmNavigation()).toBe(false);
-    expect(confirmSpy).toHaveBeenCalledWith('Key sichern?');
+    expect(await confirmNavigation()).toBe(false);
+    expect(prompt).toHaveBeenCalledWith('Key sichern?');
 
     unregister();
     unregister = null;
@@ -49,49 +57,129 @@ describe('navigationGuard', () => {
     expect(beforeUnloadPrevented()).toBe(false);
   });
 
-  it('Browser-Zurueck mit Abbrechen: URL wiederhergestellt, Router/Main sehen das Ereignis nicht', () => {
+  it('Wechsel wartet auf die Antwort: Bleiben ruft onStay, Trotzdem verlassen onLeave', async () => {
+    unregister = registerNavigationGuard('Bleiben?');
+    const leave = vi.fn();
+    const stay = vi.fn();
+    expect(requestNavigation(leave, stay)).toBe(false);
+    expect(leave).not.toHaveBeenCalled();
+    await answered();
+    expect(stay).toHaveBeenCalledTimes(1);
+    expect(leave).not.toHaveBeenCalled();
+
+    prompt.answer = true;
+    expect(requestNavigation(leave, stay)).toBe(false);
+    expect(leave).not.toHaveBeenCalled();
+    await answered();
+    expect(leave).toHaveBeenCalledTimes(1);
+    expect(stay).toHaveBeenCalledTimes(1);
+    // Nachfolgende Pruefung im selben Ablauf fragt nicht erneut
+    expect(requestNavigation(leave)).toBe(true);
+    expect(prompt).toHaveBeenCalledTimes(2);
+  });
+
+  it('fail-closed: ohne angemeldeten Dialog oder mit offener Rueckfrage bleibt die Seite', async () => {
+    unregister = registerNavigationGuard('Bleiben?');
+    prompt.stop();
+    const leave = vi.fn();
+    const stay = vi.fn();
+    expect(requestNavigation(leave, stay)).toBe(false);
+    expect(stay).toHaveBeenCalledTimes(1);
+    expect(leave).not.toHaveBeenCalled();
+
+    // Dialog wirft oder liefert keinen Wahrheitswert: bleiben
+    const stopThrow = setNavigationPrompt(() => { throw new Error('x'); });
+    expect(await confirmNavigation()).toBe(false);
+    stopThrow();
+    const stopOdd = setNavigationPrompt(() => 'ja');
+    expect(await confirmNavigation()).toBe(false);
+    stopOdd();
+
+    // Zweite Anfrage, waehrend die erste offen ist: sofort bleiben, die erste bleibt offen
+    let answer;
+    const stopOpen = setNavigationPrompt(() => new Promise((r) => { answer = r; }));
+    const first = confirmNavigation();
+    expect(isNavigationPromptOpen()).toBe(true);
+    expect(await confirmNavigation()).toBe(false);
+    answer(true);
+    expect(await first).toBe(true);
+    expect(isNavigationPromptOpen()).toBe(false);
+    stopOpen();
+    prompt = mockNavigationPrompt(false);
+  });
+
+  it('Browser-Zurueck mit Bleiben: URL sofort wiederhergestellt, Router/Main sehen das Ereignis nicht', async () => {
     unregister = registerNavigationGuard('Bleiben?');
     // Browser hat die URL schon geaendert, dann kommt popstate
     window.history.replaceState({}, '', '/quiz');
     window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/');
+    expect(prompt).toHaveBeenCalledTimes(1);
+    await answered();
     expect(later).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe('/');
   });
 
-  it('Gegenprobe: Browser-Zurueck mit Bestaetigen geht durch, ohne zweite Rueckfrage im selben Ereignis', () => {
+  it('Gegenprobe: ersetzte URL mit Trotzdem verlassen wird erneut angesteuert, ohne zweite Rueckfrage', async () => {
     unregister = registerNavigationGuard('Bleiben?');
-    confirmSpy.mockReturnValue(true);
+    prompt.answer = true;
     window.history.replaceState({}, '', '/quiz');
     window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(later).not.toHaveBeenCalled();
+    await answered();
     expect(later).toHaveBeenCalledTimes(1);
     expect(window.location.pathname).toBe('/quiz');
     // z. B. setMenuSelection in main.jsx, ausgeloest vom selben popstate
-    expect(confirmNavigation()).toBe(true);
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(await confirmNavigation()).toBe(true);
+    expect(prompt).toHaveBeenCalledTimes(1);
   });
 
-  it('navigateToPath auf eine eigene Route: fragt, bei Abbrechen bleibt die URL', () => {
+  it('navigateToPath auf eine eigene Route: wartet auf die Antwort, bei Bleiben bleibt die URL', async () => {
     unregister = registerNavigationGuard('Bleiben?');
     expect(navigateToPath('story')).toBe(false);
+    await answered();
     expect(window.location.pathname).toBe('/');
     expect(later).not.toHaveBeenCalled();
 
-    confirmSpy.mockReturnValue(true);
-    expect(navigateToPath('story')).toBe(true);
+    prompt.answer = true;
+    const before = vi.fn();
+    expect(navigateToPath('story', { onBeforeNavigate: before })).toBe(false);
+    expect(window.location.pathname).toBe('/');
+    await answered();
+    expect(before).toHaveBeenCalledTimes(1);
     expect(window.location.pathname).toBe('/story');
     expect(later).toHaveBeenCalledTimes(1);
-    expect(confirmSpy).toHaveBeenCalledTimes(2);
+    expect(prompt).toHaveBeenCalledTimes(2);
   });
 
-  // KS-5: Abbrechen hinterlaesst keinen zusaetzlichen History-Eintrag
-  it('Browser-Zurueck abbrechen: zurueck auf den alten Eintrag ohne neuen; zweimal Zurueck ohne Schleife', async () => {
+  it('openMainView ohne Main: Ansicht nur vorgemerkt, wenn der Wechsel wirklich passiert', async () => {
+    window.history.replaceState({}, '', '/story');
+    setMainMounted(false);
+    unregister = registerNavigationGuard('Bleiben?');
+    try {
+      openMainView('payments');
+      await answered();
+      expect(window.location.pathname).toBe('/story');
+      expect(consumePendingMainView()).toBe(null);
+
+      prompt.answer = true;
+      openMainView('payments');
+      await answered();
+      expect(window.location.pathname).toBe('/');
+      expect(consumePendingMainView()).toBe('payments');
+    } finally {
+      setMainMounted(false);
+    }
+  });
+
+  // KS-5: Bleiben hinterlaesst keinen zusaetzlichen History-Eintrag
+  it('Browser-Zurueck mit Bleiben: zurueck auf den alten Eintrag ohne neuen; zweimal Zurueck ohne Schleife', async () => {
     window.history.pushState({}, '', '/page');
     unregister = registerNavigationGuard('Bleiben?');
     const len = window.history.length;
 
     window.history.back();
-    await vi.waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/page'));
     await new Promise((r) => setTimeout(r, 20));
     expect(window.history.length).toBe(len);
@@ -99,28 +187,52 @@ describe('navigationGuard', () => {
 
     // Zweites Zurueck: wieder genau eine Rueckfrage, gleicher Stand
     window.history.back();
-    await vi.waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(2));
     await vi.waitFor(() => expect(window.location.pathname).toBe('/page'));
     await new Promise((r) => setTimeout(r, 20));
     expect(window.history.length).toBe(len);
-    expect(confirmSpy).toHaveBeenCalledTimes(2);
+    expect(prompt).toHaveBeenCalledTimes(2);
     expect(later).not.toHaveBeenCalled();
 
-    // Gegenprobe: Bestaetigen geht wirklich zurueck
-    confirmSpy.mockReturnValue(true);
+    // Gegenprobe: Trotzdem verlassen geht nach dem Rueckweg wirklich zurueck, Router sieht es einmal
+    prompt.answer = true;
     window.history.back();
     await vi.waitFor(() => expect(window.location.pathname).toBe('/'));
+    await vi.waitFor(() => expect(later).toHaveBeenCalledTimes(1));
+    await new Promise((r) => setTimeout(r, 30));
     expect(later).toHaveBeenCalledTimes(1);
+    expect(window.location.pathname).toBe('/');
+    expect(window.history.length).toBe(len);
+    expect(prompt).toHaveBeenCalledTimes(3);
   });
 
-  it('Link mit pushState + popstate abbrechen: Schritt rueckgaengig, Zurueck fuehrt nicht auf das abgebrochene Ziel', async () => {
+  it('Antwort kommt erst nach dem Rueckweg: Ziel wird trotzdem erreicht', async () => {
+    window.history.pushState({}, '', '/page');
+    unregister = registerNavigationGuard('Bleiben?');
+    let answer;
+    const stop = setNavigationPrompt(() => new Promise((r) => { answer = r; }));
+    try {
+      window.history.back();
+      await vi.waitFor(() => expect(typeof answer).toBe('function'));
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/page'));
+      await new Promise((r) => setTimeout(r, 20));
+      expect(later).not.toHaveBeenCalled();
+      answer(true);
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/'));
+      await vi.waitFor(() => expect(later).toHaveBeenCalledTimes(1));
+    } finally {
+      stop();
+    }
+  });
+
+  it('Link mit pushState + popstate und Bleiben: Schritt rueckgaengig, Zurueck fuehrt nicht auf das Ziel', async () => {
     unregister = registerNavigationGuard('Bleiben?');
     const startIdx = window.history.state?.__skmIdx;
     expect(Number.isInteger(startIdx)).toBe(true);
     // So oeffnen Story, Quiz usw. ihre Route
     window.history.pushState({}, '', '/story');
     window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(prompt).toHaveBeenCalledTimes(1);
     await vi.waitFor(() => expect(window.location.pathname).toBe('/'));
     await new Promise((r) => setTimeout(r, 20));
     // Wieder am alten Eintrag (nicht an einem neuen dahinter)
@@ -144,33 +256,35 @@ describe('navigationGuard', () => {
     unregister = registerNavigationGuard('Bleiben?');
     window.history.pushState({}, '', '/glossar');
     window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
     expect(later).toHaveBeenCalledTimes(1);
     expect(window.location.pathname).toBe('/glossar');
 
     window.history.back();
     await vi.waitFor(() => expect(window.location.pathname).toBe('/'));
     await vi.waitFor(() => expect(later).toHaveBeenCalledTimes(2));
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
     // Backup-Overlay ebenso, auch mit Anker im Glossar-Link
     expect(navigateToPath('settings/backup')).toBe(true);
     expect(navigateToPath('')).toBe(true);
     expect(navigateToPath('glossar#g-multisigCorporate')).toBe(true);
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
     // Gegenprobe: vom Overlay auf eine andere Route fragt
     expect(navigateToPath('story')).toBe(false);
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    await answered();
   });
 
   it('Overlays (Glossar) lassen Main gemountet: keine Rueckfrage', () => {
     unregister = registerNavigationGuard('Bleiben?');
     expect(navigateToPath('glossar')).toBe(true);
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
     // Overlay schliessen (zurueck zur Startroute von Main): ebenfalls ohne Rueckfrage
     expect(navigateToPath('')).toBe(true);
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
     expect(window.location.pathname).toBe('/');
   });
+
   // KS-6: Links innerhalb der App fragen wie ein Menuewechsel nach
   describe('Link-Klicks', () => {
     let link;
@@ -198,28 +312,44 @@ describe('navigationGuard', () => {
     beforeEach(() => { reached = 0; });
     afterEach(() => { link?.remove(); link = null; });
 
-    it('interner Link mit Waechter: Rueckfrage, Abbrechen blockiert, Bestaetigen laesst durch', () => {
+    it('interner Link mit Waechter: angehalten, Bleiben blockiert, Trotzdem verlassen loest ihn aus', async () => {
       unregister = registerNavigationGuard('Bleiben?');
       link = makeLink('/legal');
       const ev = click(link);
-      expect(confirmSpy).toHaveBeenCalledWith('Bleiben?');
+      expect(prompt).toHaveBeenCalledWith('Bleiben?');
       expect(ev.defaultPrevented).toBe(true);
+      await answered();
       expect(reached).toBe(0);
 
-      confirmSpy.mockReturnValue(true);
+      prompt.answer = true;
       click(link);
-      expect(confirmSpy).toHaveBeenCalledTimes(2);
+      expect(reached).toBe(0);
+      await answered();
+      expect(prompt).toHaveBeenCalledTimes(2);
       expect(reached).toBe(1);
-      // Nachfolgende Pruefung im selben Ereignis (z. B. navigateToPath im onClick) fragt nicht erneut
-      expect(confirmNavigation()).toBe(true);
-      expect(confirmSpy).toHaveBeenCalledTimes(2);
+      // Nachfolgende Pruefung im selben Ablauf (z. B. navigateToPath im onClick) fragt nicht erneut
+      expect(await confirmNavigation()).toBe(true);
+      expect(prompt).toHaveBeenCalledTimes(2);
     });
 
-    it('auch Links mit absoluter URL gleicher Origin und Query fragen nach', () => {
+    it('Link nach der Antwort nicht mehr im Dokument: Ziel wird direkt angesteuert', async () => {
+      unregister = registerNavigationGuard('Bleiben?');
+      prompt.answer = true;
+      link = makeLink('/legal');
+      click(link);
+      link.remove();
+      await answered();
+      expect(reached).toBe(0);
+      expect(window.location.pathname).toBe('/legal');
+      expect(later).toHaveBeenCalledTimes(1);
+    });
+
+    it('auch Links mit absoluter URL gleicher Origin und Query fragen nach', async () => {
       unregister = registerNavigationGuard('Bleiben?');
       link = makeLink(`${window.location.origin}/trading/pools?pool=x`);
       click(link);
-      expect(confirmSpy).toHaveBeenCalledTimes(1);
+      expect(prompt).toHaveBeenCalledTimes(1);
+      await answered();
       expect(reached).toBe(0);
     });
 
@@ -236,7 +366,7 @@ describe('navigationGuard', () => {
         [makeLink('mailto:a@example.org'), {}],
       ];
       cases.forEach(([a, init]) => { click(a, init); a.remove(); });
-      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(prompt).not.toHaveBeenCalled();
       expect(reached).toBe(cases.length);
     });
 
@@ -246,24 +376,27 @@ describe('navigationGuard', () => {
       const a2 = makeLink('#oben');
       click(a1); click(a2);
       a1.remove(); a2.remove();
-      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(prompt).not.toHaveBeenCalled();
       expect(reached).toBe(2);
     });
 
     it('Gegenprobe: ohne Waechter laufen Links unveraendert', () => {
       link = makeLink('/legal');
       const ev = click(link);
-      expect(confirmSpy).not.toHaveBeenCalled();
+      expect(prompt).not.toHaveBeenCalled();
       expect(reached).toBe(1);
       expect(ev.defaultPrevented).toBe(true); // nur durch onReach
     });
 
-    it('bestaetigter Link mit Seitenwechsel: beforeunload fragt nicht ein zweites Mal', () => {
+    it('bestaetigter Link mit Seitenwechsel: beforeunload fragt nicht ein zweites Mal', async () => {
       unregister = registerNavigationGuard('Bleiben?');
-      confirmSpy.mockReturnValue(true);
+      prompt.answer = true;
       link = makeLink('/legal');
+      let prevented = null;
+      link.addEventListener('click', () => { prevented = beforeUnloadPrevented(); });
       click(link);
-      expect(beforeUnloadPrevented()).toBe(false);
+      await answered();
+      expect(prevented).toBe(false);
     });
   });
 
@@ -273,17 +406,18 @@ describe('navigationGuard', () => {
     unregister = registerNavigationGuard('Bleiben?');
     window.history.pushState({}, '', '/glossar');
     window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
 
     window.history.back();
     await vi.waitFor(() => expect(window.location.pathname).toBe('/trading/assets'));
     await vi.waitFor(() => expect(later).toHaveBeenCalledTimes(2));
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
 
     // Gegenprobe: vom Overlay auf eine andere Route als die Herkunft fragt weiter
     expect(navigateToPath('glossar')).toBe(true);
     expect(navigateToPath('story')).toBe(false);
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(prompt).toHaveBeenCalledTimes(1);
+    await answered();
   });
 
   // Randfall 1: Anker-Sprung legt einen Eintrag ohne State an
@@ -293,14 +427,14 @@ describe('navigationGuard', () => {
     const startIdx = window.history.state.__skmIdx;
     window.location.hash = 'abschnitt';
     await vi.waitFor(() => expect(later).toHaveBeenCalledTimes(1));
-    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(prompt).not.toHaveBeenCalled();
     expect(window.history.state?.__skmIdx).toBe(startIdx + 1);
     // Folgende Eintraege bleiben nummeriert
     window.history.pushState({}, '', '/page2');
     expect(window.history.state.__skmIdx).toBe(startIdx + 2);
   });
 
-  it('Abbrechen auf einem Eintrag ohne Nummer: keine doppelte Nummer', () => {
+  it('Bleiben auf einem Eintrag ohne Nummer: keine doppelte Nummer; Trotzdem verlassen zeigt das Ziel', async () => {
     window.history.pushState({}, '', '/page');
     unregister = registerNavigationGuard('Bleiben?');
     const startIdx = window.history.state.__skmIdx;
@@ -308,17 +442,26 @@ describe('navigationGuard', () => {
     window.history.pushState('fremd', '', '/foreign');
     expect(window.history.state).toBe('fremd');
     window.dispatchEvent(new PopStateEvent('popstate'));
-    expect(confirmSpy).toHaveBeenCalledTimes(1);
+    expect(prompt).toHaveBeenCalledTimes(1);
     expect(window.location.pathname).toBe('/page');
     // Frueher: neuer Eintrag mit der Nummer des alten (startIdx) -> falsche Schritte bei history.go
     expect(window.history.state?.__skmIdx).not.toBe(startIdx);
-    // Position unbekannt: Der Eintrag bleibt ohne Nummer (weitere Abbrueche legen einen
-    // Eintrag an, springen aber nie falsch). Fuer die folgenden Tests neu nummerieren.
-    window.history.__skmRawReplace({ ...window.history.state, __skmIdx: 0 }, '');
+    await answered();
+    expect(later).not.toHaveBeenCalled();
+
+    prompt.answer = true;
+    window.history.pushState('fremd', '', '/foreign');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(window.location.pathname).toBe('/page');
+    await answered();
+    expect(window.location.pathname).toBe('/foreign');
+    expect(later).toHaveBeenCalledTimes(1);
+    // Position unbekannt: Der Eintrag bleibt ohne Nummer. Fuer die folgenden Tests neu nummerieren.
+    window.history.__skmRawReplace({ __skmIdx: 0 }, '');
   });
 
   // Randfall 2: history.go ohne Wirkung darf kein spaeteres popstate verschlucken
-  it('Abbrechen ohne Rueckweg-popstate: spaeteres Vor wird nicht verschluckt', async () => {
+  it('Bleiben ohne Rueckweg-popstate: spaeteres Vor wird nicht verschluckt', async () => {
     window.history.pushState({}, '', '/a');
     window.history.pushState({}, '', '/page');
     unregister = registerNavigationGuard('Bleiben?');
@@ -327,7 +470,7 @@ describe('navigationGuard', () => {
     const goSpy = vi.spyOn(window.history, 'go').mockImplementation((d) => { if (d < 0) realGo(d); });
     try {
       window.history.back();
-      await vi.waitFor(() => expect(confirmSpy).toHaveBeenCalledTimes(1));
+      await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
       expect(goSpy).toHaveBeenCalledWith(1);
     } finally {
       goSpy.mockRestore();
