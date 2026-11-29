@@ -17,6 +17,7 @@ require __DIR__ . '/../api/multisigJobsGuard.php';
 require __DIR__ . '/../api/federationService.php';
 require __DIR__ . '/../api/challengeStore.php';
 require __DIR__ . '/../api/assetLogo.php';
+require __DIR__ . '/../api/domainListing.php';
 
 $passed = 0;
 $failed = 0;
@@ -41,6 +42,7 @@ $areas = [
     'jobCreate' => ['MULTISIG_JOB_RATE_LIMIT_PATH', 'multisigJobRateLimitCheckAndRecord', MULTISIG_JOB_RATE_LIMIT_MAX, MULTISIG_JOB_RATE_LIMIT_WINDOW_SECONDS],
     'jobList' => ['MULTISIG_JOB_LIST_RATE_LIMIT_PATH', 'multisigJobListRateLimitCheckAndRecord', MULTISIG_JOB_LIST_RATE_LIMIT_MAX, MULTISIG_JOB_LIST_RATE_LIMIT_WINDOW_SECONDS],
     'assetLogo' => ['ASSET_LOGO_RATE_LIMIT_PATH', 'asset_logo_rate_limit_check_and_record', ASSET_LOGO_RATE_LIMIT_MAX, ASSET_LOGO_RATE_LIMIT_WINDOW_SECONDS],
+    'domainListing' => ['DOMAIN_LISTING_RATE_LIMIT_PATH', 'domain_listing_rate_limit_check_and_record', DOMAIN_LISTING_RATE_LIMIT_MAX, DOMAIN_LISTING_RATE_LIMIT_WINDOW_SECONDS],
 ];
 check('challenge: Budget wie in der Fixture', MULTISIG_CHALLENGE_RATE_LIMIT_MAX === $limits['areas']['challenge']['max']
     && MULTISIG_CHALLENGE_RATE_LIMIT_WINDOW_SECONDS === $limits['areas']['challenge']['windowSeconds']);

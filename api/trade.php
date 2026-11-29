@@ -6,6 +6,7 @@
 // - GET /api/trade/assets/facts
 // - GET /api/trade/assets/expert
 // - GET /api/trade/assets/logo (api/assetLogo.php)
+// - GET /api/trade/domain (api/domainListing.php)
 
 declare(strict_types=1);
 
@@ -16,6 +17,7 @@ require_once __DIR__ . '/addressKind.php';
 require_once __DIR__ . '/stellarToml.php';
 require_once __DIR__ . '/assetIdentity.php';
 require_once __DIR__ . '/assetLogo.php';
+require_once __DIR__ . '/domainListing.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -327,6 +329,23 @@ function asset_logo_route(): void {
     exit;
 }
 
+// GET /api/trade/domain: Token, Konten und Netz aus der stellar.toml einer Domain (api/domainListing.php).
+// Rate-Limit vor der Pruefung der Eingabe wie in Node.
+function domain_listing_route(): void {
+    $retryAfter = domain_listing_rate_limit_check_and_record((string)($_SERVER['REMOTE_ADDR'] ?? 'unknown'));
+    if ($retryAfter > 0) {
+        header('Retry-After: ' . $retryAfter);
+        json_out(['ok' => false, 'error' => 'too_many_requests', 'retryAfter' => $retryAfter], 429);
+    }
+    $listing = skm_fetch_domain_listing(
+        $_GET['domain'] ?? null,
+        skm_network_from_query($_GET['network'] ?? null),
+        fn(string $url) => fetch_text($url)
+    );
+    if ($listing === null) json_out(['ok' => false, 'error' => 'domainSearch.invalidInput:domainInvalid'], 400);
+    json_out($listing);
+}
+
 $path = request_path();
 if (preg_match('#/api/trade/assets/search$#', $path)) {
     search_assets();
@@ -339,6 +358,9 @@ if (preg_match('#/api/trade/assets/expert$#', $path)) {
 }
 if (preg_match('#/api/trade/assets/logo$#', $path)) {
     asset_logo_route();
+}
+if (preg_match('#/api/trade/domain$#', $path)) {
+    domain_listing_route();
 }
 
 json_out(['ok' => false, 'error' => 'trade.notFound'], 404);

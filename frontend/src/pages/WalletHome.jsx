@@ -15,7 +15,9 @@ import { useXlmPriceData } from '../utils/xlmPriceContext.js';
 import { assetDetailSubpath } from '../utils/assetDetailRoute.js';
 import { liquidityPoolDetailSubpath } from '../utils/liquidityPoolRoute.js';
 import useWalletPoolValues from '../components/wallet/useWalletPoolValues.js';
-import { matchesAssetQuery } from '../utils/stellar/assetFilter.js';
+import { matchesAssetQuery, matchesOnlyByHomeDomain, queryUsesHomeDomain } from '../utils/stellar/assetFilter.js';
+import useIssuerHomeDomains from '../utils/useIssuerHomeDomains.js';
+import HomeDomainFilterNote from '../components/HomeDomainFilterNote.jsx';
 import ClearInputButton from '../components/ClearInputButton.jsx';
 import { fromStroops } from '../utils/stellar/liquidityPools.js';
 import { getAssetCode } from '../components/trading/assetSearchUtils.js';
@@ -211,12 +213,18 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
   const poolValues = useWalletPoolValues(account, network, !muxedAddress);
   const poolAssets = React.useMemo(() => (summary?.assets || []).filter((a) => a.isPool), [summary]);
   const [assetQuery, setAssetQuery] = React.useState('');
-  const shownAssets = React.useMemo(() => (summary?.assets || []).filter((asset) => matchesAssetQuery({
+  // Filter auch nach Home-Domain des Issuers (Entscheidung Michael 29.11.: bei jedem Text ausser CODE:ISSUER)
+  const tokenIssuers = React.useMemo(() => (summary?.assets || []).filter((a) => !a.isPool).map((a) => a.issuer), [summary]);
+  const homeDomains = useIssuerHomeDomains(tokenIssuers, network, queryUsesHomeDomain(assetQuery));
+  const filterAssets = React.useMemo(() => (summary?.assets || []).map((asset) => ({
     ...asset,
+    homeDomain: asset.isPool ? '' : (homeDomains.domains[asset.issuer] || ''),
     pairCodes: asset.isPool && poolValues[asset.issuer]?.status === 'loaded'
       ? [getAssetCode(poolValues[asset.issuer].pool.assetA), getAssetCode(poolValues[asset.issuer].pool.assetB)]
       : [],
-  }, assetQuery)), [summary, poolValues, assetQuery]);
+  })), [summary, poolValues, homeDomains]);
+  const shownAssets = React.useMemo(() => filterAssets.filter((asset) => matchesAssetQuery(asset, assetQuery)), [filterAssets, assetQuery]);
+  const anyByDomain = shownAssets.some((asset) => matchesOnlyByHomeDomain(asset, assetQuery));
   const showXlmRow = matchesAssetQuery({ code: 'XLM', issuer: '', isNative: true }, assetQuery);
 
   // Zahlen nach App-Sprache, exakt ohne Gleitkomma (Tausendertrenner, 26.11.)
@@ -517,7 +525,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                 type="text"
                 value={assetQuery}
                 onChange={(e) => setAssetQuery(e.target.value)}
-                placeholder={t('wallet:home.assetSearch.placeholder', 'Assets filtern: Code, Issuer oder CODE:ISSUER')}
+                placeholder={t('wallet:home.assetSearch.placeholder', 'Assets filtern: Code, Issuer, Home-Domain oder CODE:ISSUER')}
                 aria-label={t('wallet:home.assetSearch.label', 'Assets filtern')}
                 data-testid="wallet-home-asset-search"
                 autoCapitalize="off"
@@ -532,6 +540,9 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
               <p className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="wallet-home-asset-search-count">
                 {t('wallet:home.assetSearch.count', { shown: shownAssets.length + (showXlmRow ? 1 : 0), total: summary.assets.length + 1, defaultValue: '{{shown}} von {{total}} Assets' })}
               </p>
+            )}
+            {queryUsesHomeDomain(assetQuery) && (
+              <HomeDomainFilterNote status={homeDomains} anyByDomain={anyByDomain} testIdPrefix="wallet-home-domain" />
             )}
           </div>
           <ul id="wallet-home-asset-list" className="divide-y divide-gray-100 dark:divide-gray-700/70">
@@ -582,6 +593,11 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                       ? `${t('wallet:home.pool', 'Pool')} ${shortenAddress(asset.issuer, 6, 6)}`
                       : `${t('wallet:home.issuer', 'Herausgeber')} ${shortenAddress(asset.issuer)}`}
                   </div>
+                  {matchesOnlyByHomeDomain(asset, assetQuery) && (
+                    <div className="truncate font-mono text-xs text-gray-600 dark:text-gray-300" data-testid="wallet-home-asset-domain">
+                      {t('common:homeDomainFilter.rowLabel', 'Home-Domain')}: {asset.homeDomain}
+                    </div>
+                  )}
                   {asset.isPool && poolValues[asset.issuer] && (
                     <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300" data-testid="wallet-home-pool-value">
                       {poolValues[asset.issuer].status === 'loaded'

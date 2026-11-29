@@ -96,6 +96,7 @@ $server = proc_open(
         'MULTISIG_JOB_LIST_RATE_LIMIT_PATH' => $apiDir . '/data/multisig_job_list_rate_limit.json',
         'ADMIN_LOGIN_ATTEMPTS_PATH' => $attemptsFile,
         'ASSET_LOGO_RATE_LIMIT_PATH' => $apiDir . '/data/asset_logo_rate_limit.json',
+        'DOMAIN_LISTING_RATE_LIMIT_PATH' => $apiDir . '/data/domain_listing_rate_limit.json',
     ])
 );
 
@@ -141,6 +142,17 @@ try {
     $res = send('GET', $logoUrl);
     check("Logo: die naechste -> 429 {$area['error']} mit retryAfter und Retry-After", isLimited($res, $area));
     check('Logo: 400 und 429 no-store', $res['cacheControl'] === 'no-store');
+
+    // Domain-Liste: ungueltige Domain ergibt 400 ohne Abruf nach aussen, gezaehlt wird vorher; no-store.
+    $area = $limits['areas']['domainListing'];
+    $domainUrl = BASE . '/trade/domain?domain=localhost&network=testnet';
+    $within = true;
+    for ($i = 0; $i < $area['max']; $i++) {
+        $res = send('GET', $domainUrl);
+        if ($res['status'] !== 400 || ($res['body']['error'] ?? '') !== 'domainSearch.invalidInput:domainInvalid' || $res['cacheControl'] !== 'no-store') $within = false;
+    }
+    check("Domain-Liste: {$area['max']} Anfragen ohne 429 (400 domainInvalid, no-store)", $within);
+    check("Domain-Liste: die naechste -> 429 {$area['error']} mit retryAfter und Retry-After", isLimited(send('GET', $domainUrl), $area));
 
     // Job anlegen: leerer Body ergibt 400 invalid_network, gezaehlt wird vorher.
     $area = $limits['areas']['jobCreate'];

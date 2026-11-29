@@ -2,7 +2,9 @@ import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { amountFormatter, numberLocale } from '../../utils/amountFormat.js';
 import ClearInputButton from '../ClearInputButton.jsx';
-import { matchesAssetQuery } from '../../utils/stellar/assetFilter.js';
+import { matchesAssetQuery, matchesOnlyByHomeDomain, queryUsesHomeDomain } from '../../utils/stellar/assetFilter.js';
+import useIssuerHomeDomains from '../../utils/useIssuerHomeDomains.js';
+import HomeDomainFilterNote from '../HomeDomainFilterNote.jsx';
 import { DEFAULT_HIDE_OPTIONS, isTokenHidden, tokenKey, tokensFromAccount } from './accountTokens.js';
 import useTokenFlags from './hooks/useTokenFlags.js';
 import { shortenKey } from './assetSearchUtils.js';
@@ -13,7 +15,7 @@ const btnCls = 'rounded-sm border border-gray-300 px-2 py-1 text-xs font-medium 
 
 /**
  * Token suchen und handeln, Modus Im Konto: alle Token des geladenen Kontos mit Saldo, lokal filterbar
- * (assetFilter.js), je Token Details (Asset-Detailseite) und Handeln (Detailansicht im Trading).
+ * (assetFilter.js, auch nach Home-Domain des Issuers ueber useIssuerHomeDomains), je Token Details (Asset-Detailseite) und Handeln (Detailansicht im Trading).
  * Ausblende-Filter (Saldo 0, kein Marktpreis gegen XLM, SCAM-Eintrag bei StellarExpert) ist
  * standardmaessig aus; geprueft wird erst, wenn er an ist. Nur Anzeige, sendet nichts.
  * Suchtext und Ausblende-Filter koennen von aussen gefuehrt werden (query/onQueryChange, hide/onHideChange), damit
@@ -47,7 +49,15 @@ export default function AccountTokenList({
   }, [numLocale]);
   const fmt = (v) => nf.format(v);
 
-  const matching = useMemo(() => tokens.filter((tk) => matchesAssetQuery(tk, query)), [tokens, query]);
+  // Home-Domain des Issuers fuer den Filter (bei jedem Text ausser CODE:ISSUER, Entscheidung Michael 29.11.).
+  // Die Liste reicht die Token ohne Domain an onTrade und onOpenDetails weiter.
+  const usesDomain = queryUsesHomeDomain(query);
+  const homeDomains = useIssuerHomeDomains(useMemo(() => tokens.map((tk) => tk.issuer), [tokens]), network, usesDomain);
+  const withDomain = (tk) => ({ ...tk, homeDomain: homeDomains.domains[tk.issuer] || '' });
+  const matching = useMemo(
+    () => tokens.filter((tk) => matchesAssetQuery({ ...tk, homeDomain: homeDomains.domains[tk.issuer] || '' }, query)),
+    [tokens, query, homeDomains],
+  );
   const visible = useMemo(() => matching.filter((tk) => !isTokenHidden(tk, hide, flags)), [matching, hide, flags]);
   const hiddenCount = matching.length - visible.length;
   const pending = active && [
@@ -88,7 +98,7 @@ export default function AccountTokenList({
           type="text"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder={t('trading:accountTokens.filterPlaceholder', 'Token im Konto filtern: Code, Issuer oder CODE:ISSUER')}
+          placeholder={t('trading:accountTokens.filterPlaceholder', 'Token im Konto filtern: Code, Issuer, Home-Domain oder CODE:ISSUER')}
           aria-label={t('trading:accountTokens.filterLabel', 'Token im Konto filtern')}
           data-testid="account-tokens-filter"
           autoCapitalize="off"
@@ -99,6 +109,13 @@ export default function AccountTokenList({
         />
         {query && <ClearInputButton onClick={() => setQuery('')} />}
       </div>
+      {usesDomain && (
+        <HomeDomainFilterNote
+          status={homeDomains}
+          anyByDomain={visible.some((tk) => matchesOnlyByHomeDomain(withDomain(tk), query))}
+          testIdPrefix="account-tokens-domain"
+        />
+      )}
 
       <div className="rounded-sm border border-gray-200 px-3 py-2 text-xs dark:border-gray-700">
         <div className="flex flex-wrap items-center gap-2">
@@ -191,6 +208,11 @@ export default function AccountTokenList({
                     )}
                   </div>
                   <div className="truncate font-mono text-xs text-gray-500 dark:text-gray-400" title={tk.issuer}>{shortenKey(tk.issuer)}</div>
+                  {matchesOnlyByHomeDomain(withDomain(tk), query) && (
+                    <div className="truncate font-mono text-xs text-gray-600 dark:text-gray-300" data-testid="account-token-domain">
+                      {t('common:homeDomainFilter.rowLabel', 'Home-Domain')}: {homeDomains.domains[tk.issuer]}
+                    </div>
+                  )}
                 </div>
                 <div className="tabular-nums">{fmt(tk.balance)}</div>
                 <div className="flex gap-1">

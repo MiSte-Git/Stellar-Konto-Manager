@@ -43,7 +43,7 @@ test('Wallet: Details zu SKMA, dann Handeln mit vorbelegtem Asset', async ({ pag
 
   await page.getByTestId('asset-detail-trade').click();
   await expect(page).toHaveURL(/\/trading\/assets$/);
-  await expect(page.getByPlaceholder('USDC, G... oder USDC:G...')).toHaveValue(`SKMA:${fx.issuer.public}`);
+  await expect(page.getByPlaceholder('USDC, G…, USDC:G… oder example.com')).toHaveValue(`SKMA:${fx.issuer.public}`);
   await expect(page.getByText('Trustline vorhanden').first()).toBeVisible({ timeout: 30000 });
   await expectNoCrash(page);
   expect(errors).toEqual([]);

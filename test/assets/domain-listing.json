@@ -1,0 +1,287 @@
+{
+  "_comment": "Gemeinsame Faelle fuer GET /api/trade/domain (services/domainListing.js, api/domainListing.php). inputs: Eingabe und erwartete Domain (null = ungueltig, kein Abruf). toml: Text, Netz der Anfrage und erwartetes Ergebnis; expectError: ungueltige Datei. Geprueft in test/domainListing.test.js und test/domainListing.test.php.",
+  "maxItems": 50,
+  "rateLimit": {
+    "max": 30,
+    "windowSeconds": 60
+  },
+  "inputs": [
+    [
+      "circle.com",
+      "circle.com"
+    ],
+    [
+      "  Circle.COM ",
+      "circle.com"
+    ],
+    [
+      "https://circle.com/.well-known/stellar.toml",
+      "circle.com"
+    ],
+    [
+      "HTTP://sub.example.org?x=1",
+      "sub.example.org"
+    ],
+    [
+      "example.org#a",
+      "example.org"
+    ],
+    [
+      "example.org.",
+      "example.org"
+    ],
+    [
+      "xn--80ak6aa92e.com",
+      "xn--80ak6aa92e.com"
+    ],
+    [
+      "a-b.example",
+      "a-b.example"
+    ],
+    [
+      "localhost",
+      null
+    ],
+    [
+      "1.2.3.4",
+      null
+    ],
+    [
+      "example.123",
+      null
+    ],
+    [
+      "-bad.com",
+      null
+    ],
+    [
+      "bad-.com",
+      null
+    ],
+    [
+      "a..com",
+      null
+    ],
+    [
+      "аpple.com",
+      null
+    ],
+    [
+      "ex ample.com",
+      null
+    ],
+    [
+      "example.com:8443",
+      null
+    ],
+    [
+      "user@example.com",
+      null
+    ],
+    [
+      "ftp://example.com",
+      null
+    ],
+    [
+      "",
+      null
+    ],
+    [
+      "   ",
+      null
+    ],
+    [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      null
+    ],
+    [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.com",
+      null
+    ],
+    [
+      "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      null
+    ],
+    [
+      "example.com\u0000",
+      "example.com"
+    ],
+    [
+      ".example.com",
+      null
+    ],
+    [
+      "https://",
+      null
+    ],
+    [
+      "exa\u0000mple.com",
+      null
+    ]
+  ],
+  "toml": [
+    {
+      "name": "Token, Konten, Netz passt",
+      "network": "public",
+      "text": "NETWORK_PASSPHRASE=\"Public Global Stellar Network ; September 2015\"\nACCOUNTS=[\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"]\n[[CURRENCIES]]\ncode=\"USDC\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"EURC\"\nissuer=\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"\n",
+      "expect": {
+        "networkPassphrase": "Public Global Stellar Network ; September 2015",
+        "networkMatches": true,
+        "currencies": [
+          {
+            "assetCode": "USDC",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          },
+          {
+            "assetCode": "EURC",
+            "assetIssuer": "GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM"
+          }
+        ],
+        "accounts": [
+          "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F",
+          "GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM"
+        ],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "anderes Netz",
+      "network": "testnet",
+      "text": "NETWORK_PASSPHRASE=\"Public Global Stellar Network ; September 2015\"\n",
+      "expect": {
+        "networkPassphrase": "Public Global Stellar Network ; September 2015",
+        "networkMatches": false,
+        "currencies": [],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "ohne Netz",
+      "network": "public",
+      "text": "[[CURRENCIES]]\ncode=\"ABC\"\nissuer=\"GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N\"\n",
+      "expect": {
+        "networkPassphrase": "",
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "ABC",
+            "assetIssuer": "GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N"
+          }
+        ],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "ungueltige Eintraege fallen weg und zaehlen, Doppel nicht",
+      "network": "public",
+      "text": "ACCOUNTS=[\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\",\"x\",1,\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"]\n[[CURRENCIES]]\ncode=\"USDC\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"USDC\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"TOOLONGCODE123\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=1\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"X\"\nissuer=\"GABC\"\n[[CURRENCIES]]\nname=\"ohne\"\n",
+      "expect": {
+        "networkPassphrase": "",
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "USDC",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          }
+        ],
+        "accounts": [
+          "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+        ],
+        "skipped": 6,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "Schreibweise der Keys egal, Code bleibt wie geschrieben",
+      "network": "testnet",
+      "text": "network_passphrase=\"Test SDF Network ; September 2015\"\naccounts=[\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"]\n[[Currencies]]\nCODE=\"usdc\"\nIssuer=\"GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM\"\n",
+      "expect": {
+        "networkPassphrase": "Test SDF Network ; September 2015",
+        "networkMatches": true,
+        "currencies": [
+          {
+            "assetCode": "usdc",
+            "assetIssuer": "GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM"
+          }
+        ],
+        "accounts": [
+          "GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM"
+        ],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "ACCOUNTS kein Array, Netz kein Text",
+      "network": "public",
+      "text": "ACCOUNTS=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\nNETWORK_PASSPHRASE=1\n",
+      "expect": {
+        "networkPassphrase": "",
+        "networkMatches": null,
+        "currencies": [],
+        "accounts": [],
+        "skipped": 1,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "CURRENCIES als einzelne Tabelle",
+      "network": "public",
+      "text": "[CURRENCIES]\ncode=\"ONE\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n",
+      "expect": {
+        "networkPassphrase": "",
+        "networkMatches": null,
+        "currencies": [
+          {
+            "assetCode": "ONE",
+            "assetIssuer": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+          }
+        ],
+        "accounts": [],
+        "skipped": 0,
+        "truncated": {
+          "currencies": false,
+          "accounts": false
+        }
+      }
+    },
+    {
+      "name": "Syntaxfehler: ganze Datei ungueltig",
+      "network": "public",
+      "text": "[[CURRENCIES]\ncode=\"X\"\n",
+      "expectError": true
+    },
+    {
+      "name": "hoechstens 50 Token",
+      "network": "public",
+      "text": "[[CURRENCIES]]\ncode=\"T0\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T1\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T2\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T3\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T4\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T5\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T6\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T7\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T8\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T9\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T10\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T11\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T12\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T13\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T14\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T15\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T16\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T17\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T18\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T19\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T20\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T21\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T22\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T23\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T24\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T25\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T26\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T27\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T28\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T29\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T30\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T31\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T32\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T33\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T34\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T35\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T36\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T37\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T38\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T39\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T40\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T41\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T42\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T43\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T44\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T45\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T46\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T47\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T48\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T49\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n[[CURRENCIES]]\ncode=\"T50\"\nissuer=\"GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F\"\n",
+      "expectCount": {
+        "currencies": 50,
+        "truncatedCurrencies": true
+      }
+    }
+  ]
+}

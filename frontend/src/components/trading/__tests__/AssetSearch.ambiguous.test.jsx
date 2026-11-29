@@ -146,7 +146,7 @@ function switchToBlockchain() {
 
 async function searchAndSelectAsset(expectedTrustlineLabel = 'Trustline vorhanden') {
   switchToBlockchain();
-  fireEvent.change(screen.getByPlaceholderText('USDC, G... oder USDC:G...'), {
+  fireEvent.change(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com'), {
     target: { value: ASSET_CODE },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));

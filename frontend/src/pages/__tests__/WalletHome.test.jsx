@@ -18,6 +18,7 @@ vi.mock('../../utils/stellar/stellarUtils.js', async () => {
 import WalletHome from '../WalletHome.jsx';
 import { parseHorizonPoolAsset, poolIdFor } from '../../utils/stellar/liquidityPools.js';
 import { XlmPriceContext } from '../../utils/xlmPriceContext.js';
+import { clearIssuerHomeDomainCache } from '../../utils/stellar/issuerHomeDomains.js';
 
 const PK = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';
 const price = { value: 0.5, symbol: 'CHF ', locale: 'de-CH' };
@@ -41,6 +42,7 @@ describe('WalletHome', () => {
     loadAccount.mockReset();
     poolCall.mockReset();
     window.localStorage.clear();
+    clearIssuerHomeDomainCache();
   });
 
   it('zeigt den Leerzustand ohne Konto', () => {
@@ -212,6 +214,38 @@ describe('WalletHome', () => {
     expect(list().textContent).toContain('USDC');
     expect(list().textContent).toContain('Stellar Lumens');
   });
+  // Entscheidung Michael 29.11.: Filter auch nach Home-Domain des Issuers
+  it('Filter trifft die Home-Domain des Issuers, zeigt sie und den festen Hinweis', async () => {
+    const OTHER = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
+    const DOWN = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
+    loadAccount.mockImplementation(async (id) => {
+      if (id === PK) {
+        return {
+          subentry_count: 3,
+          balances: [
+            { asset_type: 'native', balance: '10' },
+            { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: OTHER, balance: '3' },
+            { asset_type: 'credit_alphanum4', asset_code: 'LDEX', asset_issuer: PK, balance: '1' },
+            { asset_type: 'credit_alphanum4', asset_code: 'OFFL', asset_issuer: DOWN, balance: '1' },
+          ],
+        };
+      }
+      if (id === OTHER) return { home_domain: 'centre.io', balances: [] };
+      throw new Error('down');
+    });
+    window.localStorage.setItem('skm.wallet.assetsOpen', '1');
+    renderHome({ publicKey: PK, onOpenRoute: () => {} });
+    await screen.findByTestId('wallet-home-xlm');
+    const list = () => screen.getByTestId('wallet-home-assets').querySelector('#wallet-home-asset-list');
+    fireEvent.change(screen.getByTestId('wallet-home-asset-search'), { target: { value: 'centre' } });
+    await waitFor(() => expect(list().textContent).toContain('USDC'));
+    expect(list().textContent).not.toContain('LDEX');
+    expect(list().textContent).not.toContain('OFFL');
+    expect(screen.getByTestId('wallet-home-asset-domain')).toHaveTextContent('Home-Domain: centre.io');
+    expect(screen.getByTestId('wallet-home-domain-hint')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('wallet-home-domain-failed')).toHaveTextContent('Bei 1 Issuer'));
+  });
+
   it('Pool-Karte: bei mehreren Pools aufklappbar per Pfeil, Wahl gemerkt; ein Pool ohne Pfeil', async () => {
     poolCall.mockRejectedValue(new Error('offline'));
     loadAccount.mockResolvedValue({

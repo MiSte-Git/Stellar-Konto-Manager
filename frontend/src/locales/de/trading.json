@@ -1,11 +1,11 @@
 {
   "assetSearch": {
     "title": "Token suchen",
-    "description": "Suche nach Asset-Code, Issuer-Adresse oder der exakten Kombination CODE:ISSUER.",
+    "description": "Suche nach Asset-Code, Issuer-Adresse, der exakten Kombination CODE:ISSUER oder nach einer Domain (zeigt, was sie in ihrer stellar.toml nennt).",
     "form": {
       "query": {
         "label": "Suchbegriff",
-        "placeholder": "USDC, G... oder USDC:G..."
+        "placeholder": "USDC, G…, USDC:G… oder example.com"
       },
       "code": {
         "label": "Asset-Code",
@@ -71,7 +71,8 @@
     "mode": {
       "code": "Suche nach Asset-Code",
       "issuer": "Suche nach Issuer",
-      "exact": "Exaktes Asset"
+      "exact": "Exaktes Asset",
+      "domain": "Domain: was sie in ihrer stellar.toml nennt"
     },
     "actions": {
       "details": "Details",
@@ -369,10 +370,11 @@
     },
     "invalidInput": {
       "codeMissing": "Bitte einen Asset-Code eingeben.",
-      "queryMissing": "Bitte einen Asset-Code, eine Issuer-Adresse oder CODE:ISSUER eingeben.",
-      "queryInvalid": "Bitte einen gueltigen Asset-Code, eine Issuer-Adresse oder CODE:ISSUER eingeben.",
+      "queryMissing": "Bitte einen Asset-Code, eine Issuer-Adresse, CODE:ISSUER oder eine Domain eingeben.",
+      "queryInvalid": "Bitte einen gueltigen Asset-Code, eine Issuer-Adresse, CODE:ISSUER oder eine Domain eingeben.",
       "codeInvalid": "Asset-Codes duerfen nur aus 1 bis 12 Buchstaben/Zahlen bestehen.",
-      "issuerInvalid": "Bitte eine gueltige Stellar-Issuer-Adresse eingeben."
+      "issuerInvalid": "Bitte eine gueltige Stellar-Issuer-Adresse eingeben.",
+      "domainInvalid": "Bitte eine gültige Domain eingeben, z. B. example.com (Buchstaben a bis z, Ziffern, Bindestrich; internationale Domains als xn--…)."
     },
     "failed": {
       "generic": "Die Asset-Suche ist fehlgeschlagen. Bitte später erneut versuchen."
@@ -431,7 +433,7 @@
     "modeBlockchain": "Auf der Blockchain",
     "noAccount": "Kein Konto geladen. Lade oben ein Konto oder suche auf der Blockchain.",
     "loading": "Token des Kontos werden geladen …",
-    "filterPlaceholder": "Token im Konto filtern: Code, Issuer oder CODE:ISSUER",
+    "filterPlaceholder": "Token im Konto filtern: Code, Issuer, Home-Domain oder CODE:ISSUER",
     "filterLabel": "Token im Konto filtern",
     "hide": {
       "scam": "Mit Warn-Tag bei StellarExpert (malicious oder unsafe)",
@@ -460,5 +462,44 @@
     "countOnly": "{{shown}} von {{total}} Token passen zum Filter",
     "notFound": "Dieses Konto existiert in diesem Netz nicht. Suche auf der Blockchain oder wähle ein anderes Konto.",
     "loadError": "Token des Kontos konnten nicht geladen werden."
+  },
+  "domainListing": {
+    "title": "stellar.toml von {{domain}}",
+    "failed": "Die stellar.toml von {{domain}} konnte nicht geladen werden.",
+    "note": "Diese Liste ist die Aussage von {{domain}} in ihrer stellar.toml. Eine Domain kann jedes Konto nennen, und jedes Konto trägt seine Home-Domain selbst ein. Deshalb steht je Zeile auch, welche Home-Domain das Konto selbst nennt.",
+    "network": {
+      "other": "Die Datei nennt ein anderes Netz als das gewählte: {{passphrase}}",
+      "none": "Die Datei nennt kein Netz (NETWORK_PASSPHRASE fehlt)."
+    },
+    "currencies": {
+      "title": "Token in [[CURRENCIES]] ({{count}})",
+      "none": "Die Datei nennt keine Token."
+    },
+    "accounts": {
+      "title": "Konten in ACCOUNTS ({{count}})",
+      "none": "Die Datei nennt keine Konten."
+    },
+    "columns": {
+      "code": "Code",
+      "issuer": "Issuer",
+      "homeDomainIssuer": "Home-Domain laut Issuer-Konto",
+      "account": "Konto",
+      "homeDomainAccount": "Home-Domain laut Konto",
+      "action": "Aktion"
+    },
+    "homeDomain": {
+      "loading": "wird geladen …",
+      "pending": "Home-Domains der Konten werden geladen ({{done}} von {{total}}) …",
+      "failed": "nicht ladbar",
+      "none": "keine",
+      "same": "{{domain}} (dieselbe Domain)",
+      "other": "{{domain}} (eine andere Domain)"
+    },
+    "select": "Auswählen",
+    "selectAria": "{{code}} auswählen",
+    "truncated": "Gezeigt werden die ersten {{max}} Einträge.",
+    "skipped_one": "{{count}} Eintrag der Datei ist ungültig (z. B. Code oder Adresse fehlerhaft) und wird nicht gezeigt.",
+    "skipped_other": "{{count}} Einträge der Datei sind ungültig (z. B. Code oder Adresse fehlerhaft) und werden nicht gezeigt.",
+    "rateLimited": "Zu viele Domain-Abfragen in kurzer Zeit. Bitte in einer Minute erneut versuchen."
   }
 }

@@ -80,6 +80,7 @@ import useTradingSubmit from './hooks/useTradingSubmit.js';
 import useTradingMultisig, { JOB_DISABLED_TYPES, requiredWeightFor } from './hooks/useTradingMultisig.js';
 import { LiquidityResultDialog, LiquiditySigningOptions } from '../liquidity/jobParts.jsx';
 import { resolveFeePerOp } from '../../utils/stellar/fees.js';
+import DomainListing from './DomainListing.jsx';
 import { attachSignatures } from '../../utils/signers/signTransaction.js';
 
 // Gueltigkeit einer direkt gesendeten Trading-Transaktion (Standard der Builder in
@@ -116,6 +117,10 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
     selectedAsset,
     setSelectedAsset,
   } = useAssetSearch({ network });
+  // Domain-Suche (DomainListing.jsx): Ergebnis gehoert zum Netz der Suche; Netzwechsel verwirft es.
+  const [domainListingState, setDomainListing] = useState(null);
+  const domainRunRef = useRef(0);
+  const domainListing = domainListingState && domainListingState.network === network ? domainListingState : null;
   const {
     trustlineStatus,
     trustlineLimit,
@@ -220,7 +225,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
   const [showOfferConfirm, setShowOfferConfirm] = useState(false);
   const [isSubmittingOffer, setIsSubmittingOffer] = useState(false);
 
-  const parsedQuery = useMemo(() => parseAssetSearchQuery(assetQuery), [assetQuery]);
+  const parsedQuery = useMemo(() => parseAssetSearchQuery(assetQuery, { allowDomain: true }), [assetQuery]);
   const parsedSwapTarget = useMemo(() => parseAssetSearchQuery(swapTargetQuery), [swapTargetQuery]);
   // Swap ist pathPaymentStrictSend (Medium), nicht payment (siehe TRADING_OPERATION_TYPES).
   // Token-Ansicht nicht schliessbar, solange gesendet, ein Job vorbereitet oder der gemerkte Key gelesen wird
@@ -440,6 +445,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
     if (mode === 'issuer') return t('trading:assetSearch.mode.issuer', 'Issuer search');
     if (mode === 'exact') return t('trading:assetSearch.mode.exact', 'Exact asset');
     if (mode === 'code') return t('trading:assetSearch.mode.code', 'Asset code search');
+    if (mode === 'domain') return t('trading:assetSearch.mode.domain');
     return '';
   };
 
@@ -447,6 +453,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
     if (code === 'queryMissing') return t('trading:assetSearch.invalidInput.queryMissing');
     if (code === 'codeInvalid') return t('trading:assetSearch.invalidInput.codeInvalid');
     if (code === 'issuerInvalid') return t('trading:assetSearch.invalidInput.issuerInvalid');
+    if (code === 'domainInvalid') return t('trading:assetSearch.invalidInput.domainInvalid');
     return t('trading:assetSearch.invalidInput.queryInvalid');
   };
 
@@ -1354,7 +1361,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
   // Sucht nach rawQuery. selectExact: bei CODE:ISSUER den exakten Treffer direkt auswaehlen
   // (Handeln aus der Asset-Detailseite oder Link mit ?asset=).
   const runAssetSearch = async (rawQuery, { selectExact = false } = {}) => {
-    const query = parseAssetSearchQuery(rawQuery);
+    const query = parseAssetSearchQuery(rawQuery, { allowDomain: true });
     if (query.error) {
       setAssetError(translateInputError(query.error));
       return;
@@ -1363,7 +1370,27 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
     setAssetResults([]);
     setAssetResultFacts({});
     setSelectedAsset(null);
+    setDomainListing(null);
+    const runId = ++domainRunRef.current;
     setAssetLoading(true);
+    if (query.mode === 'domain') {
+      // Was die Domain in ihrer stellar.toml nennt (components/trading/DomainListing.jsx). Nur die letzte Suche zaehlt.
+      try {
+        const params = new URLSearchParams({ domain: query.domain, network });
+        const resp = await fetch(`${apiUrl('trade/domain')}?${params.toString()}`);
+        const data = await resp.json().catch(() => ({}));
+        if (runId !== domainRunRef.current) return;
+        if (resp.status === 400) { setAssetError(t('trading:assetSearch.invalidInput.domainInvalid')); return; }
+        if (resp.status === 429) { setAssetError(t('trading:domainListing.rateLimited')); return; }
+        if (!resp.ok || !data || typeof data !== 'object' || data.domain !== query.domain) throw new Error('domainSearch.failed');
+        setDomainListing({ ...data, network });
+      } catch {
+        if (runId === domainRunRef.current) setAssetError(t('trading:assetSearch.failed.generic'));
+      } finally {
+        if (runId === domainRunRef.current) setAssetLoading(false);
+      }
+      return;
+    }
     try {
       const params = new URLSearchParams();
       if (query.code) params.set('code', query.code);
@@ -1484,7 +1511,11 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
         />
       )}
 
-      {searchMode === 'blockchain' && (
+      {searchMode === 'blockchain' && domainListing && (
+        <DomainListing listing={domainListing} network={network} onSelectAsset={setSelectedAsset} />
+      )}
+
+      {searchMode === 'blockchain' && !domainListing && (
       <AssetResultsTable
         assetResults={assetResults}
         assetError={assetError}

@@ -5,17 +5,19 @@ import i18n from '../../../i18n.js';
 import AccountTokenList from '../AccountTokenList.jsx';
 import { DEFAULT_HIDE_OPTIONS, isTokenHidden, tokensFromAccount } from '../accountTokens.js';
 import { resetTokenFlagCache } from '../hooks/useTokenFlags.js';
+import { clearIssuerHomeDomainCache } from '../../../utils/stellar/issuerHomeDomains.js';
 
 const ME = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';
 const GOOD = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
 const BAD = 'GCTAWY73CNMLONWUID7TMJT55NW4MS2MHMW26O222UGG2PRFE6ZXEH7N';
 const DOWN = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
 
-const hoisted = vi.hoisted(() => ({ paths: vi.fn() }));
+const hoisted = vi.hoisted(() => ({ paths: vi.fn(), loadAccount: vi.fn() }));
 vi.mock('../../../utils/stellar/stellarUtils.js', async (orig) => ({
   ...(await orig()),
   getHorizonServerForNetwork: () => ({
     strictSendPaths: (source) => ({ call: () => hoisted.paths(source.getCode()) }),
+    loadAccount: (id) => hoisted.loadAccount(id),
   }),
 }));
 
@@ -51,6 +53,12 @@ const codes = () => screen.queryAllByTestId('account-token-code').map((el) => el
 beforeAll(async () => { await i18n.changeLanguage('de'); });
 beforeEach(() => {
   resetTokenFlagCache();
+  clearIssuerHomeDomainCache();
+  hoisted.loadAccount.mockReset().mockImplementation(async (id) => {
+    if (id === GOOD) return { home_domain: 'centre.io' };
+    if (id === BAD) return { home_domain: 'centre.io.evil.example' };
+    throw new Error('down');
+  });
   vi.stubGlobal('fetch', expertFetch());
   hoisted.paths.mockReset().mockImplementation(async (code) => ({ records: code === 'USDC' ? [{ destination_amount: '0.1' }] : [] }));
 });
@@ -154,5 +162,47 @@ describe('AccountTokenList', () => {
     renderList({ account: null, accountError: 'notFound' });
     expect(screen.getByTestId('account-tokens-error')).toHaveTextContent('existiert in diesem Netz nicht');
     expect(screen.queryByText('Token des Kontos werden geladen …')).toBeNull();
+  });
+});
+
+// Filter nach Home-Domain des Issuers (Entscheidung Michael 29.11.)
+describe('AccountTokenList: Filter nach Home-Domain', () => {
+  it('trifft ueber die Domain, zeigt sie an der Zeile mit festem Hinweis; nicht ladbar zaehlt nie', async () => {
+    renderList();
+    fireEvent.change(screen.getByTestId('account-tokens-filter'), { target: { value: 'centre' } });
+    await waitFor(() => expect(screen.queryByTestId('account-tokens-domain-pending')).toBeNull());
+    expect(codes()).toEqual(['DUSTCOIN', 'LDEX', 'USDC']);
+    expect(screen.getAllByTestId('account-token-domain').map((el) => el.textContent)).toEqual([
+      'Home-Domain: centre.io', 'Home-Domain: centre.io.evil.example', 'Home-Domain: centre.io',
+    ]);
+    expect(screen.getByTestId('account-tokens-domain-hint')).toHaveTextContent('Die Home-Domain trägt jedes Konto selbst ein');
+    // DOWN nicht ladbar: Hinweis, OFFL kein Treffer
+    expect(screen.getByTestId('account-tokens-domain-failed')).toHaveTextContent('Bei 1 Issuer');
+    expect(hoisted.loadAccount).toHaveBeenCalledTimes(3);
+  });
+
+  it('Gegenprobe: Treffer ueber den Code zeigt keine Domain; CODE:ISSUER laedt keine Domains', async () => {
+    renderList();
+    fireEvent.change(screen.getByTestId('account-tokens-filter'), { target: { value: 'usdc' } });
+    await waitFor(() => expect(screen.queryByTestId('account-tokens-domain-pending')).toBeNull());
+    expect(codes()).toEqual(['USDC']);
+    expect(screen.queryByTestId('account-token-domain')).toBeNull();
+    expect(screen.queryByTestId('account-tokens-domain-hint')).toBeNull();
+    hoisted.loadAccount.mockClear();
+    clearIssuerHomeDomainCache();
+    fireEvent.change(screen.getByTestId('account-tokens-filter'), { target: { value: `USDC:${GOOD}` } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.loadAccount).not.toHaveBeenCalled();
+    expect(codes()).toEqual(['USDC']);
+  });
+
+  it('Handeln bekommt das Token ohne Domain-Feld', async () => {
+    const onTrade = vi.fn();
+    renderList({ onTrade });
+    fireEvent.change(screen.getByTestId('account-tokens-filter'), { target: { value: 'centre' } });
+    await waitFor(() => expect(codes()).toContain('USDC'));
+    const row = screen.getAllByTestId('account-token').find((li) => within(li).getByTestId('account-token-code').textContent === 'USDC');
+    fireEvent.click(within(row).getByRole('button', { name: 'USDC handeln' }));
+    expect(onTrade.mock.calls[0][0]).not.toHaveProperty('homeDomain');
   });
 });

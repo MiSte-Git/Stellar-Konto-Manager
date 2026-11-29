@@ -62,7 +62,7 @@
     "poolValueUnavailable": "Gegenwert nicht verfügbar",
     "poolSharesUnit": "Shares",
     "assetSearch": {
-      "placeholder": "Assets filtern: Code, Issuer oder CODE:ISSUER",
+      "placeholder": "Assets filtern: Code, Issuer, Home-Domain oder CODE:ISSUER",
       "label": "Assets filtern",
       "count": "{{shown}} von {{total}} Assets",
       "empty": "Kein Asset passt zum Filter."

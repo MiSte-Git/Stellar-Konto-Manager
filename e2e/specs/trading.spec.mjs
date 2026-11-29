@@ -56,7 +56,7 @@ async function openTradingWithSkma(page, fx) {
   await expect(overlay).toHaveCount(0);
   // Seit 13.11. startet die Seite mit Konto im Modus Im Konto: fuer die Suche umschalten
   await page.getByRole('button', { name: 'Auf der Blockchain', exact: true }).click();
-  await page.getByPlaceholder('USDC, G... oder USDC:G...').fill(`SKMA:${fx.issuer.public}`);
+  await page.getByPlaceholder('USDC, G…, USDC:G… oder example.com').fill(`SKMA:${fx.issuer.public}`);
   await page.getByRole('button', { name: 'Suchen', exact: true }).click();
   await page.getByRole('button', { name: 'Details', exact: true }).first().click();
   await expect(page.getByText('Trustline vorhanden').first()).toBeVisible({ timeout: 30000 });

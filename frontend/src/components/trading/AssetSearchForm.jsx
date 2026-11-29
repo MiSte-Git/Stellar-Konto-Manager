@@ -34,7 +34,7 @@ export default function AssetSearchForm({
     <>
       {showSearch && (
       <p className="text-sm text-gray-600 dark:text-gray-300">
-        {t('trading:assetSearch.description', 'Suche nach Asset-Code, Issuer-Adresse oder CODE:ISSUER.')}
+        {t('trading:assetSearch.description')}
       </p>
       )}
       <div className="rounded-sm border border-gray-200 bg-gray-50 px-3 py-2 text-xs text-gray-700 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300">
@@ -60,7 +60,7 @@ export default function AssetSearchForm({
               className="w-full rounded-sm border border-gray-300 px-3 py-2 pr-9 font-mono text-sm dark:border-gray-700 dark:bg-gray-900"
               value={assetQuery}
               onChange={(e) => onQueryChange(e.target.value)}
-              placeholder={t('trading:assetSearch.form.query.placeholder', 'USDC, G... oder USDC:G...')}
+              placeholder={t('trading:assetSearch.form.query.placeholder', 'USDC, G…, USDC:G… oder example.com')}
               autoCapitalize="off"
               autoCorrect="off"
               spellCheck={false}
@@ -80,6 +80,7 @@ export default function AssetSearchForm({
           <code>USDC</code>
           <code>G...</code>
           <code>USDC:G...</code>
+          <code>example.com</code>
           {!parsedQuery.error && parsedQuery.mode && (
             <span className="rounded-sm bg-gray-100 px-2 py-0.5 dark:bg-gray-800">
               {describeSearchMode(parsedQuery.mode)}

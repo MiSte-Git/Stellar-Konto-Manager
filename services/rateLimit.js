@@ -39,7 +39,19 @@ function createAssetLogoLimiter() {
   return createJsonRateLimiter({ windowMs: ASSET_LOGO_RATE_LIMIT_WINDOW_MS, limit: ASSET_LOGO_RATE_LIMIT_MAX });
 }
 
+// GET /api/trade/domain, gleiches Budget wie DOMAIN_LISTING_RATE_LIMIT_* in api/domainListing.php (wie Federation:
+// jede Anfrage ruft eine fremde stellar.toml ab).
+const DOMAIN_LISTING_RATE_LIMIT_MAX = 30;
+const DOMAIN_LISTING_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+
+function createDomainListingLimiter() {
+  return createJsonRateLimiter({ windowMs: DOMAIN_LISTING_RATE_LIMIT_WINDOW_MS, limit: DOMAIN_LISTING_RATE_LIMIT_MAX });
+}
+
 module.exports = {
+  createDomainListingLimiter,
+  DOMAIN_LISTING_RATE_LIMIT_MAX,
+  DOMAIN_LISTING_RATE_LIMIT_WINDOW_MS,
   createJsonRateLimiter,
   createJobListLimiter,
   JOB_LIST_RATE_LIMIT_MAX,

@@ -1372,5 +1372,12 @@
     "defaultMessage": "Auf dieser Seite läuft ein Vorgang oder es stehen Daten, die beim Verlassen nicht mehr angezeigt werden.",
     "notDoneTitle": "Seite nicht verlassen",
     "notDone": "Der Wechsel konnte nicht ausgeführt werden. Du bist noch auf derselben Seite. Versuche es bei Bedarf noch einmal."
+  },
+  "homeDomainFilter": {
+    "pending": "Home-Domains der Issuer werden geladen ({{done}} von {{total}}) …",
+    "failed_one": "Bei {{count}} Issuer konnte die Home-Domain nicht geladen werden. Seine Token zählen nicht als Treffer über die Domain.",
+    "failed_other": "Bei {{count}} Issuern konnte die Home-Domain nicht geladen werden. Ihre Token zählen nicht als Treffer über die Domain.",
+    "hint": "Treffer über die Home-Domain: Die Home-Domain trägt jedes Konto selbst ein. Sie sagt nichts darüber, wem das Konto gehört.",
+    "rowLabel": "Home-Domain"
   }
 }

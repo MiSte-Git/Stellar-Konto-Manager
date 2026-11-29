@@ -160,7 +160,7 @@ function switchToBlockchain() {
 
 async function searchAndSelectAsset(expectedTrustlineLabel = 'Trustline vorhanden') {
   switchToBlockchain();
-  fireEvent.change(screen.getByPlaceholderText('USDC, G... oder USDC:G...'), {
+  fireEvent.change(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com'), {
     target: { value: ASSET_CODE },
   });
   fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
@@ -474,7 +474,7 @@ describe('AssetSearch - Konto aus der App (28.11.)', () => {
     window.localStorage.removeItem('SKM_LAST_ACCOUNT');
     const { rerender } = renderWith({ account: '' });
     switchToBlockchain();
-    fireEvent.change(screen.getByPlaceholderText('USDC, G... oder USDC:G...'), { target: { value: ASSET_CODE } });
+    fireEvent.change(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com'), { target: { value: ASSET_CODE } });
     fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
     // Gegenprobe ohne Konto: Hinweis statt Badge, kein Swap
@@ -496,7 +496,7 @@ describe('AssetSearch - Konto aus der App (28.11.)', () => {
     hoisted.loadTrustlinesMock.mockImplementation(() => new Promise((resolve) => { release = () => resolve([PRESENT_TRUSTLINE]); }));
     renderWith({ account: ACCOUNT.publicKey });
     switchToBlockchain();
-    fireEvent.change(screen.getByPlaceholderText('USDC, G... oder USDC:G...'), { target: { value: ASSET_CODE } });
+    fireEvent.change(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com'), { target: { value: ASSET_CODE } });
     fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
     const dialog = await screen.findByTestId('trading-asset-dialog');
@@ -643,7 +643,7 @@ describe('AssetSearch - Ergebnisliste nur mit Details', () => {
 
   async function search() {
     switchToBlockchain();
-    fireEvent.change(screen.getByPlaceholderText('USDC, G... oder USDC:G...'), { target: { value: ASSET_CODE } });
+    fireEvent.change(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com'), { target: { value: ASSET_CODE } });
     fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
     return screen.findByRole('button', { name: 'Details' });
   }
@@ -1130,7 +1130,7 @@ describe('AssetSearch - Vorbelegtes Asset (Handeln aus der Asset-Detailseite)', 
     const searchCall = fetch.mock.calls.map(([u]) => String(u)).find((u) => u.includes('trade/assets/search'));
     expect(searchCall).toContain(`code=${ASSET_CODE}`);
     expect(searchCall).toContain(`issuer=${ISSUER_PK}`);
-    expect(screen.getByPlaceholderText('USDC, G... oder USDC:G...').value).toBe(`${ASSET_CODE}:${ISSUER_PK}`);
+    expect(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com').value).toBe(`${ASSET_CODE}:${ISSUER_PK}`);
     expect(hoisted.submitTransactionMock).not.toHaveBeenCalled();
   });
 
@@ -1152,7 +1152,7 @@ describe('AssetSearch - Vorbelegtes Asset (Handeln aus der Asset-Detailseite)', 
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(fetch.mock.calls.some(([u]) => String(u).includes('trade/assets/search'))).toBe(false);
     switchToBlockchain();
-    expect(screen.getByPlaceholderText('USDC, G... oder USDC:G...').value).toBe('');
+    expect(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com').value).toBe('');
   });
 });
 
@@ -1177,7 +1177,7 @@ describe('AssetSearch - Modus Im Konto (Teil C, 13.11.)', () => {
     renderPage();
     expect(screen.getByRole('button', { name: 'Im Konto' })).toHaveAttribute('aria-pressed', 'true');
     expect(await screen.findByRole('button', { name: `${ASSET_CODE} handeln` })).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('USDC, G... oder USDC:G...')).toBeNull();
+    expect(screen.queryByPlaceholderText('USDC, G…, USDC:G… oder example.com')).toBeNull();
     expect(fetch.mock.calls.some(([u]) => String(u).includes('trade/assets/search'))).toBe(false);
   });
 
@@ -1204,9 +1204,9 @@ describe('AssetSearch - Modus Im Konto (Teil C, 13.11.)', () => {
     const hideMode = screen.getByRole('button', { name: 'Ausblenden' });
     fireEvent.click(hideMode);
     fireEvent.click(screen.getByRole('button', { name: 'Auf der Blockchain' }));
-    expect(screen.getByPlaceholderText('USDC, G... oder USDC:G...')).toHaveValue(ASSET_CODE);
+    expect(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com')).toHaveValue(ASSET_CODE);
     expect(fetch.mock.calls.some(([u]) => String(u).includes('trade/assets/search'))).toBe(false);
-    fireEvent.change(screen.getByPlaceholderText('USDC, G... oder USDC:G...'), { target: { value: `${ASSET_CODE}:${ISSUER_PK}` } });
+    fireEvent.change(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com'), { target: { value: `${ASSET_CODE}:${ISSUER_PK}` } });
     fireEvent.click(screen.getByRole('button', { name: 'Im Konto' }));
     expect(screen.getByTestId('account-tokens-filter')).toHaveValue(`${ASSET_CODE}:${ISSUER_PK}`);
     expect(screen.getByRole('button', { name: 'Ausblenden' })).toHaveAttribute('aria-pressed', 'true');
@@ -1216,7 +1216,7 @@ describe('AssetSearch - Modus Im Konto (Teil C, 13.11.)', () => {
     window.localStorage.removeItem('SKM_LAST_ACCOUNT');
     renderPage();
     expect(screen.getByRole('button', { name: 'Auf der Blockchain' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByPlaceholderText('USDC, G... oder USDC:G...')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com')).toBeInTheDocument();
   });
   it('W1: Vorbelegung waehlt bei USDC und usdc desselben Issuers genau die richtige Schreibweise', async () => {
     fetch.mockImplementation(async (url) => {
@@ -1255,9 +1255,73 @@ describe('AssetSearch - Modus Im Konto (Teil C, 13.11.)', () => {
   it('Blockchain-Suche hat einen Loeschen-Button', async () => {
     renderPage();
     switchToBlockchain();
-    const input = screen.getByPlaceholderText('USDC, G... oder USDC:G...');
+    const input = screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com');
     fireEvent.change(input, { target: { value: 'LDEX' } });
     fireEvent.click(screen.getByRole('button', { name: 'Eingabe löschen' }));
     expect(input.value).toBe('');
   });
 });
+
+// Domain eingeben (Entscheidung Michael 29.11.): zeigt, was die Domain in ihrer stellar.toml nennt
+describe('AssetSearch: Domain-Suche', () => {
+  const domainFetch = (listing, status = 200) => vi.fn(async (url) => {
+    const u = String(url);
+    if (u.includes('trade/domain')) return { ok: status < 400, status, json: async () => listing };
+    return mockFetch()(url);
+  });
+
+  it('fragt /trade/domain mit Domain und Netz, zeigt die Liste, Auswaehlen oeffnet die Token-Ansicht', async () => {
+    const listing = {
+      domain: 'example.org', url: 'https://example.org/.well-known/stellar.toml', status: 'loaded', error: '',
+      networkPassphrase: Networks.PUBLIC, networkMatches: true,
+      currencies: [{ assetCode: ASSET_CODE, assetIssuer: ISSUER_PK }], accounts: [], skipped: 0,
+      truncated: { currencies: false, accounts: false },
+    };
+    const f = domainFetch(listing);
+    vi.stubGlobal('fetch', f);
+    renderPage();
+    switchToBlockchain();
+    fireEvent.change(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com'), { target: { value: 'https://Example.org/' } });
+    expect(screen.getByText('Domain: was sie in ihrer stellar.toml nennt')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    await screen.findByTestId('domain-listing');
+    const call = f.mock.calls.map(([u]) => String(u)).find((u) => u.includes('trade/domain'));
+    const params = new URL(call, 'http://x').searchParams;
+    expect(params.get('domain')).toBe('example.org');
+    expect(params.get('network')).toBe('PUBLIC');
+    expect(f.mock.calls.some(([u]) => String(u).includes('trade/assets/search'))).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: `${ASSET_CODE} auswählen` }));
+    expect(await screen.findByTestId('trading-asset-dialog')).toBeInTheDocument();
+  });
+
+  it('ungueltige Domain: Meldung ohne Abfrage; Gegenprobe Code-Suche ohne Domain-Liste', async () => {
+    const f = domainFetch({});
+    vi.stubGlobal('fetch', f);
+    renderPage();
+    switchToBlockchain();
+    const input = screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com');
+    fireEvent.change(input, { target: { value: 'аpple.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    expect(await screen.findByText(/Bitte eine gültige Domain eingeben/)).toBeInTheDocument();
+    expect(f.mock.calls.some(([u]) => String(u).includes('trade/domain'))).toBe(false);
+    fireEvent.change(input, { target: { value: ASSET_CODE } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    await screen.findByRole('button', { name: 'Details' });
+    expect(screen.queryByTestId('domain-listing')).toBeNull();
+  });
+
+  it('429 und Antwort fuer eine andere Domain: keine Liste', async () => {
+    vi.stubGlobal('fetch', domainFetch({ ok: false, error: 'too_many_requests' }, 429));
+    renderPage();
+    switchToBlockchain();
+    const input = screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com');
+    fireEvent.change(input, { target: { value: 'example.org' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    expect(await screen.findByText(/Zu viele Domain-Abfragen/)).toBeInTheDocument();
+    vi.stubGlobal('fetch', domainFetch({ domain: 'evil.example', status: 'loaded', currencies: [], accounts: [] }));
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    expect(await screen.findByText(i18n.t('trading:assetSearch.failed.generic'))).toBeInTheDocument();
+    expect(screen.queryByTestId('domain-listing')).toBeNull();
+  });
+});
+

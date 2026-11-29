@@ -6,6 +6,7 @@
 import { Asset } from '@stellar/stellar-sdk';
 import { readStoredNetworkId } from '../../config/networks.js';
 import { isClassicAccount } from '../../utils/stellar/addressType.js';
+import { looksLikeDomainInput, normalizeDomainInput } from '../../utils/stellar/domainInput.js';
 
 // Sieht aus wie eine G-Adresse (G plus 55 Base32-Zeichen). Nur, um bei falscher Pruefsumme issuerInvalid
 // statt queryInvalid zu melden; gueltig ist eine Adresse nur mit Pruefsumme (isClassicAccount).
@@ -46,9 +47,18 @@ export function assetResultKey(asset) {
   return `${asset?.assetCode || ''}:${asset?.assetIssuer || ''}`;
 }
 
-export function parseAssetSearchQuery(raw) {
+// allowDomain: nur die Suche Auf der Blockchain kennt die Domain-Eingabe (GET /api/trade/domain); Swap-Ziel und
+// Asset-Auswahl bleiben bei Code, Issuer und CODE:ISSUER.
+export function parseAssetSearchQuery(raw, { allowDomain = false } = {}) {
   const value = String(raw || '').trim();
   if (!value) return { error: 'queryMissing' };
+
+  // Domain: was sie in ihrer stellar.toml nennt (Entscheidung Michael 29.11.). Vor CODE:ISSUER, weil https:// einen
+  // Doppelpunkt hat; Codes und Adressen haben keinen Punkt.
+  if (allowDomain && looksLikeDomainInput(value)) {
+    const domain = normalizeDomainInput(value);
+    return domain ? { domain, mode: 'domain' } : { error: 'domainInvalid' };
+  }
 
   if (value.includes(':')) {
     const parts = value.split(':').map((part) => part.trim()).filter(Boolean);

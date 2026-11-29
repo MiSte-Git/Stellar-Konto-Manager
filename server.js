@@ -16,7 +16,8 @@ const { handleFederationRequest, HOP_HEADER: FEDERATION_HOP_HEADER } = require('
 const { writeJsonFileLocked } = require('./services/jsonFileStore.js');
 const { createChallenge, consumeChallenge, verifyChallengeSignature } = require('./services/challengeStore.js');
 const { createChallengeLimiter } = require('./services/challengeRateLimit.js');
-const { createJobListLimiter, createAssetLogoLimiter } = require('./services/rateLimit.js');
+const { createJobListLimiter, createAssetLogoLimiter, createDomainListingLimiter } = require('./services/rateLimit.js');
+const { fetchDomainListing } = require('./services/domainListing.js');
 const { fetchAssetLogo, logoSuccessHeaders, logoErrorHeaders, logoRequestRefusal, HOP_HEADER: LOGO_HOP_HEADER } = require('./services/assetLogo.js');
 const { filterValidSignatures, foreignOpSourcesOf, requiredWeightForOperations, signatureKey, txSourceBaseAccount, verifyCollected } = require('./services/txSignatures.js');
 const { isInteractiveSigner, normalizeHorizonSigners } = require('./services/signerAuth.js');
@@ -1654,6 +1655,21 @@ app.get('/api/trade/assets/facts', async (req, res) => {
     const message = error?.message || 'assetFacts.failed:generic';
     const status = String(message).startsWith('assetSearch.invalidInput') ? 400 : 502;
     res.status(status).json({ ok: false, error: message });
+  }
+});
+
+// Was eine Domain in ihrer stellar.toml nennt (Token, Konten, Netz), services/domainListing.js, Gegenstueck
+// api/domainListing.php. Eigenes Rate-Limit (Abruf nach aussen je Anfrage), der globale Limiter gilt zusaetzlich.
+const domainListingLimiter = createDomainListingLimiter();
+app.get('/api/trade/domain', domainListingLimiter, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    const listing = await fetchDomainListing({ domain: req.query?.domain, network: stellarNetworks.networkFromQuery(req.query?.network) });
+    res.json(listing);
+  } catch (error) {
+    const message = String(error?.message || '');
+    if (message.startsWith('domainSearch.invalidInput')) return res.status(400).json({ ok: false, error: message });
+    return res.status(502).json({ ok: false, error: 'domainSearch.failed' });
   }
 });
 
