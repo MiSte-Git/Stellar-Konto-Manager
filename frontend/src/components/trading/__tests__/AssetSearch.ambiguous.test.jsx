@@ -8,6 +8,7 @@ import { hasSessionSecrets } from '../../../utils/sessionSecrets.js';
 import { readAccountEntry, resetAccountSendGuardMemory, writeAccountEntry } from '../../../utils/submitGuard/accountSendGuard.js';
 import { txHashHex } from '../../../utils/stellar/txHash.js';
 import { readSentEntry, writeSentEntry } from '../../../utils/batchPayment/batchPaymentStore.js';
+import { hasNavigationGuard } from '../../../utils/navigationGuard.js';
 
 // Same well-known testnet-style keypairs used in tradingTransactions.test.js, so a
 // human scanning both files recognizes the same fixture accounts.
@@ -345,14 +346,18 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
     const dialog = screen.getByTestId('trading-asset-dialog');
     const x = within(dialog).getAllByTestId('dialog-x')[0];
     expect(x).not.toHaveAttribute('aria-disabled');
+    expect(hasNavigationGuard()).toBe(false);
     await sendLimitOrder(limitSection);
     await waitFor(() => expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1));
     expect(x).toHaveAttribute('aria-disabled', 'true');
+    // Buendel 5 Teil A: Navigationswaechter waehrend des Sendens
+    expect(hasNavigationGuard()).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('trading-asset-dialog')).toBeInTheDocument();
     await act(async () => { release(); });
     await screen.findByText(/Limit-Order wurde platziert/);
     expect(x).not.toHaveAttribute('aria-disabled');
+    expect(hasNavigationGuard()).toBe(false);
   });
 
   // Review DF-1: Abbrechen im Key-Dialog beendet das Warten am Sende-Lock; danach wird nichts gesendet.

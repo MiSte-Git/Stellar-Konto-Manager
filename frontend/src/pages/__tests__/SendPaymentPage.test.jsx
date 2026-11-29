@@ -6,6 +6,7 @@ import i18n from '../../i18n.js';
 import SendPaymentPage from '../SendPaymentPage.jsx';
 import { clearSendPaymentDraft, readSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
 import { clearAllSessionSecrets } from '../../utils/sessionSecrets.js';
+import { hasNavigationGuard } from '../../utils/navigationGuard.js';
 
 // Covers three fixes to the federation-memo-autofill flow (fix 1):
 // - K1: a recipient change must not leave a stale auto-filled memo behind, and must
@@ -1740,6 +1741,8 @@ describe('Netzwechsel bei offener Seite', () => {
     await openReview();
     fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
+    // Buendel 5 Teil A (Review N4): Navigationswaechter waehrend des Sendens
+    expect(hasNavigationGuard()).toBe(true);
 
     await switchTo('TESTNET');
     expect(destInput().value).toBe('');
@@ -1747,6 +1750,7 @@ describe('Netzwechsel bei offener Seite', () => {
 
     await waitFor(() => expect(screen.getByTestId('send-success-network').textContent).toContain('Mainnet'));
     expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1);
+    expect(hasNavigationGuard()).toBe(false);
     // Formular bleibt leer, das Ergebnis fuellt es nicht wieder
     expect(destInput().value).toBe('');
   });

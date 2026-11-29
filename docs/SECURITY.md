@@ -301,8 +301,13 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 ### Weitere Schutzmaßnahmen
 
 - Navigationswächter (`frontend/src/utils/navigationGuard.js`, Hook `useNavigationGuard`, Dialog
-  `components/NavigationGuardDialog.jsx`): Seiten mit ungesicherten Schlüsseln („Neues Konto erstellen“) und mit
-  laufendem Senden (Einzahlen/Abheben im Liquidity Pool) halten den Nutzer vor dem Verlassen an. Menüwechsel,
+  `components/NavigationGuardDialog.jsx`): Seiten mit ungesicherten Schlüsseln („Neues Konto erstellen“) und alle
+  Sendewege, solange Senden, Signieren oder das Bauen eines Jobs läuft (Zahlung senden, Sammelzahlung, Token suchen
+  und handeln, Claimable Balances, Sammel-Tausch, Multisig verwalten, Job-Detail, Meine Trustlines, Einzahlen und
+  Abheben im Liquidity Pool; gemeinsamer Hook `utils/useOperationGuard.js`, Bündel 5 Teil A), halten den Nutzer vor
+  dem Verlassen an. Der Text sagt, dass bereits Gesendetes trotzdem ausgeführt wird. Verlässt jemand den Sammel-Tausch
+  trotz Rückfrage, endet die laufende Transaktion, danach sendet der Lauf nichts mehr, der Rest gilt als nicht
+  gesendet, und es wird nichts gemerkt (Teil B, Review N17). Menüwechsel,
   eigene Routen, Browser-Zurück/Vor und Links innerhalb der App werden angehalten und erst nach „Trotzdem verlassen“
   ausgeführt; Reload, Tab schließen und Verlassen der App laufen über die `beforeunload`-Warnung des Browsers.
   Fail-closed: Ohne angemeldeten Dialog, bei offener Rückfrage, bei einem Fehler im Dialog und wenn sich der letzte

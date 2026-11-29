@@ -8,6 +8,7 @@ import { resetServerNetworkCalls, serverNetworkCalls } from '../../../test/horiz
 import ClaimableBalancesPanel from '../ClaimableBalancesPanel.jsx';
 import { readAccountEntry, resetAccountSendGuardMemory, writeAccountEntry } from '../../../utils/submitGuard/accountSendGuard.js';
 import { withSendLock } from '../../../utils/submitGuard/sendLock.js';
+import { hasNavigationGuard } from '../../../utils/navigationGuard.js';
 
 const ME = {
   secret: 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y',
@@ -431,8 +432,11 @@ describe('Sendeschutz (Buendel 4c): Claimable Balances einloesen', () => {
     fireEvent.click(send);
     fireEvent.click(send);
     await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    // Buendel 5 Teil A: Navigationswaechter waehrend des Einloesens
+    expect(hasNavigationGuard()).toBe(true);
     release();
     await screen.findByText(/eingelöst\. Transaktion claimhash/);
+    expect(hasNavigationGuard()).toBe(false);
     await new Promise((r) => setTimeout(r, 1500));
     expect(hoisted.submitMock).toHaveBeenCalledTimes(1);
   });

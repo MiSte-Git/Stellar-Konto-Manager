@@ -6,6 +6,7 @@ import { I18nextProvider } from 'react-i18next';
 import i18n from '../../../i18n.js';
 import JobDetailDialog from '../JobDetailDialog.jsx';
 import { STALL_RELEASE_MS } from '../../ui/useStallRelease.js';
+import { hasNavigationGuard } from '../../../utils/navigationGuard.js';
 
 const hoisted = vi.hoisted(() => ({ props: null }));
 vi.mock('../../../pages/MultisigJobDetail.jsx', () => ({
@@ -49,8 +50,11 @@ describe('JobDetailDialog', () => {
     renderDialog(onClose);
     const busyBtn = await screen.findByText('busy');
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    expect(hasNavigationGuard()).toBe(false);
     fireEvent.click(busyBtn);
     expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
+    // Buendel 5 Teil A (Review DE-5): Browser-Zurueck fragt waehrend des Vorgangs nach
+    expect(hasNavigationGuard()).toBe(true);
     esc();
     expect(onClose).not.toHaveBeenCalled();
     act(() => { vi.advanceTimersByTime(STALL_RELEASE_MS - 1); });
@@ -60,6 +64,7 @@ describe('JobDetailDialog', () => {
     expect(screen.getByTestId('dialog-x')).not.toHaveAttribute('aria-disabled');
     fireEvent.click(screen.getByText('idle'));
     expect(screen.queryByTestId('job-detail-stalled')).toBeNull();
+    expect(hasNavigationGuard()).toBe(false);
     esc();
     expect(onClose).toHaveBeenCalledTimes(1);
   });

@@ -5,6 +5,7 @@ import { Account, Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import MultisigEditPage from '../MultisigEditPage.jsx';
 import { JOB_CREATE_TIMEOUT_MS } from '../../utils/multisig/jobCreateTimeout.js';
+import { hasNavigationGuard } from '../../utils/navigationGuard.js';
 
 // Signieren in MultisigEditPage (ADR 0012, Teilschritt 3):
 // - Stelle 9: Die Erstsignatur beim Job-Anlegen mit dem gemerkten Key bleibt optional.
@@ -170,10 +171,13 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
     expect(jobBtn).toBeDisabled();
     expect(screen.getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') })).toBeDisabled();
     expect(screen.getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
+    // Buendel 5 Teil A: Navigationswaechter, solange der Job gebaut wird
+    expect(hasNavigationGuard()).toBe(true);
     await act(async () => { fireEvent.keyDown(window, { key: 'Escape' }); });
     expect(screen.getByTestId('multisig-edit-confirm')).toBeInTheDocument();
     await act(async () => { release(); });
     await screen.findByTestId('prepared-hash');
+    expect(hasNavigationGuard()).toBe(false);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 

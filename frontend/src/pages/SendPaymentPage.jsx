@@ -66,6 +66,7 @@ import BatchPaymentDialog from '../components/wallet/BatchPaymentDialog.jsx';
 import { requestHeaderBalanceRefresh } from '../utils/balanceRefresh.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransaction.js';
+import useOperationGuard from '../utils/useOperationGuard.js';
 
 // Immediate local submits (single-sig send, or a multisig job collected and
 // submitted right away) expect a near-term Horizon confirmation, unlike a
@@ -871,6 +872,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // Ende; sein Ergebnis erscheint auf der Seite.
   const reviewStalled = useStallRelease(reviewProcessing && !lockWaiting);
   const reviewLocked = reviewProcessing && !lockWaiting && !reviewStalled;
+  // Buendel 5 Teil A (Review N4): Senden, Signieren oder Job/XDR bauen laeuft: vor dem Verlassen nachfragen
+  useOperationGuard(reviewProcessing || isProcessing);
   const cancelReview = useCallback(() => {
     if (reviewFlowRef.current) reviewFlowRef.current.cancelled = true;
     sendAbortRef.current?.abort();

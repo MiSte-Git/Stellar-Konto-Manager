@@ -12,6 +12,7 @@ import { paymentFingerprint, routingFingerprint } from '../../../utils/batchPaym
 import { RESEND_WINDOW_MS } from '../../../utils/batchPayment/batchPaymentStore.js';
 import { AmbiguousSubmitResultError } from '../../../utils/stellar/submitTransactionSafely.js';
 import { resolveOrValidateAccount } from '../../../utils/stellar/stellarUtils.js';
+import { hasNavigationGuard } from '../../../utils/navigationGuard.js';
 
 const SENDER = Keypair.random();
 const SENDER2 = Keypair.random();
@@ -736,10 +737,13 @@ describe('BatchPaymentDialog: Rahmen (B2b)', () => {
     fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
     await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
     expect(screen.getByTestId('batch-payment-x')).toHaveAttribute('aria-disabled', 'true');
+    // Buendel 5 Teil A: Navigationswaechter waehrend des Sendens
+    expect(hasNavigationGuard()).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => { release(); });
     await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
+    expect(hasNavigationGuard()).toBe(false);
     expect(screen.getByTestId('batch-payment-x')).not.toHaveAttribute('aria-disabled');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);

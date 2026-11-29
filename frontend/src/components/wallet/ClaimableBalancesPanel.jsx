@@ -37,6 +37,7 @@ import {
 } from '../../utils/stellar/claimableBalances.js';
 import { txHashHex } from '../../utils/stellar/txHash.js';
 import { attachSignatures } from '../../utils/signers/signTransaction.js';
+import useOperationGuard from '../../utils/useOperationGuard.js';
 
 const TRUSTLINE_RESERVE_XLM = 0.5;
 
@@ -73,6 +74,8 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
   const [showNoTrust, setShowNoTrust] = React.useState(false);
   const [claimItem, setClaimItem] = React.useState(null);
   const [claiming, setClaiming] = React.useState(false);
+  // Buendel 5 Teil A: Einloesen oder Job bauen laeuft: vor dem Verlassen nachfragen
+  useOperationGuard(claiming);
   const [claimError, setClaimError] = React.useState('');
   const [info, setInfo] = React.useState('');
   const inFlightRef = React.useRef(false);

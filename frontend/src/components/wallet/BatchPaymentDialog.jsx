@@ -45,6 +45,7 @@ import {
 import { AmbiguousStatus } from '../AmbiguousSubmitStatus.jsx';
 import { AMBER_BOX_CLS, autoCheckDue, diagnosticsLines, formatClearTime, safeDiagText } from '../../utils/submitGuard/ambiguousDisplay.js';
 import { keypairFromSecret } from '../../utils/signers/keyMaterial.js';
+import useOperationGuard from '../../utils/useOperationGuard.js';
 
 const inputCls = 'border rounded-sm w-full px-2 py-1 text-base md:text-sm bg-white dark:bg-gray-900';
 const btnCls = 'px-3 py-1.5 rounded-sm border text-sm font-medium disabled:opacity-50';
@@ -202,6 +203,8 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
   useEffect(() => { saveBatchRows(network, rows); }, [network, rows]);
 
   const [phase, setPhase] = useState('edit'); // edit | checking | review | sending | done
+  // Buendel 5 Teil A: Zahlungen werden gesendet: vor dem Verlassen nachfragen (Pruefen sendet nichts)
+  useOperationGuard(phase === 'sending');
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
 

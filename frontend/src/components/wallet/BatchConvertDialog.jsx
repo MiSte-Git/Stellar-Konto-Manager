@@ -36,6 +36,7 @@ import {
 } from '../../utils/stellar/batchConvert.js';
 import { txHashHex } from '../../utils/stellar/txHash.js';
 import { attachSignatures } from '../../utils/signers/signTransaction.js';
+import useOperationGuard from '../../utils/useOperationGuard.js';
 
 const BASE_RESERVE_XLM = 0.5;
 const STROOPS_PER_XLM = 10000000;
@@ -89,6 +90,9 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
   // Laeuft Pruefen, Warten am Lock, Bauen oder Senden (runLocal, prepareJob): Schliessen gesperrt (Review DD-1, DD-2).
   // inFlightRef verhindert den zweiten Start, busy zeigt es der Oberflaeche.
   const [busy, setBusy] = React.useState(false);
+  // Buendel 5 Teil A: Lauf, Pruefen, Warten am Lock, Bauen oder Job: vor dem Verlassen nachfragen. Geht man trotzdem,
+  // sendet der Lauf nach der laufenden Transaktion nichts mehr (Teil B, unmountedRef unten).
+  useOperationGuard(phase === 'running' || busy);
   // Wird der Dialog trotzdem entfernt (Netzwechsel, Seitenwechsel): Warten am Lock abbrechen, danach nichts mehr starten.
   const unmountedRef = React.useRef(false);
   // Beim Mount zuruecksetzen: React StrictMode (Dev) raeumt Effekte einmal auf und startet sie neu. Ohne das
@@ -273,7 +277,9 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
       started = true;
       let includeTargetTrustline = needTargetTrustline;
       for (let i = 0; i < chunks.length; i += 1) {
-        if (stopRequestedRef.current) {
+        // Teil B (Review N17): Anhalten oder Dialog ausgehaengt (trotz Rueckfrage verlassen): die laufende
+        // Transaktion ist fertig, danach wird nichts mehr gesendet, der Rest gilt als nicht gesendet.
+        if (stopRequestedRef.current || unmountedRef.current) {
           for (let j = i; j < chunks.length; j += 1) out.push({ status: 'notSent', count: chunks[j].length, byUser: true });
           break;
         }
@@ -320,7 +326,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
           includeTargetTrustline = false;
         } catch (e) {
           console.error('[SKM] batch convert transaction failed', e);
-          if (e instanceof SendBlockedError && e.reason === 'lockCancelled' && stopRequestedRef.current) {
+          if (e instanceof SendBlockedError && e.reason === 'lockCancelled' && (stopRequestedRef.current || unmountedRef.current)) {
             for (let j = i; j < chunks.length; j += 1) out.push({ status: 'notSent', count: chunks[j].length, byUser: true });
             break;
           }
@@ -333,8 +339,8 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
           break;
         }
       }
-      // Erst nach mindestens einer erfolgreichen Transaktion merken
-      if (out.some((r) => r.status === 'ok')
+      // Erst nach mindestens einer erfolgreichen Transaktion merken; ausgehaengt nichts merken (AGENTS Regel 10)
+      if (!unmountedRef.current && out.some((r) => r.status === 'ok')
         && await rememberAfterSuccess(publicKey, collected, remember, network, lockEpoch) === 'insecure') {
         setError(t('secretKey:remember.insecureContextError'));
       }

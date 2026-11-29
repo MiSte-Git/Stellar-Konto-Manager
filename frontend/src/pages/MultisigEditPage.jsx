@@ -28,6 +28,7 @@ import { txHashHex } from '../utils/stellar/txHash.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransaction.js';
 import { formatErrorForUi } from '../utils/formatErrorForUi.js';
+import useOperationGuard from '../utils/useOperationGuard.js';
 
 // Same rationale as SendPaymentPage.jsx: a transaction that gets submitted
 // immediately after signing (test-mode direct submit) only needs to survive
@@ -84,6 +85,10 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
   const confirmCancelRef = useRef(null);
   // Job anlegen laeuft (Review DC-3): Knoepfe und Schliessen gesperrt, ein zweiter Klick legt keinen zweiten Job an.
   const [jobBusy, setJobBusy] = useState(false);
+  // Senden der Aenderungen (nicht das Laden des Kontos), fuer den Navigationswaechter
+  const [submitting, setSubmitting] = useState(false);
+  // Buendel 5 Teil A: Senden oder Job bauen laeuft: vor dem Verlassen nachfragen
+  useOperationGuard(submitting || jobBusy);
   const jobBusyRef = useRef(false);
   const cancelConfirmModal = () => { setShowConfirmModal(false); setPendingAction(null); };
   const [preparedTx, setPreparedTx] = useState(null);
@@ -358,6 +363,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
     const lockEpoch = getLockEpoch();
     setShowSecretModal(false);
     setLoading(true);
+    setSubmitting(true);
     setError('');
     setInfo('');
     try {
@@ -406,6 +412,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
       }
     } finally {
       setLoading(false);
+      setSubmitting(false);
     }
   }
 

@@ -6,6 +6,7 @@ import { AmbiguousSubmitResultError } from '../../../utils/stellar/submitTransac
 import i18n from '../../../i18n.js';
 import { JOB_CREATE_TIMEOUT_MS } from '../../../utils/multisig/jobCreateTimeout.js';
 import BatchConvertDialog from '../BatchConvertDialog.jsx';
+import { hasNavigationGuard } from '../../../utils/navigationGuard.js';
 import { resetServerNetworkCalls, serverNetworkCalls } from '../../../test/horizonMock.js';
 import { readAccountEntry, resetAccountSendGuardMemory, writeAccountEntry } from '../../../utils/submitGuard/accountSendGuard.js';
 import { withSendLock } from '../../../utils/submitGuard/sendLock.js';
@@ -84,7 +85,7 @@ function renderDialog(props = {}, { strict = false } = {}) {
   const items = props.items || [tokenItem(1, 'SPAMA'), tokenItem(2, 'SPAMB'), tokenItem(3, 'NOMKT')];
   hoisted.recordsMock.mockResolvedValue({ records: recordsFor(items) });
   const Wrapper = strict ? React.StrictMode : React.Fragment;
-  render(
+  const view = render(
     <Wrapper><I18nextProvider i18n={i18n}>
       <BatchConvertDialog
         publicKey={ME.publicKey}
@@ -101,7 +102,7 @@ function renderDialog(props = {}, { strict = false } = {}) {
       />
     </I18nextProvider></Wrapper>
   );
-  return { onDone, onClose };
+  return { onDone, onClose, unmount: view.unmount };
 }
 
 const row = (n) => screen.getAllByTestId('batch-row').find((li) => li.getAttribute('data-claimable-id') === id(n));
@@ -212,6 +213,32 @@ describe('BatchConvertDialog', () => {
     await screen.findByText(/Transaktion 1: \d+ Einträge umgewandelt/);
     expect(screen.getByText(/Transaktion 2 mit \d+ Einträgen nicht gesendet \(von dir angehalten\)/)).toBeInTheDocument();
     expect(hoisted.submitMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Buendel 5 Teil A und B (Review N17)
+  it('Navigationswaechter waehrend des Laufs; trotzdem verlassen: laufende Transaktion endet, danach nichts mehr gesendet, nichts gemerkt', async () => {
+    let release;
+    hoisted.submitMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve({ hash: 'first' }); }));
+    const view = renderDialog({ items: Array.from({ length: 30 }, (_, i) => tokenItem(i + 1, `T${i}`)) });
+    expect(hasNavigationGuard()).toBe(false);
+    await loadPreview();
+    await startAndSign();
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    expect(hasNavigationGuard()).toBe(true);
+    view.unmount();
+    expect(hasNavigationGuard()).toBe(false);
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.submitMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it('Gegenprobe: ohne Verlassen sendet derselbe Lauf beide Transaktionen; danach kein Waechter', async () => {
+    renderDialog({ items: Array.from({ length: 30 }, (_, i) => tokenItem(i + 1, `T${i}`)) });
+    await loadPreview();
+    await startAndSign();
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(2));
+    await screen.findByText(/Transaktion 2: \d+ Einträge umgewandelt/);
+    expect(hasNavigationGuard()).toBe(false);
   });
 
   it('AH-1: Anhalten, waehrend die naechste Transaktion geladen wird: sie wird nicht mehr gesendet', async () => {

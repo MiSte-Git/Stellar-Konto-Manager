@@ -46,6 +46,7 @@ import { txHashHex } from '../utils/stellar/txHash.js';
 import { needsMultipleSignatures } from '../utils/stellar/isMultisigAccount.js';
 import { attachSignatures } from '../utils/signers/signTransaction.js';
 import { collectEffectiveSigners } from '../utils/multisig/jobRevocation.js';
+import useOperationGuard from '../utils/useOperationGuard.js';
 // import { refreshSinceCursor } from '../utils/stellar/syncUtils';
 
 // Auswahl fuer Multisig: alle Signaturen lokal sammeln und senden oder nur einen Job anlegen.
@@ -309,6 +310,8 @@ function ListTrustlines({
   // kind 'delete': ausgewaehlte Trustlines loeschen; 'add': Trustline aus pendingAdd anlegen.
   // Job anlegen laeuft (wie Review DC-3 in Multisig verwalten): Knoepfe und Schliessen gesperrt, kein zweiter Job.
   const [prepareBusy, setPrepareBusy] = useState(false);
+  // Buendel 5 Teil A: Trustlines anlegen oder loeschen (isProcessing aus main.jsx) oder Job bauen laeuft
+  useOperationGuard(isProcessing || prepareBusy);
   const prepareBusyRef = useRef(false);
   const overviewCancelRef = useRef(null);
   const addChoiceCancelRef = useRef(null);

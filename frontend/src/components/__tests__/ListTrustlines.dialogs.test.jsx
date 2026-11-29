@@ -10,6 +10,7 @@ import { consumePendingTrustlineAsset, setMainMounted } from '../../utils/appNav
 import { prefillTrustlineAsset } from '../../test/pendingTrustlineHelper.js';
 import { JOB_CREATE_TIMEOUT_MS } from '../../utils/multisig/jobCreateTimeout.js';
 import { LOAD_IN_LOCK_TIMEOUT_MS } from '../../utils/submitGuard/loadTimeout.js';
+import { hasNavigationGuard } from '../../utils/navigationGuard.js';
 
 const PK = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';
 const ISSUER = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
@@ -87,10 +88,13 @@ describe('ListTrustlines: Dialoge auf DialogShell (B2b)', () => {
     expect(within(dialog).getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') })).toBeDisabled();
     expect(within(dialog).getByRole('button', { name: i18n.t('common:option.cancel') })).toHaveAttribute('aria-disabled', 'true');
     expect(within(dialog).getByTestId('dialog-x')).toHaveAttribute('aria-disabled', 'true');
+    // Buendel 5 Teil A: Navigationswaechter, solange der Job gebaut wird
+    expect(hasNavigationGuard()).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.getByTestId('trustline-add-choice')).toBeInTheDocument();
     await act(async () => { release(); });
     await waitFor(() => expect(screen.queryByTestId('trustline-add-choice')).toBeNull());
+    expect(hasNavigationGuard()).toBe(false);
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 

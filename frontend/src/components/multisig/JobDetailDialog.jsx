@@ -7,6 +7,7 @@ import React, { lazy, Suspense, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import DialogShell, { DialogCloseButton } from '../ui/DialogShell.jsx';
 import { useStallRelease } from '../ui/useStallRelease.js';
+import useOperationGuard from '../../utils/useOperationGuard.js';
 
 // Wie vorher in main.jsx nachgeladen (eigener Chunk).
 const MultisigJobDetail = lazy(() => import('../../pages/MultisigJobDetail.jsx'));
@@ -16,6 +17,9 @@ export default function JobDetailDialog({ jobId, accessToken, currentPublicKey, 
   const [busy, setBusy] = useState(false);
   const stalled = useStallRelease(busy);
   const locked = busy && !stalled;
+  // Buendel 5 Teil A (Review DE-5): Browser-Zurueck schliesst das Detail ueber die URL; waehrend Signieren,
+  // Zusammenfuehren, Widerruf oder Ablehnen laeuft, fragt der Navigationswaechter vorher nach.
+  useOperationGuard(busy);
   return (
     <DialogShell
       title={t('multisig:detail.title')}

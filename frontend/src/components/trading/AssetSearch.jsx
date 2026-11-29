@@ -82,6 +82,7 @@ import { LiquidityResultDialog, LiquiditySigningOptions } from '../liquidity/job
 import { resolveFeePerOp } from '../../utils/stellar/fees.js';
 import DomainListing from './DomainListing.jsx';
 import { attachSignatures } from '../../utils/signers/signTransaction.js';
+import useOperationGuard from '../../utils/useOperationGuard.js';
 
 // Gueltigkeit einer direkt gesendeten Trading-Transaktion (Standard der Builder in
 // tradingTransactions.js), kleiner als MAX_SEND_VALIDITY_SECONDS des Sendeschutzes.
@@ -233,6 +234,9 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
   // (B2c, Review DE-2). Haengt das laenger als STALL_RELEASE_MS (z. B. Warten am Sende-Lock eines anderen Tabs), darf
   // man schliessen, der Vorgang laeuft weiter (Review DE-1).
   const assetViewBusy = isSubmittingTrustline || isSubmittingSwap || isSubmittingOffer || !!multisig.processing || !!multisig.starting;
+  // Buendel 5 Teil A: Trustline, Tausch, Order, Job oder XDR laeuft: vor dem Verlassen nachfragen. Das Ergebnis
+  // (auch das Job-Ergebnis) bleibt so sichtbar, bis man es schliesst.
+  useOperationGuard(assetViewBusy);
   const assetViewStalled = useStallRelease(assetViewBusy);
   const modalOperationType = (pendingAction?.type === 'swap' || pendingAction?.type === 'trustlineSwap')
     ? 'pathPaymentStrictSend'
