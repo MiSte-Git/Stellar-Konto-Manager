@@ -760,6 +760,8 @@ describe('BatchPaymentDialog: Rahmen beim Pruefen und bei der Key-Abfrage (DD-7)
     fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
     await waitFor(() => expect(releaseLoad).toBeTypeOf('function'));
     expect(screen.getByTestId('batch-payment-x')).toHaveAttribute('aria-disabled', 'true');
+    // Review AB-9: Pruefen sendet nichts, deshalb kein Navigationswaechter
+    expect(hasNavigationGuard()).toBe(false);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     await act(async () => { releaseLoad(); });

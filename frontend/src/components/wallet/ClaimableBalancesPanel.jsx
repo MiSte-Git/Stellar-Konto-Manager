@@ -83,7 +83,12 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
   const [lockWaiting, setLockWaiting] = React.useState(false);
   const lockAbortRef = React.useRef(null);
   const cancelWaiting = () => { lockAbortRef.current?.abort(); };
-  React.useEffect(() => () => { lockAbortRef.current?.abort(); }, []);
+  // Steht das Panel noch? Ausgehaengt wird kein Job mehr angelegt und nichts gemerkt (AGENTS.md Regel 10, Review AB-5/AB-6).
+  const mountedRef = React.useRef(true);
+  React.useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; lockAbortRef.current?.abort(); };
+  }, []);
   const [preparedJob, setPreparedJob] = React.useState(null);
   const [showBatch, setShowBatch] = React.useState(false);
   const { multisigTimeoutSeconds } = useSettings();
@@ -213,6 +218,8 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
           return { tx: buildClaimTx({ account: adjustedAccount(fresh, adjustAccount), item: cur, fee, networkPassphrase, timeoutSeconds }), current: cur };
         },
       });
+      // Zwischen Bau und hier: ausgehaengt oder abgebrochen, dann kein Job (Review AB-6).
+      if (controller.signal.aborted || !mountedRef.current) return;
       assertFlowNetwork(network);
       const job = await createMultisigJobFromXdr({
         network: getNetworkConfig(network).backendId,
@@ -330,8 +337,8 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
       sendGuard.bump();
       setClaimItem(null);
       setInfo(t('wallet:claimable.success', { amount: amt(item.amount), code: item.asset.code, hash }));
-      // Erst nach erfolgreicher Signatur und Einreichung merken
-      if (await rememberAfterSuccess(publicKey, collected, remember, network, lockEpoch) === 'insecure') {
+      // Erst nach erfolgreicher Signatur und Einreichung merken, und nur, solange das Panel steht (Review AB-5)
+      if (mountedRef.current && await rememberAfterSuccess(publicKey, collected, remember, network, lockEpoch) === 'insecure') {
         setClaimError(t('secretKey:remember.insecureContextError'));
       }
       onClaimed?.();

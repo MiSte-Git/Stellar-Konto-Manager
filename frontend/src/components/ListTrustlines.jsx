@@ -200,6 +200,20 @@ function ListTrustlines({
     return () => { mountedRef.current = false; };
   }, []);
   const flowStillCurrent = (flowKey) => mountedRef.current && viewKeyRef.current === flowKey;
+  // isProcessing liegt in main.jsx. Nur diese Instanz setzt es, und nur solange sie steht; haengt sie mitten im
+  // Lauf aus, gibt sie es frei. Sonst erbt die neue Ansicht (anderes Konto) Waechter und Sperre (Review AB-8).
+  const ownProcessingRef = useRef(false);
+  const setProcessing = (value) => {
+    if (!mountedRef.current) return;
+    ownProcessingRef.current = !!value;
+    setIsProcessing(value);
+  };
+  useEffect(() => () => {
+    if (ownProcessingRef.current) {
+      ownProcessingRef.current = false;
+      setIsProcessing(false);
+    }
+  }, [setIsProcessing]);
 
   const reloadTrustlinesForCurrentAccount = async () => {
     const flowKey = `${viewNetwork}:${publicKey}`;
@@ -506,17 +520,17 @@ function ListTrustlines({
       // Wenn nichts löschbar ist, Dialog schließen
       if (deletableTrustlines.length === 0) {
         setModalError(t('trustline:deleted.notFound'));
-        setIsProcessing(false);
+        setProcessing(false);
         return;
       }
 
       // UI vorbereiten
-      setIsProcessing(true);
+      setProcessing(true);
       setModalError('');
 
       if (deletableTrustlines.length === 0) {
         setModalError(t('trustline:deleted.notFound'));
-        setIsProcessing(false);
+        setProcessing(false);
         return;
       }
 
@@ -534,7 +548,7 @@ function ListTrustlines({
 
       if (stillValid.length === 0) {
         setModalError(t('trustline:deleted.notFound'));
-        setIsProcessing(false);
+        setProcessing(false);
         return;
       }
 
@@ -552,7 +566,10 @@ function ListTrustlines({
         network: viewNetwork,
         server: getHorizonServerForNetwork(viewNetwork),
         onSkippedBound: (list) => skippedBound.push(...list),
+        isCancelled: () => !mountedRef.current,
       });
+      // Ausgehaengt: nichts merken und nichts mehr anzeigen (AGENTS.md Regel 10, Review AB-3/AB-5).
+      if (!mountedRef.current) return;
       // Gesendet: Keys merken, wenn der Haken gesetzt war (scheitert das Merken, bleibt das Loeschen gueltig).
       if (await rememberAfterSuccess(publicKey, collected, remember, viewNetwork, lockEpoch) === 'insecure') {
         setInfoMessage(t('secretKey:remember.insecureContextError'));
@@ -570,7 +587,7 @@ function ListTrustlines({
       setResults([]);
 
       // UI zurücksetzen
-      setIsProcessing(false);      
+      setProcessing(false);      
       onFilterChange({ ...filters }); // Optional: filter neu anwenden
       setSelectedTrustlines((prev) =>
         prev.filter(tl => !deleted.some(d =>
@@ -580,6 +597,8 @@ function ListTrustlines({
       setShowSecretModal(false);
       setPendingAction(null);
     } catch (err) {
+      // Ausgehaengt abgebrochen (Review AB-3): niemand sieht eine Meldung, nichts weiter tun.
+      if (!mountedRef.current) return;
       const rawMsg = String(err?.message || '');
       const translatedOriginal = t(rawMsg, rawMsg);
       const { formatted, detail } = formatErrorForUi(t, err, { returnParts: true });
@@ -655,7 +674,7 @@ function ListTrustlines({
       setStatusMessages([formatted]);
       setResults([]);
     } finally {
-      setIsProcessing(false);
+      setProcessing(false);
       delStartedAtRef.current = 0;
       setDelElapsedMs(0);
     }
@@ -664,7 +683,7 @@ function ListTrustlines({
   const handleCreateTrustline = async (collectedSigners, remember = false) => {
     const lockEpoch = getLockEpoch();
     try {
-      setIsProcessing(true);
+      setProcessing(true);
       setModalError('');
       if (!pendingAdd) {
         if (import.meta.env.MODE !== 'production') {
@@ -680,6 +699,8 @@ function ListTrustlines({
       }
       const asset = new Asset(codeStr, issuerStr);
       await submitChangeTrustTx({ asset, limit: String(limitStr), collectedSigners });
+      // Ausgehaengt: nichts merken (AGENTS.md Regel 10, Review AB-5).
+      if (!mountedRef.current) return;
       if (await rememberAfterSuccess(publicKey, collectedSigners, remember, viewNetwork, lockEpoch) === 'insecure') {
         setInfoMessage(t('secretKey:remember.insecureContextError'));
       }
@@ -700,7 +721,7 @@ function ListTrustlines({
         console.error('[AddTrustline exception]', err);
       }
     } finally {
-      setIsProcessing(false);
+      setProcessing(false);
     }
   };
 

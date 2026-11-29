@@ -433,6 +433,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     secretFlowRef.current = null;
   }, []);
   const [isProcessing, setIsProcessing] = useState(false); // Zeigt einen globalen Processing-Indikator während des Payment-Flows an.
+  // Review AB-1: Job ohne Key oder XDR-Export aus der Auswahl laeuft
+  const [unsignedBusy, setUnsignedBusy] = useState(false);
+  const unsignedFlowRef = useRef(null);
   const [error, setError] = useState('');
   const [preflight, setPreflight] = useState({
     loading: false,
@@ -531,7 +534,14 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
   }, []);
-  useEffect(() => () => { sendAbortRef.current?.abort(); cancelSecretFlow(); }, [cancelSecretFlow]);
+  // Aushaengen bricht alle Ablaeufe ab: nichts mehr bauen, anlegen, senden oder merken (AGENTS Regel 10, Review AB-5)
+  useEffect(() => () => {
+    sendAbortRef.current?.abort();
+    cancelSecretFlow();
+    if (reviewFlowRef.current) reviewFlowRef.current.cancelled = true;
+    const unsignedFlow = unsignedFlowRef.current;
+    if (unsignedFlow) { unsignedFlow.cancelled = true; unsignedFlow.controller.abort(); }
+  }, [cancelSecretFlow]);
   const renderSentBefore = (spacing) => {
     if (!sentBefore) return null;
     // Unklar und gesperrt: Der Kasten oben zeigt Status und Ausweg.
@@ -873,7 +883,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const reviewStalled = useStallRelease(reviewProcessing && !lockWaiting);
   const reviewLocked = reviewProcessing && !lockWaiting && !reviewStalled;
   // Buendel 5 Teil A (Review N4): Senden, Signieren oder Job/XDR bauen laeuft: vor dem Verlassen nachfragen
-  useOperationGuard(reviewProcessing || isProcessing);
+  useOperationGuard(reviewProcessing || isProcessing || unsignedBusy);
   const cancelReview = useCallback(() => {
     if (reviewFlowRef.current) reviewFlowRef.current.cancelled = true;
     sendAbortRef.current?.abort();
@@ -1354,7 +1364,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // none of them can drift out of sync again; the trustline block hard-stops (no "export
   // anyway" - the tx cannot succeed either way), while a memo mismatch reuses the existing
   // confirmation dialog and resumes via "Send anyway" into export instead of submitPayment.
-  const handleExportXdr = useCallback(async () => {
+  // flow: Ablauf aus handleConfirmProceed (Review AB-1); abgebrochen (Seite ausgehaengt) heisst kein XDR mehr.
+  const handleExportXdr = useCallback(async ({ flow = null } = {}) => {
+    const isCancelled = () => !!flow?.cancelled;
     try {
       if (preflight.loading || preflight.err) {
         setError(preflight.err || t('errors:unknown', 'Unbekannter Fehler'));
@@ -1363,7 +1375,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
 
       const proceed = async () => {
         try {
-          const { tx, meta } = await buildUnsignedGuarded({ signTx: false, requireSigners: false });
+          const { tx, meta } = await buildUnsignedGuarded({ signTx: false, requireSigners: false }, { signal: flow?.controller.signal });
+          if (isCancelled()) return;
           const hashHex = txHashHex(tx);
           const xdr = tx.toXDR();
           setResultDialog({
@@ -1639,18 +1652,29 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     }
   }, [accountInfo, buildUnsignedGuarded, runPreSubmitChecks, closeConfirmDialogs, handlePaymentError, isCurrentEpoch, masterWeight, netLabel, openSecretModal, preflight, publicKey, rememberPendingKeys, requiredThreshold, showErrorMessage, t, sendAmountFmt]);
 
+  // Review AB-1: Job ohne Key und XDR-Export aus der Auswahl laufen als eigener Ablauf: ein Start zur Zeit (kein
+  // zweiter Job per Doppelklick), Navigationswaechter (unsignedBusy) und Abbruch beim Aushaengen (unsignedFlowRef).
   const handleConfirmProceed = useCallback(async () => {
     if (confirmChoice === 'local') {
       closeConfirmDialogs();
       openSecretModal(true, 'local');
       return;
     }
-    if (confirmChoice === 'xdr') {
-      await handleExportXdr();
-      return;
+    if (unsignedFlowRef.current) return;
+    const flow = { cancelled: false, controller: new AbortController() };
+    unsignedFlowRef.current = flow;
+    setUnsignedBusy(true);
+    try {
+      if (confirmChoice === 'xdr') {
+        await handleExportXdr({ flow });
+        return;
+      }
+      pendingRememberRef.current = null;
+      await handlePrepareMultisig([], { allowUnsigned: true, flow });
+    } finally {
+      if (unsignedFlowRef.current === flow) unsignedFlowRef.current = null;
+      setUnsignedBusy(false);
     }
-    pendingRememberRef.current = null;
-    await handlePrepareMultisig([], { allowUnsigned: true });
   }, [closeConfirmDialogs, confirmChoice, handleExportXdr, handlePrepareMultisig, openSecretModal]);
 
   // Multisig-Ablauf (Auswahl Job/lokal/XDR) nur, wenn kein einzelner Signer die Payment-Schwelle
@@ -2682,7 +2706,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         onChoiceChange={setConfirmChoice}
         onProceed={handleConfirmProceed}
         onCancel={closeConfirmDialogs}
-        proceedDisabled={preflight.loading || !!preflight.err}
+        proceedDisabled={preflight.loading || !!preflight.err || unsignedBusy}
       >
         <div className="text-sm space-y-1 mb-4">
           <div className="flex items-start justify-between gap-2">

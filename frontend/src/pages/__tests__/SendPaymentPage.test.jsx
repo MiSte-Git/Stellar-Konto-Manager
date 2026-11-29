@@ -2087,3 +2087,108 @@ describe('Ziel nicht ladbar: nicht als "nicht aktiviert" werten (Reste Sendeschu
     expect(screen.queryByText(unreachable(), { exact: false })).toBeNull();
   });
 });
+
+describe('Review AB-1: Job und XDR-Export ohne Secret sind geschuetzt', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function openChoice() {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+      if (pk === SENDER.publicKey) makeTwoOfTwo(acct);
+      return acct;
+    });
+    const view = renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('XDR exportieren (nicht senden)');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
+    return view;
+  }
+
+  function hangingJobFetch() {
+    let resolve;
+    const fetchMock = vi.fn((url) => {
+      if (String(url).includes('multisig/jobs')) {
+        return new Promise((r) => { resolve = r; });
+      }
+      return Promise.resolve({ ok: true, json: async () => ({}) });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return {
+      fetchMock,
+      jobCalls: () => fetchMock.mock.calls.filter((c) => String(c[0]).includes('multisig/jobs')),
+      finish: () => resolve({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }),
+    };
+  }
+
+  it('Schutz waehrend des Job-POST, danach frei; Doppelklick legt nur einen Job an', async () => {
+    const job = hangingJobFetch();
+    await openChoice();
+    const weiter = screen.getByRole('button', { name: 'Weiter' });
+    fireEvent.click(weiter);
+    fireEvent.click(weiter);
+    await waitFor(() => expect(job.jobCalls()).toHaveLength(1));
+    expect(hasNavigationGuard()).toBe(true);
+    expect(screen.getByRole('button', { name: 'Weiter' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    await act(async () => { job.finish(); });
+    await screen.findByText('Multisig-Job wurde erstellt. Die Transaktion wurde noch nicht gesendet.');
+    expect(job.jobCalls()).toHaveLength(1);
+    await waitFor(() => expect(hasNavigationGuard()).toBe(false));
+  });
+
+  it('Seite verlassen waehrend des Baus: kein Job-POST mehr', async () => {
+    const job = hangingJobFetch();
+    let releaseBuild;
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+      if (pk === SENDER.publicKey) makeTwoOfTwo(acct);
+      return acct;
+    });
+    const view = await openChoice();
+    // Der Bau laedt das Quellkonto neu; diesen Aufruf anhalten.
+    const held = [];
+    let released = false;
+    releaseBuild = () => { released = true; held.splice(0).forEach((fn) => fn()); };
+    hoisted.loadAccountMock.mockImplementation((pk) => new Promise((r) => {
+      const done = () => {
+        const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+        if (pk === SENDER.publicKey) makeTwoOfTwo(acct);
+        r(acct);
+      };
+      if (released) done(); else held.push(done);
+    }));
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(hasNavigationGuard()).toBe(true));
+    view.unmount();
+    expect(hasNavigationGuard()).toBe(false);
+    await act(async () => { releaseBuild?.(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(job.jobCalls()).toHaveLength(0);
+  });
+
+  it('XDR-Export: Schutz waehrend des Baus, danach frei', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+    await openChoice();
+    let releaseBuild;
+    const held = [];
+    let released = false;
+    releaseBuild = () => { released = true; held.splice(0).forEach((fn) => fn()); };
+    hoisted.loadAccountMock.mockImplementation((pk) => new Promise((r) => {
+      const done = () => {
+        const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+        if (pk === SENDER.publicKey) makeTwoOfTwo(acct);
+        r(acct);
+      };
+      if (released) done(); else held.push(done);
+    }));
+    fireEvent.click(screen.getByRole('radio', { name: /XDR exportieren/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(hasNavigationGuard()).toBe(true));
+    await act(async () => { releaseBuild?.(); });
+    await waitFor(() => expect(hasNavigationGuard()).toBe(false));
+  });
+});

@@ -25,6 +25,8 @@ describe('main.jsx: Verdrahtung des Hinweises', () => {
     const { readFileSync } = await import('node:fs');
     const src = readFileSync(`${globalThis.process.cwd()}/src/main.jsx`, 'utf8');
     expect(src).toContain("notFound && !notFoundOnlyInGate && !devTestnet && isTestnetOnlyRecent(recentWallets, sourcePublicKey)");
-    expect(src).toContain("<TestnetOnlyHint onSwitch={() => { setDevTestnet(true); setGlobalNetwork('TESTNET'); }} />");
+    // Seit Review AB-2 laeuft der Wechsel ueber den Navigationswaechter (switchHeaderNetwork).
+    expect(src).toContain("<TestnetOnlyHint onSwitch={() => switchHeaderNetwork('TESTNET')} />");
+    expect(src).toMatch(/function switchHeaderNetwork\(nextId\) \{\s*requestNavigation\(\(\) => \{\s*setDevTestnet\(nextId === 'TESTNET'\);\s*setGlobalNetwork\(nextId\);/);
   });
 });

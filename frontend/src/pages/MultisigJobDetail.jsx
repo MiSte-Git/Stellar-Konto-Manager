@@ -58,6 +58,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const numLocale = numberLocale(i18n);
   const [job, setJob] = useState(null);
   const [loading, setLoading] = useState(false);
+  // Steht die Ansicht noch? Ausgehaengt wird nach dem Senden nichts gemerkt (AGENTS.md Regel 10, Review AB-5).
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   // Schreibender Vorgang laeuft (Signieren, Zusammenfuehren, Widerruf, Entsperren, Ablehnen): der umgebende Dialog
   // sperrt sein Schliessen (B2c, AGENTS.md Regel 10). Laden der Anzeige zaehlt nicht.
   const [signing, setSigning] = useState(false);
@@ -641,6 +647,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setShowRevokeSecretModal(false);
       setRevokePrep(null);
       // Widerruf gesendet: Keys merken, wenn der Haken gesetzt war (nur im Netz des Jobs).
+      if (!mountedRef.current) return;
       const rememberResult = await rememberAfterSuccess(revokePrep.sourceAccountId, collected, remember, revokePrep.network, lockEpoch);
       await fetchJob();
       setInfo(t('multisig:detail.revoke.success', { hash }));
@@ -752,7 +759,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       // nichts) und nur, wenn er Signer des Jobs mit Gewicht ist (Review M-13). Erfolg heisst hier: Signatur
       // angenommen, auch wenn das danach ausgeloeste Senden scheitert oder unklar ist.
       const isJobSigner = (job.signers || []).some((sg) => sg.publicKey === kp.publicKey() && Number(sg.weight || 0) > 0);
-      if (isJobSigner && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], remember, jobNetwork, lockEpoch) === 'insecure') {
+      if (isJobSigner && mountedRef.current && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], remember, jobNetwork, lockEpoch) === 'insecure') {
         setError(t('secretKey:remember.insecureContextError'));
       }
     } catch (e) {
@@ -875,7 +882,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       if (!stored) forgetUnlockedKey();
       // Nur ein hier eingetippter Key wird gemerkt (gemerkte und beim Oeffnen eingegebene sind schon behandelt).
       const typed = !stored && !!declineInput.trim();
-      if (typed && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], declineRemember, jobNetwork, lockEpoch) === 'insecure') {
+      if (typed && mountedRef.current && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], declineRemember, jobNetwork, lockEpoch) === 'insecure') {
         setDeclineError(t('secretKey:remember.insecureContextError'));
       }
       setShowDecline(false);

@@ -1,6 +1,6 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 24.11.2026 (zuletzt LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
+Stand: 29.11.2026 (zuletzt Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
 
 Ein Review, das nur den Code liest, sieht nicht, was gewollt ist. Dieses Dokument beschreibt Schutzziele,
 Vertrauensgrenzen und die Entscheidungen, die **bewusst** so getroffen wurden. Ein Befund, der einer dieser
@@ -305,9 +305,17 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Sendewege, solange Senden, Signieren oder das Bauen eines Jobs läuft (Zahlung senden, Sammelzahlung, Token suchen
   und handeln, Claimable Balances, Sammel-Tausch, Multisig verwalten, Job-Detail, Meine Trustlines, Einzahlen und
   Abheben im Liquidity Pool; gemeinsamer Hook `utils/useOperationGuard.js`, Bündel 5 Teil A), halten den Nutzer vor
-  dem Verlassen an. Der Text sagt, dass bereits Gesendetes trotzdem ausgeführt wird. Verlässt jemand den Sammel-Tausch
-  trotz Rückfrage, endet die laufende Transaktion, danach sendet der Lauf nichts mehr, der Rest gilt als nicht
-  gesendet, und es wird nichts gemerkt (Teil B, Review N17). Menüwechsel,
+  dem Verlassen an. In „Zahlung senden“ gilt das auch für Job und XDR-Export ohne Key; „Weiter“ ist dabei gesperrt,
+  ein Doppelklick legt nur einen Job an (Review AB-1). Der Text sagt, dass schon an das Netz oder als Multisig-Job
+  Gesendetes bestehen bleibt, wo ein angelegter Job zu finden ist und dass nichts Weiteres gesendet wird; er verspricht
+  keinen Erfolg (Review AB-7). Verlässt jemand die Seite trotz Rückfrage, endet nur die laufende Anfrage. Danach
+  sendet kein Weg mehr etwas, legt keinen Job an und merkt keinen Key (AGENTS.md Regel 10): Der Sammel-Tausch gilt
+  für den Rest als nicht gesendet (Teil B, Review N17), „Trustlines löschen“ sendet keinen weiteren Block
+  (`deleteTrustlinesInChunks` mit `isCancelled`, Review AB-3), „Multisig verwalten“ sendet und legt keinen Job an, wenn
+  die Seite nach dem Bauen schon weg ist (Review AB-4), und Zahlung senden, Claimable Balances, Token suchen, Meine
+  Trustlines und Job-Detail merken ausgehängt nichts (Review AB-5, AB-6). Konto- und Netzwechsel im Kopf fragen
+  ebenfalls vorher und wechseln erst nach „Trotzdem verlassen“; bei „Bleiben“ springen Eingabe bzw. Netzauswahl zurück
+  (Review AB-2). Menüwechsel,
   eigene Routen, Browser-Zurück/Vor und Links innerhalb der App werden angehalten und erst nach „Trotzdem verlassen“
   ausgeführt; Reload, Tab schließen und Verlassen der App laufen über die `beforeunload`-Warnung des Browsers.
   Fail-closed: Ohne angemeldeten Dialog, bei offener Rückfrage, bei einem Fehler im Dialog und wenn sich der letzte

@@ -558,6 +558,7 @@ export async function deleteTrustlinesInChunks({
   network, // Netz des Ablaufs; ohne Angabe einmal zu Beginn das gespeicherte
   server: serverOverride, // optional: Server desselben Netzes (Aufrufer, Tests)
   onSkippedBound, // optional: (trustlines) => void, ausgelassen, weil an einen Pool gebunden (LP Stufe 3)
+  isCancelled, // optional: () => boolean, z. B. Ansicht ausgehaengt; dann wird kein weiterer Block gesendet (Review AB-3)
 }) {
   const signerList = Array.isArray(signerKeypairs) ? signerKeypairs : [signerKeypairs];
   const primary = signerList[0];
@@ -588,8 +589,15 @@ export async function deleteTrustlinesInChunks({
   // scheitert der ganze Block an op_cannot_delete. Vor jedem Block neu geladen (eine Pool-Trustline
   // kann inzwischen entstanden sein); laesst sich das nicht laden, wirft es (fail-closed, nichts gesendet).
   let bound = await loadBound();
+  // Abbruch durch den Aufrufer: nichts Weiteres senden, schon Gesendetes bleibt in err.deleted.
+  const throwIfCancelled = () => {
+    if (typeof isCancelled === 'function' && isCancelled()) {
+      throw Object.assign(new Error('trustline:deleted.stopped'), { code: 'flow_cancelled' });
+    }
+  };
   for (let idx = 0; idx < chunks.length; idx++) {
     const chunk = chunks[idx];
+    throwIfCancelled();
 
     // nur jede n-te Runde live neu laden
     if (idx === 0 || (validateLiveEvery > 0 && idx % validateLiveEvery === 0)) {
@@ -644,6 +652,7 @@ export async function deleteTrustlinesInChunks({
         { code: NETWORK_CHANGED_CODE },
       );
     }
+    throwIfCancelled();
     attachSignatures(tx, signerList.map((kp) => toCollectedSigner(kp)));
 
     const res = await server.submitTransaction(tx);

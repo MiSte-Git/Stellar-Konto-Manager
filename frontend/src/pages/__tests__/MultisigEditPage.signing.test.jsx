@@ -14,7 +14,7 @@ const master = Keypair.random();
 const PK = master.publicKey();
 const OTHER = Keypair.random().publicKey();
 
-const hoisted = vi.hoisted(() => ({ failSigning: false, sessionSecret: '', submits: [], thresholds: null, rememberMock: vi.fn() }));
+const hoisted = vi.hoisted(() => ({ failSigning: false, sessionSecret: '', submits: [], thresholds: null, rememberMock: vi.fn(), submitGate: null, secretGate: null }));
 vi.mock('../../utils/signers/signTransaction.js', async (importOriginal) => {
   const orig = await importOriginal();
   return {
@@ -38,7 +38,7 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await 
       acct.thresholds = hoisted.thresholds || { low_threshold: 1, med_threshold: 1, high_threshold: 1 };
       return acct;
     },
-    submitTransaction: async (tx) => { hoisted.submits.push(tx); if (hoisted.submitError) throw hoisted.submitError; return { hash: 'h' }; },
+    submitTransaction: async (tx) => { if (hoisted.submitGate) await hoisted.submitGate; hoisted.submits.push(tx); if (hoisted.submitError) throw hoisted.submitError; return { hash: 'h' }; },
   }),
 }));
 vi.mock('../../utils/stellar/fees.js', async (importOriginal) => ({
@@ -47,7 +47,7 @@ vi.mock('../../utils/stellar/fees.js', async (importOriginal) => ({
 }));
 vi.mock('../../utils/sessionSecrets.js', async (importOriginal) => ({
   ...(await importOriginal()),
-  getSessionSecret: async () => hoisted.sessionSecret,
+  getSessionSecret: async () => (hoisted.secretGate ? hoisted.secretGate : hoisted.sessionSecret),
   rememberAfterSuccess: hoisted.rememberMock,
 }));
 vi.mock('../../components/MultisigPrepareDialog.jsx', () => ({
@@ -93,6 +93,8 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
     hoisted.submits.length = 0;
     hoisted.thresholds = null;
     hoisted.rememberMock.mockReset().mockResolvedValue(true);
+    hoisted.submitGate = null;
+    hoisted.secretGate = null;
     globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1' }) }));
   });
 
@@ -263,5 +265,72 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
     expect(await screen.findByText(first, { exact: false })).toBeInTheDocument();
     expect(screen.queryByText(/submitTransaction\.failed/)).toBeNull();
     expect(hoisted.submits).toHaveLength(0);
+  });
+});
+
+// Review AB-4/AB-9: direktes Speichern unter dem Waechter, ausgehaengt nichts merken und kein Job
+describe('MultisigEditPage: Speichern und Job bei ausgehaengter Seite', () => {
+  beforeAll(async () => { await i18n.changeLanguage('de'); });
+  beforeEach(() => {
+    window.localStorage.clear();
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    hoisted.failSigning = false;
+    hoisted.sessionSecret = '';
+    hoisted.submits.length = 0;
+    hoisted.thresholds = null;
+    hoisted.submitGate = null;
+    hoisted.secretGate = null;
+    hoisted.rememberMock.mockReset().mockResolvedValue(true);
+    globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1' }) }));
+  });
+
+  async function confirmDirectSave() {
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') })); });
+    const input = document.querySelector('input[type="password"]');
+    await act(async () => { fireEvent.change(input, { target: { value: master.secret() } }); });
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('publicKey:submit.button') })); });
+  }
+
+  it('Waechter waehrend des direkten Speicherns, danach frei', async () => {
+    let release;
+    hoisted.submitGate = new Promise((r) => { release = r; });
+    await renderAndChangeLow();
+    await confirmDirectSave();
+    expect(hasNavigationGuard()).toBe(true);
+    await act(async () => { release(); });
+    await screen.findByText(i18n.t('common:multisigEdit.saved', { hash: 'h' }));
+    expect(hasNavigationGuard()).toBe(false);
+  });
+
+  it('ausgehaengt waehrend des Sendens: nichts gemerkt', async () => {
+    let release;
+    hoisted.submitGate = new Promise((r) => { release = r; });
+    const view = await renderAndChangeLow();
+    await confirmDirectSave();
+    view.unmount();
+    expect(hasNavigationGuard()).toBe(false);
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.submits).toHaveLength(1);
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it('ausgehaengt waehrend des Ladens des gemerkten Keys: kein Job angelegt', async () => {
+    let release;
+    hoisted.secretGate = new Promise((r) => { release = r; });
+    const view = await renderAndChangeLow();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:actions.createMultisigJob') })); });
+    view.unmount();
+    await act(async () => { release(master.secret()); await new Promise((r) => setTimeout(r, 20)); });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it('Gegenprobe: bleibt die Seite stehen, wird der Job mit dem gemerkten Key angelegt', async () => {
+    let release;
+    hoisted.secretGate = new Promise((r) => { release = r; });
+    await renderAndChangeLow();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:actions.createMultisigJob') })); });
+    await act(async () => { release(master.secret()); });
+    await screen.findByTestId('prepared-hash');
+    expect(globalThis.fetch).toHaveBeenCalledTimes(1);
   });
 });

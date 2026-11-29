@@ -1377,7 +1377,7 @@
     "defaultMessage": "Auf dieser Seite läuft ein Vorgang oder es stehen Daten, die beim Verlassen nicht mehr angezeigt werden.",
     "notDoneTitle": "Seite nicht verlassen",
     "notDone": "Der Wechsel konnte nicht ausgeführt werden. Du bist noch auf derselben Seite. Versuche es bei Bedarf noch einmal.",
-    "operationRunning": "Ein Vorgang läuft noch. Wenn du die Seite jetzt verlässt, siehst du das Ergebnis nicht. Bereits Gesendetes wird trotzdem ausgeführt."
+    "operationRunning": "Ein Vorgang läuft noch. Wenn du die Seite jetzt verlässt, siehst du sein Ergebnis nicht. Was schon an das Netz oder als Multisig-Job gesendet wurde, bleibt bestehen. Einen angelegten Job findest du unter Offene Multisig-Transaktionen. Weiteres wird nicht mehr gesendet."
   },
   "homeDomainFilter": {
     "pending": "Home-Domains der Issuer werden geladen ({{done}} von {{total}}) …",

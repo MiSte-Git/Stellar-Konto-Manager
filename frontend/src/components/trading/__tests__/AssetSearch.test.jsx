@@ -6,6 +6,7 @@ import i18n from '../../../i18n.js';
 import AssetSearch from '../AssetSearch.jsx';
 import { resetServerNetworkCalls, serverNetworkCalls } from '../../../test/horizonMock.js';
 import { hasSessionSecrets, setSessionSecrets, SESSION_LOCKED_EVENT } from '../../../utils/sessionSecrets.js';
+import { hasNavigationGuard } from '../../../utils/navigationGuard.js';
 
 // Same well-known testnet-style keypairs used in tradingTransactions.test.js, so a
 // human scanning both files recognizes the same fixture accounts.
@@ -723,6 +724,18 @@ describe('AssetSearch - Multisig-Ablauf', () => {
     fireEvent.click(screen.getByRole('button', { name: i18n.t('trading:assetSearch.trustlineConfirm.continue') }));
   }
 
+  it('Review AB-9: Waechter, solange der Job angelegt wird; danach frei', async () => {
+    let finish;
+    hoisted.createJob.mockReset().mockImplementation(() => new Promise((r) => { finish = r; }));
+    await openTrustlineConfirm();
+    await screen.findByText(OPTIONS_TITLE);
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(hoisted.createJob).toHaveBeenCalledTimes(1));
+    expect(hasNavigationGuard()).toBe(true);
+    await act(async () => { finish({ id: 'job-7', hash: 'jobhash7', xdr: 'AAAA', requiredWeight: 2, collectedSigners: [] }); });
+    await waitFor(() => expect(hasNavigationGuard()).toBe(false));
+  });
+
   it('2-von-2: Trustline zeigt die Auswahl; Job-Weg legt einen Job ohne lokale Signatur an', async () => {
     await openTrustlineConfirm();
     expect(await screen.findByText(OPTIONS_TITLE)).toBeInTheDocument();
@@ -973,6 +986,21 @@ describe('AssetSearch - gemerkter Session-Key', () => {
     await placeOffer(limitSectionOf());
     expect(document.querySelector('input[type="password"]')).not.toBeNull();
     expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('Review AB-5: haengt die Seite waehrend des Sendens aus, wird der Key nicht gemerkt', async () => {
+    let finish;
+    hoisted.submitTransactionMock.mockReset().mockImplementation(() => new Promise((r) => { finish = r; }));
+    const view = renderPage();
+    await searchAndSelectAsset();
+    await placeOffer(limitSectionOf());
+    typeSecret(ACCOUNT.secret);
+    submitSecretModal();
+    await waitFor(() => expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1));
+    view.unmount();
+    await act(async () => { finish({ hash: 'submittedhash123' }); await new Promise((r) => setTimeout(r, 50)); });
+    await Promise.allSettled(hoisted.pendingRemember.splice(0));
+    expect(hasSessionSecrets(ACCOUNT.publicKey)).toBe(false);
   });
 
   it('Gegenprobe: schlaegt das Senden fehl, wird der Key nicht gemerkt', async () => {

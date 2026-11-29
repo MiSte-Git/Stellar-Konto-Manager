@@ -186,7 +186,8 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
     tradeCancelledRef.current = true;
     submitAbortRef.current?.abort();
   }, []);
-  useEffect(() => () => { submitAbortRef.current?.abort(); }, []);
+  // Ausgehaengt gilt wie Abbrechen: nach dem Senden wird nichts gemerkt (AGENTS.md Regel 10, Review AB-5/AB-12).
+  useEffect(() => () => { tradeCancelledRef.current = true; submitAbortRef.current?.abort(); }, []);
   const [isSubmittingSwap, setIsSubmittingSwap] = useState(false);
   const [actionMessage, setActionMessage] = useState('');
   const swapTargetRequestRef = useRef(0);
@@ -234,8 +235,8 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
   // (B2c, Review DE-2). Haengt das laenger als STALL_RELEASE_MS (z. B. Warten am Sende-Lock eines anderen Tabs), darf
   // man schliessen, der Vorgang laeuft weiter (Review DE-1).
   const assetViewBusy = isSubmittingTrustline || isSubmittingSwap || isSubmittingOffer || !!multisig.processing || !!multisig.starting;
-  // Buendel 5 Teil A: Trustline, Tausch, Order, Job oder XDR laeuft: vor dem Verlassen nachfragen. Das Ergebnis
-  // (auch das Job-Ergebnis) bleibt so sichtbar, bis man es schliesst.
+  // Buendel 5 Teil A: Trustline, Tausch, Order, Job oder XDR laeuft: vor dem Verlassen nachfragen. So erscheint das
+  // Ergebnis (auch das Job-Ergebnis). Den offenen Ergebnisdialog schuetzt der Waechter nicht mehr (Review AB-10).
   useOperationGuard(assetViewBusy);
   const assetViewStalled = useStallRelease(assetViewBusy);
   const modalOperationType = (pendingAction?.type === 'swap' || pendingAction?.type === 'trustlineSwap')

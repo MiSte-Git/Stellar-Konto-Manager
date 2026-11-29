@@ -914,6 +914,77 @@ describe('Buendel 4c-Fix: Sammel-Tausch', () => {
 });
 
 
+// Review AB-9: Teil B weitere Zweige (Aushaengen am Lock, beim Laden, im Job-Weg, unter StrictMode)
+describe('Buendel 5 Teil B: Aushaengen in weiteren Zweigen', () => {
+  const thirty = () => Array.from({ length: 30 }, (_, i) => tokenItem(i + 1, `T${i}`));
+
+  it('Aushaengen waehrend des Wartens am Lock: nichts gesendet, nichts gemerkt', async () => {
+    const view = renderDialog({ items: thirty() });
+    await loadPreview();
+    const release = await holdSendLock();
+    await startAndSign();
+    await screen.findByTestId('send-lock-waiting');
+    view.unmount();
+    await release();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(hoisted.submitMock).not.toHaveBeenCalled();
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+    expect(readAccountEntry('TESTNET', ME.publicKey)).toBeNull();
+  });
+
+  async function unmountWhileLoadingSecond({ strict }) {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const view = renderDialog({ items: thirty() }, { strict });
+    await loadPreview();
+    const orig = hoisted.loadAccountMock.getMockImplementation();
+    let releaseLoad;
+    hoisted.submitMock.mockImplementationOnce(async () => {
+      hoisted.loadAccountMock.mockImplementation((pk) => (pk === ME.publicKey
+        ? new Promise((resolve) => { releaseLoad = () => resolve(orig(pk)); })
+        : orig(pk)));
+      return { hash: 'first' };
+    });
+    await startAndSign();
+    await waitFor(() => expect(releaseLoad).toBeTypeOf('function'));
+    view.unmount();
+    hoisted.loadAccountMock.mockImplementation(orig);
+    await act(async () => { releaseLoad(); await new Promise((r) => setTimeout(r, 50)); });
+    expect(hoisted.submitMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+    errSpy.mockRestore();
+  }
+
+  it('Aushaengen beim Laden der naechsten Transaktion: sie wird nicht gesendet', async () => {
+    await unmountWhileLoadingSecond({ strict: false });
+  });
+
+  it('dasselbe unter StrictMode (Dev)', async () => {
+    await unmountWhileLoadingSecond({ strict: true });
+  });
+
+  describe('Job (Multisig)', () => {
+    let fetchMock;
+    beforeEach(() => {
+      hoisted.loadAccountMock.mockImplementation(async (pk) => (pk === ME.publicKey ? makeAccount({ multisig: true }) : { flags: {} }));
+      fetchMock = vi.fn(async (_url, opts) => ({ ok: true, json: async () => ({ id: 'job-7', txHash: 'h', txXdrCurrent: JSON.parse(opts.body).txXdr }) }));
+      vi.stubGlobal('fetch', fetchMock);
+    });
+    afterEach(() => { vi.unstubAllGlobals(); });
+
+    it('Aushaengen waehrend des Wartens am Lock: kein Job', async () => {
+      const view = renderDialog({ multisig: true, account: makeAccount({ multisig: true }), items: thirty() });
+      await loadPreview();
+      const release = await holdSendLock();
+      fireEvent.click(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' }));
+      await screen.findByTestId('send-lock-waiting');
+      view.unmount();
+      await release();
+      await new Promise((r) => setTimeout(r, 300));
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+});
+
 // Der Sendeschutz speichert einen unklaren Ausgang pro Konto: kein Zustand zwischen den Tests.
 beforeEach(() => {
   Object.keys(window.localStorage).filter((k) => k.startsWith('skm_')).forEach((k) => window.localStorage.removeItem(k));

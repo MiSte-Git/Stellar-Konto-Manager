@@ -96,3 +96,68 @@ describe('ListTrustlines: Keys nach erfolgreichem Loeschen merken', () => {
     errSpy.mockRestore();
   });
 });
+
+// Review AB-3/AB-5/AB-8: Die Ansicht haengt waehrend des Loeschens aus (Kontowechsel, Trotzdem verlassen).
+describe('ListTrustlines: Aushaengen waehrend des Loeschens', () => {
+  beforeAll(async () => { await i18n.changeLanguage('de'); });
+  beforeEach(() => {
+    hoisted.deleteMock.mockReset();
+    hoisted.loadTrustlinesMock.mockReset().mockResolvedValue([]);
+    hoisted.rememberMock.mockReset().mockResolvedValue(true);
+    hoisted.remember = true;
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+  });
+
+  let processingNow = null;
+  let setShowOuter = null;
+  function Outer() {
+    const [show, setShow] = useState(true);
+    const [trustlines, setTrustlines] = useState([TL_A]);
+    const [selected, setSelected] = useState([TL_A]);
+    const [processing, setProcessing] = useState(false);
+    processingNow = processing;
+    setShowOuter = setShow;
+    if (!show) return null;
+    return (
+      <ListTrustlines
+        network="TESTNET"
+        trustlines={trustlines} itemsPerPage={10} currentPage={0} sortColumn="assetCode" sortDirection="asc"
+        onSort={() => {}} filters={{}} onFilterChange={() => {}} selectedTrustlines={selected} onToggleAll={() => {}}
+        setSelectedTrustlines={setSelected} results={[]} setResults={() => {}} setMenuSelection={() => {}}
+        menuSelection="listAll" setSecretKey={() => {}} publicKey={PK} setTrustlines={setTrustlines}
+        isProcessing={processing} deleteProgress={null} setIsProcessing={setProcessing} setDeleteProgress={() => {}}
+        setInfoMessage={() => {}}
+      />
+    );
+  }
+
+  it('meldet den Abbruch an die Loeschfunktion, merkt nichts und gibt isProcessing frei', async () => {
+    let finish;
+    let cancelCheck = null;
+    hoisted.deleteMock.mockImplementation(({ isCancelled }) => {
+      cancelCheck = isCancelled;
+      return new Promise((r) => { finish = r; });
+    });
+    render(<I18nextProvider i18n={i18n}><Outer /></I18nextProvider>);
+    await deleteSelected();
+    await waitFor(() => expect(processingNow).toBe(true));
+    expect(cancelCheck()).toBe(false);
+    act(() => { setShowOuter(false); });
+    expect(cancelCheck()).toBe(true);
+    expect(processingNow).toBe(false);
+    await act(async () => { finish([TL_A]); await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+    expect(processingNow).toBe(false);
+  });
+
+  it('Gegenprobe: bleibt die Ansicht stehen, wird gemerkt und erst am Ende freigegeben', async () => {
+    let finish;
+    hoisted.deleteMock.mockImplementation(() => new Promise((r) => { finish = r; }));
+    render(<I18nextProvider i18n={i18n}><Outer /></I18nextProvider>);
+    await deleteSelected();
+    await waitFor(() => expect(processingNow).toBe(true));
+    await act(async () => { finish([TL_A]); await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.rememberMock).toHaveBeenCalledTimes(1);
+    expect(processingNow).toBe(false);
+  });
+});

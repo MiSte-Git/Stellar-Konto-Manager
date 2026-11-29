@@ -109,3 +109,54 @@ describe('deleteTrustlinesInChunks mit Pool-Trustlines', () => {
     expect(server.submitted).toHaveLength(0);
   });
 });
+
+describe('deleteTrustlinesInChunks: Abbruch durch den Aufrufer (Review AB-3)', () => {
+  afterEach(() => window.localStorage.clear());
+
+  it('nach dem Abbruch waehrend Block 1 wird kein weiterer Block gesendet', async () => {
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    const kp = Keypair.random();
+    const lines = Array.from({ length: 250 }, (_, i) => assetLine(`C${i}`));
+    const server = makeServer({ balancesSeq: [lines] });
+    let cancelled = false;
+    const origSubmit = server.submitTransaction;
+    server.submitTransaction = async (tx) => { const r = await origSubmit(tx); cancelled = true; return r; };
+    const err = await deleteTrustlinesInChunks({
+      signerKeypairs: [kp], trustlines: lines.map(asTrustline), accountPublicKey: kp.publicKey(), network: 'TESTNET', server,
+      isCancelled: () => cancelled,
+    }).catch((e) => e);
+    expect(err).toMatchObject({ code: 'flow_cancelled', message: 'trustline:deleted.stopped', total: 250 });
+    expect(err.deleted).toHaveLength(100);
+    expect(server.submitted).toHaveLength(1);
+  });
+
+  it('Gegenprobe: ohne Abbruch werden alle drei Bloecke gesendet', async () => {
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    const kp = Keypair.random();
+    const lines = Array.from({ length: 250 }, (_, i) => assetLine(`D${i}`));
+    const server = makeServer({ balancesSeq: [lines] });
+    const deleted = await deleteTrustlinesInChunks({
+      signerKeypairs: [kp], trustlines: lines.map(asTrustline), accountPublicKey: kp.publicKey(), network: 'TESTNET', server,
+      isCancelled: () => false,
+    });
+    expect(deleted).toHaveLength(250);
+    expect(server.submitted).toHaveLength(3);
+  });
+
+  it('bricht vor dem Signieren ab, wenn der Abbruch waehrend des Ladens kommt: nichts gesendet', async () => {
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    const kp = Keypair.random();
+    const lines = Array.from({ length: 5 }, (_, i) => assetLine(`E${i}`));
+    const server = makeServer({ balancesSeq: [lines] });
+    let cancelled = false;
+    const origLoad = server.loadAccount;
+    server.loadAccount = async (...a) => { const r = await origLoad(...a); cancelled = true; return r; };
+    const err = await deleteTrustlinesInChunks({
+      signerKeypairs: [kp], trustlines: lines.map(asTrustline), accountPublicKey: kp.publicKey(), network: 'TESTNET', server,
+      isCancelled: () => cancelled,
+    }).catch((e) => e);
+    expect(err).toMatchObject({ code: 'flow_cancelled' });
+    expect(err.deleted).toBeUndefined();
+    expect(server.submitted).toHaveLength(0);
+  });
+});

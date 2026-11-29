@@ -92,6 +92,13 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
   // Buendel 5 Teil A: Senden oder Job bauen laeuft: vor dem Verlassen nachfragen
   useOperationGuard(submitting || jobBusy);
   const jobBusyRef = useRef(false);
+  // Ansicht steht noch? Haengt sie mitten im Ablauf aus (Kontowechsel, Trotzdem verlassen), wird nichts mehr
+  // gesendet, kein Job angelegt und nichts gemerkt (AGENTS.md Regel 10, Review AB-4).
+  const mountedRef = useRef(true);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
   const cancelConfirmModal = () => { setShowConfirmModal(false); setPendingAction(null); };
   const [preparedTx, setPreparedTx] = useState(null);
   const [riskAcknowledged, setRiskAcknowledged] = useState(false);
@@ -392,7 +399,10 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
     try {
       const planned = buildPlannedChanges();
       const { tx } = await buildSetOptionsTx(collectedSigners, { signTx: true, requireSigners: true, immediateSubmit: true });
+      if (!mountedRef.current) return;
       const res = await server.submitTransaction(tx);
+      // Gesendet, aber ausgehaengt: niemand sieht das Ergebnis, nichts merken.
+      if (!mountedRef.current) return;
       const savedText = t('common:multisigEdit.saved', { hash: res?.hash || res?.id || '' });
       setInfo(savedText);
       // Gespeichert: Keys merken, wenn der Haken gesetzt war. Ein Key, der gerade entfernt wurde, wird im
@@ -478,11 +488,13 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
     if (saveBlockedByRisk) return;
     try {
       const { tx, plannedThresholds, plannedMaster, plannedSigners, currentMaster } = await buildSetOptionsTx(null, { signTx: false, requireSigners: false });
+      if (!mountedRef.current) return;
       const hashHex = txHashHex(tx);
       let preparedTx = tx;
       const pk = (defaultPublicKey || '').trim();
       const initialCollected = [];
       const sessionSecret = await getSessionSecretForAccount(pk);
+      if (!mountedRef.current) return;
       // Zwischen Bau und hier lag ein await: Netz noch das des Ablaufs?
       assertFlowNetwork(network, t('createAccount:networkChanged.funderAborted'));
       if (sessionSecret) {
@@ -531,11 +543,13 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
         }
         job = data;
       } catch (err) {
+        if (!mountedRef.current) return;
         setError(controller.signal.aborted ? t('multisig:errors.jobCreateTimeout') : formatErrorForUi(t, err));
         return;
       } finally {
         clearTimeout(timer);
       }
+      if (!mountedRef.current) return;
       const jobId = job?.id || job?.jobId || '';
       const jobHash = job?.txHash || job?.tx_hash || hashHex;
       const jobXdr = job?.txXdrCurrent || job?.tx_xdr_current || xdr;

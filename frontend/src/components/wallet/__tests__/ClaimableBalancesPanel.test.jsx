@@ -675,3 +675,64 @@ beforeEach(() => {
   Object.keys(window.localStorage).filter((k) => k.startsWith('skm_')).forEach((k) => window.localStorage.removeItem(k));
   resetAccountSendGuardMemory();
 });
+
+// Review AB-5/AB-6/AB-9: ausgehaengt nichts merken, kein Job; Waechter im Job-Weg
+describe('ClaimableBalancesPanel: Aushaengen mitten im Ablauf', () => {
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it('Einloesen: ausgehaengt waehrend des Sendens wird nichts gemerkt', async () => {
+    let finish;
+    hoisted.submitMock.mockImplementation(() => new Promise((r) => { finish = r; }));
+    const view = renderPanel();
+    await screen.findByText('Claimable Balances');
+    await claim(1);
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    view.unmount();
+    finish({ hash: 'claimhash' });
+    await new Promise((r) => setTimeout(r, 30));
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it('Einloesen Gegenprobe: Panel bleibt stehen, dann wird gemerkt', async () => {
+    renderPanel();
+    await screen.findByText('Claimable Balances');
+    await claim(1);
+    await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
+  });
+
+  describe('Job', () => {
+    beforeEach(() => {
+      hoisted.loadAccountMock.mockImplementation(async () => makeAccount({ multisig: true }));
+    });
+
+    it('Waechter waehrend des Anlegens, danach frei', async () => {
+      let finish;
+      const fetchMock = vi.fn(() => new Promise((r) => { finish = r; }));
+      vi.stubGlobal('fetch', fetchMock);
+      renderPanel({ account: makeAccount({ multisig: true }) });
+      await screen.findByText('Claimable Balances');
+      fireEvent.click(within(itemById(1)).getByRole('button', { name: 'Als Multisig-Job vorbereiten' }));
+      await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+      expect(hasNavigationGuard()).toBe(true);
+      const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+      finish({ ok: true, json: async () => ({ id: 'job-9', txHash: 'jobhash', txXdrCurrent: body.txXdr }) });
+      await screen.findByText('Transaktion für Multisig vorbereitet');
+      expect(hasNavigationGuard()).toBe(false);
+    });
+
+    it('ausgehaengt waehrend des Bauens: kein Job angelegt', async () => {
+      const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-9' }) }));
+      vi.stubGlobal('fetch', fetchMock);
+      const view = renderPanel({ account: makeAccount({ multisig: true }) });
+      await screen.findByText('Claimable Balances');
+      const held = [];
+      hoisted.loadAccountMock.mockImplementation(() => new Promise((r) => { held.push(() => r(makeAccount({ multisig: true }))); }));
+      fireEvent.click(within(itemById(1)).getByRole('button', { name: 'Als Multisig-Job vorbereiten' }));
+      await waitFor(() => expect(held.length).toBeGreaterThan(0));
+      view.unmount();
+      held.splice(0).forEach((fn) => fn());
+      await new Promise((r) => setTimeout(r, 30));
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+  });
+});

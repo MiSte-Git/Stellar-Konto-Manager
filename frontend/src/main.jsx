@@ -401,9 +401,26 @@ function Main() {
     if (HOME_ON_ACCOUNT_CHANGE.includes(menuSelectionRef.current)) setMenuSelection(null);
   };
 
-  async function handleHeaderApply(inputOverride) {
+  // Review AB-2 (Entscheidung Michael 29.11., Variante a): Konto- und Netzwechsel im Kopf laufen mit angemeldetem
+  // Navigationswaechter erst nach Trotzdem verlassen. Bei Bleiben bleibt alles, wie es ist; das Eingabefeld zeigt
+  // wieder das aktive Konto.
+  const activeHeaderDisplay = sourceMuxedAddress || sourcePublicKey || '';
+  function handleHeaderApply(inputOverride) {
     const input = (inputOverride ?? walletHeaderInput ?? '').trim();
     if (!input) return;
+    requestNavigation(
+      () => { void applyHeaderAccount(input); },
+      () => setWalletHeaderInput(activeHeaderDisplay),
+    );
+  }
+  function switchHeaderNetwork(nextId) {
+    requestNavigation(() => {
+      setDevTestnet(nextId === 'TESTNET');
+      setGlobalNetwork(nextId);
+    });
+  }
+
+  async function applyHeaderAccount(input) {
     leaveAccountView();
     const requestId = ++walletOpRequestRef.current;
     setIsLoading(true);
@@ -943,7 +960,7 @@ function Main() {
                 <input
                   type="checkbox"
                   checked={devTestnet}
-                  onChange={(e)=>{ const next = !!e.target.checked; setDevTestnet(next); setGlobalNetwork(next ? 'TESTNET' : 'PUBLIC'); }}
+                  onChange={(e)=>{ switchHeaderNetwork(e.target.checked ? 'TESTNET' : 'PUBLIC'); }}
                 />
                 {t('menu:devTestnet', 'Testnet (für Entwickler)')}
               </label>
@@ -1054,7 +1071,7 @@ function Main() {
               </div>
             )}
             {notFound && !notFoundOnlyInGate && !devTestnet && isTestnetOnlyRecent(recentWallets, sourcePublicKey) && (
-              <TestnetOnlyHint onSwitch={() => { setDevTestnet(true); setGlobalNetwork('TESTNET'); }} />
+              <TestnetOnlyHint onSwitch={() => switchHeaderNetwork('TESTNET')} />
             )}
           </>
         )}

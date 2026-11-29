@@ -11,6 +11,7 @@
   },
   "deleted": {
     "notFound": "Keine passenden Trustlines zum Löschen gefunden.",
+    "stopped": "Angehalten: Die Ansicht wurde verlassen. Weitere Blöcke wurden nicht gesendet.",
     "partial": "Abgebrochen nach einem Teil: {{done}} von {{total}} Trustlines gelöscht, {{open}} noch offen. Die gelöschten sind aus der Liste entfernt.",
     "simulated": "Simulation: {{count}} Trustlines würden gelöscht werden.",
     "success": "Erfolgreich: {{count}} Trustlines gelöscht."

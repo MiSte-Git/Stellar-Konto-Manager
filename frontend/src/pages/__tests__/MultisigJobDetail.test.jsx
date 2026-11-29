@@ -114,11 +114,12 @@ function renderPage(extra = {}) {
 }
 
 async function openSecretModal(extra) {
-  renderPage(extra);
+  const view = renderPage(extra);
   fireEvent.click(await screen.findByRole('button', { name: 'Job widerrufen' }));
   const confirm = await screen.findByRole('alertdialog');
   fireEvent.click(within(confirm).getByRole('button', { name: 'Weiter zum Signieren' }));
   await waitFor(() => expect(document.querySelectorAll('input[type="password"]').length).toBeGreaterThan(0));
+  return view;
 }
 
 function typeSecrets(...secrets) {
@@ -400,6 +401,18 @@ describe('Multisig-Job widerrufen (P2.3)', () => {
     await screen.findByText(/Job widerrufen\. Transaktion revokehash/);
     // rememberAfterSuccess merkt bei remember=false nichts (Unit-Test in sessionSecrets.test.js).
     expect(hoisted.rememberMock.mock.calls.every((c) => c[2] === false)).toBe(true);
+  });
+
+  it('Review AB-5: haengt die Ansicht waehrend des Widerrufs aus, wird nichts gemerkt', async () => {
+    let finish;
+    hoisted.submitMock.mockImplementation(() => new Promise((r) => { finish = r; }));
+    const view = await openSecretModal();
+    typeSecrets(SIGNER_A.secret);
+    submitSecretModal();
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    view.unmount();
+    await act(async () => { finish({ hash: 'revokehash' }); await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
   });
 
   it('Gegenprobe: Senden scheitert, Key wird trotz Haken nicht gemerkt', async () => {
