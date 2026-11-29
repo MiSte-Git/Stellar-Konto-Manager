@@ -7,13 +7,16 @@
 //
 //   const { confirm, dialog } = useConfirmDialog();   // aus ./useConfirmDialog.jsx
 //   if (!(await confirm({ message: '...', risky: true }))) return;   // dialog irgendwo im JSX rendern
-import React, { useRef } from 'react';
+import React, { useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import DialogShell from './ui/DialogShell.jsx';
 import { btnClass } from './ui/buttonStyles.js';
 
-export default function ConfirmDialog({ title, message, confirmLabel, cancelLabel, danger = false, risky = false, zClass, onConfirm, onCancel }) {
+// testId: Praefix der Kennungen (<testId>, <testId>-x, -cancel, -ok), damit eigene Dialoge (z. B.
+// die Rueckfrage des Navigationswaechters) nicht von Testhilfen fuer confirm-dialog getroffen werden.
+export default function ConfirmDialog({ title, message, confirmLabel, cancelLabel, danger = false, risky = false, zClass, testId = 'confirm-dialog', onConfirm, onCancel }) {
   const { t } = useTranslation(['common']);
+  const messageId = useId();
   const confirmRef = useRef(null);
   const cancelRef = useRef(null);
   return (
@@ -22,20 +25,21 @@ export default function ConfirmDialog({ title, message, confirmLabel, cancelLabe
       onClose={onCancel}
       zClass={zClass}
       initialFocusRef={danger || risky ? cancelRef : confirmRef}
-      testId="confirm-dialog"
-      closeTestId="confirm-dialog-x"
+      testId={testId}
+      closeTestId={`${testId}-x`}
+      ariaDescribedBy={messageId}
       actions={(
         <>
-          <button type="button" ref={cancelRef} onClick={onCancel} className={btnClass('secondary')} data-testid="confirm-dialog-cancel">
+          <button type="button" ref={cancelRef} onClick={onCancel} className={btnClass('secondary')} data-testid={`${testId}-cancel`}>
             {cancelLabel || t('common:option.cancel')}
           </button>
-          <button type="button" ref={confirmRef} onClick={onConfirm} className={btnClass(danger ? 'danger' : 'primary')} data-testid="confirm-dialog-ok">
+          <button type="button" ref={confirmRef} onClick={onConfirm} className={btnClass(danger ? 'danger' : 'primary')} data-testid={`${testId}-ok`}>
             {confirmLabel || t('common:option.yes')}
           </button>
         </>
       )}
     >
-      <p className="whitespace-pre-line text-sm">{message}</p>
+      <p id={messageId} className="whitespace-pre-line text-sm">{message}</p>
     </DialogShell>
   );
 }

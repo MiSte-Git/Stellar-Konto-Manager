@@ -6,7 +6,8 @@ import { I18nextProvider } from 'react-i18next';
 import { Account } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import ListTrustlines from '../ListTrustlines.jsx';
-import { consumePendingTrustlineAsset, openAddTrustline, setMainMounted } from '../../utils/appNavigation.js';
+import { consumePendingTrustlineAsset, setMainMounted } from '../../utils/appNavigation.js';
+import { prefillTrustlineAsset } from '../../test/pendingTrustlineHelper.js';
 import { JOB_CREATE_TIMEOUT_MS } from '../../utils/multisig/jobCreateTimeout.js';
 import { LOAD_IN_LOCK_TIMEOUT_MS } from '../../utils/submitGuard/loadTimeout.js';
 
@@ -46,7 +47,7 @@ function renderList(extra = {}) {
 }
 
 async function openChoice() {
-  openAddTrustline({ code: 'USD', issuer: ISSUER });
+  prefillTrustlineAsset({ code: 'USD', issuer: ISSUER });
   renderList();
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   // Fokus im Feld Asset-Code des Eingabedialogs.

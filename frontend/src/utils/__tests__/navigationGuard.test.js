@@ -1,6 +1,6 @@
 import {
   RESTORE_TIMEOUT_MS, confirmNavigation, hasNavigationGuard, isNavigationPromptOpen, registerNavigationGuard,
-  requestNavigation, setNavigationPrompt,
+  requestNavigation, setNavigationNotice, setNavigationPrompt,
 } from '../navigationGuard.js';
 import { navigateToPath, openMainView, consumePendingMainView, setMainMounted } from '../appNavigation.js';
 import { answered, mockNavigationPrompt } from '../../test/navigationPromptHelper.js';
@@ -49,7 +49,7 @@ describe('navigationGuard', () => {
     expect(hasNavigationGuard()).toBe(true);
     expect(beforeUnloadPrevented()).toBe(true);
     expect(await confirmNavigation()).toBe(false);
-    expect(prompt).toHaveBeenCalledWith('Key sichern?');
+    expect(prompt.mock.calls[0][0]).toBe('Key sichern?');
 
     unregister();
     unregister = null;
@@ -89,23 +89,94 @@ describe('navigationGuard', () => {
 
     // Dialog wirft oder liefert keinen Wahrheitswert: bleiben
     const stopThrow = setNavigationPrompt(() => { throw new Error('x'); });
-    expect(await confirmNavigation()).toBe(false);
-    stopThrow();
+    try {
+      expect(await confirmNavigation()).toBe(false);
+    } finally { stopThrow(); }
     const stopOdd = setNavigationPrompt(() => 'ja');
-    expect(await confirmNavigation()).toBe(false);
-    stopOdd();
+    try {
+      expect(await confirmNavigation()).toBe(false);
+    } finally { stopOdd(); }
 
     // Zweite Anfrage, waehrend die erste offen ist: sofort bleiben, die erste bleibt offen
     let answer;
     const stopOpen = setNavigationPrompt(() => new Promise((r) => { answer = r; }));
-    const first = confirmNavigation();
-    expect(isNavigationPromptOpen()).toBe(true);
-    expect(await confirmNavigation()).toBe(false);
-    answer(true);
-    expect(await first).toBe(true);
-    expect(isNavigationPromptOpen()).toBe(false);
-    stopOpen();
+    try {
+      const first = confirmNavigation();
+      expect(isNavigationPromptOpen()).toBe(true);
+      expect(await confirmNavigation()).toBe(false);
+      answer(true);
+      expect(await first).toBe(true);
+      expect(isNavigationPromptOpen()).toBe(false);
+    } finally { stopOpen(); }
     prompt = mockNavigationPrompt(false);
+  });
+
+  // Review C5-1
+  it('letzter Waechter meldet sich bei offener Frage ab: Frage endet als Bleiben, spaete Antwort wirkt nicht', async () => {
+    unregister = registerNavigationGuard('Bleiben?');
+    let answer;
+    let signal;
+    const stop = setNavigationPrompt((_text, opts) => { signal = opts.signal; return new Promise((r) => { answer = r; }); });
+    try {
+      const leave = vi.fn();
+      const stay = vi.fn();
+      expect(requestNavigation(leave, stay)).toBe(false);
+      expect(signal.aborted).toBe(false);
+      unregister();
+      unregister = null;
+      expect(signal.aborted).toBe(true);
+      await answered();
+      expect(stay).toHaveBeenCalledTimes(1);
+      expect(isNavigationPromptOpen()).toBe(false);
+      answer(true);
+      await answered();
+      expect(leave).not.toHaveBeenCalled();
+      // Danach ohne Waechter: neuer Wechsel sofort
+      expect(requestNavigation(leave)).toBe(true);
+      expect(leave).toHaveBeenCalledTimes(1);
+    } finally { stop(); }
+
+    // Gegenprobe: Abmelden eines von zwei Waechtern bricht nicht ab
+    const u1 = registerNavigationGuard('A');
+    const u2 = registerNavigationGuard('B');
+    let sig2;
+    const stop2 = setNavigationPrompt((_t, opts) => { sig2 = opts.signal; return new Promise(() => {}); });
+    try {
+      requestNavigation(() => {});
+      u2();
+      expect(sig2.aborted).toBe(false);
+      u1();
+      expect(sig2.aborted).toBe(true);
+      await answered();
+    } finally { stop2(); }
+  });
+
+  // Review C5-8
+  it('Texte aller Waechter, ohne Doppel und Leeres; nur leere Texte: leerer Text an den Dialog', async () => {
+    const u1 = registerNavigationGuard('Erster Text');
+    const u2 = registerNavigationGuard(() => { throw new Error('x'); });
+    const u3 = registerNavigationGuard('Zweiter Text');
+    const u4 = registerNavigationGuard('Erster Text');
+    try {
+      await confirmNavigation();
+      expect(prompt.mock.calls[0][0]).toBe('Erster Text\n\nZweiter Text');
+    } finally { u1(); u2(); u3(); u4(); }
+    unregister = registerNavigationGuard('  ');
+    await confirmNavigation();
+    expect(prompt.mock.calls[1][0]).toBe('');
+  });
+
+  // Review C5-4
+  it('Freigabe gilt nur bis zum naechsten Task; eine aeltere Freigabe loescht keine neuere nicht vorzeitig', async () => {
+    unregister = registerNavigationGuard('Bleiben?');
+    prompt.answer = true;
+    expect(await confirmNavigation()).toBe(true);
+    expect(requestNavigation(() => {})).toBe(true); // Folgepruefung im selben Task
+    await new Promise((r) => setTimeout(r, 0));
+    // Gegenprobe: unabhaengiger Wechsel nach der Task-Grenze fragt wieder
+    prompt.answer = false;
+    expect(await confirmNavigation()).toBe(false);
+    expect(prompt).toHaveBeenCalledTimes(2);
   });
 
   it('Browser-Zurueck mit Bleiben: URL sofort wiederhergestellt, Router/Main sehen das Ereignis nicht', async () => {
@@ -244,6 +315,115 @@ describe('navigationGuard', () => {
     expect(window.location.pathname).not.toBe('/story');
   });
 
+  // Review C5-11 b
+  it('zweites Zurueck bei offener Frage: bleibt, die erste Antwort fuehrt genau einmal auf ihr Ziel', async () => {
+    window.history.pushState({}, '', '/a');
+    window.history.pushState({}, '', '/page');
+    unregister = registerNavigationGuard('Bleiben?');
+    let answer;
+    const stop = setNavigationPrompt(() => new Promise((r) => { answer = r; }));
+    try {
+      window.history.back();
+      await vi.waitFor(() => expect(typeof answer).toBe('function'));
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/page'));
+      await new Promise((r) => setTimeout(r, 20));
+      // Zweites Zurueck, waehrend die Frage offen ist: sofort zurueckgestellt
+      window.history.back();
+      await new Promise((r) => setTimeout(r, 40));
+      expect(window.location.pathname).toBe('/page');
+      expect(later).not.toHaveBeenCalled();
+      answer(true);
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/a'));
+      await vi.waitFor(() => expect(later).toHaveBeenCalledTimes(1));
+      await new Promise((r) => setTimeout(r, 40));
+      expect(later).toHaveBeenCalledTimes(1);
+      expect(window.location.pathname).toBe('/a');
+    } finally { stop(); }
+  });
+
+  // Review C5-11 c
+  it('Sprung um zwei Eintraege: Bleiben stellt zurueck, Trotzdem verlassen landet auf dem Ziel; Vor ebenso', async () => {
+    window.history.pushState({}, '', '/a');
+    window.history.pushState({}, '', '/b');
+    window.history.pushState({}, '', '/page');
+    unregister = registerNavigationGuard('Bleiben?');
+    const len = window.history.length;
+    window.history.go(-2);
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/page'));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(later).not.toHaveBeenCalled();
+    expect(window.history.length).toBe(len);
+
+    prompt.answer = true;
+    window.history.go(-2);
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/a'));
+    await vi.waitFor(() => expect(later).toHaveBeenCalledTimes(1));
+    expect(window.history.length).toBe(len);
+
+    // Vor um einen Eintrag, Bleiben
+    prompt.answer = false;
+    window.history.forward();
+    await vi.waitFor(() => expect(prompt).toHaveBeenCalledTimes(3));
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/a'));
+    await new Promise((r) => setTimeout(r, 30));
+    expect(later).toHaveBeenCalledTimes(1);
+  });
+
+  // Review C5-6, C5-11 d
+  it('Trotzdem verlassen ohne Wirkung von history.go: Seite bleibt, Hinweis', async () => {
+    window.history.pushState({}, '', '/a');
+    window.history.pushState({}, '', '/page');
+    unregister = registerNavigationGuard('Bleiben?');
+    const notice = vi.fn();
+    const stopNotice = setNavigationNotice(notice);
+    let answer;
+    const stop = setNavigationPrompt(() => new Promise((r) => { answer = r; }));
+    try {
+      window.history.back();
+      await vi.waitFor(() => expect(typeof answer).toBe('function'));
+      await vi.waitFor(() => expect(window.location.pathname).toBe('/page'));
+      await new Promise((r) => setTimeout(r, 20));
+      const goSpy = vi.spyOn(window.history, 'go').mockImplementation(() => {});
+      try {
+        answer(true);
+        await answered();
+        expect(goSpy).toHaveBeenCalledWith(-1);
+      } finally { goSpy.mockRestore(); }
+      await new Promise((r) => setTimeout(r, RESTORE_TIMEOUT_MS + 50));
+      expect(notice).toHaveBeenCalledTimes(1);
+      expect(window.location.pathname).toBe('/page');
+      expect(later).not.toHaveBeenCalled();
+    } finally { stop(); stopNotice(); }
+  });
+
+  it('wartendes Verlassen verfaellt, wenn statt des Rueckwegs ein anderes popstate kommt: Hinweis, kein Wechsel', async () => {
+    window.history.pushState({}, '', '/a');
+    window.history.pushState({}, '', '/page');
+    unregister = registerNavigationGuard('Bleiben?');
+    const notice = vi.fn();
+    const stopNotice = setNavigationNotice(notice);
+    prompt.answer = true;
+    // Rueckweg des Waechters (go(+1)) bleibt aus, damit Verlassen auf ihn wartet
+    const realGo = window.history.go.bind(window.history);
+    const goSpy = vi.spyOn(window.history, 'go').mockImplementation((d) => { if (d < 0) realGo(d); });
+    try {
+      window.history.back();
+      await vi.waitFor(() => expect(goSpy).toHaveBeenCalledWith(1));
+      await answered();
+      // Fremdes popstate eines anderen Eintrags (z. B. Aufrufer mit pushState + popstate)
+      window.history.__skmRawReplace({ __skmIdx: 999 }, '', '/fremd');
+      window.dispatchEvent(new PopStateEvent('popstate', { state: { __skmIdx: 999 } }));
+      expect(notice).toHaveBeenCalledTimes(1);
+    } finally {
+      goSpy.mockRestore();
+      stopNotice();
+    }
+    unregister();
+    unregister = null;
+    window.history.__skmRawReplace({ __skmIdx: 0 }, '', '/');
+  });
+
   it('bestehender History-State bleibt beim Nummerieren erhalten', () => {
     window.history.pushState({ usr: 1, key: 'k', idx: 3 }, '', '/x');
     expect(window.history.state).toMatchObject({ usr: 1, key: 'k', idx: 3 });
@@ -316,7 +496,7 @@ describe('navigationGuard', () => {
       unregister = registerNavigationGuard('Bleiben?');
       link = makeLink('/legal');
       const ev = click(link);
-      expect(prompt).toHaveBeenCalledWith('Bleiben?');
+      expect(prompt.mock.calls[0][0]).toBe('Bleiben?');
       expect(ev.defaultPrevented).toBe(true);
       await answered();
       expect(reached).toBe(0);
@@ -330,6 +510,57 @@ describe('navigationGuard', () => {
       // Nachfolgende Pruefung im selben Ablauf (z. B. navigateToPath im onClick) fragt nicht erneut
       expect(await confirmNavigation()).toBe(true);
       expect(prompt).toHaveBeenCalledTimes(2);
+    });
+
+    // Review C5-5, C5-11 f
+    it('eigene Handler an Link und Kind: null nach Bleiben, genau einmal nach Trotzdem verlassen; document-Listener ebenso', async () => {
+      unregister = registerNavigationGuard('Bleiben?');
+      link = makeLink('/legal');
+      const onChild = vi.fn();
+      const onLink = vi.fn();
+      const onDoc = vi.fn();
+      link.firstChild.addEventListener('click', onChild);
+      link.addEventListener('click', onLink);
+      document.addEventListener('click', onDoc, true);
+      try {
+        click(link);
+        await answered();
+        expect(onChild).not.toHaveBeenCalled();
+        expect(onLink).not.toHaveBeenCalled();
+        expect(onDoc).not.toHaveBeenCalled();
+        prompt.answer = true;
+        click(link);
+        await answered();
+        expect(onChild).toHaveBeenCalledTimes(1);
+        expect(onLink).toHaveBeenCalledTimes(1);
+        expect(onDoc).toHaveBeenCalledTimes(1);
+        expect(reached).toBe(1);
+      } finally {
+        document.removeEventListener('click', onDoc, true);
+      }
+    });
+
+    it('SVG-Link: href per getAttribute, wird angehalten wie ein normaler Link', async () => {
+      unregister = registerNavigationGuard('Bleiben?');
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      const a = document.createElementNS('http://www.w3.org/2000/svg', 'a');
+      a.setAttribute('href', '/legal');
+      const shape = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      a.appendChild(shape);
+      svg.appendChild(a);
+      document.body.appendChild(svg);
+      let hits = 0;
+      a.addEventListener('click', (e) => { hits += 1; e.preventDefault(); });
+      try {
+        shape.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        expect(prompt).toHaveBeenCalledTimes(1);
+        await answered();
+        expect(hits).toBe(0);
+        prompt.answer = true;
+        shape.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }));
+        await answered();
+        expect(hits).toBe(1);
+      } finally { svg.remove(); }
     });
 
     it('Link nach der Antwort nicht mehr im Dokument: Ziel wird direkt angesteuert', async () => {

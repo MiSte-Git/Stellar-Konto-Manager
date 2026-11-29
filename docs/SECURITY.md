@@ -300,6 +300,20 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 
 ### Weitere Schutzmaßnahmen
 
+- Navigationswächter (`frontend/src/utils/navigationGuard.js`, Hook `useNavigationGuard`, Dialog
+  `components/NavigationGuardDialog.jsx`): Seiten mit ungesicherten Schlüsseln („Neues Konto erstellen“) und mit
+  laufendem Senden (Einzahlen/Abheben im Liquidity Pool) halten den Nutzer vor dem Verlassen an. Menüwechsel,
+  eigene Routen, Browser-Zurück/Vor und Links innerhalb der App werden angehalten und erst nach „Trotzdem verlassen“
+  ausgeführt; Reload, Tab schließen und Verlassen der App laufen über die `beforeunload`-Warnung des Browsers.
+  Fail-closed: Ohne angemeldeten Dialog, bei offener Rückfrage, bei einem Fehler im Dialog und wenn sich der letzte
+  Wächter während der Frage abmeldet, bleibt die Seite. Vormerkungen für die Zielansicht (Spende, Asset für „Token
+  suchen“, Trustline-Asset, Auswahl in „Meine Trustlines“, Wechsel auf das Basiskonto) laufen erst mit dem Wechsel.
+  Der Wächter hält nur die Seite gemountet und speichert nichts; Sende-Lock, Sperre und unklarer Status bleiben die
+  Schutzschicht für Geld. Konnte ein bestätigter Wechsel nicht ausgeführt werden (z. B. `history.go` ohne Wirkung),
+  bleibt die Seite mit Hinweis. Grenzen: Die Freigabe nach „Trotzdem verlassen“ gilt bis zum Ende des Tasks für jede
+  weitere Anfrage, nicht nur für das Ziel (Folgeprüfungen desselben Wechsels in Router und Main brauchen sie);
+  `navigate()` des Routers und `location.href` werden nicht abgefangen, die App nutzt sie für Wechsel weg von
+  bewachten Seiten nicht.
 - SSRF-Schutz für serverseitige Abrufe (TOML, Federation): Auflösung und Prüfung der Ziel-IP, Größenlimits, eine
   Stelle je Backend (`services/ssrfGuard.js` für Trading und Federation, `api/ssrfGuard.php`). Adressen werden binär
   geprüft (Node `net.isIP` und Bytes, PHP `inet_pton`), für literale Hosts und für jedes DNS-Ergebnis (Node im

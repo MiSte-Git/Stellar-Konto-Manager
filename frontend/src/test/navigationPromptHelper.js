@@ -13,5 +13,6 @@ export function mockNavigationPrompt(answer = false) {
 }
 
 export async function answered() {
-  for (let i = 0; i < 8; i += 1) await Promise.resolve();
+  // Grosszuegig: die Kette in requestNavigation braucht wenige Runden, mehr schadet nicht.
+  for (let i = 0; i < 30; i += 1) await Promise.resolve();
 }

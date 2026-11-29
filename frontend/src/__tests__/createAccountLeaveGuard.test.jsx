@@ -34,16 +34,15 @@ const openView = (id) => act(async () => { window.dispatchEvent(new CustomEvent(
 let i18n;
 let confirmSpy;
 
-// Rueckfrage des Navigationswaechters (am Knopf Trotzdem verlassen erkennbar)
-const guardDialog = () => Array.from(document.querySelectorAll('[data-testid="confirm-dialog"]'))
-  .find((d) => d.textContent.includes(i18n.t('common:navigationGuard.leave')));
+// Rueckfrage des Navigationswaechters (eigene Kennung, Review C5-2)
+const guardDialog = () => document.querySelector('[data-testid="navigation-guard"]');
 const guardTexts = [];
 async function answerGuard(leave) {
   await waitFor(() => expect(guardDialog()).toBeTruthy(), SLOW);
   const dlg = guardDialog();
   guardTexts.push(dlg.querySelector('p')?.textContent || '');
   await act(async () => {
-    fireEvent.click(dlg.querySelector(leave ? '[data-testid="confirm-dialog-ok"]' : '[data-testid="confirm-dialog-cancel"]'));
+    fireEvent.click(dlg.querySelector(leave ? '[data-testid="navigation-guard-ok"]' : '[data-testid="navigation-guard-cancel"]'));
   });
   expect(guardDialog()).toBeFalsy();
 }
@@ -95,8 +94,8 @@ describe('Neues Konto erstellen: Verlassen mit offenem Vermerk', () => {
     await waitFor(() => expect(guardDialog()).toBeTruthy(), SLOW);
     const dlg = guardDialog();
     expect(dlg.textContent).toContain(i18n.t('common:navigationGuard.title'));
-    expect(dlg.querySelector('[data-testid="confirm-dialog-cancel"]').textContent).toBe(i18n.t('common:navigationGuard.stay'));
-    expect(document.activeElement).toBe(dlg.querySelector('[data-testid="confirm-dialog-cancel"]'));
+    expect(dlg.querySelector('[data-testid="navigation-guard-cancel"]').textContent).toBe(i18n.t('common:navigationGuard.stay'));
+    expect(document.activeElement).toBe(dlg.querySelector('[data-testid="navigation-guard-cancel"]'));
     expect(confirmSpy).not.toHaveBeenCalled();
     // Escape heisst Bleiben
     await act(async () => { fireEvent.keyDown(document.activeElement, { key: 'Escape' }); });
@@ -150,6 +149,21 @@ describe('Neues Konto erstellen: Verlassen mit offenem Vermerk', () => {
     await waitFor(() => expect(pageRadio('TESTNET')).toBeNull(), SLOW);
     expect(guardDialog()).toBeFalsy();
     expect(guardTexts).toHaveLength(1);
+  });
+
+  // Review C5-3: Vorbelegung (Spende) erst mit dem Wechsel, bei Bleiben unveraendert
+  it('Spenden mit Rueckfrage: Bleiben laesst alles; Trotzdem verlassen verlaesst die Seite', async () => {
+    const { sec } = await mountOnCreateAccountWithActivation({ activate: false });
+    const donation = 'GBXKZ5LITZS5COXM5275MQCTRKEK5M2UVR3GARY35OKH32WUMVL67X7M';
+    const hasDonation = () => Array.from(document.querySelectorAll('input')).some((i) => i.value === donation);
+    await openView('donate');
+    await answerGuard(false);
+    expect(byTestId('create-secret').textContent).toBe(sec);
+    expect(hasDonation()).toBe(false);
+    await openView('donate');
+    await answerGuard(true);
+    await waitFor(() => expect(pageRadio('TESTNET')).toBeNull(), SLOW);
+    expect(document.body.textContent).not.toContain(sec);
   });
 
   it('Gegenprobe: nach Fertig, Key gesichert verlaesst der Menuewechsel ohne Nachfrage', async () => {

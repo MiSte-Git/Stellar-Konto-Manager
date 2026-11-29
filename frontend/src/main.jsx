@@ -153,12 +153,16 @@ function Main() {
   // Key), erst nach Rueckfrage. Bei Abbrechen bleibt die Ansicht samt State.
   const menuSelectionRef = useRef(menuSelection);
   menuSelectionRef.current = menuSelection;
-  const setMenuSelection = useCallback((next) => {
+  // before: Vormerkungen fuer die Zielansicht (Vorbelegung, Asset, Kontowechsel). Laeuft erst mit
+  // dem Wechsel, bei Bleiben nie (Review C5-3); ohne Wechsel (gleiche Ansicht) sofort.
+  const setMenuSelection = useCallback((next, { before } = {}) => {
     const prev = menuSelectionRef.current;
     const value = typeof next === 'function' ? next(prev) : next;
-    if (value === prev) return;
+    const runBefore = () => { try { before?.(); } catch { /* noop */ } };
+    if (value === prev) { runBefore(); return; }
     // Mit Waechter erst nach Trotzdem verlassen im Dialog der App (spaeter oder gar nicht)
     requestNavigation(() => {
+      runBefore();
       menuSelectionRef.current = value;
       setMenuSelectionState(value);
     });
@@ -448,27 +452,25 @@ function Main() {
     addRecent(sourcePublicKey);
   }, [sourcePublicKey, addRecent]);
 
-  const handleMenuSelect = useCallback((value) => {
+  // before: Vormerkungen des Aufrufers (z. B. Asset fuer Token suchen), laufen nur mit dem Wechsel.
+  const handleMenuSelect = useCallback((value, { before } = {}) => {
     const next = (value ?? '').trim();
     if (!next) return;
+    const runBefore = () => { try { before?.(); } catch { /* noop */ } };
     // App-Shell: "home" = Wallet-Startseite (keine Unteransicht)
     if (next === 'home') {
-      setSendInit(null);
-      setMenuSelection(null);
+      setMenuSelection(null, { before: () => { runBefore(); setSendInit(null); } });
       return;
     }
     const actionTarget = next === 'donate' ? 'sendPayment' : next;
+    const prepare = next === 'donate'
+      ? () => { runBefore(); setSendInit({ recipient: 'GBXKZ5LITZS5COXM5275MQCTRKEK5M2UVR3GARY35OKH32WUMVL67X7M', amount: 5, memoText: `Spende ${t('common:main.title')}` }); }
+      : () => { runBefore(); setSendInit(null); };
     if (isIdentityMode(sourceMuxedAddress) && requiresGAccount(actionTarget)) {
-      setIdentityGuard({ open: true, nextAction: actionTarget });
+      setIdentityGuard({ open: true, nextAction: actionTarget, before: prepare });
       return;
     }
-    if (next === 'donate') {
-      setSendInit({ recipient: 'GBXKZ5LITZS5COXM5275MQCTRKEK5M2UVR3GARY35OKH32WUMVL67X7M', amount: 5, memoText: `Spende ${t('common:main.title')}` });
-      setMenuSelection('sendPayment');
-      return;
-    }
-    setSendInit(null);
-    setMenuSelection(next);
+    setMenuSelection(actionTarget, { before: prepare });
   }, [sourceMuxedAddress, t, setSendInit, setMenuSelection]);
 
   // Sendewege ausserhalb des Menues (LP, Claimable, Sammel-Tausch) zeigen im Identitaetsmodus
@@ -486,10 +488,12 @@ function Main() {
 
   const confirmIdentityGuard = useCallback(() => {
     const next = identityGuard.nextAction;
+    const before = identityGuard.before;
     setIdentityGuard({ open: false, nextAction: '' });
-    switchToBaseAccount();
-    if (next) setMenuSelection(next);
-  }, [identityGuard.nextAction, switchToBaseAccount, setMenuSelection]);
+    if (!next) { switchToBaseAccount(); return; }
+    // Kontowechsel und Vormerkungen erst mit dem Wechsel: Bleibt der Nutzer, bleibt das Konto
+    setMenuSelection(next, { before: () => { switchToBaseAccount(); before?.(); } });
+  }, [identityGuard.nextAction, identityGuard.before, switchToBaseAccount, setMenuSelection]);
 
   // Revalidate active wallet when other parts toggle network
   const revalidateActiveWallet = useCallback(async () => {
@@ -612,9 +616,12 @@ function Main() {
 
   // Listen for menu open requests from the app shell (TopBar/Sidebar)
   useEffect(() => {
+    // detail: Ansicht als Text, oder { id, before } mit Vormerkung, die erst mit dem Wechsel laeuft
     const openMenu = (e) => {
-      const target = typeof e?.detail === 'string' ? e.detail : '';
-      if (target) handleMenuSelect(target);
+      const d = e?.detail;
+      const target = typeof d === 'string' ? d : (d && typeof d.id === 'string' ? d.id : '');
+      const before = d && typeof d === 'object' && typeof d.before === 'function' ? d.before : undefined;
+      if (target) handleMenuSelect(target, { before });
     };
     window.addEventListener('stm:openMenu', openMenu);
     return () => window.removeEventListener('stm:openMenu', openMenu);
@@ -629,10 +636,14 @@ function Main() {
   const openTrustlinesWithSelection = useCallback((keys) => {
     const owner = selectionOwner(devTestnet ? 'TESTNET' : 'PUBLIC', sourcePublicKey);
     if (!owner) return;
-    setPendingSelection({ owner, keys: Array.isArray(keys) ? keys : [] });
-    // Liste frisch laden, damit die Auswahl gegen den aktuellen Stand aufgeloest wird (Review T8-3).
-    setTrustlinesOwner('');
-    handleMenuSelect('listAll');
+    // Erst mit dem Wechsel vormerken (Review C5-3): Bleibt der Nutzer, bleibt alles, wie es war.
+    handleMenuSelect('listAll', {
+      before: () => {
+        setPendingSelection({ owner, keys: Array.isArray(keys) ? keys : [] });
+        // Liste frisch laden, damit die Auswahl gegen den aktuellen Stand aufgeloest wird (Review T8-3).
+        setTrustlinesOwner('');
+      },
+    });
   }, [devTestnet, sourcePublicKey, handleMenuSelect]);
 
   useEffect(() => {
@@ -1200,8 +1211,7 @@ function Main() {
           network={devTestnet ? 'TESTNET' : 'PUBLIC'}
           onBack={() => setMenuSelection(null)}
           onTrade={(asset) => {
-            setPendingTradingAsset(asset);
-            handleMenuSelect('tradingAssets');
+            handleMenuSelect('tradingAssets', { before: () => setPendingTradingAsset(asset) });
           }}
           onManageTrustlines={() => handleMenuSelect('listAll')}
         />

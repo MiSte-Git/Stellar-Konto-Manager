@@ -34,15 +34,29 @@ describe('appNavigation', () => {
     expect(getActiveRouteItemId('/settings')).toBeNull();
   });
 
-  it('oeffnet die Trustline-Seite und liefert das vorgemerkte Asset genau einmal', () => {
+  it('oeffnet die Trustline-Seite und liefert das vorgemerkte Asset genau einmal, erst mit dem Wechsel', () => {
     setMainMounted(true);
     const handler = vi.fn();
     window.addEventListener('stm:openMenu', handler);
     openAddTrustline({ code: 'USD', issuer: 'GISSUER' });
     window.removeEventListener('stm:openMenu', handler);
-    expect(handler.mock.calls[0][0].detail).toBe('listAll');
+    const detail = handler.mock.calls[0][0].detail;
+    expect(detail.id).toBe('listAll');
+    // Review C5-3: Main ruft before erst beim Wechsel; bei Bleiben bleibt nichts vorgemerkt
+    expect(consumePendingTrustlineAsset()).toBeNull();
+    detail.before();
     expect(consumePendingTrustlineAsset()).toEqual({ code: 'USD', issuer: 'GISSUER' });
     expect(consumePendingTrustlineAsset()).toBeNull();
+    setMainMounted(false);
+  });
+
+  it('ohne Main: Trustline-Asset wird mit dem Wechsel zur Startroute vorgemerkt', () => {
+    setMainMounted(false);
+    window.history.replaceState({}, '', '/quiz');
+    openAddTrustline({ code: 'USD', issuer: 'GISSUER' });
+    expect(window.location.pathname).toBe('/');
+    expect(consumePendingMainView()).toBe('listAll');
+    expect(consumePendingTrustlineAsset()).toEqual({ code: 'USD', issuer: 'GISSUER' });
   });
 
   it('merkt die Ansicht vor, wenn Main nicht gemountet ist', () => {

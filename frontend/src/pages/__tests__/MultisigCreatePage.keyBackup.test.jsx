@@ -746,7 +746,7 @@ describe('KS-1: Seite verlassen, bevor die Aktivierung gesendet ist', () => {
     const release = await confirmFunderAndHold(view);
     // main.jsx fragt bei jedem Menuewechsel ueber den Navigationswaechter
     expect(await confirmNavigation()).toBe(false);
-    expect(navPrompt).toHaveBeenLastCalledWith(tx('multisigCreate:leaveGuard.confirmKeys'));
+    expect(navPrompt.mock.calls.at(-1)[0]).toBe(tx('multisigCreate:leaveGuard.confirmKeys'));
     expect(beforeUnloadPrevented()).toBe(true);
     // Gegenprobe: ohne Aushaengen laeuft der Ablauf zu Ende und sendet einmal
     release();
@@ -800,7 +800,7 @@ describe('KS-2: Waechter fuer erzeugte Schluessel ohne Aktivierung', () => {
     const view = renderPage();
     const { sec } = await generate(view);
     expect(await confirmNavigation()).toBe(false);
-    expect(navPrompt).toHaveBeenLastCalledWith(tx('multisigCreate:leaveGuard.confirmKeys'));
+    expect(navPrompt.mock.calls.at(-1)[0]).toBe(tx('multisigCreate:leaveGuard.confirmKeys'));
     expect(beforeUnloadPrevented()).toBe(true);
     expect(view.getByTestId('create-secret').textContent).toBe(sec);
 

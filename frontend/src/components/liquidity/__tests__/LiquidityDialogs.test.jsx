@@ -212,7 +212,11 @@ describe('DepositDialog', () => {
       expect(problems).toHaveTextContent('besteht keine Trustline');
       fireEvent.click(within(problems).getByRole('button', { name: /^Trustline für USD:.+ hinzufügen$/ }));
       expect(onClose).toHaveBeenCalledTimes(1);
-      expect(openMenu.mock.calls[0][0].detail).toBe('listAll');
+      const detail = openMenu.mock.calls[0][0].detail;
+      expect(detail.id).toBe('listAll');
+      // Vorgemerkt wird erst mit dem Wechsel (Main ruft before), nicht schon beim Klick (Review C5-3)
+      expect(consumePendingTrustlineAsset()).toBeNull();
+      detail.before();
       expect(consumePendingTrustlineAsset()).toEqual({ code: 'USD', issuer });
       expect(hoisted.submit).not.toHaveBeenCalled();
     } finally {

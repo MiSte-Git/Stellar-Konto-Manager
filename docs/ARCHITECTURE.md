@@ -47,6 +47,7 @@ React mit Vite, Tailwind CSS v4, framer-motion, i18next.
 | `src/utils/batchPayment/` | Sammelzahlung |
 | `src/utils/submitGuard/` | Unklarer Sendestatus, gemeinsam für Sammelzahlung, „Zahlung senden“, Trading, Liquidity, Claimable Balances und Sammel-Tausch (Hinweiskasten: `components/wallet/AccountSendGuardNotice.jsx`): Auflösung über Horizon, Sperre pro Konto, Send-Lock pro Netz, geschützter Submit (`guardedSubmit`), Bauen von Job und XDR unter derselben Sperre (`guardedUnsignedBuild`), Zeitlimit für Laden und Bauen im Lock (`loadTimeout.js`), React-Hook |
 | `src/utils/db/indexedDbClient.js` | Lokaler Cache für Zahlungen je Konto (IndexedDB) |
+| `src/utils/navigationGuard.js`, `src/utils/appNavigation.js`, `src/components/NavigationGuardDialog.jsx` | Navigation zwischen Shell und Main, Navigationswächter mit Rückfrage im Dialog der App (Menü, eigene Routen, Browser-Zurück/Vor, Links), Vormerkungen nur mit dem Wechsel |
 | `src/locales/<sprache>/<namespace>.json` | Texte, DE ist Quelle (siehe [i18n-pipeline.md](i18n-pipeline.md)) |
 
 Lokal gespeichert wird im Browser: Kontenliste und Einstellungen (`localStorage`), Zahlungs-Cache (IndexedDB),

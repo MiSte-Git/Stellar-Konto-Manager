@@ -3,7 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n.js';
 import ListTrustlines from '../ListTrustlines.jsx';
-import { consumePendingTrustlineAsset, openAddTrustline, setMainMounted } from '../../utils/appNavigation.js';
+import { consumePendingTrustlineAsset, setMainMounted } from '../../utils/appNavigation.js';
+import { prefillTrustlineAsset } from '../../test/pendingTrustlineHelper.js';
 import { resetServerNetworkCalls, serverNetworkCalls } from '../../test/horizonMock.js';
 
 const hoisted = vi.hoisted(() => ({ account: null }));
@@ -33,7 +34,7 @@ function renderList(extra = {}) {
 }
 
 async function submitAdd() {
-  openAddTrustline({ code: 'USD', issuer: ISSUER });
+  prefillTrustlineAsset({ code: 'USD', issuer: ISSUER });
   renderList();
   // Kontodaten (Signer/Thresholds) sind asynchron geladen, bevor abgeschickt wird.
   await new Promise((r) => setTimeout(r, 0));

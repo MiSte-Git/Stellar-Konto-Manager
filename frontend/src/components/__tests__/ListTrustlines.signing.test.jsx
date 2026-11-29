@@ -4,7 +4,8 @@ import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import ListTrustlines from '../ListTrustlines.jsx';
-import { consumePendingTrustlineAsset, openAddTrustline, setMainMounted } from '../../utils/appNavigation.js';
+import { consumePendingTrustlineAsset, setMainMounted } from '../../utils/appNavigation.js';
+import { prefillTrustlineAsset } from '../../test/pendingTrustlineHelper.js';
 
 // K3 (ADR 0012, Teilschritt 3): Ein Signierfehler beim Anlegen einer Trustline wird angezeigt,
 // statt verschluckt zu werden; nichts wird gesendet.
@@ -53,7 +54,7 @@ vi.mock('../SecretKeyModal.jsx', () => ({
 }));
 
 async function addTrustline() {
-  openAddTrustline({ code: 'USD', issuer: ISSUER });
+  prefillTrustlineAsset({ code: 'USD', issuer: ISSUER });
   render(
     <I18nextProvider i18n={i18n}>
       <ListTrustlines

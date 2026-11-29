@@ -51,9 +51,15 @@ let leavingIdx = null;
 let leavingTimer = null;
 // Verlassen, das auf den Rueckweg des Abbrechens wartet (sonst kaeme der Rueckweg danach).
 let afterRestore = null;
-// Dialog der App: (text) => Promise<boolean>. Ohne Dialog bleibt die Seite.
+// Dialog der App: (text, { signal }) => Promise<boolean>. Ohne Dialog bleibt die Seite.
 let promptHandler = null;
 let promptOpen = false;
+// Abbruch der offenen Frage (letzter Waechter abgemeldet): gilt als Bleiben (Review C5-1)
+let promptAbort = null;
+// Hinweis, wenn ein bestaetigter Wechsel nicht ausgefuehrt werden konnte (Review C5-6)
+let noticeHandler = null;
+// Jede Freigabe hat einen eigenen Timer; ein aelterer loescht keine neuere (Review C5-4)
+let approvalSeq = 0;
 
 function currentUrl() {
   try {
@@ -150,6 +156,8 @@ export function registerNavigationGuard(getMessage) {
     const idx = guards.findIndex((g) => g.id === guard.id);
     if (idx >= 0) guards.splice(idx, 1);
     syncBeforeUnload();
+    // Nichts mehr zu schuetzen: offene Frage beenden (Bleiben), der Nutzer waehlt neu
+    if (!guards.length && promptAbort) promptAbort.abort();
   };
 }
 
@@ -157,24 +165,51 @@ export function hasNavigationGuard() {
   return guards.length > 0;
 }
 
+// Freigabe fuer den Rest dieses Tasks: Folgepruefungen desselben Wechsels (popstate in Main,
+// Router) fragen nicht erneut. Bewusste Grenze: gilt fuer jede Anfrage in diesem Task, nicht
+// nur fuer das Ziel (docs/SECURITY.md, Navigationswaechter).
 function approve() {
   approvedUntilNextTask = true;
-  setTimeout(() => { approvedUntilNextTask = false; }, 0);
+  approvalSeq += 1;
+  const mine = approvalSeq;
+  setTimeout(() => { if (approvalSeq === mine) approvedUntilNextTask = false; }, 0);
 }
 
+// Texte aller angemeldeten Waechter (neuester zuerst, ohne Doppel). Leer: Der Dialog zeigt
+// einen allgemeinen Text (Review C5-8).
 function currentMessage() {
-  const guard = guards[guards.length - 1];
-  try {
-    const raw = typeof guard.getMessage === 'function' ? guard.getMessage() : guard.getMessage;
-    return String(raw || '');
-  } catch {
-    return '';
+  const texts = [];
+  for (let i = guards.length - 1; i >= 0; i -= 1) {
+    const guard = guards[i];
+    let text = '';
+    try {
+      const raw = typeof guard.getMessage === 'function' ? guard.getMessage() : guard.getMessage;
+      text = String(raw || '').trim();
+    } catch {
+      text = '';
+    }
+    if (text && !texts.includes(text)) texts.push(text);
   }
+  return texts.join('\n\n');
 }
 
 /**
- * Meldet den Dialog der App an, der die Rueckfrage stellt: fn(text) liefert true
- * (Trotzdem verlassen) oder false (Bleiben), auch als Promise. Rueckgabe: Abmelden.
+ * Meldet den Hinweis an, wenn ein bestaetigter Wechsel nicht ausgefuehrt werden konnte
+ * (z. B. Browser-Zurueck ohne Wirkung). Rueckgabe: Abmelden.
+ */
+export function setNavigationNotice(fn) {
+  noticeHandler = typeof fn === 'function' ? fn : null;
+  return () => { if (noticeHandler === fn) noticeHandler = null; };
+}
+
+function notifyNotDone() {
+  try { noticeHandler?.(); } catch { /* noop */ }
+}
+
+/**
+ * Meldet den Dialog der App an, der die Rueckfrage stellt: fn(text, { signal }) liefert true
+ * (Trotzdem verlassen) oder false (Bleiben), auch als Promise. signal bricht ab, wenn sich der
+ * letzte Waechter abmeldet; die Frage gilt dann als Bleiben. Rueckgabe: Abmelden.
  */
 export function setNavigationPrompt(fn) {
   promptHandler = typeof fn === 'function' ? fn : null;
@@ -204,15 +239,22 @@ export function requestNavigation(onLeave, onStay) {
     return false;
   }
   promptOpen = true;
+  const controller = new AbortController();
+  promptAbort = controller;
+  const aborted = new Promise((resolve) => {
+    controller.signal.addEventListener('abort', () => resolve(false), { once: true });
+  });
   let answer;
   try {
-    answer = Promise.resolve(promptHandler(currentMessage()));
+    answer = Promise.resolve(promptHandler(currentMessage(), { signal: controller.signal }));
   } catch {
     answer = Promise.resolve(false);
   }
-  answer.then((ok) => ok === true, () => false).then((ok) => {
+  Promise.race([answer.then((ok) => ok === true, () => false), aborted]).then((ok) => {
     promptOpen = false;
-    if (!ok) { stay(); return; }
+    if (promptAbort === controller) promptAbort = null;
+    // Abgebrochen oder inzwischen ohne Waechter: nicht mit einem alten Ziel verlassen
+    if (!ok || controller.signal.aborted) { stay(); return; }
     approve();
     leave();
   });
@@ -262,7 +304,8 @@ function runAfterRestore() {
 function expectLeave(idx) {
   leavingIdx = idx;
   if (leavingTimer) clearTimeout(leavingTimer);
-  leavingTimer = setTimeout(() => { leavingIdx = null; leavingTimer = null; }, RESTORE_TIMEOUT_MS);
+  // Kein popstate: history.go blieb ohne Wirkung, die Seite bleibt. Hinweis statt Stille.
+  leavingTimer = setTimeout(() => { leavingIdx = null; leavingTimer = null; notifyNotDone(); }, RESTORE_TIMEOUT_MS);
 }
 
 function clearLeave() {
@@ -355,7 +398,8 @@ function onPopState(event) {
       return;
     }
     clearRestore();
-    afterRestore = null;
+    // Anderes Ziel statt Rueckweg: ein wartendes Verlassen verfaellt (fail-closed), mit Hinweis
+    if (afterRestore) { afterRestore = null; notifyNotDone(); }
   }
   if (leavingIdx !== null) {
     const expected = leavingIdx;
@@ -416,8 +460,9 @@ function installHistoryNumbering() {
   Object.defineProperty(h, '__skmRawReplace', { value: origReplace });
 }
 
-// Ziel eines Link-Klicks innerhalb der App, sonst null (extern, neuer Tab, Download,
-// Modifier-Taste, schon von anderer Stelle behandelt).
+// Ziel eines Link-Klicks innerhalb der App als { el, to }, sonst null (extern, neuer Tab,
+// Download, Modifier-Taste, schon von anderer Stelle behandelt). href ueber getAttribute, auch
+// fuer SVG-Links (dort ist el.href kein String, Review C5-5).
 function inAppLinkTarget(event) {
   if (event.defaultPrevented) return null;
   if (event.button !== undefined && event.button !== 0) return null;
@@ -430,37 +475,74 @@ function inAppLinkTarget(event) {
   const target = String(el.getAttribute('target') || '').trim().toLowerCase();
   if (target && target !== '_self') return null;
   if (el.hasAttribute('download')) return null;
+  const href = el.getAttribute('href');
+  if (typeof href !== 'string' || !href.trim()) return null;
   let url;
-  try { url = new URL(el.href, window.location.href); } catch { return null; }
+  try { url = new URL(href, window.location.href); } catch { return null; }
   if (url.origin !== window.location.origin) return null;
   // Andere Anwendung auf derselben Origin: Seitenwechsel, dafuer gibt es beforeunload
   const base = appBasePath();
   const basePrefix = base.endsWith('/') ? base : `${base}/`;
   if (url.pathname !== base && !url.pathname.startsWith(basePrefix)) return null;
-  return `${url.pathname}${url.search}${url.hash}`;
+  return { el, to: `${url.pathname}${url.search}${url.hash}` };
+}
+
+// Klick nach Trotzdem verlassen erneut ausloesen: auf dem urspruenglichen Ziel (auch Icon oder
+// Kind im Link), damit alle Handler wie beim ersten Klick laufen. Faellt das weg, auf dem Link.
+function replayClick(origin, link, init) {
+  const node = origin && origin.isConnected && link.contains(origin) ? origin : link;
+  const opts = {
+    bubbles: true, cancelable: true, composed: true, button: 0, detail: 1,
+    clientX: init.clientX || 0, clientY: init.clientY || 0, screenX: init.screenX || 0, screenY: init.screenY || 0,
+  };
+  const view = node.ownerDocument?.defaultView;
+  let ev;
+  try { ev = new MouseEvent('click', view ? { ...opts, view } : opts); } catch { ev = new MouseEvent('click', opts); }
+  node.dispatchEvent(ev);
 }
 
 // KS-6: Links innerhalb der App (React-Router-Link, normale <a>) wie einen Menuewechsel
 // behandeln. Capture-Phase am document: vor dem onClick von React (Root-Container) und vor
 // der Standardaktion des Browsers.
 function onDocumentClick(event) {
-  if (!guards.length || approvedUntilNextTask) return;
-  const to = inAppLinkTarget(event);
-  if (!to) return;
+  if (!guards.length) return;
+  if (approvedUntilNextTask) {
+    // Durchgelassen (z. B. Wiederholung nach Trotzdem verlassen): Stand danach nachfuehren
+    setTimeout(rememberCurrent, 0);
+    return;
+  }
+  const hit = inAppLinkTarget(event);
+  if (!hit) return;
+  const { el: link, to } = hit;
   const from = currentUrl();
   if (withoutHash(to) === withoutHash(from)) return; // nur Anker: gleiche Ansicht
-  if (keepsMainMounted(from, to)) return;
-  // Anhalten, nach Trotzdem verlassen denselben Link erneut ausloesen (Router oder Browser)
+  if (keepsMainMounted(from, to)) {
+    // Router-Link auf ein Overlay pusht ohne popstate: Stand danach nachfuehren (Review C5-7)
+    setTimeout(rememberCurrent, 0);
+    return;
+  }
+  // Anhalten, auch fuer weitere Listener am document; nach Trotzdem verlassen derselbe Klick
+  // erneut (Router oder Browser)
   event.preventDefault();
-  event.stopPropagation();
-  const link = event.target?.closest?.('a[href]') || event.target?.parentElement?.closest?.('a[href]');
+  event.stopImmediatePropagation();
+  const origin = event.target;
+  const init = { clientX: event.clientX, clientY: event.clientY, screenX: event.screenX, screenY: event.screenY };
   requestNavigation(() => {
-    if (link && link.isConnected && typeof link.click === 'function') {
-      link.click();
+    if (link.isConnected) {
+      try {
+        replayClick(origin, link, init);
+      } catch {
+        notifyNotDone();
+      }
+      setTimeout(rememberCurrent, 0);
       return;
     }
-    // Link nicht mehr im Dokument: Ziel direkt ansteuern
-    showTarget(true, {}, to);
+    // Link nicht mehr im Dokument: normales <a> direkt ansteuern, sonst bleiben mit Hinweis
+    if (typeof HTMLAnchorElement !== 'undefined' && link instanceof HTMLAnchorElement) {
+      showTarget(true, {}, to);
+      return;
+    }
+    notifyNotDone();
   });
 }
 

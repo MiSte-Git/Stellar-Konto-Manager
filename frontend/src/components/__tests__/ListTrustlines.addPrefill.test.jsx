@@ -3,7 +3,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n.js';
 import ListTrustlines from '../ListTrustlines.jsx';
-import { consumePendingTrustlineAsset, openAddTrustline, setMainMounted } from '../../utils/appNavigation.js';
+import { consumePendingTrustlineAsset, setMainMounted } from '../../utils/appNavigation.js';
+import { prefillTrustlineAsset } from '../../test/pendingTrustlineHelper.js';
 
 const ISSUER = 'GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN';
 
@@ -50,7 +51,7 @@ describe('ListTrustlines: vorgemerktes Asset', () => {
   const issuerInput = () => document.querySelector(`input[value="${ISSUER}"]`);
 
   it('oeffnet den Dialog vorausgefuellt und verbraucht das Asset', () => {
-    openAddTrustline({ code: 'USD', issuer: ISSUER });
+    prefillTrustlineAsset({ code: 'USD', issuer: ISSUER });
     renderList();
     expect(screen.getByDisplayValue('USD')).toBeInTheDocument();
     expect(issuerInput()).not.toBeNull();
@@ -62,7 +63,7 @@ describe('ListTrustlines: vorgemerktes Asset', () => {
     expect(screen.queryByDisplayValue('USD')).toBeNull();
     view.unmount();
 
-    openAddTrustline({ code: 'USD', issuer: ISSUER });
+    prefillTrustlineAsset({ code: 'USD', issuer: ISSUER });
     renderList();
     fireEvent.click(screen.getByRole('button', { name: i18n.t('trustline:add.cancel') }));
     expect(screen.queryByDisplayValue('USD')).toBeNull();

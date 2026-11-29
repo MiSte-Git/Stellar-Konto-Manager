@@ -138,12 +138,15 @@ function doNavigate(url, rememberPrevPath, onBeforeNavigate) {
 }
 
 
-/** Oeffnet eine Main-Ansicht (menuSelection) aus der Shell heraus. */
-export function openMainView(id) {
+/**
+ * Oeffnet eine Main-Ansicht (menuSelection) aus der Shell heraus. onBeforeNavigate: Vormerkung
+ * fuer die Zielansicht, laeuft nur mit dem Wechsel (bei Bleiben nie).
+ */
+export function openMainView(id, { onBeforeNavigate } = {}) {
   if (!id) return;
   if (!mainMounted) {
     // Erst beim Wechsel vormerken: Bleibt der Nutzer, wird nichts spaeter ungefragt geoeffnet
-    navigateToPath('', { onBeforeNavigate: () => { pendingMainView = id; } });
+    navigateToPath('', { onBeforeNavigate: () => { pendingMainView = id; onBeforeNavigate?.(); } });
     return;
   }
   // Glossar/Backup liegen als Overlay ueber Main: zuerst schliessen.
@@ -151,7 +154,8 @@ export function openMainView(id) {
     navigateToPath('');
   }
   try {
-    window.dispatchEvent(new CustomEvent('stm:openMenu', { detail: id }));
+    const detail = typeof onBeforeNavigate === 'function' ? { id, before: onBeforeNavigate } : id;
+    window.dispatchEvent(new CustomEvent('stm:openMenu', { detail }));
   } catch { /* noop */ }
 }
 
@@ -160,8 +164,8 @@ export function openMainView(id) {
  * vorausgefuelltem Asset. Signiert wird dort, auf dem Weg der Trustline-Seite.
  */
 export function openAddTrustline({ code, issuer }) {
-  pendingTrustlineAsset = { code, issuer };
-  openMainView('listAll');
+  // Erst mit dem Wechsel vormerken (Review C5-3)
+  openMainView('listAll', { onBeforeNavigate: () => { pendingTrustlineAsset = { code, issuer }; } });
 }
 
 /** Ermittelt den Sidebar-Eintrag einer eigenen Route (oder null). */
