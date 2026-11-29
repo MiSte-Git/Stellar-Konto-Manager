@@ -897,7 +897,12 @@
       "signerKeyInvalid": "Ungültige Signer-Adresse. Erwartet wird eine G…-Adresse (ed25519)."
     },
     "networkHint": "Das Netz wechselst du im Wallet-Kopf (Testnet-Checkbox).",
-    "networkChanged": "Netz gewechselt: Deine Eingaben wurden verworfen und das Konto aus dem neuen Netz geladen."
+    "networkChanged": "Netz gewechselt: Deine Eingaben wurden verworfen und das Konto aus dem neuen Netz geladen.",
+    "reserve": {
+      "insufficient_one": "Für {{count}} neuen Signer braucht das Konto {{reserve}} XLM mehr Reserve plus die Fee. Frei verfügbar sind {{available}} XLM, es fehlen {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
+      "insufficient_other": "Für {{count}} neue Signer braucht das Konto {{reserve}} XLM mehr Reserve plus die Fee. Frei verfügbar sind {{available}} XLM, es fehlen {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
+      "unknown": "Die Kontodaten fehlen, die Reserve für neue Signer lässt sich nicht prüfen. Speichern ist gesperrt. Lade das Konto neu."
+    }
   },
   "navigation": {
     "back": "Zurück",

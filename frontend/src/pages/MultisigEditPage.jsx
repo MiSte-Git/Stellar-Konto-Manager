@@ -29,6 +29,8 @@ import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransaction.js';
 import { formatErrorForUi } from '../utils/formatErrorForUi.js';
 import useOperationGuard from '../utils/useOperationGuard.js';
+import { ESTIMATED_FEE_PER_OP_STROOPS, checkSignerReserve, newSignerKeys } from '../utils/multisig/signerReserve.js';
+import { fromStroops } from '../utils/stellar/liquidityPools.js';
 
 // Same rationale as SendPaymentPage.jsx: a transaction that gets submitted
 // immediately after signing (test-mode direct submit) only needs to survive
@@ -151,6 +153,16 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
     });
   }, [currentAccount, defaultPublicKey, highT, lowT, masterWeight, medT, signers, t]);
   const hasSafetyErrors = safetyCheck.errors.length > 0;
+  // Buendel 5 Teil D: Reserve fuer neue Signer plus Fee gegen verfuegbares XLM (Schaetzung der Fee mit der
+  // Mindestgebuehr je moeglicher Operation; beim Bauen wird mit frischem Konto und echter Fee erneut geprueft).
+  const reserveCheck = useMemo(() => {
+    const planned = (signers || []).map((s) => ({ key: (s.key || '').trim(), weight: clampByte(s.weight) }))
+      .filter((s) => s.key && isValidSignerKey(s.key));
+    const added = newSignerKeys(currentAccount, planned);
+    const maxOps = BigInt((signers || []).length * 2 + 3);
+    return checkSignerReserve(currentAccount, { newSigners: added.length, feeStroops: ESTIMATED_FEE_PER_OP_STROOPS * maxOps });
+  }, [currentAccount, signers]);
+  const reserveBlocked = reserveCheck.status !== 'ok';
   const hasLockoutRisks = safetyCheck.risks.length > 0;
   const saveBlockedByRisk = hasLockoutRisks && !riskAcknowledged;
 
@@ -342,6 +354,17 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
       multisigTimeoutSeconds,
     });
     const tx = txb.setTimeout(txTimeout).build();
+    // Buendel 5 Teil D: mit frischem Konto und echter Fee vor dem Signieren (direkt und Job), fail-closed
+    const fresh = checkSignerReserve(acct, {
+      newSigners: newSignerKeys(acct, Array.from(plannedMap.entries()).map(([key, weight]) => ({ key, weight }))).length,
+      feeStroops: BigInt(tx.fee),
+    });
+    if (fresh.status === 'unknown') throw new Error(t('common:multisigEdit.reserve.unknown'));
+    if (fresh.status === 'insufficient') {
+      throw new Error(t('common:multisigEdit.reserve.insufficient', {
+        count: fresh.newSigners, reserve: fromStroops(fresh.reserve), available: fromStroops(fresh.available), missing: fromStroops(fresh.missing),
+      }));
+    }
     // Nach den Horizon-Aufrufen und vor dem Signieren erneut: gilt das Netz noch? Auch ohne
     // Signatur (Job), damit kein Ergebnis des alten Netzes herauskommt.
     assertFlowNetwork(network, t('createAccount:networkChanged.funderAborted'));
@@ -693,10 +716,22 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
       </div>
 
       <div className="flex gap-2">
-        <button onClick={handleSave} disabled={loading || thLowErr || thMedErr || thHighErr || hasSafetyErrors} className="bg-green-600 text-white px-4 py-2 rounded-sm hover:bg-green-700 disabled:opacity-50">{t('common:multisigEdit.save')}</button>
+        <button onClick={handleSave} disabled={loading || thLowErr || thMedErr || thHighErr || hasSafetyErrors || reserveBlocked} className="bg-green-600 text-white px-4 py-2 rounded-sm hover:bg-green-700 disabled:opacity-50">{t('common:multisigEdit.save')}</button>
         <button onClick={loadAccount} disabled={loading || !(defaultPublicKey||'').trim()} className="px-4 py-2 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-800 disabled:opacity-50">{t('common:multisigEdit.reload')}</button>
       </div>
 
+      {reserveBlocked && !loading && (
+        <p className="mt-3 rounded-sm border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status" data-testid="multisig-reserve-hint">
+          {reserveCheck.status === 'unknown'
+            ? t('common:multisigEdit.reserve.unknown')
+            : t('common:multisigEdit.reserve.insufficient', {
+              count: reserveCheck.newSigners,
+              reserve: fromStroops(reserveCheck.reserve),
+              available: fromStroops(reserveCheck.available),
+              missing: fromStroops(reserveCheck.missing),
+            })}
+        </p>
+      )}
       {info && <p className="mt-3 text-sm text-green-700 dark:text-green-400">{info}</p>}
       {error && <p className="mt-3 text-sm text-red-600">{error}</p>}
 
@@ -784,7 +819,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
                   type="button"
                   onClick={handleConfirmTestMode}
                   className={`w-full ${btnClass('primary')}`}
-                  disabled={hasSafetyErrors || saveBlockedByRisk || jobBusy}
+                  disabled={hasSafetyErrors || saveBlockedByRisk || jobBusy || reserveBlocked}
                 >
                   {t('multisig:confirm.testModeButton')}
                 </button>
@@ -796,7 +831,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
                   type="button"
                   onClick={handlePrepareMultisig}
                   className={`w-full ${btnClass('secondary')}`}
-                  disabled={hasSafetyErrors || saveBlockedByRisk || jobBusy}
+                  disabled={hasSafetyErrors || saveBlockedByRisk || jobBusy || reserveBlocked}
                 >
                   {t('multisig:actions.createMultisigJob')}
                 </button>
