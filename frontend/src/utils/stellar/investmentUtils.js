@@ -1,5 +1,5 @@
 import * as StellarSdk from '@stellar/stellar-sdk';
-import { getHorizonServer } from './stellarUtils';
+import { getHorizonServer, getHorizonServerForNetwork } from './stellarUtils';
 import { ensureCoverage } from './syncUtils';
 import { iterateByAccountCreatedRange, getOldestCreatedAt, getNewestCreatedAt, rehydrateEmptyMemos } from '../db/indexedDbClient';
 import { joinedTransaction } from './joinedTransaction.js';
@@ -33,6 +33,8 @@ async function withRetry(fn, { tries = 4, baseDelay = 400, signal } = {}) {
  * für {{detail}}: HTTP-Status, Horizon-Titel/-Detail, extras.result_codes, sonst error.message.
  * Liefert nie ein Objekt oder undefined.
  */
+const serverFor = (network) => (network ? getHorizonServerForNetwork(network) : getHorizonServer());
+
 export function describeHorizonError(e) {
   try {
     if (e == null) return 'unknown';
@@ -88,8 +90,8 @@ function throwFetchFailed(e) {
  */
 export async function fetchGroupfundByMemo({
   publicKey,
-  // ohne Angabe: gespeichertes Netz (getHorizonServer ohne URL)
-  horizonUrl,
+  // Netz der Seite (Review N3-6); ohne Angabe das gespeicherte Netz
+  network,
   limitPages = 2000,
   fromISO,
   toISO,
@@ -99,7 +101,7 @@ export async function fetchGroupfundByMemo({
   try {
     if (!publicKey) throw new Error('investedTokens:error.missingPublicKey');
 
-    const server = getHorizonServer(horizonUrl);
+    const server = serverFor(network);
     const memoGroups = new Map(); // memo -> { count, totalXlm, firstTx, firstCreatedAt, destinations: Map(addr->count) }
     const t0 = Date.now();
 
@@ -294,14 +296,14 @@ export async function fetchGroupfundByMemo({
  */
 export async function fetchGroupfundByMemoCached({
   publicKey,
-  // ohne Angabe: gespeichertes Netz (getHorizonServer ohne URL)
-  horizonUrl,
+  // Netz der Seite (Review N3-6); ohne Angabe das gespeicherte Netz
+  network,
   prefetchDays = 90,
   requiredFromISO,
 }) {
   try {
     if (!publicKey) throw new Error('investedTokens:error.missingPublicKey');
-    const server = getHorizonServer(horizonUrl);
+    const server = serverFor(network);
 
     // 1) Abdeckung sicherstellen (lädt fehlende Seiten in den lokalen Cache)
     await ensureCoverage({ server, accountId: publicKey, prefetchDays, requiredFromISO });
@@ -381,8 +383,8 @@ export async function fetchGroupfundByMemoCached({
  */
 export async function fetchInvestedPerToken({
   publicKey,
-  // ohne Angabe: gespeichertes Netz (getHorizonServer ohne URL)
-  horizonUrl,
+  // Netz der Seite (Review N3-6); ohne Angabe das gespeicherte Netz
+  network,
   limitPages = 2000,
   onProgress,
   signal,
@@ -390,7 +392,7 @@ export async function fetchInvestedPerToken({
   try {
     if (!publicKey) throw new Error('investedTokens:error.missingPublicKey');
 
-    const server = getHorizonServer(horizonUrl);
+    const server = serverFor(network);
     const totals = new Map(); // "CODE:ISSUER" -> number (gekaufte Menge)
 
     const t0 = Date.now();

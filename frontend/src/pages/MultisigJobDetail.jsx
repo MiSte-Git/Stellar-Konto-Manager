@@ -564,8 +564,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       return;
     }
     const seqInfo = getJobSequenceInfo(decodedTx);
-    // Alles aus dem Netz des Jobs, nie aus dem globalen Netz: Server mit explizitem Netz
-    // (getHorizonServer(Mainnet-URL) wuerde das Netz aus localStorage nehmen).
+    // Alles aus dem Netz des Jobs, nie aus dem globalen Netz (Server per getHorizonServerForNetwork).
     const networkPassphrase = passphraseFor(jobNetwork);
     try {
       setRevoking(true);

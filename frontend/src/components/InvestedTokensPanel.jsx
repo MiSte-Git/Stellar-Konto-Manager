@@ -6,7 +6,7 @@ import ProgressBar from './ProgressBar';
 import { useSettings } from '../utils/useSettings';
 import { buildDefaultFilename } from '../utils/filename';
 import { csvLine } from '../utils/csvEscape.js';
-import { getHorizonServer } from '../utils/stellar/stellarUtils';
+import { getHorizonServerForNetwork } from '../utils/stellar/stellarUtils';
 import { useTrustedWallets } from '../utils/useTrustedWallets.js';
 
 /**
@@ -15,7 +15,8 @@ import { useTrustedWallets } from '../utils/useTrustedWallets.js';
  *  - "Token (gekaufte Menge)": Summen je Asset (CODE:ISSUER) aus Trades + eingehenden Asset-Payments
  * Alle sichtbaren Texte laufen über t().
  */
-export default function InvestedTokensPanel({ publicKey }) {
+// network: Netz der Seite (Review N3-6, vorher gespeichertes Netz ueber getHorizonServer()).
+export default function InvestedTokensPanel({ publicKey, network = 'PUBLIC' }) {
   const { t, i18n } = useTranslation(['investedTokens', 'xlmByMemo', 'common', 'token']);
   const numLocale = numberLocale(i18n);
   const [view, setView] = useState('memo'); // 'memo' | 'token'
@@ -126,9 +127,9 @@ export default function InvestedTokensPanel({ publicKey }) {
         };
         const fromISO = mkISO(fromDate, false);
         const toISO = mkISO(toDate, true);
-        res = await fetchGroupfundByMemo({ publicKey, limitPages: 5000, onProgress, fromISO, toISO, signal: controller.signal });
+        res = await fetchGroupfundByMemo({ publicKey, network, limitPages: 5000, onProgress, fromISO, toISO, signal: controller.signal });
       } else {
-        res = await fetchInvestedPerToken({ publicKey, limitPages: 5000, onProgress, signal: controller.signal });
+        res = await fetchInvestedPerToken({ publicKey, network, limitPages: 5000, onProgress, signal: controller.signal });
       }
       // Wenn inzwischen abgebrochen oder ein neuer Controller aktiv ist, Ergebnis ignorieren
       if (controller.signal.aborted || abortRef.current !== controller) return;
@@ -178,7 +179,7 @@ export default function InvestedTokensPanel({ publicKey }) {
       setHistoryAvailableFrom('');
       if (!publicKey) return;
       setHistoryLoading(true);
-      const server = getHorizonServer();
+      const server = getHorizonServerForNetwork(network);
       // 1) Ältester Ledger – sofort setzen, damit Hinweis direkt erscheint
       try {
         const led = await server.ledgers().order('asc').limit(1).cursor('1').call();
@@ -194,7 +195,7 @@ export default function InvestedTokensPanel({ publicKey }) {
     }
     fetchInfo();
     return () => { cancelled = true; };
-  }, [publicKey]);
+  }, [publicKey, network]);
 
   if (!publicKey) return <div className="p-3 text-sm">{t('investedTokens:hintEnterPublicKey')}</div>;
 

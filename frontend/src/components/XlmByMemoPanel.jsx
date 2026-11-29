@@ -1,8 +1,7 @@
 // SKM_VER:XlmByMemoPanel.jsx@2026-11-12
 import React, { useState, useEffect, useRef, useCallback } from "react";
-import { NETWORKS } from '../config/networks.js';
 import { useTranslation } from "react-i18next";
-import { getHorizonServer } from "../utils/stellar/stellarUtils";
+import { getHorizonServerForNetwork } from "../utils/stellar/stellarUtils";
 import ProgressBar from "../components/ProgressBar.jsx";
 import { formatElapsedMmSs, formatLocalDateTime } from '../utils/datetime';
 import { buildDefaultFilename } from '../utils/filename';
@@ -34,7 +33,8 @@ const isAbortError = (e) => e?.message === ABORT_MESSAGE;
  * und danach in TransactionSearchSection filtern. Ein Kontowechsel verwirft die geladene Liste.
  * Der Export aller Operationen (CSV) laeuft unabhaengig davon direkt gegen Horizon.
  */
-export default function XlmByMemoPanel({ publicKey, horizonUrl = NETWORKS.PUBLIC.horizonUrl }) {
+// network: Netz der Seite (Review N3-4: vorher eine URL per Prop, Default fest Mainnet).
+export default function XlmByMemoPanel({ publicKey, network }) {
   const { t } = useTranslation(['xlmByMemo', 'common']);
   // Datum + Zeit getrennt, damit wir sauber TZ anwenden koennen
   const [fromDate, setFromDate] = useState("");
@@ -56,7 +56,7 @@ export default function XlmByMemoPanel({ publicKey, horizonUrl = NETWORKS.PUBLIC
   const [elapsedMs, setElapsedMs] = useState(0);
 
   // Horizon-Server (Projektvorgabe: immer Horizon)
-  const server = getHorizonServer(horizonUrl);
+  const server = getHorizonServerForNetwork(network);
 
   useEffect(() => {
     // Sekuendlicher Heartbeat, solange wir "aktiv" sind

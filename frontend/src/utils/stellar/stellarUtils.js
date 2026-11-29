@@ -22,8 +22,6 @@ import {
 } from '@stellar/stellar-sdk';
 import { joinedMemo } from './joinedTransaction.js';
 
-// 🌐 Horizon-Serverinstanz für das aktuelle Netzwerk (DEV: Proxy verwenden)
-
 // Simple retry helper for Horizon 429 rate limits
 function sleep(ms) { return new Promise((res) => setTimeout(res, ms)); }
 async function withHorizonRetry(fn, { retries = 3, baseDelay = 1200, maxDelay = 30000 } = {}) {
@@ -123,7 +121,8 @@ function devHorizonOverride() {
 // (Netz-Konsistenz Teil 3, 28.11.): Frueher galt auch die Mainnet-URL als "Default", wenn sie gleich
 // VITE_HORIZON_URL war, und wurde still auf das gespeicherte Netz umgebogen.
 function resolveHorizonUrl(url) {
-  // Leere URL: im Dev-Modus die eigene Horizon-URL (SKM_HORIZON_URL), wie bisher.
+  // Leere URL: nur im Dev-Modus mit gesetztem SKM_HORIZON_URL die eigene Horizon-URL. Sonst wie ohne URL das
+  // gespeicherte Netz (vor Teil 3 war das in Produktion fest Mainnet). Heute uebergibt keine Stelle ''.
   if (url === '') {
     const custom = devHorizonOverride();
     if (custom) return finalizeHorizonUrl(custom);
@@ -151,11 +150,10 @@ function finalizeHorizonUrl(base) {
 function allowHttpFor(resolvedUrl) {
   return typeof resolvedUrl === 'string' && resolvedUrl.startsWith('http://');
 }
-// Hinweis: Für konsistenten Umgang wird eine neue Instanz via getHorizonServer() erzeugt.
-
 /**
- * Gibt eine neue Horizon-Instanz zurück (z.B. für Testnet)
- * @param {string} url - Optionale URL, sonst Standard aus Umgebungsvariable
+ * Gibt eine neue Horizon-Instanz zurueck. Ohne URL: gespeichertes Netz (SKM_NETWORK); eine URL gilt wie
+ * uebergeben. Mit bekanntem Netz besser getHorizonServerForNetwork(netz).
+ * @param {string} [url] - Optionale Horizon-URL
  * @returns {Server} - Horizon-Serverinstanz
  */
 export function getHorizonServer(url) {

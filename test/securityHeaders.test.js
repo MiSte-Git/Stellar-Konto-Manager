@@ -63,13 +63,14 @@ test('frontend CSP never allows unsafe-inline, unsafe-eval, wildcards or a bare 
 });
 
 test('extra connect-src: absolute env URLs become origins, localhost only when asked for', () => {
-  const env = {
-    VITE_BACKEND_URL: 'https://api.example.org/base/api',
-    VITE_HORIZON_URL: 'http://localhost:8000/',
-  };
+  const env = { VITE_BACKEND_URL: 'https://api.example.org/base/api' };
   assert.deepEqual(sh.extraConnectSrcFromEnv(env), ['https://api.example.org']);
-  assert.deepEqual(sh.extraConnectSrcFromEnv(env, { includeLocal: true }), ['https://api.example.org', 'http://localhost:8000']);
-  assert.deepEqual(sh.extraConnectSrcFromEnv({ VITE_BACKEND_URL: '/api', VITE_HORIZON_URL: 'javascript:alert(1)' }), []);
+  assert.deepEqual(sh.extraConnectSrcFromEnv({ VITE_BACKEND_URL: 'http://localhost:8000/' }), []);
+  assert.deepEqual(sh.extraConnectSrcFromEnv({ VITE_BACKEND_URL: 'http://localhost:8000/' }, { includeLocal: true }), ['http://localhost:8000']);
+  assert.deepEqual(sh.extraConnectSrcFromEnv({ VITE_BACKEND_URL: '/api' }), []);
+  assert.deepEqual(sh.extraConnectSrcFromEnv({ VITE_BACKEND_URL: 'javascript:alert(1)' }), []);
+  // Netz-Konsistenz Teil 3: VITE_HORIZON_URL erweitert connect-src nicht mehr
+  assert.deepEqual(sh.extraConnectSrcFromEnv({ VITE_HORIZON_URL: 'https://horizon.staging.example' }), []);
   const d = directives(sh.buildFrontendCsp({ extraConnectSrc: ['https://horizon.stellar.org', 'https://api.example.org'] }));
   assert.equal(d.get('connect-src').filter((v) => v === 'https://horizon.stellar.org').length, 1, 'deduplicated');
   assert.ok(d.get('connect-src').includes('https://api.example.org'));

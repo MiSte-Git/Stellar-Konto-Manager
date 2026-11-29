@@ -25,6 +25,11 @@ describe('getHorizonServerForNetwork', () => {
     expect(urlOf(getHorizonServer(horizonUrlFor('PUBLIC')))).not.toContain('horizon-testnet.stellar.org');
   });
 
+  it('getHorizonServer mit leerer URL ohne Dev-Override: wie ohne URL das gespeicherte Netz (Review N3-3)', () => {
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    expect(urlOf(getHorizonServer(''))).toContain('horizon-testnet.stellar.org');
+  });
+
   it('getHorizonServer ohne URL folgt dem gespeicherten Netz', () => {
     window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
     expect(urlOf(getHorizonServer())).toContain('horizon-testnet.stellar.org');

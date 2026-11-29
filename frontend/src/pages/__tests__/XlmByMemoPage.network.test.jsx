@@ -6,6 +6,7 @@ import { Keypair } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import { NETWORKS } from '../../config/networks.js';
 import XlmByMemoPage from '../XlmByMemoPage.jsx';
+import { resetServerNetworkCalls, serverNetworkCalls } from '../../test/horizonMock.js';
 
 const hoisted = vi.hoisted(() => ({ urls: [] }));
 
@@ -25,7 +26,8 @@ vi.mock('../../utils/stellar/stellarUtils', async (importOriginal) => {
 
 const PK = Keypair.random().publicKey();
 beforeAll(async () => { await i18n.changeLanguage('de'); });
-beforeEach(() => { hoisted.urls.length = 0; });
+beforeEach(() => { hoisted.urls.length = 0; resetServerNetworkCalls(); window.localStorage.setItem('SKM_NETWORK', 'PUBLIC'); });
+afterEach(() => window.localStorage.removeItem('SKM_NETWORK'));
 
 const loadOn = async (network) => {
   render(<I18nextProvider i18n={i18n}><XlmByMemoPage publicKey={PK} network={network} /></I18nextProvider>);
@@ -38,6 +40,8 @@ describe('XlmByMemoPage: Netz', () => {
     await loadOn('TESTNET');
     expect(hoisted.urls.length).toBeGreaterThan(0);
     expect(new Set(hoisted.urls)).toEqual(new Set([NETWORKS.TESTNET.horizonUrl]));
+    // Review N3-4/N3-5: das Netz der Seite geht direkt an getHorizonServerForNetwork, gespeichert ist PUBLIC
+    expect(new Set(serverNetworkCalls)).toEqual(new Set(['TESTNET']));
   });
 
   it('Gegenprobe Mainnet: Abfragen gehen an Horizon Mainnet', async () => {

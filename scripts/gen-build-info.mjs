@@ -15,7 +15,6 @@ const info = {
   builtAt: date,
   node,
   environment: process.env.VITE_ENV || "staging",
-  horizonUrl: process.env.VITE_HORIZON_URL || null,
   backendUrl: process.env.VITE_BACKEND_URL || null
 };
 

@@ -63,10 +63,12 @@ function originOf(url, { includeLocal = true } = {}) {
 
 /**
  * Extra connect-src origins derived from the build env (absolute
- * VITE_BACKEND_URL / VITE_HORIZON_URL). Relative values are covered by 'self'.
+ * VITE_BACKEND_URL). Relative values are covered by 'self'. VITE_HORIZON_URL is
+ * no longer read (Netz-Konsistenz Teil 3): the frontend only talks to the known
+ * Horizon hosts in BASE_CONNECT_SRC.
  */
 function extraConnectSrcFromEnv(env = {}, { includeLocal = false } = {}) {
-  return [env.VITE_BACKEND_URL, env.VITE_HORIZON_URL]
+  return [env.VITE_BACKEND_URL]
     .map((value) => originOf(value, { includeLocal }))
     .filter(Boolean);
 }

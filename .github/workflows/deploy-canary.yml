@@ -6,7 +6,6 @@ on:
 env:
   # === Build-Variablen ===
   VITE_BASE: /SKM_Canary/
-  VITE_HORIZON_URL: https://horizon.stellar.org
   # CSP zuerst nur beobachten (Content-Security-Policy-Report-Only).
   # Zum Scharfschalten auf dem Canary diese Zeile entfernen.
   VITE_CSP_REPORT_ONLY: '1'
@@ -37,7 +36,6 @@ jobs:
         working-directory: frontend
         env:
           VITE_BASE: ${{ env.VITE_BASE }}
-          VITE_HORIZON_URL: ${{ env.VITE_HORIZON_URL }}
           VITE_BACKEND_URL: ${{ env.VITE_BACKEND_URL }}
           VITE_CSP_REPORT_ONLY: ${{ env.VITE_CSP_REPORT_ONLY }}
         run: |

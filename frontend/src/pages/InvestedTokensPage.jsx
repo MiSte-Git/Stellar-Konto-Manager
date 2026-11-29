@@ -7,7 +7,7 @@ import InvestedTokensPanel from '../components/InvestedTokensPanel';
  * - Zeigt Titel + Zurück-Button (UI-Texte via t()).
  * - Rendert das Panel, das die Investments über Horizon ermittelt.
  */
-export default function InvestedTokensPage({ publicKey, onBack: _onBack }) {
+export default function InvestedTokensPage({ publicKey, network = 'PUBLIC', onBack: _onBack }) {
   const { t } = useTranslation(['token', 'investedTokens']);
   void _onBack;
 
@@ -21,7 +21,7 @@ export default function InvestedTokensPage({ publicKey, onBack: _onBack }) {
 
       {/* Inhalt: Panel / Hinweis */}
       {publicKey ? (
-        <InvestedTokensPanel publicKey={publicKey} />
+        <InvestedTokensPanel publicKey={publicKey} network={network} />
       ) : (
         <div className="my-8 text-center text-sm text-gray-700 dark:text-gray-200">
           {t('investedTokens:hintEnterPublicKey')}

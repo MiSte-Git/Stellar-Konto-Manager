@@ -10,6 +10,7 @@ vi.mock('../../../../utils/stellar/stellarUtils.js', async () => (await import('
 }));
 
 import useTrustlineStatus from '../useTrustlineStatus.js';
+import { resetServerNetworkCalls, serverNetworkCalls } from '../../../../test/horizonMock.js';
 
 const ASSET = { assetCode: 'FOO', assetIssuer: 'G' + 'A'.repeat(55) };
 
@@ -28,5 +29,17 @@ describe('useTrustlineStatus', () => {
     act(() => result.current.setTrustlineRefreshToken((v) => v + 1));
     await waitFor(() => expect(result.current.trustlineStatus.state).toBe('present'));
     expect(loadTrustlines.mock.calls[1][2].ttlMs).toBe(0);
+  });
+
+  // Review N3-5: der Server kommt aus dem Netz des Hooks, nicht aus dem gespeicherten Netz.
+  it('fragt Horizon im Netz des Hooks ab, auch wenn gespeichert ein anderes Netz steht', async () => {
+    resetServerNetworkCalls();
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    loadTrustlines.mockResolvedValue([]);
+    const props = { accountId: 'G' + 'B'.repeat(55), network: 'TESTNET', accountInput: 'x', selectedAsset: ASSET };
+    const { result } = renderHook(() => useTrustlineStatus(props));
+    await waitFor(() => expect(result.current.trustlineStatus.state).toBe('missing'));
+    expect(serverNetworkCalls).toEqual(['TESTNET']);
+    window.localStorage.removeItem('SKM_NETWORK');
   });
 });

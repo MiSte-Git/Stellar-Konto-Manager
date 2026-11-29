@@ -12,6 +12,8 @@ const require = createRequire(import.meta.url);
 const { BASE_CONNECT_SRC } = require('../../../services/securityHeaders.js');
 import { NETWORKS } from '../config/networks.js';
 
+const FEDERATION_DIRECT_RE = /\.well-known\/stellar\.toml|Federation\.Server|StellarToml\.Resolver|\bFederationServer\b/;
+
 const srcDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const frontendDir = path.resolve(srcDir, '..');
 
@@ -52,7 +54,14 @@ describe('frontend source stays compatible with the production CSP', () => {
   });
 
   it('never fetches stellar.toml or federation servers directly - that goes through /api/federation', () => {
-    expect(offenders(/\.well-known\/stellar\.toml|Federation\.Server|StellarToml\.Resolver|FederationServer/)).toEqual([]);
+    expect(offenders(FEDERATION_DIRECT_RE)).toEqual([]);
+  });
+
+  // Review N3-7: der Fehlercode federation.noFederationServer ist kein Zugriff (Wortgrenze).
+  it('Gegenprobe: das Muster trifft SDK-Zugriffe, aber nicht den Fehlercode', () => {
+    expect(FEDERATION_DIRECT_RE.test('new FederationServer(url)')).toBe(true);
+    expect(FEDERATION_DIRECT_RE.test('StellarSdk.Federation.Server.resolve(x)')).toBe(true);
+    expect(FEDERATION_DIRECT_RE.test("data?.error === 'federation.noFederationServer'")).toBe(false);
   });
 
   it('only connects to hosts allowed by connect-src', () => {

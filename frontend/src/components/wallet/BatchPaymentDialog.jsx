@@ -155,7 +155,7 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
   const amountLocale = numberLocale(i18n);
   const amountText = (v) => formatAmount(v, amountLocale, { fallback: String(v ?? '') });
   const [network] = useState(() => readStoredNetworkId());
-  // Explizites Netz: getHorizonServer(Mainnet-URL) liest das Netz sonst erneut aus localStorage.
+  // Server, Konto und Passphrase aus demselben, beim Oeffnen festgehaltenen Netz.
   const server = useMemo(() => getHorizonServerForNetwork(network), [network]);
   // Horizon-Requests dieses Dialogs zaehlen (fuer die Diagnose bei unklarem Status): alle
   // seit dem Oeffnen und ab Beginn des Laufs. Zaehlt ueber den Request-Interceptor des SDK.

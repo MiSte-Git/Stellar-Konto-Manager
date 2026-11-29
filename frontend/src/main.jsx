@@ -1157,8 +1157,9 @@ function Main() {
       {menuSelection === 'payments' && !accountGateActive && (
         <div className="max-w-6xl mx-auto px-3">
           <InvestedTokensPage
-            key={refreshToken}
+            key={`${devTestnet ? 'TESTNET' : 'PUBLIC'}:${refreshToken}`}
             publicKey={sourcePublicKey}
+            network={devTestnet ? 'TESTNET' : 'PUBLIC'}
             onBack={() => setMenuSelection(null)}
           />
         </div>

@@ -1,5 +1,4 @@
 import React from 'react';
-import { horizonUrlFor } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
 import XlmByMemoPanel from '../components/XlmByMemoPanel';
 
@@ -22,7 +21,7 @@ export default function XlmByMemoPage({ publicKey, network = 'PUBLIC', onBack })
     <div className="p-4 space-y-4 max-w-4xl mx-auto">
       <h2 className="text-center text-xl font-semibold">{t('xlmByMemo:page.title')}</h2>
       {/* Netz aus dem Kopf (vorher fest Mainnet, auch bei Testnet). */}
-      <XlmByMemoPanel publicKey={publicKey} horizonUrl={horizonUrlFor(network)} onBack={onBack} />
+      <XlmByMemoPanel publicKey={publicKey} network={network} onBack={onBack} />
     </div>
   );
 }

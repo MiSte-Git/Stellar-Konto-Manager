@@ -1,7 +1,8 @@
 import React from 'react';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../../i18n.js';
+import { resetServerNetworkCalls, serverNetworkCalls } from '../../../test/horizonMock.js';
 
 const call = vi.fn();
 const opsCall = vi.fn(async () => ({ records: [] }));
@@ -31,10 +32,10 @@ const records = [
   { id: '4', type: 'payment', from: FRIEND, to: ME, amount: '3', asset_type: 'credit_alphanum4', asset_code: 'XLM', asset_issuer: FRIEND, transaction_hash: '../login', created_at: 'kein-datum', transaction: { memo_type: 'none' } },
 ];
 
-function renderIt() {
+function renderIt(network = 'PUBLIC') {
   return render(
     <I18nextProvider i18n={i18n}>
-      <RecentActivity publicKey={ME} network="PUBLIC" locale="de-CH" fmt={(n) => String(n)} onShowAll={() => {}} />
+      <RecentActivity publicKey={ME} network={network} locale="de-CH" fmt={(n) => String(n)} onShowAll={() => {}} />
     </I18nextProvider>
   );
 }
@@ -50,6 +51,15 @@ describe('RecentActivity', () => {
     call.mockResolvedValue({ records });
     settings.explorers = [];
     settings.defaultExplorerKey = '';
+  });
+
+  // Review N3-5: der Verlauf fragt das Netz der Seite ab, nicht das gespeicherte Netz.
+  it('fragt Horizon im Netz der Seite ab (TESTNET bei gespeichertem PUBLIC)', async () => {
+    resetServerNetworkCalls();
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    renderIt('TESTNET');
+    await waitFor(() => expect(call).toHaveBeenCalled());
+    expect(new Set(serverNetworkCalls)).toEqual(new Set(['TESTNET']));
   });
 
   it('blendet Kleinstzahlungen standardmaessig aus und kann sie einblenden', async () => {

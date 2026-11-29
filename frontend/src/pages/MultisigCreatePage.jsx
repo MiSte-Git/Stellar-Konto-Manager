@@ -129,8 +129,7 @@ export default function MultisigCreatePage() {
   };
   const { recentWalletOptions, removeRecentWalletOption, clearRecentWalletOptions } = useRecentWalletOptions();
 
-  // Server, Konto und Passphrase aus demselben Netz (getHorizonServer(Mainnet-URL) wuerde
-  // das Netz erneut aus localStorage lesen).
+  // Server, Konto und Passphrase aus demselben Netz.
   const server = useMemo(() => getHorizonServerForNetwork(network), [network]);
   const passphrase = passphraseFor(network);
 

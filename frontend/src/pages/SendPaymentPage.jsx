@@ -461,8 +461,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const [netLabel, setNetLabel] = useState(() => {
     try { return readStoredNetworkId(); } catch { return 'PUBLIC'; }
   });
-  // Server immer mit explizitem Netz: getHorizonServer(Mainnet-URL) wuerde das Netz
-  // erneut aus localStorage lesen (Default-Pfad), das kann ein anderes sein als netLabel.
+  // Server immer mit dem Netz der Seite (netLabel), Konto und Passphrase aus demselben Netz.
   const server = useMemo(() => getHorizonServerForNetwork(netLabel), [netLabel]);
   // Aktuelles Netz der Seite fuer Ablaeufe, die ueber einen Netzwechsel hinaus laufen
   // (ein Senden, das vor dem Wechsel begonnen hat).

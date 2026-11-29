@@ -35,7 +35,6 @@ jobs:
         env:
           VITE_ENV: "staging"
           VITE_BACKEND_URL: ${{ vars.STAGING_BACKEND_URL }}
-          VITE_HORIZON_URL: ${{ vars.STAGING_HORIZON_URL }}
           GIT_COMMIT: ${{ github.sha }}
           GIT_REF: ${{ github.ref_name }}
         run: |

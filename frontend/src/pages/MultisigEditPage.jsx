@@ -71,8 +71,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
   const { multisigTimeoutSeconds } = useSettings();
 
   const [network] = useGlobalNetwork();
-  // Server, Konto und Passphrase aus demselben Netz (getHorizonServer(Mainnet-URL) wuerde
-  // das Netz erneut aus localStorage lesen).
+  // Server, Konto und Passphrase aus demselben Netz.
   const server = useMemo(() => getHorizonServerForNetwork(network), [network]);
   const passphrase = passphraseFor(network);
 
