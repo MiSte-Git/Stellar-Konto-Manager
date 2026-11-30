@@ -95,11 +95,15 @@ foreach ($fixture['flows'] as $f) {
 
 // --- Teil names: Namensregel, gleich in Node -----------------------------------------------
 // Mit abgelaufener Frist fragt resolve_safe_host nie (DF-4): ein gueltiger Name endet als timeout.
+// IDN-Faelle (idn) laufen wie im Abruf ueber resolve_safe_fetch_target, der gefragte Name ueber skm_ascii_host.
 foreach ($fixture['names'] as $c) {
-    $err = thrown(function () use ($c, &$got) { $got = resolve_safe_host($c['host'], microtime(true) - 1); });
+    $err = !empty($c['idn'])
+        ? thrown(function () use ($c, &$got) { $got = resolve_safe_fetch_target('https://' . $c['host'] . '/x', microtime(true) - 1); })
+        : thrown(function () use ($c, &$got) { $got = resolve_safe_host($c['host'], microtime(true) - 1); });
     $exp = $c['expected'];
     if (is_array($exp) && isset($exp['query'])) {
-        $ok = $err === 'timeout' && skm_dns_query_name($c['host']) === $exp['query'];
+        $asciiName = thrown(fn() => skm_ascii_host($c['host'])) === null ? skm_dns_query_name(skm_ascii_host($c['host'])) : null;
+        $ok = $err === 'timeout' && $asciiName === $exp['query'];
     } elseif (is_array($exp)) {
         $ok = $err === null && $got === $exp;
     } else {
@@ -356,7 +360,7 @@ check('ungueltiger Name: keine Abfrage, unresolved', $t->sent === [] && thrown(f
 $guardSource = (string)file_get_contents(__DIR__ . '/../api/ssrfGuard.php');
 check('fetch_url reicht die Frist an resolve_safe_fetch_target weiter (DNS zaehlt zum Gesamtlimit)',
     strpos($guardSource, '$target = resolve_safe_fetch_target($currentUrl, $deadline);') !== false
-    && strpos($guardSource, '$resolved = resolve_safe_host($host, $deadline);') !== false
+    && strpos($guardSource, ': resolve_safe_host($host, $deadline);') !== false
     && strpos($guardSource, 'gethostbynamel') === false);
 check('resolve_safe_host nutzt den Client mit Frist', strpos($guardSource, 'skm_dns_outcome(skm_dns_resolve_host($bareHost, $deadline))') !== false);
 check('localhost und literale IP weiter ohne DNS',

@@ -875,6 +875,228 @@
     {
       "host": "[::1]",
       "expected": "blocked_ip"
+    },
+    {
+      "host": "müller.example",
+      "expected": {
+        "query": "xn--mller-kva.example"
+      },
+      "idn": true
+    },
+    {
+      "host": "MÜLLER.Example",
+      "expected": {
+        "query": "xn--mller-kva.example"
+      },
+      "idn": true
+    },
+    {
+      "host": "straße.example",
+      "expected": {
+        "query": "xn--strae-oqa.example"
+      },
+      "comment": "nicht-transitional: ss bleibt eigenes xn--",
+      "idn": true
+    },
+    {
+      "host": "😀.example",
+      "expected": {
+        "query": "xn--e28h.example"
+      },
+      "idn": true
+    },
+    {
+      "host": "bücher。example",
+      "expected": {
+        "query": "xn--bcher-kva.example"
+      },
+      "comment": "U+3002 als Trenner",
+      "idn": true
+    },
+    {
+      "host": "xn--bcher-kva.example",
+      "expected": {
+        "query": "xn--bcher-kva.example"
+      },
+      "comment": "schon ASCII, unveraendert",
+      "idn": true
+    },
+    {
+      "host": "אב.example",
+      "expected": {
+        "query": "xn--4dbc.example"
+      },
+      "idn": true
+    },
+    {
+      "host": "العربيa.example",
+      "expected": "unresolved",
+      "comment": "Bidi: RTL und LTR in einem Label",
+      "idn": true
+    },
+    {
+      "host": "1א.example",
+      "expected": "unresolved",
+      "node": {
+        "query": "xn--1-0hc.example"
+      },
+      "comment": "Bidi-Regel 1 (Ziffer vor RTL): ICU lehnt ab, Node nicht; PHP fail-closed",
+      "idn": true
+    },
+    {
+      "host": "a‍b.example",
+      "expected": "unresolved",
+      "comment": "ZWJ ausserhalb erlaubter Stellen",
+      "idn": true
+    },
+    {
+      "host": "क्‍.example",
+      "expected": {
+        "query": "xn--11b6iy14e.example"
+      },
+      "comment": "ZWJ nach Virama erlaubt",
+      "idn": true
+    },
+    {
+      "host": "üa--b.example",
+      "expected": {
+        "query": "xn--a--b-zra.example"
+      },
+      "comment": "Bindestrich an Stelle 3 und 4: wie WHATWG erlaubt (CheckHyphens aus)",
+      "idn": true
+    },
+    {
+      "host": "ü.-a.example",
+      "expected": {
+        "query": "xn--tda.-a.example"
+      },
+      "comment": "Bindestrich am Rand eines ASCII-Labels im selben Host",
+      "idn": true
+    },
+    {
+      "host": "a٣.example",
+      "expected": "unresolved",
+      "node": {
+        "query": "xn--a-fqc.example"
+      },
+      "comment": "Bidi-Regel 5/6 (arabisch-indische Ziffer in LTR-Label): ICU lehnt ab, Node nicht; PHP fail-closed",
+      "idn": true
+    },
+    {
+      "host": "٣١.example",
+      "expected": "unresolved",
+      "node": {
+        "query": "xn--9hbd.example"
+      },
+      "comment": "Bidi-Regel 1 (Label beginnt mit arabischer Ziffer): ICU lehnt ab, Node nicht; PHP fail-closed",
+      "idn": true
+    },
+    {
+      "host": "xn--zz.example",
+      "expected": "unresolved",
+      "comment": "ungueltiges Punycode, auch in reinem ASCII",
+      "idn": true
+    },
+    {
+      "host": "XN--BCHER-KVA.Example",
+      "expected": {
+        "query": "xn--bcher-kva.example"
+      },
+      "idn": true
+    },
+    {
+      "host": "a．com＠b.com",
+      "expected": "unresolved",
+      "comment": "Vollbreiten-@ wird zu @: verbotenes Zeichen nach Umwandlung",
+      "idn": true
+    },
+    {
+      "host": "a.com／x",
+      "expected": "unresolved",
+      "comment": "Vollbreiten-/ wird zu /",
+      "idn": true
+    },
+    {
+      "host": "２００１：ｄｂ８：：１",
+      "expected": "unresolved",
+      "comment": "Vollbreiten-IPv6 wird zu 2001:db8::1 ohne Klammern",
+      "idn": true
+    },
+    {
+      "host": "℀",
+      "expected": "unresolved",
+      "comment": "U+2100 wird zu a/c",
+      "idn": true
+    },
+    {
+      "host": "127.1",
+      "expected": "unresolved",
+      "node": "blocked_ip",
+      "comment": "endet mit Zahl: curl und WHATWG werten das als IPv4 127.0.0.1; PHP ohne Abfrage, Node normalisiert und sperrt",
+      "idn": true
+    },
+    {
+      "host": "0x7f.1",
+      "expected": "unresolved",
+      "node": "blocked_ip",
+      "comment": "endet mit Zahl (hex im ersten Teil)",
+      "idn": true
+    },
+    {
+      "host": "2130706433",
+      "expected": "unresolved",
+      "node": "blocked_ip",
+      "comment": "endet mit Zahl (eine Dezimalzahl)",
+      "idn": true
+    },
+    {
+      "host": "１２７.１",
+      "expected": "unresolved",
+      "node": "blocked_ip",
+      "comment": "Vollbreiten-Ziffern, nach Umwandlung 127.1",
+      "idn": true
+    },
+    {
+      "host": "example.0x",
+      "expected": "unresolved",
+      "comment": "letztes Label 0x zaehlt als Zahl (Node: URL ungueltig)",
+      "idn": true
+    },
+    {
+      "host": "üaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.üaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.üaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.üaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.üaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+      "expected": "unresolved",
+      "comment": "nach Umwandlung ueber 253 Zeichen",
+      "idn": true
+    },
+    {
+      "host": "ⓛⓞⓒⓐⓛⓗⓞⓢⓣ",
+      "expected": "localhost",
+      "idn": true
+    },
+    {
+      "host": "ｌｏｃａｌｈｏｓｔ",
+      "expected": "localhost",
+      "idn": true
+    },
+    {
+      "host": "sub.ｌｏｃａｌｈｏｓｔ",
+      "expected": "localhost",
+      "idn": true
+    },
+    {
+      "host": "ü%41.example",
+      "expected": "unresolved",
+      "node": {
+        "query": "xn--a-dha.example"
+      },
+      "comment": "% im Host: Node dekodiert, PHP lehnt ab",
+      "idn": true
+    },
+    {
+      "host": "a%2e.example",
+      "expected": "unresolved",
+      "comment": "% im ASCII-Host",
+      "idn": true
     }
   ]
 }

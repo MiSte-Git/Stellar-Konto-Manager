@@ -185,7 +185,8 @@ $guardSource = (string)file_get_contents(__DIR__ . '/../api/ssrfGuard.php');
 check('F-7: curl nur mit https-Protokoll fuer Weiterleitungen (CURLOPT_REDIR_PROTOCOLS) und bei httpsOnly auch fuer den Abruf',
     strpos($guardSource, 'CURLOPT_REDIR_PROTOCOLS') !== false && strpos($guardSource, 'CURLOPT_PROTOCOLS') !== false);
 check('F-7: beide Wege (curl und Stream) folgen Weiterleitungen nur ueber skm_next_redirect_url',
-    substr_count($guardSource, 'skm_next_redirect_url($currentUrl, $location)') === 2);
+    substr_count($guardSource, 'skm_next_redirect_url($target[\'url\'], $location)') === 2
+    && strpos($guardSource, 'skm_next_redirect_url($currentUrl') === false);
 
 // N2: Abbruch beim Lesen mit echtem curl (Logo-Proxy: 256 KB, api/assetLogo.php).
 $n2Dir = sys_get_temp_dir() . '/skm-ssrf-n2-' . bin2hex(random_bytes(4));

@@ -68,6 +68,12 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   PHP-Parser) und Ergebnissen je Abfrage (`flows`, Node und PHP). `test/dnsResolve.test.php` prüft Parser, Ablauf
   mit Transport im Speicher und die harte Frist mit echtem Socket gegen `test/helpers/fakeDnsServer.php` auf
   127.0.0.1; `test/ssrfGuard.test.js` ersetzt `resolve4`/`resolve6` über `test/helpers/dnsResolverMock.js`.
+- IDN-Hosts im SSRF-Schutz (Review DF-6): Teil `names` der Fixture mit IDN-Fällen (Node über
+  `new URL(...).hostname`, PHP über `skm_ascii_host` und `resolve_safe_fetch_target`). `test/idnPinning.test.php`
+  belegt mit echtem curl und Stream gegen `php -S` auf 127.0.0.1 und Namen unter `.invalid`, dass curl nur die
+  ASCII-URL sieht und über den Pin verbindet (kein zweiter Lookup), Weiterleitungen über `CURLINFO_REDIRECT_URL`,
+  TLS mit eigenem Zertifikat für den ASCII-Host (curl und Stream, Gegenprobe mit falschem Namen,
+  `test/helpers/tlsEchoServer.php`) und fail-closed ohne intl (`-d disable_functions=idn_to_ascii`).
 - Challenges eines Signers ersetzen oder verbrauchen (Sabotage durch Dritte): gemeinsame Fälle in
   `test/assets/challenge-cases.json`, geprüft auf Store-Ebene in `test/challengeStore.test.js` und `.php` und über
   HTTP in `test/challengeCases.test.js` und `.php` (Token, Ablehnen, Löschen; mehrere offene Challenges je Signer,

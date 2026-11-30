@@ -352,9 +352,26 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Verbindungs-Timeout; NXDOMAIN, keine Adresse oder ungültige Antwort (bei allen Nameservern): nicht auflösbar.
   Liefert nur A oder nur AAAA Adressen, geht es mit diesen weiter, geprüft werden alle. `/etc/hosts`, `search` und
   `ndots` gelten nicht. Gefragt wird der Name ohne genau einen abschließenden Punkt, nur Labels aus
-  `[A-Za-z0-9_-]`; sonst nicht auflösbar ohne Abfrage. Bewusste Abweichung: IDN kommt in Node als Punycode an
-  (WHATWG-URL) und wird aufgelöst, in PHP liefert `parse_url` UTF-8, das nicht auflösbar ist (mit `gethostbynamel`
-  vorher ebenso). Der
+  `[A-Za-z0-9_-]`; sonst nicht auflösbar ohne Abfrage. IDN-Hosts (Review DF-6):
+  Node bekommt von der WHATWG-URL Punycode. PHP wandelt einen Host mit Nicht-ASCII-Bytes oder einem `xn--`-Label
+  mit `idn_to_ascii` um bzw. prüft ihn (UTS 46 nicht-transitional, CheckBidi, CheckJoiners, ohne STD3, Fehler der
+  Bindestrich-Regeln zählen wie bei WHATWG nicht, jeder andere Fehler aus `idna_info` schon); andere ASCII-Hosts
+  bleiben unverändert. Nach der Umwandlung sind nur `a-z`, `0-9`, `.`, `_` und `-` erlaubt (sonst würden
+  Vollbreiten-`＠`, `／`, `：` zu URL-Trennzeichen), höchstens 253 Zeichen. Ohne intl, bei Fehler und bei `%` im
+  Host einer Eingabe (nicht dekodiert): nicht auflösbar ohne Abfrage. Endet ein Host mit einer Zahl (dezimal oder
+  `0x`, z. B. `127.1`, `2130706433`) und ist keine gültige IP, ist er nicht auflösbar: curl würde ihn selbst als
+  IPv4 lesen und den Pin übergehen (Node normalisiert über die WHATWG-URL und sperrt). Die localhost-Sperre sieht
+  den umgewandelten Host (`ｌｏｃａｌｈｏｓｔ` bleibt gesperrt). Wegen des Pinnings baut `resolve_safe_fetch_target`
+  die URL aus Schema, ASCII-Host, Port (nur wenn angegeben), Pfad und Query neu (der Anker fällt weg); URLs mit
+  Zugangsdaten oder Steuerzeichen werden abgelehnt (vorher lehnte curl Steuerzeichen ab, Node lehnt Zugangsdaten
+  ab). curl bekommt nur diese URL, der Eintrag in `CURLOPT_RESOLVE`, Host-Header, SNI bzw. `peer_name` und die Basis
+  jeder Weiterleitung nutzen denselben ASCII-Host. Sonst würde curl einen UTF-8-Host selbst umwandeln, und passt
+  das nicht genau zum Pin, löst curl selbst auf und verbindet zu einer ungeprüften Adresse. Bei Weiterleitungen
+  kommt die nächste URL aus `CURLINFO_REDIRECT_URL`; je nach libcurl dekodiert curl dabei `%` im Host (wie Node),
+  das Ergebnis läuft durch dieselbe Prüfung. Fail-closed abweichend von Node (PHP nicht auflösbar, Node löst auf
+  oder sperrt): `%` im Host einer Eingabe, Bidi-Regeln 1, 5 und 6 (ICU strenger, z. B. Ziffer vor RTL oder
+  arabisch-indische Ziffer in einem LTR-Label), Hosts, die mit einer Zahl enden. Fälle: Teil `names` in
+  `test/assets/dns-responses.json`. Der
   Nameserver wird bewusst nicht gegen die Sperrliste geprüft: er kommt aus der Serverkonfiguration, nicht aus einer
   Eingabe, und ist bei cyon privat (10.91.0.4). Fallback ohne Frist (`gethostbynamel`, `dns_get_record`) nur, wenn
   `resolv.conf` nicht lesbar ist, keinen gültigen nameserver hat oder die Socket-Funktionen gesperrt sind; bei cyon

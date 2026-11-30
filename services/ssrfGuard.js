@@ -135,7 +135,11 @@ const DNS_LABEL = /^[A-Za-z0-9_-]{1,63}$/;
 function queryNameFor(host) {
   const name = String(host).replace(/\.$/, '').toLowerCase();
   if (!name.length || name.length > 253) return null;
-  return name.split('.').every((label) => DNS_LABEL.test(label)) ? name : null;
+  const labels = name.split('.');
+  // Endet mit einer Zahl (dezimal oder 0x-hex): WHATWG wertet das als IPv4, kommt also nie als Name an; gleiche
+  // Regel wie resolve_safe_host (Review IDN-2), hier nur zur Absicherung.
+  if (/^([0-9]+|0x[0-9a-f]*)$/.test(labels[labels.length - 1])) return null;
+  return labels.every((label) => DNS_LABEL.test(label)) ? name : null;
 }
 
 function dnsResultFromError(error) {

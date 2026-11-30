@@ -187,23 +187,44 @@ test('HD-11: Resolver mit Frist gebaut (timeout 2000, tries 1), je Lookup ein ei
   assert.deepEqual(options, [{ timeout: 2000, tries: 1 }, { timeout: 2000, tries: 1 }]);
 });
 
+// IDN-Faelle (idn): Host wie im echten Ablauf ueber new URL(https:// + Eingabe).hostname; wirft der URL-Parser,
+// gibt es keinen Abruf (zaehlt wie unresolved). node: abweichendes Ergebnis in Node (PHP fail-closed, DF-6).
 for (const c of dnsFixture.names) {
-  test(`HD-11 Name: ${JSON.stringify(c.host)} -> ${JSON.stringify(c.expected)}`, async (t) => {
+  const expected = c.node ?? c.expected;
+  test(`HD-11/DF-6 Name: ${JSON.stringify(c.host)} -> ${JSON.stringify(expected)}`, async (t) => {
     const calls = mockResolver(t, { a: ['203.0.113.7'], aaaa: 'ENODATA' });
-    const run = () => lookupAsync(c.host);
-    if (c.expected.query) {
+    let host = c.host;
+    if (c.idn) {
+      try {
+        host = new URL(`https://${c.host}/x`).hostname;
+        assert.match(host, /^[\x21-\x7e]+$/, 'Node gibt dem Lookup nur ASCII');
+      } catch (error) {
+        if (error.code !== 'ERR_INVALID_URL') throw error;
+        assert.equal(expected, 'unresolved', 'URL ungueltig: kein Abruf');
+        return;
+      }
+    }
+    const run = () => lookupAsync(host);
+    if (expected.query) {
       await run();
-      assert.deepEqual(calls, [['a', c.expected.query], ['aaaa', c.expected.query]]);
-      assert.equal(guard.queryNameFor(c.host), c.expected.query);
+      assert.deepEqual(calls, [['a', expected.query], ['aaaa', expected.query]]);
+      assert.equal(guard.queryNameFor(host), expected.query);
       return;
     }
-    if (c.expected.address) assert.deepEqual(await run(), [c.expected]);
-    else if (c.expected === 'unresolved') await assert.rejects(run, /ssrf\.blocked:dnsLookupFailed/);
-    else if (c.expected === 'localhost') await assert.rejects(run, /ssrf\.blocked:localhost/);
+    if (expected.address) assert.deepEqual(await run(), [expected]);
+    else if (expected === 'unresolved') await assert.rejects(run, /ssrf\.blocked:dnsLookupFailed/);
+    else if (expected === 'localhost') await assert.rejects(run, /ssrf\.blocked:localhost/);
     else await assert.rejects(run, /ssrf\.blocked:privateAddress/);
     assert.equal(calls.length, 0, 'keine DNS-Abfrage');
   });
 }
+
+test('DF-6: Abweichungen Node gegen PHP nur fail-closed in PHP und mit Kommentar', () => {
+  for (const c of dnsFixture.names.filter((n) => n.node)) {
+    assert.equal(c.expected, 'unresolved', c.host);
+    assert.ok(c.comment, c.host);
+  }
+});
 
 test('HD-11: DNS-Frist echt durch undici: /facts meldet timeout nach etwa 2 s', async (t) => {
   mockResolver(t, { a: 'hang', aaaa: 'hang' });

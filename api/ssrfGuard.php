@@ -136,6 +136,14 @@ function resolve_safe_host(string $host, ?float $deadline = null): array {
         return ['address' => $bareHost, 'family' => strpos($bareHost, ':') !== false ? 6 : 4];
     }
 
+    // Review IDN-2: endet der Host (ohne einen Punkt am Ende) mit einer Zahl (dezimal oder 0x-hex), werten curl
+    // und die WHATWG-URL ihn als IPv4 (127.1, 0x7f.1, 2130706433) und curl verbindet dorthin, ohne den Pin zu
+    // beachten. Keine gueltige IP fuer filter_var: nicht aufloesbar, ohne Abfrage (Node normalisiert und prueft).
+    $labels = explode('.', $normalized);
+    if (preg_match('/^([0-9]+|0x[0-9a-f]*)\z/', (string)end($labels))) {
+        throw new RuntimeException('ssrf_blocked_unresolved');
+    }
+
     $deadline ??= microtime(true) + SKM_DNS_TIMEOUT_MS / 1000;
     return skm_dns_outcome(skm_dns_resolve_host($bareHost, $deadline));
 }
@@ -169,28 +177,79 @@ function skm_dns_outcome(array $results): array {
     return $addresses[0];
 }
 
+/**
+ * Host einer URL in der ASCII-Form, die DNS, curl und der Stream-Weg bekommen (Review DF-6). Regel wie die
+ * WHATWG-URL in Node (UTS 46 nicht-transitional, CheckBidi, CheckJoiners, CheckHyphens aus, ohne STD3), aber
+ * fail-closed, Ergebnis immer ssrf_blocked_unresolved ohne Abfrage bei:
+ * - % im Host (direkte Eingabe; nicht dekodiert, Node dekodiert).
+ * - intl fehlt, sobald umgewandelt oder geprueft werden muss (Nicht-ASCII oder ein Label mit xn--).
+ * - Fehler aus idna_info ausser den Bindestrich-Regeln (WHATWG prueft sie nicht, Review IDN-3); dann gilt
+ *   idna_info['result'].
+ * - Ergebnis mit anderen Zeichen als [a-z0-9._-] (Review IDN-1: ohne STD3 bildet UTS 46 Vollbreiten-@, /, : usw.
+ *   auf ASCII-Trenner ab, WHATWG lehnt diese als verbotene Zeichen ab) oder ueber 253 Zeichen (ohne einen Punkt
+ *   am Ende).
+ * Reine ASCII-Hosts ohne xn--Label bleiben unveraendert (Pruefung wie bisher ueber skm_dns_query_name); ein
+ * xn--Label wird ueber ICU geprueft (ungueltiges Punycode wie in Node abgelehnt, Review IDN-4). IPv6-Literal in
+ * Klammern bleibt unveraendert. Faelle names in test/assets/dns-responses.json, gleich in test/ssrfGuard.test.js.
+ */
+function skm_ascii_host(string $host): string {
+    if (strpos($host, '%') !== false) throw new RuntimeException('ssrf_blocked_unresolved');
+    if (preg_match('/^\[[0-9a-fA-F:.]+\]\z/', $host)) return $host;
+    $nonAscii = (bool)preg_match('/[\x80-\xff]/', $host);
+    if (!$nonAscii && !preg_match('/(^|\.)xn--/i', $host)) return $host;
+    if (!function_exists('idn_to_ascii') || !defined('INTL_IDNA_VARIANT_UTS46')) {
+        throw new RuntimeException('ssrf_blocked_unresolved');
+    }
+    $info = [];
+    @idn_to_ascii($host, IDNA_NONTRANSITIONAL_TO_ASCII | IDNA_CHECK_BIDI | IDNA_CHECK_CONTEXTJ, INTL_IDNA_VARIANT_UTS46, $info);
+    $hyphenErrors = IDNA_ERROR_HYPHEN_3_4 | IDNA_ERROR_LEADING_HYPHEN | IDNA_ERROR_TRAILING_HYPHEN;
+    $ascii = $info['result'] ?? null;
+    if (!is_int($info['errors'] ?? null) || ($info['errors'] & ~$hyphenErrors) !== 0 || !is_string($ascii)) {
+        throw new RuntimeException('ssrf_blocked_unresolved');
+    }
+    $bare = substr($ascii, -1) === '.' ? substr($ascii, 0, -1) : $ascii;
+    if ($bare === '' || strlen($bare) > 253 || !preg_match('/^[a-z0-9._-]+\z/', $ascii)) {
+        throw new RuntimeException('ssrf_blocked_unresolved');
+    }
+    return $ascii;
+}
+
 // Validates scheme and resolves+validates the host of a URL, returning
 // everything fetch_url() needs to pin the actual connection to that single
 // validated address.
-function resolve_safe_fetch_target(string $url, ?float $deadline = null): array {
+//
+// DF-6: Die URL wird aus den Teilen neu gebaut (Schema, ASCII-Host aus skm_ascii_host, Port nur wenn angegeben,
+// Pfad, Query; der Anker faellt weg) und als 'url' zurueckgegeben. fetch_url gibt curl nur diese URL
+// und pinnt genau diesen Host (CURLOPT_RESOLVE); Host-Header, peer_name und die Basis fuer Weiterleitungen kommen
+// von hier. Sonst wandelt curl einen UTF-8-Host selbst um, und passt das nicht zum Pin, loest curl selbst auf und
+// verbindet zu einer ungeprueften Adresse. Die localhost-Sperre in resolve_safe_host sieht den umgewandelten Host.
+// $resolveHost nur fuer Tests (fetch_url reicht nie einen durch).
+function resolve_safe_fetch_target(string $url, ?float $deadline = null, ?callable $resolveHost = null): array {
+    // Review IDN-5: parse_url ersetzt Steuerzeichen still durch _, und der Neuaufbau liesse Zugangsdaten still
+    // fallen. Beides vorher abgelehnt (curl: Bad path; Node: fetch mit Zugangsdaten wirft).
+    if (preg_match('/[\x00-\x1f\x7f]/', $url)) {
+        throw new RuntimeException('ssrf_blocked_invalid_url');
+    }
     $parts = parse_url($url);
-    if ($parts === false) {
+    if ($parts === false || isset($parts['user']) || isset($parts['pass'])) {
         throw new RuntimeException('ssrf_blocked_invalid_url');
     }
     $scheme = strtolower((string)($parts['scheme'] ?? ''));
     if (!in_array($scheme, ['http', 'https'], true)) {
         throw new RuntimeException('ssrf_blocked_scheme');
     }
-    $host = (string)($parts['host'] ?? '');
-    if ($host === '') {
+    $rawHost = (string)($parts['host'] ?? '');
+    if ($rawHost === '') {
         throw new RuntimeException('ssrf_blocked_host');
     }
-    $resolved = resolve_safe_host($host, $deadline);
+    $host = skm_ascii_host($rawHost);
+    $resolved = $resolveHost !== null ? $resolveHost($host, $deadline) : resolve_safe_host($host, $deadline);
     $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
     $path = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
     $defaultPort = $scheme === 'https' ? 443 : 80;
 
     return [
+        'url' => $scheme . '://' . $host . (isset($parts['port']) ? ':' . (int)$parts['port'] : '') . $path,
         'scheme' => $scheme,
         'host' => $host,
         'port' => (int)$port,
@@ -199,6 +258,62 @@ function resolve_safe_fetch_target(string $url, ?float $deadline = null): array 
         'family' => $resolved['family'],
         'hostHeader' => $port === $defaultPort ? $host : "{$host}:{$port}",
     ];
+}
+
+/**
+ * curl-Optionen fuer einen Schritt von fetch_url (ohne die Callbacks der Groessengrenze). Ausgelagert, damit
+ * test/idnPinning.test.php genau sieht, was curl bekommt: nur $target['url'] und ein Pin fuer genau
+ * $target['host'] (DF-6).
+ */
+function skm_curl_fetch_options(array $target, string $acceptHeader, array $extraHeaders, bool $httpsOnly, int $remainingMs): array {
+    return [
+        CURLOPT_URL => $target['url'],
+        // Pins the connection to the address resolve_safe_fetch_target()
+        // already validated, instead of letting curl re-resolve $host
+        // itself moments later (the DNS-rebinding TOCTOU gap this fixes -
+        // see resolve_safe_host()). curl still sends the original Host
+        // header and validates TLS/SNI against $target['host'], exactly
+        // as it would without this option. URL und Pin enthalten denselben
+        // ASCII-Host (DF-6), curl trifft den Eintrag nur bei gleicher Zeichenkette.
+        CURLOPT_RESOLVE => ["{$target['host']}:{$target['port']}:{$target['address']}"],
+        CURLOPT_FOLLOWLOCATION => false,
+        // F-7: nur https, wo verlangt; Weiterleitungen (von Hand verfolgt, siehe skm_next_redirect_url)
+        // nie auf etwas anderes als https.
+        CURLOPT_PROTOCOLS => $httpsOnly ? CURLPROTO_HTTPS : (CURLPROTO_HTTP | CURLPROTO_HTTPS),
+        CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
+        CURLOPT_CONNECTTIMEOUT_MS => $remainingMs,
+        CURLOPT_TIMEOUT_MS => $remainingMs,
+        CURLOPT_NOSIGNAL => true, // Millisekunden-Timeouts ohne SIGALRM
+        CURLOPT_HTTPHEADER => array_merge([
+            'Accept: ' . $acceptHeader,
+            'User-Agent: Stellar-Konto-Manager/1.0',
+        ], $extraHeaders),
+    ];
+}
+
+/**
+ * Stream-Fallback: URL direkt auf die gepruefte Adresse und Kontextoptionen (Host-Header und peer_name aus dem
+ * ASCII-Host, DF-6). Rueckgabe [pinnedUrl, Kontextoptionen].
+ */
+function skm_stream_fetch_request(array $target, string $acceptHeader, array $extraHeaders, int $remainingMs): array {
+    $connectHost = $target['family'] === 6 ? "[{$target['address']}]" : $target['address'];
+    $pinnedUrl = "{$target['scheme']}://{$connectHost}:{$target['port']}{$target['path']}";
+    return [$pinnedUrl, [
+        'http' => [
+            'method' => 'GET',
+            'timeout' => $remainingMs / 1000,
+            'header' => "Accept: {$acceptHeader}\r\nUser-Agent: Stellar-Konto-Manager/1.0\r\nHost: {$target['hostHeader']}\r\n"
+                . implode('', array_map(fn($h) => $h . "\r\n", $extraHeaders)),
+            'ignore_errors' => true,
+            'follow_location' => 0,
+        ],
+        'ssl' => [
+            'verify_peer' => true,
+            'verify_peer_name' => true,
+            'peer_name' => $target['host'],
+            'SNI_enabled' => true,
+        ],
+    ]];
 }
 
 // curl-Callbacks fuer die Groessengrenze (N2), aus fetch_url ausgelagert, damit test/ssrfGuard.test.php den
@@ -268,6 +383,8 @@ function skm_stream_read_limited($fp, int $maxBytes, float $deadline): string {
 // Die DNS-Aufloesung zaehlt mit (HD-11): resolve_safe_fetch_target bekommt $deadline, je Host hoechstens
 // SKM_DNS_TIMEOUT_MS und nie ueber die Restzeit hinaus, auch bei jeder Weiterleitung. Ohne Frist bleibt nur der
 // Fallback in api/dnsResolve.php (skm_dns_fallback_lookup), wenn der eigene Client nicht nutzbar ist.
+// DF-6: curl und der Stream-Weg sehen nur die von resolve_safe_fetch_target gebaute ASCII-URL ($target['url']),
+// sie ist auch die Basis jeder Weiterleitung; die naechste URL laeuft wieder durch resolve_safe_fetch_target.
 function fetch_url(string $url, string $acceptHeader, int $timeoutSeconds, array $options = []): string {
     $httpsOnly = (bool)($options['httpsOnly'] ?? false);
     $maxRedirects = (int)($options['maxRedirects'] ?? MAX_FETCH_REDIRECTS);
@@ -291,28 +408,8 @@ function fetch_url(string $url, string $acceptHeader, int $timeoutSeconds, array
             }
             $bodyChunks = [];
             $tooLarge = false;
-            curl_setopt_array($ch, [
-                CURLOPT_URL => $currentUrl,
-                // Pins the connection to the address resolve_safe_fetch_target()
-                // already validated, instead of letting curl re-resolve $host
-                // itself moments later (the DNS-rebinding TOCTOU gap this fixes -
-                // see resolve_safe_host()). curl still sends the original Host
-                // header and validates TLS/SNI against $target['host'], exactly
-                // as it would without this option.
-                CURLOPT_RESOLVE => ["{$target['host']}:{$target['port']}:{$target['address']}"],
-                CURLOPT_FOLLOWLOCATION => false,
-                // F-7: nur https, wo verlangt; Weiterleitungen (von Hand verfolgt, siehe skm_next_redirect_url)
-                // nie auf etwas anderes als https.
-                CURLOPT_PROTOCOLS => $httpsOnly ? CURLPROTO_HTTPS : (CURLPROTO_HTTP | CURLPROTO_HTTPS),
-                CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
-                CURLOPT_CONNECTTIMEOUT_MS => $remainingMs,
-                CURLOPT_TIMEOUT_MS => $remainingMs,
-                CURLOPT_NOSIGNAL => true, // Millisekunden-Timeouts ohne SIGALRM
-                CURLOPT_HTTPHEADER => array_merge([
-                    'Accept: ' . $acceptHeader,
-                    'User-Agent: Stellar-Konto-Manager/1.0',
-                ], $extraHeaders),
-            ] + skm_curl_size_limit_callbacks($maxBytes, $bodyChunks, $tooLarge));
+            curl_setopt_array($ch, skm_curl_fetch_options($target, $acceptHeader, $extraHeaders, $httpsOnly, $remainingMs)
+                + skm_curl_size_limit_callbacks($maxBytes, $bodyChunks, $tooLarge));
             $ok = curl_exec($ch);
             $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
             $errno = curl_errno($ch);
@@ -323,7 +420,7 @@ function fetch_url(string $url, string $acceptHeader, int $timeoutSeconds, array
             if (in_array($status, [301, 302, 303, 307, 308], true)) {
                 $location = curl_getinfo($ch, CURLINFO_REDIRECT_URL) ?: null;
                 curl_close($ch);
-                $currentUrl = skm_next_redirect_url($currentUrl, $location);
+                $currentUrl = skm_next_redirect_url($target['url'], $location);
                 continue;
             }
             curl_close($ch);
@@ -351,24 +448,8 @@ function fetch_url(string $url, string $acceptHeader, int $timeoutSeconds, array
         // validated address (same pinning purpose as CURLOPT_RESOLVE above),
         // sending the original Host header and verifying TLS against the
         // original hostname via the "peer_name" ssl context option.
-        $connectHost = $target['family'] === 6 ? "[{$target['address']}]" : $target['address'];
-        $pinnedUrl = "{$target['scheme']}://{$connectHost}:{$target['port']}{$target['path']}";
-        $context = stream_context_create([
-            'http' => [
-                'method' => 'GET',
-                'timeout' => $remainingMs / 1000,
-                'header' => "Accept: {$acceptHeader}\r\nUser-Agent: Stellar-Konto-Manager/1.0\r\nHost: {$target['hostHeader']}\r\n"
-                    . implode('', array_map(fn($h) => $h . "\r\n", $extraHeaders)),
-                'ignore_errors' => true,
-                'follow_location' => 0,
-            ],
-            'ssl' => [
-                'verify_peer' => true,
-                'verify_peer_name' => true,
-                'peer_name' => $target['host'],
-                'SNI_enabled' => true,
-            ],
-        ]);
+        [$pinnedUrl, $contextOptions] = skm_stream_fetch_request($target, $acceptHeader, $extraHeaders, $remainingMs);
+        $context = stream_context_create($contextOptions);
         // N2 und LP-1: skm_stream_read_limited liest hoechstens $maxBytes + 1 Bytes und bricht an der Frist ab,
         // auch wenn die Gegenseite langsam tropft (das 'timeout' des Kontexts gilt nur je Lesevorgang).
         $fp = @fopen($pinnedUrl, 'rb', false, $context);
@@ -394,7 +475,7 @@ function fetch_url(string $url, string $acceptHeader, int $timeoutSeconds, array
             }
         }
         if (in_array($status, [301, 302, 303, 307, 308], true)) {
-            $currentUrl = skm_next_redirect_url($currentUrl, $location);
+            $currentUrl = skm_next_redirect_url($target['url'], $location);
             continue;
         }
         if ($maxRedirects === 0 && $status >= 300 && $status < 400) {
