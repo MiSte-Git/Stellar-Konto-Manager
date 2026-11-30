@@ -15,8 +15,8 @@ import { withSendLock } from './sendLock.js';
 import { AUTO_CHECK_MARGIN_MS } from './ambiguousDisplay.js';
 import { AMBIGUOUS_LEDGER_BUFFER_SECONDS, ambiguousClearAt, classifySubmitCause } from './ambiguousResolve.js';
 import {
-  MAX_SEND_VALIDITY_SECONDS, PENDING_TX_PREFIX, UNREADABLE_SEEN_PREFIX, findAccountSendBlock, forgetSignedTx, readAccountEntry,
-  recordUnreadableLedgerSeen, rememberDiagnostics, settleAccountBlock, signedTxFor, writeAccountEntry,
+  MAX_SEND_VALIDITY_SECONDS, PENDING_TX_PREFIX, UNREADABLE_SEEN_PREFIX, findAccountSendBlock, forgetAmbiguous, forgetSignedTx, readAccountEntry,
+  recordUnreadableLedgerSeen, releasePins, rememberDiagnostics, settleAccountBlock, signedTxFor, writeAccountEntry,
 } from './accountSendGuard.js';
 
 
@@ -194,6 +194,10 @@ export function useAccountSendBlock({ network, account, onApplied, onNotApplied 
           if (now?.hash === mem.hash && now.status === 'ambiguous') {
             writeAccountEntry(net, acc, { ...now, status: 'success', prev: undefined });
           }
+          // N4 (Review 4a): Sequence durch diese Transaktion verbraucht, Pins mit ihr sind erledigt
+          // (wie in guardedSubmit). Sonst meldete das naechste Senden pinConsumed und klaerte streng.
+          releasePins(net, acc, String(tx.sequence));
+          forgetAmbiguous(net, acc, mem.hash);
           outcome = 'success';
         } catch (err) {
           if (err instanceof AmbiguousSubmitResultError) {

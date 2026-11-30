@@ -1786,6 +1786,44 @@ describe('BatchPaymentDialog: Pin und Sperre pro Konto (F1, F2)', () => {
     expect(screen.getByText(/Einzelzahlung \(Zahlung senden\) mit unklarem Status/)).toBeInTheDocument();
   });
 
+  it('N5: direkte 400 fuer eine im Ledger fehlgeschlagene Transaktion gibt den Pin frei', async () => {
+    const { writeAccountEntry, readAccountEntry } = await guard();
+    hoisted.loadAccountMock.mockImplementation(async (id) => { countRequest(); return account(id, '104'); });
+    writeAccountEntry('PUBLIC', SENDER.publicKey(), singlePin());
+    let sentHash = '';
+    hoisted.submitMock.mockImplementation(async (_s, tx) => {
+      sentHash = hashOf(tx);
+      const e = new Error('bad'); e.response = { status: 400, data: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded'] } } } }; throw e;
+    });
+    hoisted.txLookupMock.mockImplementation(async (hash) => {
+      if (hash === sentHash) return { hash, successful: false };
+      const e = new Error('nf'); e.response = { status: 404 }; throw e;
+    });
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    await checkAndWait(1);
+    fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
+    await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
+    expect(hoisted.submitMock.mock.calls[0][1].sequence).toBe('105');
+    expect(readAccountEntry('PUBLIC', SENDER.publicKey()).pin).toBeUndefined();
+  });
+
+  it('N5 Gegenprobe: direkte 400, Hash nicht im Ledger: Pin bleibt', async () => {
+    const { writeAccountEntry, readAccountEntry } = await guard();
+    hoisted.loadAccountMock.mockImplementation(async (id) => { countRequest(); return account(id, '104'); });
+    writeAccountEntry('PUBLIC', SENDER.publicKey(), singlePin());
+    hoisted.submitMock.mockImplementation(async () => {
+      const e = new Error('bad'); e.response = { status: 400, data: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded'] } } } }; throw e;
+    });
+    hoisted.txLookupMock.mockImplementation(async () => { const e = new Error('nf'); e.response = { status: 404 }; throw e; });
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    await checkAndWait(1);
+    fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
+    await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
+    expect(readAccountEntry('PUBLIC', SENDER.publicKey())).toMatchObject({ pin: true });
+  });
+
   it('Pin einer anderen Zahlung desselben Senders (Sammelzahlung) gilt auch fuer diese Zeile', async () => {
     hoisted.loadAccountMock.mockImplementation(async (id) => { countRequest(); return account(id, '104'); });
     const other = rowA({ dest: DEST_B, amount: '9', memoVal: 'x' });

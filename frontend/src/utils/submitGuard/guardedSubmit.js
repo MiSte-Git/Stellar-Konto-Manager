@@ -9,7 +9,8 @@
 // 4. Vor dem Submit wird der Eintrag als unklar geschrieben und zurueckgelesen. Bricht der
 //    Tab danach ab, bleibt das Konto gesperrt, bis Horizon den Ausgang zeigt.
 // 5. Eindeutig abgelehnt: vorherigen Stand wiederherstellen. Unklar: Eintrag mit Ursache.
-//    Im Ledger (erfolgreich oder fehlgeschlagen): Sequence verbraucht, Pins mit ihr erledigt.
+//    Im Ledger (erfolgreich oder fehlgeschlagen, auch bei direkter 400-Antwort, per Abfrage des
+//    Hashes belegt): Sequence verbraucht, Pins mit ihr erledigt.
 import { isStorageWritable } from '../batchPayment/batchPaymentStore.js';
 import {
   AmbiguousSubmitResultError, SubmittedTransactionFailedError, submitTransactionSafely,
@@ -17,8 +18,8 @@ import {
 import { txHashHex } from '../stellar/txHash.js';
 import { requestHeaderBalanceRefresh } from '../balanceRefresh.js';
 import { withSendLock } from './sendLock.js';
-import { runWithLoadTimeout } from './loadTimeout.js';
-import { classifySubmitCause, isBadSeqError } from './ambiguousResolve.js';
+import { LOAD_IN_LOCK_TIMEOUT_MS, runWithLoadTimeout } from './loadTimeout.js';
+import { classifySubmitCause, isBadSeqError, lookupTransaction } from './ambiguousResolve.js';
 import {
   MAX_SEND_VALIDITY_SECONDS, SEND_VALIDITY_SLACK_SECONDS, applyAccountPins, findAccountPins, findAccountSendBlock, forgetAmbiguous, forgetSignedTx, markPinRecheck,
   markSubmitting, pruneAccountEntries, readAccountEntry, releasePins, rememberAmbiguous, rememberDiagnostics,
@@ -59,6 +60,24 @@ export function adjustedAccount(loaded, adjustAccount) {
 // Fruehere, nicht ausgefuehrte Transaktion wieder als unklar fuehren (strenge Pruefung).
 function asAmbiguous(entry, recheck) {
   return { ...entry, status: 'ambiguous', pin: false, recheck };
+}
+
+/**
+ * N5 (Review 4a): Horizon antwortet auch fuer eine im Ledger fehlgeschlagene Transaktion direkt
+ * mit 400 und result_codes (tx_failed); dann ist die Sequence verbraucht, die Pins mit ihr sind
+ * erledigt. tx_failed allein beweist das nicht (auch die Vorpruefung kann es melden), deshalb
+ * einmal nach dem Hash fragen: nur ein Treffer im Ledger gibt die Pins frei. Nicht gefunden,
+ * unklar, Fehler oder Zeitlimit: Pin bleibt (fail-closed, strenge Pruefung beim naechsten Senden).
+ */
+export async function releasePinsIfInLedger({ network, source, server, hash, seq, timeoutMs = LOAD_IN_LOCK_TIMEOUT_MS }) {
+  let timer;
+  try {
+    const timeout = new Promise((resolve) => { timer = setTimeout(() => resolve('unknown'), timeoutMs); });
+    const found = await Promise.race([lookupTransaction(server, hash), timeout]);
+    if (found === 'failed' || found === 'success') releasePins(network, source, seq);
+  } catch { /* Pin bleibt */ } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
@@ -165,6 +184,7 @@ export async function guardedSubmit({
           if (isOwn()) writeAccountEntry(network, source, before);
           // Im Ledger fehlgeschlagen: Sequence verbraucht, Pins mit ihr sind erledigt.
           if (err instanceof SubmittedTransactionFailedError) releasePins(network, source, seq);
+          else if (pinned) await releasePinsIfInLedger({ network, source, server, hash, seq });
           throw err;
         }
       } finally {

@@ -44,6 +44,7 @@ import {
 } from '../../utils/submitGuard/accountSendGuard.js';
 import { AmbiguousStatus } from '../AmbiguousSubmitStatus.jsx';
 import { AMBER_BOX_CLS, autoCheckDue, diagnosticsLines, formatClearTime, safeDiagText } from '../../utils/submitGuard/ambiguousDisplay.js';
+import { releasePinsIfInLedger } from '../../utils/submitGuard/guardedSubmit.js';
 import { keypairFromSecret } from '../../utils/signers/keyMaterial.js';
 import useOperationGuard from '../../utils/useOperationGuard.js';
 
@@ -1008,8 +1009,10 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
               if (wroteOwn) {
                 if (readSentEntry(network, item.fp)?.hash === hash) writeSentEntry(network, item.fp, before);
                 if (routeFp && readSentEntry(network, routeFp)?.hash === hash) writeSentEntry(network, routeFp, routeBefore);
-                // Im Ledger fehlgeschlagen: Sequence verbraucht, Pins mit ihr sind erledigt.
+                // Im Ledger fehlgeschlagen: Sequence verbraucht, Pins mit ihr sind erledigt. Bei einer
+                // direkten 400-Antwort nur, wenn der Hash im Ledger steht (N5, wie guardedSubmit).
                 if (err instanceof SubmittedTransactionFailedError) releasePins(network, source, seq);
+                else if (pinned) await releasePinsIfInLedger({ network, source, server, hash, seq });
               }
               setResult(row.id, { status: 'failed', hash: err?.hash || '', message: describeSubmitError(err) || errorText('sendFailed') });
             }
