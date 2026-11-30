@@ -477,7 +477,14 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // Gleiche Zahlung (gleiche Eingaben) von diesem Konto in diesem Netz schon gesendet?
   // Nur Hinweis, der Entwurf bleibt fuer das naechste Konto stehen.
   const [, setSentVersion] = useState(0);
-  const sentPaymentKey = { network: netLabel, account: publicKey, dest, amount, assetKey, memoType, memoVal };
+  // Aufgeloestes Empfaengerkonto (Federation oder Basis einer M-Adresse), gesetzt im Effekt weiter unten.
+  const [resolvedAccount, setResolvedAccount] = useState('');
+  const [inputWasFederation, setInputWasFederation] = useState(false);
+  // federationAccount: Konto einer Federation-Eingabe, damit Name und G-Adresse als dieselbe Zahlung gelten (F5).
+  const sentPaymentKey = {
+    network: netLabel, account: publicKey, dest, amount, assetKey, memoType, memoVal,
+    federationAccount: inputWasFederation ? resolvedAccount : '',
+  };
   const sentBefore = findSentPayment(sentPaymentKey);
   // Eingaben des letzten Renders: Beim Klick auf Bestaetigen sind das genau die Werte, aus
   // denen submitPayment (gleicher Render) die Transaktion baut.
@@ -548,6 +555,15 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     if (sentBefore.status === 'ambiguous' && sendBlocked) return null;
     const time = new Date(sentBefore.at).toLocaleString(i18n.language || undefined);
     const ambiguous = sentBefore.status === 'ambiguous';
+    if (sentBefore.status === 'job' || sentBefore.status === 'xdr') {
+      return (
+        <div role="alert" data-testid="send-sent-before" className={`text-xs ${spacing} text-amber-700 dark:text-amber-400`}>
+          {sentBefore.status === 'job'
+            ? t('common:payment.send.sentBeforeJob', { time, defaultValue: 'For this payment with the same data you already created a multisig job from this account ({{time}}). It may still be open: check it in the job list before creating a new one.' })
+            : t('common:payment.send.sentBeforeXdr', { time, defaultValue: 'You already exported this payment with the same data from this account as XDR ({{time}}). If it was signed and submitted elsewhere, a new one sends the amount twice.' })}
+        </div>
+      );
+    }
     return (
       <div role="alert" data-testid="send-sent-before" className={`text-xs ${spacing} ${ambiguous ? 'text-red-700 dark:text-red-400' : 'text-amber-700 dark:text-amber-400'}`}>
         {ambiguous
@@ -1299,6 +1315,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           origin: 'payment',
           payment: sentKey ? {
             dest: sentKey.dest, amount: sentKey.amount, assetKey: sentKey.assetKey, memoType: sentKey.memoType, memoVal: sentKey.memoVal,
+            resolvedDest: meta.recipient || '', federationAccount: sentKey.federationAccount || '',
           } : undefined,
           summary: {
             recipient: meta.recipient,
@@ -1367,6 +1384,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // flow: Ablauf aus handleConfirmProceed (Review AB-1); abgebrochen (Seite ausgehaengt) heisst kein XDR mehr.
   const handleExportXdr = useCallback(async ({ flow = null } = {}) => {
     const isCancelled = () => !!flow?.cancelled;
+    // Eingaben beim Klick, fuer den Vermerk "schon als XDR exportiert" (F5).
+    const sentKeyAtStart = sentPaymentKeyRef.current;
     try {
       if (preflight.loading || preflight.err) {
         setError(preflight.err || t('errors:unknown', 'Unbekannter Fehler'));
@@ -1393,6 +1412,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             xdr,
             muxedActivationCapture: meta.muxedActivationCapture,
           });
+          markSent({ ...sentKeyAtStart, resolvedDest: meta.recipient || '' }, { hash: hashHex, status: 'xdr' });
           closeConfirmDialogs();
         } catch (err) {
           handlePaymentError(err);
@@ -1403,7 +1423,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     } catch (err) {
       handlePaymentError(err);
     }
-  }, [buildUnsignedGuarded, closeConfirmDialogs, handlePaymentError, netLabel, preflight, publicKey, runPreSubmitChecks, showErrorMessage, t, sendAmountFmt]);
+  }, [buildUnsignedGuarded, closeConfirmDialogs, handlePaymentError, markSent, netLabel, preflight, publicKey, runPreSubmitChecks, showErrorMessage, t, sendAmountFmt]);
 
   useEffect(() => {
     clearSuccess();
@@ -1489,6 +1509,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     // Ablauf aus der Key-Abfrage (onConfirm): abgebrochen heisst nichts mehr bauen oder anlegen.
     const flow = opts.flow || null;
     const isCancelled = () => !!flow?.cancelled;
+    // Eingaben beim Klick, fuer den Vermerk "schon als Job angelegt" (F5).
+    const sentKeyAtStart = sentPaymentKeyRef.current;
     try {
       if (preflight.loading || preflight.err) {
         setError(preflight.err || t('errors:unknown', 'Unbekannter Fehler'));
@@ -1629,6 +1651,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             // Lokal bekannte Werte, nicht aus der Backend-Antwort: Dagegen prueft "Jetzt signieren".
             expectedJob: { network: getNetworkConfig(netLabel).backendId, accountId: publicKey, txHash: hashHex },
           });
+          // Der Job existiert auch nach einem Abbruch (er wird angezeigt), also vermerken.
+          markSent({ ...sentKeyAtStart, resolvedDest: meta.recipient || '' }, { hash: jobHash, status: 'job', jobId });
           // Abgebrochen, waehrend der Job angelegt wurde: Job anzeigen, aber keine Keys merken.
           if (!isCancelled()) await rememberPendingKeys();
           closeConfirmDialogs();
@@ -1650,7 +1674,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       showErrorMessage(detail || '');
       closeConfirmDialogs();
     }
-  }, [accountInfo, buildUnsignedGuarded, runPreSubmitChecks, closeConfirmDialogs, handlePaymentError, isCurrentEpoch, masterWeight, netLabel, openSecretModal, preflight, publicKey, rememberPendingKeys, requiredThreshold, showErrorMessage, t, sendAmountFmt]);
+  }, [accountInfo, buildUnsignedGuarded, runPreSubmitChecks, closeConfirmDialogs, handlePaymentError, isCurrentEpoch, markSent, masterWeight, netLabel, openSecretModal, preflight, publicKey, rememberPendingKeys, requiredThreshold, showErrorMessage, t, sendAmountFmt]);
 
   // Review AB-1: Job ohne Key und XDR-Export aus der Auswahl laufen als eigener Ablauf: ein Start zur Zeit (kein
   // zweiter Job per Doppelklick), Navigationswaechter (unsignedBusy) und Abbruch beim Aushaengen (unsignedFlowRef).
@@ -1682,13 +1706,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const isMultisig = useMemo(() => needsMultipleSignatures(accountInfo, requiredThreshold), [accountInfo, requiredThreshold]);
 
   // Resolve recipient helpers
-  const [resolvedAccount, setResolvedAccount] = useState('');
   const [resolvedFederation, setResolvedFederation] = useState('');
   // Rueckwaertssuche (Konto -> Name): nur Angabe des Federation-Servers der
   // home_domain, nie als verifiziert behandelt - getrennt von resolvedFederation,
   // damit sie nicht in Review-Dialog oder Empfaenger-Historie einfliesst.
   const [reverseFederation, setReverseFederation] = useState(null); // { stellarAddress, domain } | null
-  const [inputWasFederation, setInputWasFederation] = useState(false);
   const [federationMemoApplied, setFederationMemoApplied] = useState(false);
   const [recipientRefreshKey, setRecipientRefreshKey] = useState(0);
   // Bumped after a successful send so only the recipient balance reloads - deliberately
@@ -1981,7 +2003,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           recipientFederation: reviewSnapshot.recipientFederation,
           recipientLabel: reviewSnapshot.recipientLabel,
         };
-        markSent(sentKey, { hash: result.hash, status: 'success' });
+        markSent({ ...sentKey, resolvedDest: result.recipient || '' }, { hash: result.hash, status: 'success' });
         // Gesendet ist gesendet (Ergebnis zeigen); nach Abbrechen aber keine Keys merken.
         if (!flow.cancelled) await rememberPendingKeys();
         applySendResult(resultWithWalletInfo);
@@ -1992,7 +2014,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       } catch (err) {
         if (err instanceof AmbiguousSubmitResultError) {
           // Eintrag mit Ursache ist gespeichert (guardedSubmit); der Kasten oben zeigt ihn.
-          markSent(sentKey, { hash: err.hash || '', status: 'ambiguous' });
+          const own = readAccountEntry(sendNetwork, sentKey.account);
+          const resolvedDest = own?.hash && own.hash === err.hash ? own.payment?.resolvedDest || '' : '';
+          markSent({ ...sentKey, resolvedDest }, { hash: err.hash || '', status: 'ambiguous' });
           closeReviewDialog();
           // Outcome unknown - current balances help the user judge whether it went through.
           refreshIfSameNetwork();

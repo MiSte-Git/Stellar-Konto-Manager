@@ -553,6 +553,8 @@
       },
       "reviewTitle": "Transaktion bestätigen",
       "sentBefore": "Diese Zahlung wurde mit denselben Daten von diesem Konto bereits gesendet ({{time}}). Nur bei Absicht erneut senden.",
+      "sentBeforeJob": "Für diese Zahlung mit denselben Daten hast du von diesem Konto schon einen Multisig-Job angelegt ({{time}}). Er ist vielleicht noch offen: Prüfe ihn in der Job-Liste, bevor du einen neuen anlegst.",
+      "sentBeforeXdr": "Diese Zahlung mit denselben Daten hast du von diesem Konto schon als XDR exportiert ({{time}}). Wurde sie anderswo signiert und gesendet, geht der Betrag mit einer neuen Zahlung doppelt raus.",
       "sentBeforeAmbiguous": "Eine Zahlung mit denselben Daten von diesem Konto hat einen unklaren Status ({{time}}). Bitte zuerst im Explorer prüfen.",
       "networkChanged": {
         "reset": "Netz gewechselt: Die Eingaben gehörten zum vorigen Netz und wurden geleert. Bitte die Zahlung neu eingeben.",

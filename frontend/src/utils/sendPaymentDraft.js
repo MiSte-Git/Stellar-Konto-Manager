@@ -12,12 +12,18 @@
 // - Der Entwurf gehoert zu einem Netz und wird in einem anderen Netz nicht geladen.
 // - Sperren (Schloss, Inaktivitaets-Timeout) loescht ihn ueber clearAllSessionSecrets.
 //   Eine bereits eingehaengte Seite schreibt danach nicht mehr in den Speicher
-//   (Generation), ihr sichtbares Formular bleibt aber stehen.
+//   (Generation), ihr sichtbares Formular bleibt aber stehen. Die Vermerke gesendeter
+//   Zahlungen bleiben deshalb ueber das Sperren hinaus erhalten (F5), nur Neuladen leert sie.
 // - Felder, die wie ein Secret Key aussehen, werden nicht uebernommen (auch autoFilledMemo und
 //   die Werte von initial).
-// - Gesendete Zahlungen werden je Konto vermerkt, damit die Seite beim gleichen Konto
-//   mit gleichen Daten warnen kann (der Entwurf selbst bleibt fuer das naechste Konto).
+// - Gesendete Zahlungen (auch als Job angelegte oder als XDR exportierte) werden je Konto
+//   vermerkt, damit die Seite beim gleichen Konto mit gleichen Daten warnen kann (der Entwurf
+//   selbst bleibt fuer das naechste Konto). Verglichen wird normalisiert: Betrag, Memo,
+//   Eingabe oder aufgeloestes Ziel, M-Adresse gleich G plus Memo ID (utils/paymentIdentity.js).
+import { StrKey } from '@stellar/stellar-sdk';
 import { containsSecretKey } from './secretKeyDetection.js';
+import { normalizeAmount } from './batchPayment/batchPaymentStore.js';
+import { canonicalMemo, routingFingerprint } from './paymentIdentity.js';
 
 const SENT_MAX = 20;
 const SENT_WINDOW_MS = 20 * 60 * 60 * 1000;
@@ -78,42 +84,97 @@ export function writeSendPaymentDraft(next, gen) {
 
 export function clearSendPaymentDraft() {
   draft = null;
-  sentPayments = [];
   generation += 1;
 }
 
-function sentKey(p) {
+/** Nur fuer Tests: Vermerke leeren. Im Betrieb leert nur ein Neuladen die Liste (F5). */
+export function clearSentPaymentsForTests() {
+  sentPayments = [];
+}
+
+// Vermerk-Arten: gesendet (success, ambiguous) und vorbereitet (job, xdr). Ein Vermerk der
+// einen Art ersetzt nie einen der anderen; gesendet geht beim Anzeigen vor.
+const PREPARED_STATUSES = new Set(['job', 'xdr']);
+const kindOf = (status) => (PREPARED_STATUSES.has(status) ? 'prepared' : 'sent');
+
+// Adresse fuer den Vergleich: G/M gross, Federation mit kleiner Domain, sonst Rohtext.
+function normAddress(value) {
+  const s = String(value || '').trim();
+  if (!s) return '';
+  if (s.includes('*')) {
+    const at = s.lastIndexOf('*');
+    return `fed:${s.slice(0, at)}*${s.slice(at + 1).toLowerCase()}`;
+  }
+  const up = s.toUpperCase();
+  if (StrKey.isValidEd25519PublicKey(up) || StrKey.isValidMed25519PublicKey(up)) return up;
+  return `raw:${s}`;
+}
+
+// Vergleichsdaten einer Zahlung. dest: Eingabe; resolvedDest: gebautes Ziel (G oder M);
+// federationAccount: im Formular aufgeloestes Konto einer Federation-Eingabe.
+// Unlesbares faellt auf den Rohtext zurueck: nie weniger Treffer als ein Rohtext-Vergleich.
+function identityOf(p) {
   const memoType = String(p?.memoType || 'none');
-  return JSON.stringify([
-    String(p?.network || ''),
-    String(p?.account || ''),
-    String(p?.dest || '').trim(),
-    String(p?.amount || '').trim(),
-    String(p?.assetKey || 'XLM'),
-    memoType,
-    memoType === 'none' ? '' : String(p?.memoVal || '').trim(),
-  ]);
+  const addresses = [p?.dest, p?.resolvedDest, p?.federationAccount]
+    .map((a) => String(a || '').trim()).filter(Boolean);
+  const routes = new Set();
+  // Ohne lesbaren Betrag kein Routing-Schluessel (sonst waeren zwei unlesbare Betraege gleich).
+  for (const a of normalizeAmount(p?.amount) ? addresses : []) {
+    const up = a.toUpperCase();
+    if (!StrKey.isValidEd25519PublicKey(up) && !StrKey.isValidMed25519PublicKey(up)) continue;
+    try {
+      const route = routingFingerprint({
+        network: String(p?.network || ''),
+        row: { source: p?.account, assetKey: p?.assetKey, amount: p?.amount, memoType, memoVal: p?.memoVal },
+        destination: up,
+      });
+      if (route) routes.add(route);
+    } catch { /* kein Routing-Schluessel */ }
+  }
+  return {
+    network: String(p?.network || ''),
+    account: String(p?.account || ''),
+    assetKey: String(p?.assetKey || 'XLM'),
+    amount: normalizeAmount(p?.amount) || `raw:${String(p?.amount || '').trim()}`,
+    memo: JSON.stringify(canonicalMemo(memoType, p?.memoVal)),
+    dests: [...new Set(addresses.map(normAddress).filter(Boolean))],
+    routes: [...routes],
+  };
 }
 
-// status: 'success' | 'ambiguous'. Ein unklarer Vermerk folgt der Sperre pro Konto
+function sameIdentity(a, b) {
+  if (a.network !== b.network || a.account !== b.account || a.assetKey !== b.assetKey) return false;
+  if (a.amount === b.amount && a.memo === b.memo && a.dests.some((d) => b.dests.includes(d))) return true;
+  return a.routes.some((r) => b.routes.includes(r));
+}
+
+const carriesSecret = (p) => ['dest', 'resolvedDest', 'amount', 'memoVal'].some((f) => isSecretValue(p?.[f]));
+
+// status: 'success' | 'ambiguous' | 'job' | 'xdr'. Ein unklarer Vermerk folgt der Sperre pro Konto
 // (utils/submitGuard/accountSendGuard.js): Nach der Klaerung ueber Horizon wird er auf
-// success gesetzt (angewendet) oder entfernt (nicht ausgefuehrt).
-export function recordSentPayment(payment, { hash = '', status = 'success', at = Date.now() } = {}) {
-  const key = sentKey(payment);
-  sentPayments = [{ key, hash, status, at }, ...sentPayments.filter((e) => e.key !== key)].slice(0, SENT_MAX);
+// success gesetzt (angewendet) oder entfernt (nicht ausgefuehrt). job/xdr: als Multisig-Job
+// angelegt bzw. als XDR exportiert (F5), nur Hinweis.
+export function recordSentPayment(payment, { hash = '', status = 'success', at = Date.now(), jobId = '' } = {}) {
+  if (carriesSecret(payment)) return;
+  const id = identityOf(payment);
+  const kind = kindOf(status);
+  const rest = sentPayments.filter((e) => kindOf(e.status) !== kind || !sameIdentity(e, id));
+  sentPayments = [{ ...id, hash, status, at, jobId }, ...rest].slice(0, SENT_MAX);
 }
 
-// Letzte Zahlung mit genau diesen Daten von diesem Konto in diesem Netz, sonst null.
+// Letzter Vermerk zu dieser Zahlung von diesem Konto in diesem Netz, sonst null. Gesendet
+// (auch unklar) geht vor vorbereitet (Job, XDR).
 export function findSentPayment(payment, now = Date.now()) {
-  const key = sentKey(payment);
-  return sentPayments.find((e) => e.key === key && now - e.at < SENT_WINDOW_MS) || null;
+  const id = identityOf(payment);
+  const hits = sentPayments.filter((e) => now - e.at < SENT_WINDOW_MS && sameIdentity(e, id));
+  return hits.find((e) => kindOf(e.status) === 'sent') || hits[0] || null;
 }
 
-// Vermerk einer Zahlung entfernen (z.B. laut Horizon nicht ausgefuehrt). Mit hash nur,
-// wenn der Vermerk genau diesen Hash hat.
+// Vermerk "gesendet" entfernen (z.B. laut Horizon nicht ausgefuehrt). Mit hash nur,
+// wenn der Vermerk genau diesen Hash hat. Vermerke zu Job und XDR bleiben.
 export function forgetSentPayment(payment, hash = '') {
-  const key = sentKey(payment);
-  sentPayments = sentPayments.filter((e) => e.key !== key || (hash && e.hash !== hash));
+  const id = identityOf(payment);
+  sentPayments = sentPayments.filter((e) => kindOf(e.status) !== 'sent' || !sameIdentity(e, id) || (hash && e.hash !== hash));
 }
 
 /**
@@ -127,9 +188,7 @@ export function settleSentPaymentsByHash({ network, account, hashes, status, suc
   let changed = false;
   const next = [];
   for (const e of sentPayments) {
-    let parsed = null;
-    try { parsed = JSON.parse(e.key); } catch { /* fremd */ }
-    const match = e.status === 'ambiguous' && parsed && parsed[0] === String(network || '') && parsed[1] === String(account || '')
+    const match = e.status === 'ambiguous' && e.network === String(network || '') && e.account === String(account || '')
       && want.has(String(e.hash || '').toLowerCase());
     if (!match) { next.push(e); continue; }
     changed = true;

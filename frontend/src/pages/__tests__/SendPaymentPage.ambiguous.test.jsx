@@ -5,7 +5,7 @@ import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import SendPaymentPage, { PRECHECK_TIMEOUT_MS } from '../SendPaymentPage.jsx';
-import { clearSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
+import { clearSentPaymentsForTests, clearSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
 import { clearAllSessionSecrets } from '../../utils/sessionSecrets.js';
 import { AmbiguousSubmitResultError } from '../../utils/stellar/submitTransactionSafely.js';
 import { txHashHex } from '../../utils/stellar/txHash.js';
@@ -112,6 +112,7 @@ beforeEach(() => {
   window.localStorage.clear();
   window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
   clearSendPaymentDraft();
+  clearSentPaymentsForTests();
   resetAccountSendGuardMemory();
   hoisted.loadAccountMock.mockImplementation(async (pk) => funded(pk));
   hoisted.getSessionSecretMock.mockResolvedValue(SENDER.secret());

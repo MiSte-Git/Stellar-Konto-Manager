@@ -56,7 +56,7 @@ const RECHECK_REASONS = ['pinConsumed', 'badSeq'];
 const HASH_RE = /^[0-9a-f]{64}$/i;
 const MAX_TEXT = 200;
 const SUCCESS_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
-const PAYMENT_FIELDS = ['dest', 'amount', 'assetKey', 'memoType', 'memoVal'];
+const PAYMENT_FIELDS = ['dest', 'amount', 'assetKey', 'memoType', 'memoVal', 'resolvedDest', 'federationAccount'];
 const SUMMARY_FIELDS = ['action', 'recipient', 'recipientFederation', 'recipientLabel', 'sourceFederation', 'sourceLabel', 'amountDisplay', 'asset', 'memo'];
 
 function hex(bytes) {

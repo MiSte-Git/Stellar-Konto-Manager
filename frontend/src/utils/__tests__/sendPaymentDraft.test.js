@@ -1,12 +1,14 @@
+import { Account, Keypair, MuxedAccount } from '@stellar/stellar-sdk';
 import {
-  clearSendPaymentDraft, draftGeneration, findSentPayment, originalInitial, readSendPaymentDraft, recordSentPayment, writeSendPaymentDraft,
+  clearSendPaymentDraft, clearSentPaymentsForTests, draftGeneration, findSentPayment, forgetSentPayment, originalInitial, readSendPaymentDraft,
+  recordSentPayment, settleSentPaymentsByHash, writeSendPaymentDraft,
 } from '../sendPaymentDraft.js';
 import { clearAllSessionSecrets } from '../sessionSecrets.js';
 
 const SECRET = 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y';
 const base = { network: 'PUBLIC', account: 'GA', dest: 'GB', amount: '5', assetKey: 'XLM', memoType: 'text', memoVal: 'r1' };
 
-beforeEach(() => clearSendPaymentDraft());
+beforeEach(() => { clearSendPaymentDraft(); clearSentPaymentsForTests(); });
 
 describe('sendPaymentDraft', () => {
   it('returns the draft only for its own network', () => {
@@ -84,10 +86,92 @@ describe('sendPaymentDraft', () => {
     expect(findSentPayment(base, 1000 + 21 * 60 * 60 * 1000)).toBeNull();
   });
 
-  it('ignores the memo value when there is no memo, and forgets everything on lock', () => {
+  it('ignores the memo value when there is no memo', () => {
     recordSentPayment({ ...base, memoType: 'none', memoVal: 'alt' }, { status: 'ambiguous', at: 1000 });
     expect(findSentPayment({ ...base, memoType: 'none', memoVal: '' }, 2000)?.status).toBe('ambiguous');
+  });
+});
+
+describe('F5: Hinweis bereits gesendet', () => {
+  const G = Keypair.random().publicKey();
+  const SRC = Keypair.random().publicKey();
+  const M = new MuxedAccount(new Account(G, '0'), '42').accountId();
+  const pay = { network: 'PUBLIC', account: SRC, dest: G, amount: '5', assetKey: 'XLM', memoType: 'none', memoVal: '' };
+
+  it('L1: Vermerke ueberleben das Sperren, der Entwurf nicht', () => {
+    writeSendPaymentDraft({ dest: G, amount: '5', network: 'PUBLIC' });
+    recordSentPayment(pay, { hash: 'h1', at: 1000 });
     clearAllSessionSecrets();
-    expect(findSentPayment({ ...base, memoType: 'none', memoVal: '' }, 2000)).toBeNull();
+    expect(readSendPaymentDraft('PUBLIC')).toBeNull();
+    expect(findSentPayment(pay, 2000)).toMatchObject({ hash: 'h1', status: 'success' });
+  });
+
+  it('L2: Betrag, Memo ID und Memo-Hash normalisiert verglichen', () => {
+    recordSentPayment({ ...pay, amount: '1.0' }, { at: 1000 });
+    expect(findSentPayment({ ...pay, amount: '1' }, 2000)).not.toBeNull();
+    expect(findSentPayment({ ...pay, amount: '01.000' }, 2000)).not.toBeNull();
+    expect(findSentPayment({ ...pay, amount: '1.0000001' }, 2000)).toBeNull();
+    recordSentPayment({ ...pay, memoType: 'id', memoVal: '007' }, { at: 1000 });
+    expect(findSentPayment({ ...pay, memoType: 'id', memoVal: '7' }, 2000)).not.toBeNull();
+    recordSentPayment({ ...pay, memoType: 'hash', memoVal: '0xAB' }, { at: 1000 });
+    expect(findSentPayment({ ...pay, memoType: 'hash', memoVal: 'ab' }, 2000)).not.toBeNull();
+    // Gegenprobe: Text-Memo bleibt gross/klein-sensitiv
+    recordSentPayment({ ...pay, memoType: 'text', memoVal: 'Rate' }, { at: 1000 });
+    expect(findSentPayment({ ...pay, memoType: 'text', memoVal: 'rate' }, 2000)).toBeNull();
+  });
+
+  it('L2: Federation-Eingabe und G-Adresse sind dieselbe Zahlung, in beide Richtungen', () => {
+    recordSentPayment({ ...pay, dest: 'bob*Example.com', resolvedDest: G }, { at: 1000 });
+    expect(findSentPayment(pay, 2000)).not.toBeNull();
+    expect(findSentPayment({ ...pay, dest: 'bob*example.com' }, 2000)).not.toBeNull();
+    clearSentPaymentsForTests();
+    recordSentPayment({ ...pay, resolvedDest: G }, { at: 1000 });
+    // Formular mit Federation-Eingabe, aufgeloest auf G
+    expect(findSentPayment({ ...pay, dest: 'bob*example.com', federationAccount: G }, 2000)).not.toBeNull();
+    // Gegenprobe: noch nicht aufgeloest
+    expect(findSentPayment({ ...pay, dest: 'bob*example.com' }, 2000)).toBeNull();
+    // Gegenprobe: anderes Konto
+    expect(findSentPayment({ ...pay, dest: Keypair.random().publicKey() }, 2000)).toBeNull();
+  });
+
+  it('L2: M-Adresse gleich G plus Memo ID, nicht aber G ohne Memo oder mit Zusatz-Memo', () => {
+    recordSentPayment({ ...pay, dest: M, resolvedDest: M }, { at: 1000 });
+    expect(findSentPayment({ ...pay, dest: G, memoType: 'id', memoVal: '42' }, 2000)).not.toBeNull();
+    expect(findSentPayment({ ...pay, dest: M.toLowerCase() }, 2000)).not.toBeNull();
+    expect(findSentPayment(pay, 2000)).toBeNull();
+    expect(findSentPayment({ ...pay, dest: G, memoType: 'id', memoVal: '43' }, 2000)).toBeNull();
+    expect(findSentPayment({ ...pay, dest: M, memoType: 'text', memoVal: 'x' }, 2000)).toBeNull();
+    expect(findSentPayment({ ...pay, dest: G, memoType: 'id', memoVal: '42', amount: '6' }, 2000)).toBeNull();
+  });
+
+  it('unlesbare Betraege treffen sich nicht ueber das Routing', () => {
+    recordSentPayment({ ...pay, dest: M, amount: 'abc' }, { at: 1000 });
+    expect(findSentPayment({ ...pay, dest: G, memoType: 'id', memoVal: '42', amount: 'xyz' }, 2000)).toBeNull();
+    expect(findSentPayment({ ...pay, dest: M, amount: 'abc' }, 2000)).not.toBeNull();
+  });
+
+  it('L3: Job und XDR werden vermerkt, gesendet geht vor und wird nicht ersetzt', () => {
+    recordSentPayment(pay, { hash: 'j1', status: 'job', jobId: 'job-1', at: 1000 });
+    expect(findSentPayment(pay, 2000)).toMatchObject({ status: 'job', jobId: 'job-1' });
+    recordSentPayment(pay, { hash: 'x1', status: 'xdr', at: 1500 });
+    expect(findSentPayment(pay, 2000)?.status).toBe('xdr');
+    recordSentPayment(pay, { hash: 's1', status: 'success', at: 1600 });
+    recordSentPayment(pay, { hash: 'j2', status: 'job', at: 1700 });
+    expect(findSentPayment(pay, 2000)).toMatchObject({ status: 'success', hash: 's1' });
+    // nicht ausgefuehrt entfernt nur den gesendeten Vermerk
+    forgetSentPayment(pay);
+    expect(findSentPayment(pay, 2000)).toMatchObject({ status: 'job', hash: 'j2' });
+  });
+
+  it('Klaerung per Hash gleicht nur unklare Vermerke von Konto und Netz an', () => {
+    recordSentPayment(pay, { hash: 'AA', status: 'ambiguous', at: 1000 });
+    expect(settleSentPaymentsByHash({ network: 'TESTNET', account: SRC, hashes: ['aa'], status: 'success' })).toBe(false);
+    expect(settleSentPaymentsByHash({ network: 'PUBLIC', account: SRC, hashes: ['aa'], status: 'success' })).toBe(true);
+    expect(findSentPayment(pay, 2000)?.status).toBe('success');
+  });
+
+  it('vermerkt nichts mit Secret-Muster', () => {
+    recordSentPayment({ ...pay, memoType: 'text', memoVal: SECRET }, { at: 1000 });
+    expect(findSentPayment({ ...pay, memoType: 'text', memoVal: SECRET }, 2000)).toBeNull();
   });
 });

@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import { Account, AccountRequiresMemoError, Keypair, MuxedAccount, NotFoundError } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import SendPaymentPage from '../SendPaymentPage.jsx';
-import { clearSendPaymentDraft, readSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
+import { clearSentPaymentsForTests, clearSendPaymentDraft, readSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
 import { clearAllSessionSecrets } from '../../utils/sessionSecrets.js';
 import { hasNavigationGuard } from '../../utils/navigationGuard.js';
 
@@ -41,6 +41,7 @@ const FED_UNMAPPABLE = 'weird*example.com';
 // A real muxed address (base G-account DEST_PK, id 42) - Operation.payment() builds a real
 // XDR operation from this string, so it must decode successfully, not just look M...-shaped.
 const MUXED_DEST = new MuxedAccount(new Account(DEST_PK, '0'), '42').accountId();
+const MUXED_ID = '42';
 
 // Mutable boxes so individual tests can steer the mocked lookups without re-declaring
 // the whole vi.mock factory (hoisted above this file's other declarations by Vitest).
@@ -145,6 +146,7 @@ beforeEach(() => {
   hoisted.feeStatsHook.fn = null;
   window.localStorage.clear();
   clearSendPaymentDraft();
+  clearSentPaymentsForTests();
   hoisted.loadAccountMock.mockImplementation(async (pk) => (
     pk === SENDER.publicKey
       ? makeFundedAccount(pk, { extraBalances: [SENDER_FOO_BALANCE] })
@@ -1074,6 +1076,37 @@ describe('muxedActivationCapture hint surfaces on every result path (G4)', () =>
       expect(screen.getByText(/kostet entsprechend zwei Operationsgebühren/)).toBeInTheDocument();
     });
 
+    it('F5: nach dem XDR-Export warnt das Formular mit eigenem Text', async () => {
+      expect(screen.queryByTestId('send-sent-before')).not.toBeInTheDocument();
+      await driveToConfirmModal(/XDR exportieren/);
+      await screen.findByText('XDR vorbereitet (nicht gesendet)');
+      await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent('schon als XDR exportiert'));
+    });
+
+    it('F5: nach dem Anlegen eines Jobs warnt das Formular mit eigenem Text, auch nach dem Sperren', async () => {
+      const fetchMock = vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ id: 'job-123', txHash: 'deadbeefcafe', txXdrCurrent: 'AAAAAA==' }),
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        await driveToConfirmModal(/Multisig-Job erstellen/);
+        await screen.findByText('Multisig-Job wurde erstellt. Die Transaktion wurde noch nicht gesendet.');
+        await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent('schon einen Multisig-Job angelegt'));
+        act(() => { clearAllSessionSecrets(); });
+        // Gleiche Zahlung als G plus Memo ID statt M-Adresse: derselbe Hinweis.
+        fireEvent.change(destInput(), { target: { value: DEST_PK } });
+        fireEvent.change(memoTypeSelect(), { target: { value: 'id' } });
+        fireEvent.change(memoInput(), { target: { value: MUXED_ID } });
+        await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent('schon einen Multisig-Job angelegt'));
+        // Gegenprobe: andere ID
+        fireEvent.change(memoInput(), { target: { value: `${MUXED_ID}1` } });
+        expect(screen.queryByTestId('send-sent-before')).not.toBeInTheDocument();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('multisig job result dialog shows the two-operations hint', async () => {
       const fetchMock = vi.fn(async () => ({
         ok: true,
@@ -1607,6 +1640,37 @@ describe('form draft survives an account switch', () => {
     expect(screen.getByTestId('send-sent-before')).toBeInTheDocument();
     fireEvent.change(amountInput(), { target: { value: '11' } });
     expect(screen.queryByTestId('send-sent-before')).not.toBeInTheDocument();
+  });
+
+  it('F5 L1: nach dem Sperren bleibt der Hinweis im stehenden Formular, auch bei 10.0 statt 10', async () => {
+    renderFor(SENDER.publicKey);
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('Transaktion bestätigen');
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
+    await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent('bereits gesendet'));
+    act(() => { clearAllSessionSecrets(); });
+    expect(screen.getByTestId('send-sent-before')).toHaveTextContent('bereits gesendet');
+    fireEvent.change(amountInput(), { target: { value: '10.0' } });
+    expect(screen.getByTestId('send-sent-before')).toHaveTextContent('bereits gesendet');
+  });
+
+  it('F5 L2: an Federation-Namen gesendet, danach G-Adresse desselben Kontos: derselbe Hinweis', async () => {
+    renderFor(SENDER.publicKey);
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: FED_NO_MEMO } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('Transaktion bestätigen');
+    fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
+    await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.getByTestId('send-sent-before')).toBeInTheDocument());
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent('bereits gesendet'));
+    // Gegenprobe: anderes Konto
+    fireEvent.change(destInput(), { target: { value: OTHER_SENDER } });
+    await waitFor(() => expect(screen.queryByTestId('send-sent-before')).not.toBeInTheDocument());
   });
 
   it('applies a new initial prefill over an older draft', async () => {
