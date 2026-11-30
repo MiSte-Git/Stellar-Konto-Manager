@@ -6,6 +6,8 @@
 // to completion - and exits - as soon as it's required).
 declare(strict_types=1);
 
+require_once __DIR__ . '/dnsResolve.php';
+
 const MAX_FETCH_REDIRECTS = 5;
 const MAX_FETCH_RESPONSE_BYTES = 1_000_000; // 1 MiB - generous for JSON/TOML, blocks a memory-DoS response (N2)
 
@@ -110,14 +112,19 @@ function skm_next_redirect_url(string $currentUrl, ?string $location): string {
 // use (CURLOPT_RESOLVE / a rewritten stream URL - see fetch_url() below),
 // means there is only one resolution in the whole flow: the address
 // validated here is unconditionally the address that gets connected to.
-function resolve_safe_host(string $host): array {
+//
+// HD-11: Die Aufloesung laeuft ueber den eigenen Client in api/dnsResolve.php mit harter Frist
+// (SKM_DNS_TIMEOUT_MS, nie ueber $deadline des Abrufs hinaus). Frist abgelaufen: 'timeout' wie ein
+// Verbindungs-Timeout; keine Adresse sonst: 'ssrf_blocked_unresolved'.
+function resolve_safe_host(string $host, ?float $deadline = null): array {
     // parse_url() keeps the brackets PHP requires around a literal IPv6 host
     // in a URL (e.g. "[::1]"), which is not valid filter_var(..., FILTER_VALIDATE_IP)
     // syntax on its own - strip them so a bracketed literal is recognized and
     // validated explicitly below, instead of merely failing to resolve as an
     // (accidentally still-blocked, but not for the right reason) hostname.
     $bareHost = preg_match('/^\[(.+)\]$/', $host, $m) ? $m[1] : $host;
-    $normalized = strtolower(rtrim($bareHost, '.'));
+    // Genau ein abschliessender Punkt (absoluter Name), wie Node und skm_dns_query_name (Review DF-5).
+    $normalized = strtolower(substr($bareHost, -1) === '.' ? substr($bareHost, 0, -1) : $bareHost);
     if ($normalized === 'localhost' || substr($normalized, -10) === '.localhost') {
         throw new RuntimeException('ssrf_blocked_localhost');
     }
@@ -129,25 +136,29 @@ function resolve_safe_host(string $host): array {
         return ['address' => $bareHost, 'family' => strpos($bareHost, ':') !== false ? 6 : 4];
     }
 
+    $deadline ??= microtime(true) + SKM_DNS_TIMEOUT_MS / 1000;
+    return skm_dns_outcome(skm_dns_resolve_host($bareHost, $deadline));
+}
+
+/**
+ * Gesamtergebnis aus den Ergebnissen je Familie (gleiche Regel wie dnsOutcome in services/ssrfGuard.js,
+ * Faelle in test/assets/dns-responses.json, Teil flows): Adressen aus A und AAAA (A zuerst); liefert eine
+ * Familie Adressen, gilt der Fehler der anderen nicht. Keine Adresse: 'timeout', wenn eine Abfrage abgelaufen
+ * ist, sonst 'ssrf_blocked_unresolved'. Jede Adresse wird geprueft ('ssrf_blocked_ip'), gepinnt wird die erste.
+ */
+function skm_dns_outcome(array $results): array {
     $addresses = [];
-    $ipv4List = @gethostbynamel($host);
-    if (is_array($ipv4List)) {
-        foreach ($ipv4List as $ip) {
-            $addresses[] = ['address' => $ip, 'family' => 4];
+    $timedOut = false;
+    foreach (['a' => 4, 'aaaa' => 6] as $family => $number) {
+        $r = $results[$family] ?? ['status' => 'error'];
+        if (($r['status'] ?? '') === 'timeout') $timedOut = true;
+        if (($r['status'] ?? '') !== 'ok') continue;
+        foreach ((array)($r['addresses'] ?? []) as $ip) {
+            $addresses[] = ['address' => (string)$ip, 'family' => $number];
         }
     }
-    if (function_exists('dns_get_record')) {
-        $aaaaRecords = @dns_get_record($host, DNS_AAAA);
-        if (is_array($aaaaRecords)) {
-            foreach ($aaaaRecords as $record) {
-                if (!empty($record['ipv6'])) {
-                    $addresses[] = ['address' => $record['ipv6'], 'family' => 6];
-                }
-            }
-        }
-    }
-    if (empty($addresses)) {
-        throw new RuntimeException('ssrf_blocked_unresolved');
+    if (!$addresses) {
+        throw new RuntimeException($timedOut ? 'timeout' : 'ssrf_blocked_unresolved');
     }
     foreach ($addresses as $addr) {
         if (!is_public_ip_address($addr['address'])) {
@@ -161,7 +172,7 @@ function resolve_safe_host(string $host): array {
 // Validates scheme and resolves+validates the host of a URL, returning
 // everything fetch_url() needs to pin the actual connection to that single
 // validated address.
-function resolve_safe_fetch_target(string $url): array {
+function resolve_safe_fetch_target(string $url, ?float $deadline = null): array {
     $parts = parse_url($url);
     if ($parts === false) {
         throw new RuntimeException('ssrf_blocked_invalid_url');
@@ -174,7 +185,7 @@ function resolve_safe_fetch_target(string $url): array {
     if ($host === '') {
         throw new RuntimeException('ssrf_blocked_host');
     }
-    $resolved = resolve_safe_host($host);
+    $resolved = resolve_safe_host($host, $deadline);
     $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
     $path = ($parts['path'] ?? '/') . (isset($parts['query']) ? '?' . $parts['query'] : '');
     $defaultPort = $scheme === 'https' ? 443 : 80;
@@ -254,7 +265,9 @@ function skm_stream_read_limited($fp, int $maxBytes, float $deadline): string {
 // $timeoutSeconds gilt fuer den ganzen Abruf, ueber alle Weiterleitungen (Review LP-1): vor jedem
 // Schritt wird die Restzeit neu berechnet, curl bekommt sie als CURLOPT_TIMEOUT_MS, der Stream-Fallback
 // liest in einer Schleife mit derselben Frist. Vorher galt die Frist je Weiterleitung (bis 6 x).
-// Nicht begrenzt bleibt die DNS-Aufloesung in resolve_safe_host (gethostbynamel hat keine Frist).
+// Die DNS-Aufloesung zaehlt mit (HD-11): resolve_safe_fetch_target bekommt $deadline, je Host hoechstens
+// SKM_DNS_TIMEOUT_MS und nie ueber die Restzeit hinaus, auch bei jeder Weiterleitung. Ohne Frist bleibt nur der
+// Fallback in api/dnsResolve.php (skm_dns_fallback_lookup), wenn der eigene Client nicht nutzbar ist.
 function fetch_url(string $url, string $acceptHeader, int $timeoutSeconds, array $options = []): string {
     $httpsOnly = (bool)($options['httpsOnly'] ?? false);
     $maxRedirects = (int)($options['maxRedirects'] ?? MAX_FETCH_REDIRECTS);
@@ -268,7 +281,7 @@ function fetch_url(string $url, string $acceptHeader, int $timeoutSeconds, array
             throw new RuntimeException('ssrf_blocked_scheme');
         }
         skm_fetch_remaining_ms($deadline);
-        $target = resolve_safe_fetch_target($currentUrl);
+        $target = resolve_safe_fetch_target($currentUrl, $deadline);
         $remainingMs = skm_fetch_remaining_ms($deadline);
 
         if (function_exists('curl_init')) {
@@ -456,7 +469,7 @@ function classify_toml_error(string $error): string {
     }
     // DNS never resolving at all is a domain-availability problem, not our
     // guard actively intervening for safety - same distinction as Node's
-    // classifyTomlError() for 'ssrf.blocked:dnsLookupFailed'/'noAddress'.
+    // classifyTomlError() for 'ssrf.blocked:dnsLookupFailed'.
     if ($error === 'ssrf_blocked_unresolved') return 'connectionError';
     if (strpos($error, 'ssrf_blocked_') === 0) return 'blocked';
     if ($error === 'redirect_without_location' || $error === 'too_many_redirects') return 'blocked';

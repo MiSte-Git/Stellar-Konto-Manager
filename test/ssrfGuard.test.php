@@ -10,9 +10,8 @@
 //   separate, independently-timed lookup left for an attacker to answer
 //   differently. This is tested here for the literal-IP path (fully
 //   deterministic, no network) and, at the end, once against a real hostname
-//   to exercise the DNS-based path end-to-end (gethostbynamel()/
-//   dns_get_record() are plain global functions, not mockable without a
-//   namespace-override setup this project doesn't otherwise use).
+//   to exercise the DNS-based path end-to-end. Der DNS-Client selbst (api/dnsResolve.php, HD-11) wird ohne
+//   Netz in test/dnsResolve.test.php geprueft.
 // - N2 (response size limit): die curl-Callbacks aus skm_curl_size_limit_callbacks() mit echtem curl gegen
 //   einen lokalen php -S, der ohne Content-Length in Stuecken streamt (Abbruch beim Lesen) bzw. ein zu grosses
 //   Content-Length meldet (Abbruch vor dem Body). fetch_url selbst erreicht 127.0.0.1 nicht (SSRF-Schutz),
@@ -107,9 +106,8 @@ check('resolve_safe_fetch_target appends the query string to path', $targetWithP
 
 // --- N1 end-to-end (real DNS): validated address is what gets pinned --
 // This is the one test in this file that touches the network (a plain DNS
-// lookup, no HTTP request) - gethostbynamel()/dns_get_record() are global
-// built-ins this project has no mocking setup for, so the hostname-resolution
-// path (as opposed to the literal-IP path above) can only be exercised this way.
+// lookup, no HTTP request) - end-to-end through the real resolver of this
+// machine. Offline ist unresolved oder (Nameserver stumm) timeout zulaessig.
 $dnsTarget = null;
 $dnsError = null;
 try {
@@ -121,7 +119,7 @@ check(
     'resolve_safe_fetch_target resolves a real public hostname to a pinned public address (skipped/inconclusive if offline: ' . ($dnsError ?? 'n/a') . ')',
     $dnsTarget !== null
         ? (is_public_ip_address($dnsTarget['address']) && $dnsTarget['host'] === 'example.com')
-        : $dnsError === 'ssrf_blocked_unresolved' // offline sandbox: acceptable, still not a false negative
+        : in_array($dnsError, ['ssrf_blocked_unresolved', 'timeout'], true) // offline sandbox: acceptable, still not a false negative
 );
 
 // --- looks_like_html ----------------------------------------------------

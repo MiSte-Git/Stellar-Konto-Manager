@@ -9,6 +9,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const dns = require('dns');
+const { mockResolver, behaviorForFlowResult } = require('./helpers/dnsResolverMock.js');
 const fs = require('fs');
 const path = require('path');
 const StellarSdk = require('@stellar/stellar-sdk');
@@ -37,7 +38,7 @@ for (const c of fixture.addresses) {
       else assert.doesNotThrow(() => guard.assertSafeScheme(urlFor(c.address)), 'literaler Host');
     }
     // Dieselbe Adresse als DNS-Ergebnis (ssrfSafeLookup, gilt auch fuer Federation).
-    t.mock.method(dns, 'lookup', (host, options, callback) => callback(null, [{ address: c.address, family: c.address.includes(':') ? 6 : 4 }]));
+    mockResolver(t, c.address.includes(':') ? { a: 'ENODATA', aaaa: [c.address] } : { a: [c.address], aaaa: 'ENODATA' });
     if (c.blocked) await assert.rejects(() => lookupAsync('target.example'), /ssrf\.blocked:privateAddress/);
     else assert.equal((await lookupAsync('target.example'))[0].address, c.address);
   });
@@ -107,4 +108,147 @@ test('F-7: Weiterleitung ohne Location gilt als blocked (wie PHP redirect_withou
   global.fetch = async () => redirectResponse(null);
   const facts = await tradeService.fetchAssetFacts({ assetCode: 'USDC', issuer, horizon: makeFactsHorizon(issuer) });
   assert.equal(facts.toml.error, 'blocked');
+});
+
+// --- HD-11: DNS mit Frist (ssrfSafeLookup), gleiche Faelle wie test/dnsResolve.test.php ---------------------
+
+const dnsFixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'dns-responses.json'), 'utf8'));
+const assertFlowOutcome = async (expected, run) => {
+  if (typeof expected === 'object') {
+    const addresses = await run();
+    assert.deepEqual(addresses[0], expected);
+  } else if (expected === 'unresolved') {
+    await assert.rejects(run, /ssrf\.blocked:dnsLookupFailed/);
+  } else if (expected === 'blocked_ip') {
+    await assert.rejects(run, /ssrf\.blocked:privateAddress/);
+  } else {
+    await assert.rejects(run, (error) => error.message === 'timeout' && error.code === 'ETIMEDOUT');
+  }
+};
+
+test('HD-11: Frist 2000 ms gleich der Fixture und PHP', () => {
+  assert.equal(guard.DNS_TIMEOUT_MS, dnsFixture.timeoutMs);
+  const php = fs.readFileSync(path.join(__dirname, '..', 'api', 'dnsResolve.php'), 'utf8');
+  assert.match(php, new RegExp(`const SKM_DNS_TIMEOUT_MS = ${dnsFixture.timeoutMs};`));
+});
+
+for (const f of dnsFixture.flows) {
+  test(`HD-11 Ablauf: ${f.name} -> ${JSON.stringify(f.expected)}`, async (t) => {
+    // Regel direkt und ueber ssrfSafeLookup mit ersetztem Resolver (Fehlercodes von c-ares).
+    await assertFlowOutcome(f.expected, async () => guard.dnsOutcome({ a: f.a, aaaa: f.aaaa }));
+    const calls = mockResolver(t, { a: behaviorForFlowResult(f.a), aaaa: behaviorForFlowResult(f.aaaa) });
+    await assertFlowOutcome(f.expected, () => lookupAsync('flow.example'));
+    assert.equal(calls.length, 2);
+  });
+}
+
+test('HD-11: Resolver haengt, der Timer bricht nach 2 s ab (timeout, nicht unresolved)', async (t) => {
+  mockResolver(t, { a: 'hang', aaaa: 'hang' });
+  const cancel = t.mock.method(dns.promises.Resolver.prototype, 'cancel');
+  const start = Date.now();
+  await assert.rejects(() => lookupAsync('slow.example'), (error) => error.message === 'timeout' && error.code === 'ETIMEDOUT');
+  const elapsed = Date.now() - start;
+  assert.ok(elapsed >= 1950 && elapsed < 3000, `${elapsed} ms`);
+  assert.equal(cancel.mock.callCount(), 1, 'laufende Abfragen werden abgebrochen');
+});
+
+test('HD-11: eine Familie haengt, die andere liefert: weiter mit dieser, nach der Frist', async (t) => {
+  mockResolver(t, { a: 'hang', aaaa: ['2001:db8::7'] });
+  const start = Date.now();
+  assert.deepEqual(await lookupAsync('half.example'), [{ address: '2001:db8::7', family: 6 }]);
+  assert.ok(Date.now() - start >= 1950);
+});
+
+test('HD-11: eine Familie laeuft ab (ETIMEOUT), die andere liefert: sofort weiter', async (t) => {
+  mockResolver(t, { a: ['203.0.113.7'], aaaa: 'ETIMEOUT' });
+  const start = Date.now();
+  assert.deepEqual(await lookupAsync('half.example'), [{ address: '203.0.113.7', family: 4 }]);
+  assert.ok(Date.now() - start < 1000);
+});
+
+test('HD-11: eine Familie haengt, die andere privat: gesperrt', async (t) => {
+  mockResolver(t, { a: ['10.0.0.1'], aaaa: 'hang' });
+  await assert.rejects(() => lookupAsync('half.example'), /ssrf\.blocked:privateAddress/);
+});
+
+test('HD-11: Resolver mit Frist gebaut (timeout 2000, tries 1), je Lookup ein eigener', async (t) => {
+  mockResolver(t, { a: ['203.0.113.7'], aaaa: 'ENODATA' });
+  const Original = dns.promises.Resolver;
+  const options = [];
+  dns.promises.Resolver = class RecordingResolver extends Original {
+    constructor(opts) {
+      super(opts);
+      options.push(opts);
+    }
+  };
+  t.after(() => { dns.promises.Resolver = Original; });
+  await lookupAsync('one.example');
+  await lookupAsync('two.example');
+  assert.deepEqual(options, [{ timeout: 2000, tries: 1 }, { timeout: 2000, tries: 1 }]);
+});
+
+for (const c of dnsFixture.names) {
+  test(`HD-11 Name: ${JSON.stringify(c.host)} -> ${JSON.stringify(c.expected)}`, async (t) => {
+    const calls = mockResolver(t, { a: ['203.0.113.7'], aaaa: 'ENODATA' });
+    const run = () => lookupAsync(c.host);
+    if (c.expected.query) {
+      await run();
+      assert.deepEqual(calls, [['a', c.expected.query], ['aaaa', c.expected.query]]);
+      assert.equal(guard.queryNameFor(c.host), c.expected.query);
+      return;
+    }
+    if (c.expected.address) assert.deepEqual(await run(), [c.expected]);
+    else if (c.expected === 'unresolved') await assert.rejects(run, /ssrf\.blocked:dnsLookupFailed/);
+    else if (c.expected === 'localhost') await assert.rejects(run, /ssrf\.blocked:localhost/);
+    else await assert.rejects(run, /ssrf\.blocked:privateAddress/);
+    assert.equal(calls.length, 0, 'keine DNS-Abfrage');
+  });
+}
+
+test('HD-11: DNS-Frist echt durch undici: /facts meldet timeout nach etwa 2 s', async (t) => {
+  mockResolver(t, { a: 'hang', aaaa: 'hang' });
+  const issuer = StellarSdk.Keypair.random().publicKey();
+  const start = Date.now();
+  const facts = await tradeService.fetchAssetFacts({ assetCode: 'USDC', issuer, horizon: makeFactsHorizon(issuer) });
+  const elapsed = Date.now() - start;
+  assert.equal(facts.toml.error, 'timeout');
+  assert.ok(elapsed >= 1950 && elapsed < 4000, `${elapsed} ms`);
+});
+
+test('HD-11: Abruf bricht vor der DNS-Frist ab (AbortError, timeout), der Lookup endet danach im Hintergrund', async (t) => {
+  mockResolver(t, { a: 'hang', aaaa: 'hang' });
+  const cancel = t.mock.method(dns.promises.Resolver.prototype, 'cancel');
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 200);
+  const start = Date.now();
+  const error = await fetch('https://slow-abort.example/x', { dispatcher: guard.ssrfSafeAgent, signal: controller.signal }).then(() => null, (e) => e);
+  assert.ok(Date.now() - start < 1500);
+  assert.equal(tradeService.classifyTomlError(error), 'timeout');
+  while (cancel.mock.callCount() === 0 && Date.now() - start < 4000) await new Promise((r) => setTimeout(r, 50));
+  assert.equal(cancel.mock.callCount(), 1, 'Lookup per Timer beendet');
+});
+
+test('HD-11: Host als absoluter Name, ungueltige Namen ohne Abfrage, literale IP ohne DNS', async (t) => {
+  const calls = mockResolver(t, { a: ['203.0.113.7'], aaaa: 'ENODATA' });
+  await lookupAsync('Example.COM.');
+  assert.deepEqual(calls.map(([, host]) => host), ['example.com', 'example.com']);
+  for (const bad of ['a..b', 'a b.example', `${'a'.repeat(64)}.de`, `${'a'.repeat(63)}.`.repeat(4) + 'de']) {
+    await assert.rejects(() => lookupAsync(bad), /ssrf\.blocked:dnsLookupFailed/, bad);
+  }
+  assert.deepEqual(await lookupAsync('203.0.113.10'), [{ address: '203.0.113.10', family: 4 }]);
+  await assert.rejects(() => lookupAsync('127.0.0.1'), /ssrf\.blocked:privateAddress/);
+  await assert.rejects(() => lookupAsync('[::1]'), /ssrf\.blocked:privateAddress/);
+  assert.equal(calls.length, 2, 'nur die erste Abfrage ging an DNS');
+});
+
+test('HD-11: DNS-Timeout zaehlt nach aussen wie ein Verbindungs-Timeout (timeout)', () => {
+  let error;
+  try { guard.dnsOutcome({ a: { status: 'timeout' }, aaaa: { status: 'nxdomain' } }); } catch (e) { error = e; }
+  assert.equal(tradeService.classifyTomlError(error), 'timeout');
+  const wrapped = new TypeError('fetch failed');
+  wrapped.cause = error;
+  assert.equal(tradeService.classifyTomlError(wrapped), 'timeout');
+  let unresolved;
+  try { guard.dnsOutcome({ a: { status: 'nxdomain' }, aaaa: { status: 'error' } }); } catch (e) { unresolved = e; }
+  assert.equal(tradeService.classifyTomlError(unresolved), 'connectionError');
 });

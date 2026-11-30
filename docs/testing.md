@@ -64,6 +64,10 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
 - Reserve-Prüfung in Multisig verwalten (Bündel 5 Teil D): `utils/multisig/__tests__/signerReserve.test.js` (Rechnung, unlesbare Felder, Fee, Base Reserve, Zählung der Operationen) und `pages/__tests__/MultisigEditPage.reserve.test.jsx` (Hinweis, Sperre, frische Prüfung beim Bauen, Base Reserve vom Ledger). Kein E2E: Ein Reserve-Fehlschlag lässt sich gegen das Testnet kaum gezielt auslösen.
 - SSRF-Schutz (Review Fable F-7): gemeinsame Fälle in `test/assets/ssrf-addresses.json`, geprüft von
   `test/ssrfGuard.test.js` und `test/ssrfGuard.test.php` ohne Netz (DNS und `fetch` ersetzt).
+- DNS mit Frist im SSRF-Schutz (Review HD-11): `test/assets/dns-responses.json` mit Antwortpaketen (`packets`, nur
+  PHP-Parser) und Ergebnissen je Abfrage (`flows`, Node und PHP). `test/dnsResolve.test.php` prüft Parser, Ablauf
+  mit Transport im Speicher und die harte Frist mit echtem Socket gegen `test/helpers/fakeDnsServer.php` auf
+  127.0.0.1; `test/ssrfGuard.test.js` ersetzt `resolve4`/`resolve6` über `test/helpers/dnsResolverMock.js`.
 - Challenges eines Signers ersetzen oder verbrauchen (Sabotage durch Dritte): gemeinsame Fälle in
   `test/assets/challenge-cases.json`, geprüft auf Store-Ebene in `test/challengeStore.test.js` und `.php` und über
   HTTP in `test/challengeCases.test.js` und `.php` (Token, Ablehnen, Löschen; mehrere offene Challenges je Signer,

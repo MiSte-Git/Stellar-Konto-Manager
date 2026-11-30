@@ -145,6 +145,8 @@ function looksLikeHtml(text) {
 // error into the public toml.error field.
 function classifyTomlError(error) {
   if (error?.name === 'AbortError') return 'timeout';
+  // DNS-Frist (ssrfSafeLookup, HD-11) direkt, ohne Huelle von fetch; mit Huelle unten ueber cause.code.
+  if (error?.code === 'ETIMEDOUT') return 'timeout';
   if (error?.name === 'SyntaxError') return 'invalidFormat'; // toml.parse() syntax error
   const message = String(error?.message || '');
   if (message === 'toml.invalidFormat') return 'invalidFormat';
@@ -153,7 +155,7 @@ function classifyTomlError(error) {
   if (httpMatch) return httpMatch[1] === '404' ? 'notFound' : 'httpError';
 
   const classifySsrfReason = (reason) =>
-    (reason === 'dnsLookupFailed' || reason === 'noAddress') ? 'connectionError' : 'blocked';
+    reason === 'dnsLookupFailed' ? 'connectionError' : 'blocked';
   if (message.startsWith('ssrf.blocked:')) {
     return classifySsrfReason(message.slice('ssrf.blocked:'.length));
   }

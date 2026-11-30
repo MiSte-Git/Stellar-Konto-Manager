@@ -1,0 +1,880 @@
+{
+  "_comment": "HD-11: DNS mit Frist im SSRF-Schutz. timeoutMs: Frist je Host (A und AAAA zusammen), gleich in api/dnsResolve.php und services/ssrfGuard.js. packets: Antwortpakete (hex) fuer den PHP-Parser skm_dns_parse_response (Frage qname/qtype, ID id), nur PHP, weil Node nicht selbst parst. flows: Ergebnis je Abfrage (ok mit addresses, nxdomain, error, timeout) und erwartetes Gesamtergebnis (Adresse mit family, unresolved, timeout, blocked_ip), geprueft von test/dnsResolve.test.php und test/ssrfGuard.test.js. names: Namensregel vor der Abfrage (Host wie vom URL-Parser, query = gefragter Name), beide Backends. IDN kommt in Node als Punycode an (WHATWG-URL), in PHP von parse_url als UTF-8 und ist dort nicht aufloesbar.",
+  "timeoutMs": 2000,
+  "packets": [
+    {
+      "name": "gueltig A",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c00045db8d822",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "93.184.216.34"
+        ]
+      }
+    },
+    {
+      "name": "gueltig A ohne Kompression, zwei Adressen",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000200000000076578616d706c6503636f6d0000010001076578616d706c6503636f6d00000100010000012c0004cb007101076578616d706c6503636f6d00000100010000012c0004cb007102",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.1",
+          "203.0.113.2"
+        ]
+      }
+    },
+    {
+      "name": "gueltig AAAA",
+      "qname": "example.com",
+      "qtype": "AAAA",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d00001c0001c00c001c00010000012c001026062800022000010248189325c81946",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "2606:2800:220:1:248:1893:25c8:1946"
+        ]
+      }
+    },
+    {
+      "name": "Frage in anderer Schreibweise (Gross/klein)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000074578416d506c4503436f4d0000010001c00c000100010000012c0004cb007103",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.3"
+        ]
+      }
+    },
+    {
+      "name": "CNAME-Kette ueber zwei Glieder",
+      "qname": "www.example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "12348180000100030000000003777777076578616d706c6503636f6d000001000103777777076578616d706c6503636f6d00000500010000012c000f0161076578616d706c65036e6574000161076578616d706c65036e657400000500010000012c000f0162076578616d706c65036f7267000162076578616d706c65036f726700000100010000012c0004cb007109",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.9"
+        ]
+      }
+    },
+    {
+      "name": "Kompression (Zeiger in Frage und CNAME-Ziel)",
+      "qname": "www.example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "12348180000100020000000003777777076578616d706c6503636f6d0000010001c00c000500010000012c00060363646ec010c02d000100010000012c0004cb007114",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.20"
+        ]
+      }
+    },
+    {
+      "name": "falsche ID",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123581800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c0004cb007104",
+      "expected": {
+        "status": "discard"
+      }
+    },
+    {
+      "name": "falsche Frage (anderer Name)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000046576696c076578616d706c650000010001c00c000100010000012c0004cb007104",
+      "expected": {
+        "status": "discard"
+      }
+    },
+    {
+      "name": "falsche Frage (anderer Typ)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d00001c0001c00c000100010000012c0004cb007104",
+      "expected": {
+        "status": "discard"
+      }
+    },
+    {
+      "name": "falsche Frage (Klasse nicht IN)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000000000000076578616d706c6503636f6d0000010003",
+      "expected": {
+        "status": "discard"
+      }
+    },
+    {
+      "name": "QR fehlt",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123401800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c0004cb007104",
+      "expected": {
+        "status": "discard"
+      }
+    },
+    {
+      "name": "Opcode nicht 0",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123491800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c0004cb007104",
+      "expected": {
+        "status": "discard"
+      }
+    },
+    {
+      "name": "zwei Fragen",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800002000000000000076578616d706c6503636f6d0000010001076578616d706c6503636f6d0000010001",
+      "expected": {
+        "status": "discard"
+      }
+    },
+    {
+      "name": "kuerzer als Header",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "1234818000",
+      "expected": {
+        "status": "discard"
+      }
+    },
+    {
+      "name": "RCODE 3 (NXDOMAIN)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481830001000000000000076578616d706c6503636f6d0000010001",
+      "expected": {
+        "status": "nxdomain"
+      }
+    },
+    {
+      "name": "RCODE 2 (SERVFAIL)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481820001000000000000076578616d706c6503636f6d0000010001",
+      "expected": {
+        "status": "error"
+      }
+    },
+    {
+      "name": "RCODE 3 mit falscher ID",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123b81830001000000000000076578616d706c6503636f6d0000010001",
+      "expected": {
+        "status": "discard"
+      }
+    },
+    {
+      "name": "TC gesetzt",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123483800001000000000000076578616d706c6503636f6d0000010001",
+      "expected": {
+        "status": "truncated"
+      }
+    },
+    {
+      "name": "NODATA (RCODE 0 ohne Antwort)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000000000000076578616d706c6503636f6d0000010001",
+      "expected": {
+        "status": "ok",
+        "addresses": []
+      }
+    },
+    {
+      "name": "abgeschnitten (RDATA endet vor dem Paket)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c0004cb00",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "mehr Antworten angekuendigt als vorhanden",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000200000000076578616d706c6503636f6d0000010001c00c000100010000012c0004cb007105",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Zeiger-Schleife (Zeiger auf sich selbst)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001c01d000100010000012c0004cb007106",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Zeiger-Schleife (zwei Zeiger)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001c01fc01d000100010000012c0004cb007106",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Zeiger nach vorn (hinter die eigene Stelle)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001c031000100010000012c0004cb007106",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Zeiger in den Header",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001c004000100010000012c0004cb007106",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Zeiger ohne zweites Byte am Paketende",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001c0",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Label mit Laenge ueber Puffer",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001286162",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Label-Laengenbyte 0x40 (erweitertes Label)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d00000100014061616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "RDLENGTH ueber Puffer",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c00c8cb007106",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Name ueber 255 Byte",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d00000100013f6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161613f6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161613f6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161613f6161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161613f61616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616161616100000100010000012c0004cb007106",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Schleife Label und Zeiger zurueck",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d00000100010161c01d00010001000000010004cb007106",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "lange Zeigerkette (ueber 32 Spruenge)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000200000000076578616d706c6503636f6d0000010001c00c001000010000012c005f0178076578616d706c65036e657400c029c038c03ac03cc03ec040c042c044c046c048c04ac04cc04ec050c052c054c056c058c05ac05cc05ec060c062c064c066c068c06ac06cc06ec070c072c074c076c078c07ac07cc07ec080c082c084c086000100010000012c0004cb007106",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Name genau 255 Byte (fremd, ignoriert)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000200000000076578616d706c6503636f6d00000100013f6262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262623f6262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262623f6262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262623d6262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626200000100010000012c00040a000009c00c000100010000012c0004cb00710d",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.13"
+        ]
+      }
+    },
+    {
+      "name": "Name mit 256 Byte",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d00000100013f6262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262623f6262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262623f6262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262623e626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626262626200000100010000012c00040a000009",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "mehr als 128 Antwortdatensaetze",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001008100000000076578616d706c6503636f6d0000010001c00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710ec00c000100010000012c0004cb00710e",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "Label mit genau 63 Zeichen",
+      "qname": "ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.example",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "1234818000010001000000003f636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363636363076578616d706c650000010001c00c000100010000012c0004cb00710f",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.15"
+        ]
+      }
+    },
+    {
+      "name": "CNAME-Schleife",
+      "qname": "www.example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "12348180000100020000000003777777076578616d706c6503636f6d000001000103777777076578616d706c6503636f6d00000500010000012c000f0178076578616d706c6503636f6d000178076578616d706c6503636f6d00000500010000012c001103777777076578616d706c6503636f6d00",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "CNAME auf sich selbst",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001076578616d706c6503636f6d00000500010000012c000d076578616d706c6503636f6d00",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "zwei CNAME-Ziele fuer denselben Namen",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000300000000076578616d706c6503636f6d0000010001076578616d706c6503636f6d00000500010000012c000f0161076578616d706c65036e657400076578616d706c6503636f6d00000500010000012c000f0162076578616d706c65036e6574000161076578616d706c65036e657400000100010000012c0004cb007107",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "CNAME-RDATA laenger als der Name",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001076578616d706c6503636f6d00000500010000012c00110161076578616d706c65036e6574000000",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "CNAME-Kette mit 8 Gliedern (Grenze)",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000900000000076578616d706c6503636f6d0000010001076578616d706c6503636f6d00000500010000012c0010026331076578616d706c65036e657400026331076578616d706c65036e657400000500010000012c0010026332076578616d706c65036e657400026332076578616d706c65036e657400000500010000012c0010026333076578616d706c65036e657400026333076578616d706c65036e657400000500010000012c0010026334076578616d706c65036e657400026334076578616d706c65036e657400000500010000012c0010026335076578616d706c65036e657400026335076578616d706c65036e657400000500010000012c0010026336076578616d706c65036e657400026336076578616d706c65036e657400000500010000012c0010026337076578616d706c65036e657400026337076578616d706c65036e657400000500010000012c0010026338076578616d706c65036e657400026338076578616d706c65036e657400000100010000012c0004cb007108",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.8"
+        ]
+      }
+    },
+    {
+      "name": "CNAME-Kette laenger als 8",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000a00000000076578616d706c6503636f6d0000010001076578616d706c6503636f6d00000500010000012c0010026331076578616d706c65036e657400026331076578616d706c65036e657400000500010000012c0010026332076578616d706c65036e657400026332076578616d706c65036e657400000500010000012c0010026333076578616d706c65036e657400026333076578616d706c65036e657400000500010000012c0010026334076578616d706c65036e657400026334076578616d706c65036e657400000500010000012c0010026335076578616d706c65036e657400026335076578616d706c65036e657400000500010000012c0010026336076578616d706c65036e657400026336076578616d706c65036e657400000500010000012c0010026337076578616d706c65036e657400026337076578616d706c65036e657400000500010000012c0010026338076578616d706c65036e657400026338076578616d706c65036e657400000500010000012c0010026339076578616d706c65036e657400026339076578616d706c65036e657400000100010000012c0004cb007108",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "fremder Datensatz mit privater IP wird ignoriert",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000200000000076578616d706c6503636f6d0000010001046576696c076578616d706c6500000100010000012c00040a000001c00c000100010000012c0004cb00710a",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.10"
+        ]
+      }
+    },
+    {
+      "name": "fremde CNAME-Kette wird ignoriert",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000300000000076578616d706c6503636f6d0000010001056f74686572076578616d706c6500000500010000012c000f05696e6e6572076578616d706c650005696e6e6572076578616d706c6500000100010000012c00047f000001076578616d706c6503636f6d00000100010000012c0004cb00710b",
+      "expected": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.11"
+        ]
+      }
+    },
+    {
+      "name": "Datensatz mit Klasse CH wird ignoriert",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001076578616d706c6503636f6d00000100030000012c00040a000002",
+      "expected": {
+        "status": "ok",
+        "addresses": []
+      }
+    },
+    {
+      "name": "A-Datensatz in AAAA-Antwort wird ignoriert",
+      "qname": "example.com",
+      "qtype": "AAAA",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d00001c0001076578616d706c6503636f6d00000100010000012c00040a000003",
+      "expected": {
+        "status": "ok",
+        "addresses": []
+      }
+    },
+    {
+      "name": "A mit 5 Byte",
+      "qname": "example.com",
+      "qtype": "A",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c0005cb00710c01",
+      "expected": {
+        "status": "invalid"
+      }
+    },
+    {
+      "name": "AAAA mit 4 Byte",
+      "qname": "example.com",
+      "qtype": "AAAA",
+      "id": 4660,
+      "hex": "123481800001000100000000076578616d706c6503636f6d00001c0001c00c001c00010000012c0004cb00710c",
+      "expected": {
+        "status": "invalid"
+      }
+    }
+  ],
+  "flows": [
+    {
+      "name": "A und AAAA oeffentlich: erste A-Adresse",
+      "a": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.1",
+          "203.0.113.2"
+        ]
+      },
+      "aaaa": {
+        "status": "ok",
+        "addresses": [
+          "2001:db8::1"
+        ]
+      },
+      "expected": {
+        "address": "203.0.113.1",
+        "family": 4
+      }
+    },
+    {
+      "name": "nur AAAA: AAAA-Adresse",
+      "a": {
+        "status": "ok",
+        "addresses": []
+      },
+      "aaaa": {
+        "status": "ok",
+        "addresses": [
+          "2001:db8::2"
+        ]
+      },
+      "expected": {
+        "address": "2001:db8::2",
+        "family": 6
+      }
+    },
+    {
+      "name": "A abgelaufen, AAAA liefert",
+      "a": {
+        "status": "timeout"
+      },
+      "aaaa": {
+        "status": "ok",
+        "addresses": [
+          "2001:db8::3"
+        ]
+      },
+      "expected": {
+        "address": "2001:db8::3",
+        "family": 6
+      }
+    },
+    {
+      "name": "AAAA abgelaufen, A liefert",
+      "a": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.4"
+        ]
+      },
+      "aaaa": {
+        "status": "timeout"
+      },
+      "expected": {
+        "address": "203.0.113.4",
+        "family": 4
+      }
+    },
+    {
+      "name": "A Fehler, AAAA liefert",
+      "a": {
+        "status": "error"
+      },
+      "aaaa": {
+        "status": "ok",
+        "addresses": [
+          "2001:db8::5"
+        ]
+      },
+      "expected": {
+        "address": "2001:db8::5",
+        "family": 6
+      }
+    },
+    {
+      "name": "AAAA nxdomain, A liefert",
+      "a": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.6"
+        ]
+      },
+      "aaaa": {
+        "status": "nxdomain"
+      },
+      "expected": {
+        "address": "203.0.113.6",
+        "family": 4
+      }
+    },
+    {
+      "name": "beide nxdomain",
+      "a": {
+        "status": "nxdomain"
+      },
+      "aaaa": {
+        "status": "nxdomain"
+      },
+      "expected": "unresolved"
+    },
+    {
+      "name": "beide leer (NODATA)",
+      "a": {
+        "status": "ok",
+        "addresses": []
+      },
+      "aaaa": {
+        "status": "ok",
+        "addresses": []
+      },
+      "expected": "unresolved"
+    },
+    {
+      "name": "beide Fehler",
+      "a": {
+        "status": "error"
+      },
+      "aaaa": {
+        "status": "error"
+      },
+      "expected": "unresolved"
+    },
+    {
+      "name": "Fehler und nxdomain",
+      "a": {
+        "status": "error"
+      },
+      "aaaa": {
+        "status": "nxdomain"
+      },
+      "expected": "unresolved"
+    },
+    {
+      "name": "beide abgelaufen",
+      "a": {
+        "status": "timeout"
+      },
+      "aaaa": {
+        "status": "timeout"
+      },
+      "expected": "timeout"
+    },
+    {
+      "name": "A abgelaufen, AAAA nxdomain",
+      "a": {
+        "status": "timeout"
+      },
+      "aaaa": {
+        "status": "nxdomain"
+      },
+      "expected": "timeout"
+    },
+    {
+      "name": "A leer, AAAA abgelaufen",
+      "a": {
+        "status": "ok",
+        "addresses": []
+      },
+      "aaaa": {
+        "status": "timeout"
+      },
+      "expected": "timeout"
+    },
+    {
+      "name": "A Fehler, AAAA abgelaufen",
+      "a": {
+        "status": "error"
+      },
+      "aaaa": {
+        "status": "timeout"
+      },
+      "expected": "timeout"
+    },
+    {
+      "name": "eine von zwei A-Adressen privat",
+      "a": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.7",
+          "10.0.0.5"
+        ]
+      },
+      "aaaa": {
+        "status": "ok",
+        "addresses": []
+      },
+      "expected": "blocked_ip"
+    },
+    {
+      "name": "A oeffentlich, AAAA Loopback",
+      "a": {
+        "status": "ok",
+        "addresses": [
+          "203.0.113.8"
+        ]
+      },
+      "aaaa": {
+        "status": "ok",
+        "addresses": [
+          "::1"
+        ]
+      },
+      "expected": "blocked_ip"
+    },
+    {
+      "name": "A abgelaufen, AAAA privat",
+      "a": {
+        "status": "timeout"
+      },
+      "aaaa": {
+        "status": "ok",
+        "addresses": [
+          "fc00::1"
+        ]
+      },
+      "expected": "blocked_ip"
+    },
+    {
+      "name": "A Metadaten-Adresse, AAAA abgelaufen",
+      "a": {
+        "status": "ok",
+        "addresses": [
+          "169.254.169.254"
+        ]
+      },
+      "aaaa": {
+        "status": "timeout"
+      },
+      "expected": "blocked_ip"
+    },
+    {
+      "name": "A privat, AAAA oeffentlich",
+      "a": {
+        "status": "ok",
+        "addresses": [
+          "10.0.0.1"
+        ]
+      },
+      "aaaa": {
+        "status": "ok",
+        "addresses": [
+          "2001:db8::9"
+        ]
+      },
+      "expected": "blocked_ip"
+    }
+  ],
+  "names": [
+    {
+      "host": "Example.COM",
+      "expected": {
+        "query": "example.com"
+      }
+    },
+    {
+      "host": "example.com.",
+      "expected": {
+        "query": "example.com"
+      }
+    },
+    {
+      "host": "example.com..",
+      "expected": "unresolved"
+    },
+    {
+      "host": "a..b.example",
+      "expected": "unresolved"
+    },
+    {
+      "host": "_srv.my-host.example",
+      "expected": {
+        "query": "_srv.my-host.example"
+      }
+    },
+    {
+      "host": "xn--bcher-kva.example",
+      "expected": {
+        "query": "xn--bcher-kva.example"
+      }
+    },
+    {
+      "host": "bücher.example",
+      "expected": "unresolved"
+    },
+    {
+      "host": "a b.example",
+      "expected": "unresolved"
+    },
+    {
+      "host": "a%2e.example",
+      "expected": "unresolved"
+    },
+    {
+      "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+      "expected": {
+        "query": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example"
+      }
+    },
+    {
+      "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example",
+      "expected": "unresolved"
+    },
+    {
+      "host": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.de",
+      "expected": "unresolved"
+    },
+    {
+      "host": "localhost",
+      "expected": "localhost"
+    },
+    {
+      "host": "LOCALHOST.",
+      "expected": "localhost"
+    },
+    {
+      "host": "sub.localhost",
+      "expected": "localhost"
+    },
+    {
+      "host": "localhost..",
+      "expected": "unresolved"
+    },
+    {
+      "host": "203.0.113.10",
+      "expected": {
+        "address": "203.0.113.10",
+        "family": 4
+      }
+    },
+    {
+      "host": "[2001:db8::1]",
+      "expected": {
+        "address": "2001:db8::1",
+        "family": 6
+      }
+    },
+    {
+      "host": "127.0.0.1",
+      "expected": "blocked_ip"
+    },
+    {
+      "host": "[::1]",
+      "expected": "blocked_ip"
+    }
+  ]
+}

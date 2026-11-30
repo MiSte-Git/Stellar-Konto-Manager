@@ -68,7 +68,7 @@ Zwei Varianten mit gleichem Verhalten ([ADR 0003](adr/0003-dual-backend-paritaet
 | Logo-Proxy | `assetLogo.js`, `svgLogo.js` | `assetLogo.php`, `svgLogo.php` (Route in `trade.php`) |
 | Domain-Liste (stellar.toml einer Domain) | `domainListing.js` | `domainListing.php` (Route in `trade.php`) |
 | Bugtracker, Admin | `server.js`, `requestGuard.js` | `bugreport.php`, `admin.php`, `admin_session.php`, `requestGuard.php` |
-| SSRF-Schutz | `ssrfGuard.js` | `ssrfGuard.php` |
+| SSRF-Schutz | `ssrfGuard.js` | `ssrfGuard.php`, `dnsResolve.php` (DNS mit Frist) |
 | CORS, Header | `corsConfig.js`, `securityHeaders.js` | `cors.php`, `securityHeaders.php` |
 | Netze | `stellarNetworks.js` | `stellarNetworks.php` |
 

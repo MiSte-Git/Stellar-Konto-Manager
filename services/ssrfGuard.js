@@ -121,6 +121,84 @@ function assertSafeScheme(url) {
   return parsed;
 }
 
+// HD-11: Aufloesung mit harter Frist, gleiche Regeln wie api/dnsResolve.php und resolve_safe_host. A und AAAA
+// parallel ueber c-ares (dns.promises.Resolver, kein /etc/hosts, keine search-Liste), gemeinsame Frist
+// DNS_TIMEOUT_MS fuer beide; ein eigener Timer bricht ab (resolver.cancel), falls c-ares mit mehreren
+// Nameservern laenger braucht. Bricht das Gesamtlimit des Abrufs vorher ab, meldet fetch schon AbortError
+// (timeout), der Lookup endet spaetestens mit diesem Timer. Gemeinsame Faelle: test/assets/dns-responses.json.
+const DNS_TIMEOUT_MS = 2000;
+const DNS_LABEL = /^[A-Za-z0-9_-]{1,63}$/;
+
+// Name, der gefragt wird, gleiche Regel wie skm_dns_query_name: Kleinbuchstaben, genau ein abschliessender Punkt
+// entfernt, Labels aus [A-Za-z0-9_-] mit 1 bis 63 Zeichen, Name hoechstens 253; sonst null (nicht aufloesbar).
+// Faelle names in test/assets/dns-responses.json.
+function queryNameFor(host) {
+  const name = String(host).replace(/\.$/, '').toLowerCase();
+  if (!name.length || name.length > 253) return null;
+  return name.split('.').every((label) => DNS_LABEL.test(label)) ? name : null;
+}
+
+function dnsResultFromError(error) {
+  const code = error?.code;
+  if (code === 'ETIMEOUT') return { status: 'timeout' };
+  if (code === 'ENOTFOUND') return { status: 'nxdomain' };
+  if (code === 'ENODATA') return { status: 'ok', addresses: [] };
+  return { status: 'error' };
+}
+
+// Ergebnis je Familie ({ status: ok|nxdomain|error|timeout, addresses }), hoechstens DNS_TIMEOUT_MS.
+// Resolver bewusst ueber das Modul (dns.promises.Resolver), Tests ersetzen resolve4/resolve6 am Prototyp.
+function resolveFamilies(name) {
+  const resolver = new dns.promises.Resolver({ timeout: DNS_TIMEOUT_MS, tries: 1 });
+  return new Promise((resolve) => {
+    const results = { a: null, aaaa: null };
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (!results.a) results.a = { status: 'timeout' };
+      if (!results.aaaa) results.aaaa = { status: 'timeout' };
+      try { resolver.cancel(); } catch { /* schon beendet */ }
+      resolve(results);
+    };
+    const timer = setTimeout(finish, DNS_TIMEOUT_MS);
+    const settle = (family) => [
+      (addresses) => { if (!done) results[family] = { status: 'ok', addresses: Array.isArray(addresses) ? addresses.map(String) : [] }; },
+      (error) => { if (!done) results[family] = dnsResultFromError(error); },
+    ];
+    const check = () => { if (results.a && results.aaaa) finish(); };
+    Promise.resolve().then(() => resolver.resolve4(name)).then(...settle('a')).then(check);
+    Promise.resolve().then(() => resolver.resolve6(name)).then(...settle('aaaa')).then(check);
+  });
+}
+
+function dnsTimeoutError() {
+  return Object.assign(new Error('timeout'), { code: 'ETIMEDOUT' });
+}
+
+/**
+ * Gesamtergebnis aus den Ergebnissen je Familie, gleiche Regel wie skm_dns_outcome in api/ssrfGuard.php:
+ * Adressen aus A und AAAA (A zuerst); liefert eine Familie Adressen, gilt der Fehler der anderen nicht. Keine
+ * Adresse: timeout (Error timeout, code ETIMEDOUT), wenn eine Abfrage abgelaufen ist, sonst
+ * ssrf.blocked:dnsLookupFailed. Jede Adresse wird geprueft (ssrf.blocked:privateAddress).
+ */
+function dnsOutcome(results) {
+  const addresses = [];
+  let timedOut = false;
+  for (const [family, number] of [['a', 4], ['aaaa', 6]]) {
+    const r = results?.[family] || { status: 'error' };
+    if (r.status === 'timeout') timedOut = true;
+    if (r.status !== 'ok') continue;
+    for (const address of r.addresses || []) addresses.push({ address: String(address), family: number });
+  }
+  if (!addresses.length) throw timedOut ? dnsTimeoutError() : new Error('ssrf.blocked:dnsLookupFailed');
+  for (const { address } of addresses) {
+    if (isBlockedAddress(address)) throw new Error('ssrf.blocked:privateAddress');
+  }
+  return addresses;
+}
+
 // Custom DNS resolver plugged into the undici Agent used for TOML and federation fetches
 // (N1 fix). Previously, a check-lookup validated the hostname and a
 // *separate* lookup performed by fetch() itself resolved it again for the
@@ -131,7 +209,7 @@ function assertSafeScheme(url) {
 // already passed. Wiring this function in as the Agent's connect.lookup
 // means undici performs exactly one resolution, and it's this one: the
 // address that gets validated here is unconditionally the same address the
-// socket then connects to. dns.lookup bewusst ueber das Modul (Tests ersetzen es).
+// socket then connects to. Rueckgabe an undici wie bisher als Liste mit family (all: true).
 function ssrfSafeLookup(hostname, options, callback) {
   const host = String(hostname || '').trim();
   if (!host) return callback(new Error('ssrf.blocked:emptyHost'));
@@ -139,13 +217,22 @@ function ssrfSafeLookup(hostname, options, callback) {
   if (normalizedHost === 'localhost' || normalizedHost.endsWith('.localhost')) {
     return callback(new Error('ssrf.blocked:localhost'));
   }
-  dns.lookup(host, { all: true, verbatim: true }, (err, addresses) => {
-    if (err) return callback(new Error('ssrf.blocked:dnsLookupFailed'));
-    if (!addresses || !addresses.length) return callback(new Error('ssrf.blocked:noAddress'));
-    for (const { address } of addresses) {
-      if (isBlockedAddress(address)) return callback(new Error('ssrf.blocked:privateAddress'));
+  const bare = normalizedHost.replace(/^\[/, '').replace(/\]$/, '');
+  const literal = net.isIP(bare);
+  if (literal) {
+    if (isBlockedAddress(bare)) return callback(new Error('ssrf.blocked:privateAddress'));
+    return callback(null, [{ address: bare, family: literal }]);
+  }
+  const name = queryNameFor(host);
+  if (!name) return callback(new Error('ssrf.blocked:dnsLookupFailed'));
+  resolveFamilies(name).then((results) => {
+    let addresses;
+    try {
+      addresses = dnsOutcome(results);
+    } catch (error) {
+      return callback(error);
     }
-    callback(null, addresses);
+    return callback(null, addresses);
   });
 }
 
@@ -218,6 +305,10 @@ async function readBytesWithLimit(response, maxBytes) {
 }
 
 module.exports = {
+  DNS_TIMEOUT_MS,
+  dnsOutcome,
+  queryNameFor,
+  resolveFamilies,
   ipToBytes,
   isBlockedAddress,
   assertSafeScheme,

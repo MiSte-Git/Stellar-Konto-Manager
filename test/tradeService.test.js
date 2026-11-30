@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const dns = require('dns');
+const { mockResolver } = require('./helpers/dnsResolverMock.js');
 const StellarSdk = require('@stellar/stellar-sdk');
 const {
   searchAssets,
@@ -550,7 +550,6 @@ test('classifyTomlError maps every known internal failure to its public category
   assert.equal(classifyTomlError(new Error('ssrf.blocked:responseTooLarge')), 'blocked');
   assert.equal(classifyTomlError(new Error('ssrf.blocked:localhost')), 'blocked');
   assert.equal(classifyTomlError(new Error('ssrf.blocked:dnsLookupFailed')), 'connectionError');
-  assert.equal(classifyTomlError(new Error('ssrf.blocked:noAddress')), 'connectionError');
 
   const dnsViaFetchFailed = new TypeError('fetch failed');
   dnsViaFetchFailed.cause = new Error('ssrf.blocked:dnsLookupFailed');
@@ -639,59 +638,41 @@ test('assertSafeScheme accepts a normal hostname-based https URL', () => {
 // --- N1: SSRF-safe lookup is the single resolution point (no DNS-rebinding
 // TOCTOU gap between a "check" lookup and a separate "connect" lookup) -----
 
-test('ssrfSafeLookup rejects "localhost" in any spelling without ever calling dns.lookup', async (t) => {
-  let called = false;
-  t.mock.method(dns, 'lookup', () => { called = true; });
+test('ssrfSafeLookup rejects "localhost" in any spelling without ever asking DNS', async (t) => {
+  const calls = mockResolver(t, { a: ['203.0.113.10'], aaaa: 'ENODATA' });
   await assert.rejects(() => lookupAsync('localhost'), /ssrf\.blocked:localhost/);
   await assert.rejects(() => lookupAsync('sub.localhost'), /ssrf\.blocked:localhost/);
-  assert.equal(called, false);
+  assert.equal(calls.length, 0);
 });
 
-test('ssrfSafeLookup performs exactly one dns.lookup call and rejects a private resolved address', async (t) => {
-  let callCount = 0;
-  t.mock.method(dns, 'lookup', (host, options, callback) => {
-    callCount += 1;
-    callback(null, [{ address: '169.254.169.254', family: 4 }]); // cloud metadata address
-  });
+test('ssrfSafeLookup performs exactly one resolution (one A, one AAAA) and rejects a private resolved address', async (t) => {
+  const calls = mockResolver(t, { a: ['169.254.169.254'], aaaa: 'ENODATA' }); // cloud metadata address
 
   await assert.rejects(() => lookupAsync('rebinding.example'), /ssrf\.blocked:privateAddress/);
-  assert.equal(callCount, 1, 'exactly one resolution happens - there is no separate check-lookup to rebind against');
+  assert.deepEqual(calls, [['a', 'rebinding.example'], ['aaaa', 'rebinding.example']],
+    'exactly one resolution happens - there is no separate check-lookup to rebind against');
 });
 
 test('ssrfSafeLookup passes through a validated public address as the sole result used for the connection', async (t) => {
-  let callCount = 0;
-  t.mock.method(dns, 'lookup', (host, options, callback) => {
-    callCount += 1;
-    callback(null, [{ address: '203.0.113.10', family: 4 }]);
-  });
+  const calls = mockResolver(t, { a: ['203.0.113.10'], aaaa: 'ENODATA' });
 
   const addresses = await lookupAsync('good.example');
-  assert.equal(callCount, 1);
+  assert.equal(calls.length, 2);
   assert.deepEqual(addresses, [{ address: '203.0.113.10', family: 4 }]);
 });
 
 test('ssrfSafeLookup rejects if any of several resolved addresses is private, even if others are public', async (t) => {
-  t.mock.method(dns, 'lookup', (host, options, callback) => {
-    callback(null, [
-      { address: '203.0.113.10', family: 4 },
-      { address: '10.0.0.5', family: 4 }, // private - poisons the whole result
-    ]);
-  });
-
+  mockResolver(t, { a: ['203.0.113.10', '10.0.0.5'], aaaa: 'ENODATA' }); // private - poisons the whole result
   await assert.rejects(() => lookupAsync('mixed.example'), /ssrf\.blocked:privateAddress/);
 });
 
 test('ssrfSafeLookup rejects an IPv6 loopback/link-local resolved address', async (t) => {
-  t.mock.method(dns, 'lookup', (host, options, callback) => {
-    callback(null, [{ address: '::1', family: 6 }]);
-  });
+  mockResolver(t, { a: 'ENODATA', aaaa: ['::1'] });
   await assert.rejects(() => lookupAsync('v6.example'), /ssrf\.blocked:privateAddress/);
 });
 
 test('ssrfSafeLookup surfaces a DNS resolution failure as a blocked error, not a raw exception', async (t) => {
-  t.mock.method(dns, 'lookup', (host, options, callback) => {
-    callback(new Error('ENOTFOUND'));
-  });
+  mockResolver(t, { a: 'ENOTFOUND', aaaa: 'ENOTFOUND' });
   await assert.rejects(() => lookupAsync('missing.example'), /ssrf\.blocked:dnsLookupFailed/);
 });
 
