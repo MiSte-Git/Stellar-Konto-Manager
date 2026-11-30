@@ -11,7 +11,16 @@
 // seltenen Formen nicht. Das Dokumentationsnetz 2001:db8::/32 bleibt wie die IPv4-Dokunetze erlaubt.
 const dns = require('dns');
 const net = require('net');
-const { Agent } = require('undici');
+const undici = require('undici');
+
+const { Agent } = undici;
+
+// Das globale fetch von Node bringt eine eigene, je nach Node-Version aeltere undici mit. Node 22 (undici 6)
+// lehnt einen Agent aus undici 8 als dispatcher ab (UND_ERR_INVALID_ARG, invalid onRequestStart method), jeder
+// Abruf ueber ssrfSafeAgent endet dann als connectionError. Deshalb fetch, Request, Response und Headers aus
+// derselben undici wie der Agent global setzen, einmal beim Laden dieses Moduls (vor jedem Abruf ueber
+// ssrfSafeAgent). Unabhaengig von der Node-Version; Tests ersetzen global.fetch danach wie bisher.
+undici.install();
 
 // IPv4: gesperrt sind Netze, die nicht oeffentlich routbar sind oder auf den Server selbst zeigen.
 // Dokumentationsnetze (192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24) bleiben erlaubt, sie sind nicht routbar.

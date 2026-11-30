@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "A tool to manage Stellar trustlines",
   "main": "server.js",
+  "engines": {
+    "node": ">=22.19.0"
+  },
   "scripts": {
     "// Hinweis": "// Für automatisches Build-Datum in Dev/Prod kann man beim Build Folgendes setzen: \\n//   VITE_BUILD_DATE=$(date -Iseconds) npm run dev \\n//   VITE_BUILD_DATE=$(date -Iseconds) npm run build \\n// Der Legal-Text liest dann import.meta.env.VITE_BUILD_DATE aus.",
     "start": "node server.js",

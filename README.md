@@ -152,7 +152,7 @@ SKM funktioniert vollständig im Stellar-Testnet. Damit lässt sich alles gefahr
 - Security-Header (Content-Security-Policy, HSTS, Referrer-Policy, Permissions-Policy, nosniff, X-Frame-Options) kommen aus einer Quelle: `services/securityHeaders.js`. Daraus erzeugt das Vite-Plugin in `frontend/vite.config.js` beim Build `dist/.htaccess` aus `frontend/.htaccess.template` (301 von `www.` auf den Host ohne `www`, SPA-Rewrite plus Header, Base aus `VITE_BASE`), `vite preview` bekommt dieselben Header, `server.js` setzt die API-Header. `api/securityHeaders.php` ist der PHP-Zwilling für die API (Parität per Test). Der Vite-Dev-Server läuft bewusst ohne CSP (HMR). `VITE_CSP_REPORT_ONLY=1` beim Build setzt `Content-Security-Policy-Report-Only` statt der scharfen CSP.
 
 ## Installation & Start (lokal)
-- Voraussetzungen: Node.js 22.12+ (ab `@stellar/stellar-sdk` 17 erforderlich, i18next 27 und react-i18next 18 brauchen ebenfalls Node 22), npm, moderner Browser.
+- Voraussetzungen: Node.js 22.19+ (undici 8 im Backend, `@stellar/stellar-sdk` 17, i18next 27 und react-i18next 18 brauchen Node 22; Feld engines in package.json), für `npm test` Node 24+ (Option `--test-isolation`), npm, moderner Browser.
 - Entwicklung (Dev-Server, Hot-Reload), Arbeitsverzeichnis: Projekt-Root:
   ```bash
   git clone https://github.com/MiSte-Git/Stellar-Trustline-Manager.git
