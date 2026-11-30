@@ -29,8 +29,25 @@ import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransaction.js';
 import { formatErrorForUi } from '../utils/formatErrorForUi.js';
 import useOperationGuard from '../utils/useOperationGuard.js';
-import { ESTIMATED_FEE_PER_OP_STROOPS, checkSignerReserve, newSignerKeys } from '../utils/multisig/signerReserve.js';
+import {
+  ESTIMATED_FEE_PER_OP_STROOPS, checkSignerReserve, hasReadableReserveData, loadBaseReserveStroops, newSignerKeys, planSetOptionsOps,
+} from '../utils/multisig/signerReserve.js';
+import { BASE_RESERVE_STROOPS } from '../utils/stellar/liquidityChecks.js';
 import { fromStroops } from '../utils/stellar/liquidityPools.js';
+import { formatAmount, numberLocale } from '../utils/amountFormat.js';
+
+// Felder fuer die Reserve-Pruefung aus einem frisch geladenen Konto uebernehmen, Signer und Schwellen (Eingaben) nicht
+// (Review D5-1, D5-9). Nur fuer dasselbe Konto.
+function mergeReserveFields(prev, acct, pk) {
+  if (!prev || !acct || (prev.account_id || prev.id) !== pk) return prev;
+  return {
+    ...prev,
+    balances: acct.balances,
+    subentry_count: acct.subentry_count,
+    num_sponsoring: acct.num_sponsoring,
+    num_sponsored: acct.num_sponsored,
+  };
+}
 
 // Same rationale as SendPaymentPage.jsx: a transaction that gets submitted
 // immediately after signing (test-mode direct submit) only needs to survive
@@ -92,6 +109,9 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
   // Buendel 5 Teil A: Senden oder Job bauen laeuft: vor dem Verlassen nachfragen
   useOperationGuard(submitting || jobBusy);
   const jobBusyRef = useRef(false);
+  // Zuletzt beim Bauen gelesen: Base Reserve des Netzes und Fee je Operation (fuer die Anzeige, Review D5-1/D5-2)
+  const [ledgerBaseReserve, setLedgerBaseReserve] = useState(null);
+  const [lastFeePerOp, setLastFeePerOp] = useState(null);
   // Ansicht steht noch? Haengt sie mitten im Ablauf aus (Kontowechsel, Trotzdem verlassen), wird nichts mehr
   // gesendet, kein Job angelegt und nichts gemerkt (AGENTS.md Regel 10, Review AB-4).
   const mountedRef = useRef(true);
@@ -162,14 +182,47 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
   const hasSafetyErrors = safetyCheck.errors.length > 0;
   // Buendel 5 Teil D: Reserve fuer neue Signer plus Fee gegen verfuegbares XLM (Schaetzung der Fee mit der
   // Mindestgebuehr je moeglicher Operation; beim Bauen wird mit frischem Konto und echter Fee erneut geprueft).
+  // Operationen gezaehlt wie beim Bauen (planSetOptionsOps, Review D5-4), Fee je Operation die letzte echte aus dem
+  // Bauen, sonst die Mindestgebuehr; Base Reserve die zuletzt vom Ledger gelesene (Review D5-2). Mit lesbaren
+  // Kontodaten zaehlt auch ohne neue Signer die Fee (Review D5-3), sonst sperrt erst das Bauen.
   const reserveCheck = useMemo(() => {
+    const pk = (defaultPublicKey || '').trim();
     const planned = (signers || []).map((s) => ({ key: (s.key || '').trim(), weight: clampByte(s.weight) }))
       .filter((s) => s.key && isValidSignerKey(s.key));
     const added = newSignerKeys(currentAccount, planned);
-    const maxOps = BigInt((signers || []).length * 2 + 3);
-    return checkSignerReserve(currentAccount, { newSigners: added.length, feeStroops: ESTIMATED_FEE_PER_OP_STROOPS * maxOps });
-  }, [currentAccount, signers]);
+    const plannedMap = new Map(planned.map((p) => [p.key, p.weight]));
+    const currentSigners = new Map((currentAccount?.signers || [])
+      .filter((sg) => sg.key !== pk && isInteractiveSigner(sg)).map((sg) => [sg.key, clampByte(sg.weight)]));
+    const currentMaster = clampByte((currentAccount?.signers || []).find((sg) => sg.key === pk)?.weight ?? 1);
+    const ops = currentAccount
+      ? planSetOptionsOps({
+        currentMaster,
+        plannedMaster: clampByte(masterWeight),
+        currentSigners,
+        plannedSigners: plannedMap,
+        currentThresholds: currentAccount.thresholds,
+        plannedThresholds: { low: clampByte(lowT), med: clampByte(medT), high: clampByte(highT) },
+      }).length
+      : planned.length * 2 + 3;
+    const feePerOp = lastFeePerOp && lastFeePerOp > ESTIMATED_FEE_PER_OP_STROOPS ? lastFeePerOp : ESTIMATED_FEE_PER_OP_STROOPS;
+    return checkSignerReserve(currentAccount, {
+      newSigners: added.length,
+      feeStroops: feePerOp * BigInt(ops),
+      baseReserve: ledgerBaseReserve || BASE_RESERVE_STROOPS,
+      requireFee: hasReadableReserveData(currentAccount),
+    });
+  }, [currentAccount, defaultPublicKey, highT, lastFeePerOp, ledgerBaseReserve, lowT, masterWeight, medT, signers]);
   const reserveBlocked = reserveCheck.status !== 'ok';
+  // Text zur Reserve-Pruefung: Betraege nach Sprache formatiert (Review D5-6), Fee getrennt genannt; die Anzeige vor
+  // dem Bauen rechnet mit geschaetzter Fee und sagt das (ca.), das Bauen mit der echten (Review D5-5).
+  const reserveText = useCallback((check, { estimate }) => {
+    if (check.status === 'unknown') return t('common:multisigEdit.reserve.unknown');
+    const locale = numberLocale(i18n);
+    const xlm = (stroops) => formatAmount(fromStroops(stroops), locale);
+    const values = { count: check.newSigners, reserve: xlm(check.reserve), fee: xlm(check.fee), available: xlm(check.available), missing: xlm(check.missing) };
+    const base = check.newSigners > 0 ? 'insufficient' : 'feeInsufficient';
+    return t(`common:multisigEdit.reserve.${base}${estimate ? 'Estimate' : ''}`, values);
+  }, [i18n, t]);
   const hasLockoutRisks = safetyCheck.risks.length > 0;
   const saveBlockedByRisk = hasLockoutRisks && !riskAcknowledged;
 
@@ -217,6 +270,8 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
     lastNetworkRef.current = network;
     loadRequestRef.current += 1; // laufendes Laden aus dem alten Netz verwerfen
     setCurrentAccount(null);
+    setLedgerBaseReserve(null);
+    setLastFeePerOp(null);
     setMasterWeight(1);
     setSigners([]);
     setLowT(0);
@@ -290,6 +345,17 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
       throw Object.assign(new Error('submitTransaction.failed:multisig.insufficientWeight'), { required, current });
     }
     const fee = await resolveFeePerOp(server, { deferred: !immediateSubmit });
+    // Base Reserve vom Ledger (Review D5-2); nicht lesbar: nichts bauen (fail-closed).
+    let baseReserve;
+    try {
+      baseReserve = await loadBaseReserveStroops(server);
+    } catch {
+      throw new Error(t('common:multisigEdit.reserve.baseUnavailable'));
+    }
+    // Anzeige mit dem frischen Stand nachfuehren, damit sie nach einer Sperre nicht wieder freigibt (Review D5-1).
+    setCurrentAccount((prev) => mergeReserveFields(prev, acct, pk));
+    setLedgerBaseReserve(baseReserve);
+    setLastFeePerOp(BigInt(Math.max(0, Math.trunc(Number(fee) || 0))));
 
     const currentMaster = (acct.signers || []).find(s => s.key === pk)?.weight ?? 1;
     const currentMap = new Map();
@@ -317,43 +383,16 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
     }
 
     const txb = new TransactionBuilder(acct, { fee, networkPassphrase: passphrase });
-
-    const curTh = acct.thresholds || { low_threshold: 1, med_threshold: 2, high_threshold: 2 };
-
-    if (plannedMaster > currentMaster) {
-      txb.addOperation(Operation.setOptions({ masterWeight: plannedMaster }));
-    }
-
-    for (const [k, wPlanned] of plannedMap.entries()) {
-      const wCur = currentMap.get(k) || 0;
-      if (wPlanned > wCur) {
-        txb.addOperation(Operation.setOptions({ signer: { ed25519PublicKey: k, weight: wPlanned } }));
-      }
-    }
-
-    for (const [k, wCur] of currentMap.entries()) {
-      const has = plannedMap.has(k);
-      const wPlanned = plannedMap.get(k) || 0;
-      if (!has || wPlanned < wCur) {
-        txb.addOperation(Operation.setOptions({ signer: { ed25519PublicKey: k, weight: has ? wPlanned : 0 } }));
-      }
-    }
-
-    if (
-      plannedThresholds.low !== clampByte(curTh.low_threshold ?? 1)
-      || plannedThresholds.med !== clampByte(curTh.med_threshold ?? 2)
-      || plannedThresholds.high !== clampByte(curTh.high_threshold ?? 2)
-    ) {
-      txb.addOperation(Operation.setOptions({
-        lowThreshold: plannedThresholds.low,
-        medThreshold: plannedThresholds.med,
-        highThreshold: plannedThresholds.high,
-      }));
-    }
-
-    if (plannedMaster < currentMaster) {
-      txb.addOperation(Operation.setOptions({ masterWeight: plannedMaster }));
-    }
+    // Reihenfolge in planSetOptionsOps: Master hoch, hinzufuegen/erhoehen, entfernen/senken, Schwellen, Master runter.
+    // Die Reserve-Pruefung setzt "zuerst hinzufuegen" voraus.
+    planSetOptionsOps({
+      currentMaster: clampByte(currentMaster),
+      plannedMaster,
+      currentSigners: currentMap,
+      plannedSigners: plannedMap,
+      currentThresholds: acct.thresholds,
+      plannedThresholds,
+    }).forEach((opts) => txb.addOperation(Operation.setOptions(opts)));
 
     const txTimeout = getMultisigTxTimeout({
       immediateSubmit,
@@ -365,13 +404,10 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
     const fresh = checkSignerReserve(acct, {
       newSigners: newSignerKeys(acct, Array.from(plannedMap.entries()).map(([key, weight]) => ({ key, weight }))).length,
       feeStroops: BigInt(tx.fee),
+      baseReserve,
+      requireFee: true,
     });
-    if (fresh.status === 'unknown') throw new Error(t('common:multisigEdit.reserve.unknown'));
-    if (fresh.status === 'insufficient') {
-      throw new Error(t('common:multisigEdit.reserve.insufficient', {
-        count: fresh.newSigners, reserve: fromStroops(fresh.reserve), available: fromStroops(fresh.available), missing: fromStroops(fresh.missing),
-      }));
-    }
+    if (fresh.status !== 'ok') throw new Error(reserveText(fresh, { estimate: false }));
     // Nach den Horizon-Aufrufen und vor dem Signieren erneut: gilt das Netz noch? Auch ohne
     // Signatur (Job), damit kein Ergebnis des alten Netzes herauskommt.
     assertFlowNetwork(network, t('createAccount:networkChanged.funderAborted'));
@@ -387,7 +423,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
       }
     }
     return { tx, plannedThresholds, plannedMaster, plannedSigners, currentMaster: clampByte(currentMaster) };
-  }, [defaultPublicKey, hasSafetyErrors, highT, lowT, masterWeight, medT, multisigTimeoutSeconds, network, passphrase, server, signers, t]);
+  }, [defaultPublicKey, hasSafetyErrors, highT, lowT, masterWeight, medT, multisigTimeoutSeconds, network, passphrase, reserveText, server, signers, t]);
 
   async function submitChanges(collectedSigners, remember = false) {
     const lockEpoch = getLockEpoch();
@@ -428,6 +464,11 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
           high_threshold: clampByte(planned.thresholds.high),
         },
       });
+      // Salden fuer die Reserve-Pruefung im Hintergrund nachladen, sonst meldet die naechste Aenderung "Kontodaten
+      // fehlen" (Review D5-9). Scheitert das, bleibt es bei diesem Hinweis (fail-closed).
+      server.loadAccount(pk)
+        .then((freshAcct) => { if (mountedRef.current) setCurrentAccount((prev) => mergeReserveFields(prev, freshAcct, pk)); })
+        .catch(() => {});
     } catch (e) {
       const msg = String(e?.message || e);
       // Horizon liefert den Grund nur in result_codes, nicht in der Meldung des SDK.
@@ -578,6 +619,8 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
             { label: t('common:networkLabel', 'Netzwerk'), value: network },
             { label: t('multisig:detail.validUntil.label', 'Gültig bis'), value: formatValidUntil(tx?.timeBounds?.maxTime, i18n.language, t) },
             jobId ? { label: t('multisig:detail.idLabel', 'Job-ID'), value: jobId } : null,
+            // Review D5-13: Reserve jetzt geprueft, beim Einreichen zaehlt der dann aktuelle Stand
+            { label: t('common:multisigEdit.reserve.jobNoteLabel'), value: t('common:multisigEdit.reserve.jobNote') },
           ].filter(Boolean),
         },
       });
@@ -736,14 +779,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
 
       {reserveBlocked && !loading && (
         <p className="mt-3 rounded-sm border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-100" role="status" data-testid="multisig-reserve-hint">
-          {reserveCheck.status === 'unknown'
-            ? t('common:multisigEdit.reserve.unknown')
-            : t('common:multisigEdit.reserve.insufficient', {
-              count: reserveCheck.newSigners,
-              reserve: fromStroops(reserveCheck.reserve),
-              available: fromStroops(reserveCheck.available),
-              missing: fromStroops(reserveCheck.missing),
-            })}
+          {reserveText(reserveCheck, { estimate: true })}
         </p>
       )}
       {info && <p className="mt-3 text-sm text-green-700 dark:text-green-400">{info}</p>}

@@ -899,8 +899,15 @@
     "networkHint": "Das Netz wechselst du im Wallet-Kopf (Testnet-Checkbox).",
     "networkChanged": "Netz gewechselt: Deine Eingaben wurden verworfen und das Konto aus dem neuen Netz geladen.",
     "reserve": {
-      "insufficient_one": "Für {{count}} neuen Signer braucht das Konto {{reserve}} XLM mehr Reserve plus die Fee. Frei verfügbar sind {{available}} XLM, es fehlen {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
-      "insufficient_other": "Für {{count}} neue Signer braucht das Konto {{reserve}} XLM mehr Reserve plus die Fee. Frei verfügbar sind {{available}} XLM, es fehlen {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
+      "baseUnavailable": "Die Base Reserve des Netzes ließ sich nicht lesen. Nichts gesendet, kein Job angelegt. Bitte erneut versuchen.",
+      "feeInsufficient": "Das frei verfügbare XLM reicht nicht für die Fee von {{fee}} XLM. Frei verfügbar sind {{available}} XLM, es fehlen {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
+      "feeInsufficientEstimate": "Das frei verfügbare XLM reicht nicht für die Fee von ca. {{fee}} XLM. Frei verfügbar sind {{available}} XLM, es fehlen ca. {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
+      "insufficientEstimate_one": "Für {{count}} neuen Signer braucht das Konto {{reserve}} XLM mehr Reserve, dazu die Fee von ca. {{fee}} XLM. Frei verfügbar sind {{available}} XLM, es fehlen ca. {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
+      "insufficientEstimate_other": "Für {{count}} neue Signer braucht das Konto {{reserve}} XLM mehr Reserve, dazu die Fee von ca. {{fee}} XLM. Frei verfügbar sind {{available}} XLM, es fehlen ca. {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
+      "insufficient_one": "Für {{count}} neuen Signer braucht das Konto {{reserve}} XLM mehr Reserve, dazu die Fee von {{fee}} XLM. Frei verfügbar sind {{available}} XLM, es fehlen {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
+      "insufficient_other": "Für {{count}} neue Signer braucht das Konto {{reserve}} XLM mehr Reserve, dazu die Fee von {{fee}} XLM. Frei verfügbar sind {{available}} XLM, es fehlen {{missing}} XLM. Speichern ist gesperrt, bis genug XLM auf dem Konto ist.",
+      "jobNote": "Die Reserve wurde jetzt geprüft. Beim Einreichen zählt der dann aktuelle Stand des Kontos.",
+      "jobNoteLabel": "Reserve",
       "unknown": "Die Kontodaten fehlen, die Reserve für neue Signer lässt sich nicht prüfen. Speichern ist gesperrt. Lade das Konto neu."
     }
   },

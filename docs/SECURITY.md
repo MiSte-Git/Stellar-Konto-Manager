@@ -510,6 +510,7 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 | Federation-Rückwärtssuche bleibt | Wird abgesichert statt entfernt. |
 | Kein eigener Federation-Server | Vorerst nicht angeboten. |
 | Betragsfelder lehnen eingefügtes `1.000` oder `1,250` ab | Ein Trenner mit drei Ziffern danach heißt je nach Quelle tausend oder eins, und Feld wie Bestätigung zeigen in beiden Fällen dasselbe. Getippte Beträge sind eindeutig, weil SKM die Tausendertrenner selbst setzt und nur das Dezimalzeichen der Sprache als Dezimaltaste gilt (`utils/amountInput.js`). Gesendete Beträge werden in Prüfdialog und Bestätigung nie nach der Einstellung Nachkommastellen gerundet. |
+| Reserve-Prüfung in „Multisig verwalten“ ist eine Vorabprüfung (Bündel 5 Teil D) | Sie sperrt, wenn das frei verfügbare XLM (Saldo minus Verkaufsaufträge minus Reserve) nicht für neue Signer plus Fee reicht, und mit lesbaren Kontodaten auch, wenn es nur für die Fee nicht reicht. Vor dem Signieren und vor dem Job prüft `buildSetOptionsTx` mit frisch geladenem Konto, echter Fee und der Base Reserve aus dem letzten Ledger; ist die nicht lesbar oder sind Kontodaten unlesbar, wird nichts gebaut (fail-closed). Verbindlich entscheidet das Netz: Zwischen Prüfung und Einreichen kann sich der Stand ändern, bei Jobs über Tage. Der Job-Dialog sagt das. Die Anzeige vor dem Bauen rechnet mit geschätzter Fee (ca.). |
 
 ## Akzeptierte Restrisiken
 

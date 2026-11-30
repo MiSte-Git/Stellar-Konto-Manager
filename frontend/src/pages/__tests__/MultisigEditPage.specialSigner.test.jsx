@@ -23,6 +23,9 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await 
     loadAccount: async (pk) => {
       const acct = new Account(pk, '100');
       acct.account_id = pk;
+      // Reserve-Pruefung beim Bauen (Teil D): lesbarer XLM-Saldo
+      acct.subentry_count = 1;
+      acct.balances = [{ asset_type: 'native', balance: '100.0000000', selling_liabilities: '0.0000000' }];
       acct.signers = [
         { key: pk, weight: 1, type: 'ed25519_public_key' },
         { key: OTHER, weight: 1, type: 'ed25519_public_key' },
@@ -31,6 +34,7 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await 
       acct.thresholds = { low_threshold: 1, med_threshold: 1, high_threshold: 1 };
       return acct;
     },
+    ledgers: () => ({ order: () => ({ limit: () => ({ call: async () => ({ records: [{ base_reserve_in_stroops: 5000000 }] }) }) }) }),
     submitTransaction: async () => ({ hash: 'h' }),
   }),
 }));
