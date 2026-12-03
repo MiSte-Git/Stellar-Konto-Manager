@@ -108,7 +108,7 @@ function unregister(entry) {
 }
 
 // Schliessen-Anfrage fuer Knoepfe im Dialog (DialogCloseButton): schliesst oder zeigt den Hinweis.
-const DialogCloseContext = createContext({ requestClose: () => {}, busy: false });
+const DialogCloseContext = createContext({ requestClose: () => {}, busy: false, inDialog: false });
 
 /**
  * Abbrechen bzw. Schliessen im Dialog: immer klickbar. Laeuft ein Vorgang (closeDisabled), zeigt der Dialog den
@@ -129,6 +129,42 @@ export function DialogCloseButton({ children, variant = 'secondary', className =
     >
       {children}
     </button>
+  );
+}
+
+/**
+ * Link im Dialog, der den Dialog verlaesst (z. B. zu einer anderen Seite, Review KT-1/KT-5): echter Link (neuer Tab,
+ * Link kopieren), laeuft aber wie DialogCloseButton mit onAction (AGENTS.md Regel 10). Waehrend closeDisabled zeigt
+ * der Dialog den Hinweis und bleibt offen; der Link hat dann kein href, sonst finge der Navigationswaechter den Klick
+ * vorher in der Capture-Phase ab und fragte, statt den Hinweis zu zeigen. Klicks mit Modifier-Taste (neuer Tab)
+ * gehen ohne Eingriff an den Browser. Ausserhalb eines DialogShell ruft der Klick onAction direkt.
+ */
+export function DialogExitLink({ href, onAction, children, className = '', testId }) {
+  const { requestClose, busy, inDialog } = useContext(DialogCloseContext);
+  const blocked = inDialog && busy;
+  const activate = () => (inDialog ? requestClose(onAction) : onAction());
+  const onClick = (e) => {
+    if (!blocked && (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)) return;
+    e.preventDefault();
+    activate();
+  };
+  const onKeyDown = (e) => {
+    // Ohne href loest Enter keinen Klick aus
+    if (blocked && e.key === 'Enter') { e.preventDefault(); activate(); }
+  };
+  return (
+    <a
+      href={blocked ? undefined : href}
+      role={blocked ? 'link' : undefined}
+      tabIndex={blocked ? 0 : undefined}
+      aria-disabled={blocked ? 'true' : undefined}
+      onClick={onClick}
+      onKeyDown={onKeyDown}
+      className={className}
+      data-testid={testId}
+    >
+      {children}
+    </a>
   );
 }
 
@@ -254,7 +290,7 @@ export default function DialogShell({
             {t('common:dialog.busyHint')}
           </p>
         )}
-        <DialogCloseContext.Provider value={{ requestClose, busy: !!closeDisabled }}>
+        <DialogCloseContext.Provider value={{ requestClose, busy: !!closeDisabled, inDialog: true }}>
           {children}
           {actions && <DialogActions>{actions}</DialogActions>}
         </DialogCloseContext.Provider>

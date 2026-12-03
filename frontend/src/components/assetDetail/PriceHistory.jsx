@@ -1,11 +1,12 @@
 // Kursverlauf eines Tokens gegen XLM mit Zeitraum und Umkehren (aus AssetMarketCard ausgelagert, 03.12.): auf der
 // Asset-Detailseite und eingeklappt in der Token-Ansicht im Trading. market: Ergebnis von useAssetMarket.
+// pairTitle (Trading, Review KT-5): Kopf nur mit dem Paar, weil der Knopf der Collapsible schon Kursverlauf sagt.
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart.jsx';
 import { invertSeries } from '../../utils/stellar/assetMarket.js';
 
-export default function PriceHistory({ market, code, fmt }) {
+export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
   const { t } = useTranslation(['wallet']);
   const [inverted, setInverted] = useState(false);
   const chartSeries = useMemo(() => (inverted ? invertSeries(market.series) : market.series), [inverted, market.series]);
@@ -26,7 +27,11 @@ export default function PriceHistory({ market, code, fmt }) {
     <div>
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="asset-chart-title">{t('wallet:assetDetail.market.chart.title', { base, unit, defaultValue: 'Kursverlauf ({{unit}} je 1 {{base}})' })}</h3>
+          {pairTitle ? (
+            <p className="text-sm font-medium text-gray-900 dark:text-white" data-testid="asset-chart-title">{t('wallet:assetDetail.market.chart.pair', { base, unit, defaultValue: '{{unit}} je 1 {{base}}' })}</p>
+          ) : (
+            <h3 className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="asset-chart-title">{t('wallet:assetDetail.market.chart.title', { base, unit, defaultValue: 'Kursverlauf ({{unit}} je 1 {{base}})' })}</h3>
+          )}
           <button
             type="button"
             onClick={() => setInverted((v) => !v)}
@@ -51,7 +56,7 @@ export default function PriceHistory({ market, code, fmt }) {
         </div>
       </div>
       {market.seriesLoading ? (
-        <p className="text-sm text-gray-600 dark:text-gray-300" aria-busy="true">{t('wallet:assetDetail.market.loading', 'Lädt …')}</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300" role="status" aria-busy="true">{t('wallet:assetDetail.market.loading', 'Lädt …')}</p>
       ) : market.seriesError ? (
         <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.market.unavailable', 'nicht verfügbar')}</p>
       ) : (

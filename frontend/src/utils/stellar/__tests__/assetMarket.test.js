@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
-  aggregationsToSeries, bestSendResult, invertSeries, CHART_RANGES, clearAggregationCache, DAY_MS, HOUR_MS, loadAssetMarket, loadPriceSeries, priceFromTrade, referencePrice,
+  aggregationsToSeries, bestSendResult, invertSeries, CHART_RANGES, clearAggregationCache, DAY_MS, HOUR_MS, loadAssetMarket, loadAssetSeries, loadPriceSeries, priceFromTrade, referencePrice,
   summarizeAggregations, summarizeOrderbook,
 } from '../assetMarket.js';
 import fixture from './fixtures/horizon-usdc-xlm.json';
@@ -344,5 +344,45 @@ describe('loadAssetMarket', () => {
     expect(m.statsError).toBe(true);
     await loadAssetMarket({ server, tokenAsset: {}, nativeAsset: {}, token: TOKEN, now });
     expect(calls).toBe(2);
+  });
+});
+
+describe('loadAssetSeries (Trading, Review KT-3)', () => {
+  const chain = (fn) => {
+    const c = { limit: () => c, order: () => c, call: fn };
+    return c;
+  };
+  const boom = () => { throw new Error('darf nicht abgefragt werden'); };
+  it('fragt nur trade_aggregations ab (7 Tage plus ein Tag), Verlauf 7 Tage', async () => {
+    clearAggregationCache();
+    const now = Date.UTC(2026, 11, 3, 12);
+    const calls = [];
+    const server = {
+      orderbook: boom, trades: boom, strictSendPaths: boom,
+      tradeAggregation: (...a) => { calls.push(a); return chain(async () => ({ records: [
+        { timestamp: String(now - 7.5 * DAY_MS), open: '1', close: '2', high: '2', low: '1', counter_volume: '1' },
+        { timestamp: String(now - HOUR_MS), open: '1', close: '3', high: '3', low: '1', counter_volume: '1' },
+      ] })); },
+    };
+    const m = await loadAssetSeries({ server, tokenAsset: {}, nativeAsset: {}, now });
+    expect(calls).toHaveLength(1);
+    expect(calls[0][2]).toBe(now - 8 * DAY_MS);
+    expect(m.allFailed).toBe(false);
+    expect(m.loadedAt).toBe(now);
+    expect(m.series7d).toHaveLength(1);
+    // Gleicher Cache-Eintrag wie loadAssetMarket: die Detailseite fragt danach nicht erneut ab
+    await loadAssetMarket({ server: { ...server, orderbook: () => chain(async () => ({ bids: [], asks: [] })),
+      trades: () => ({ forAssetPair: () => chain(async () => ({ records: [] })) }),
+      strictSendPaths: () => ({ call: async () => ({ records: [] }) }) }, tokenAsset: {}, nativeAsset: {}, token: TOKEN, now });
+    expect(calls).toHaveLength(1);
+  });
+  it('Fehler: allFailed, rateLimited bei 429', async () => {
+    clearAggregationCache();
+    const err429 = Object.assign(new Error('rate'), { response: { status: 429 } });
+    const m = await loadAssetSeries({ server: { tradeAggregation: () => chain(async () => { throw err429; }) }, tokenAsset: {}, nativeAsset: {} });
+    expect(m).toMatchObject({ allFailed: true, statsError: true, rateLimited: true, series7d: null });
+    clearAggregationCache();
+    const m2 = await loadAssetSeries({ server: { tradeAggregation: boom }, tokenAsset: {}, nativeAsset: {} });
+    expect(m2).toMatchObject({ allFailed: true, rateLimited: false });
   });
 });

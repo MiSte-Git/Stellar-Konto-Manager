@@ -351,6 +351,7 @@
       },
       "chart": {
         "title": "Kursverlauf ({{unit}} je 1 {{base}})",
+        "pair": "{{unit}} je 1 {{base}}",
         "aria": "Kursverlauf {{code}} in {{unit}}, {{range}}",
         "tooFew": "Zu wenig Handel in diesem Zeitraum für einen Verlauf.",
         "volume": "Volumen {{value}} XLM",

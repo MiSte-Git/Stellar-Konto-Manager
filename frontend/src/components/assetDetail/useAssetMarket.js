@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Asset } from '@stellar/stellar-sdk';
 import { getHorizonServerForNetwork } from '../../utils/stellar/stellarUtils.js';
-import { DAY_MS, LONG_RANGES, loadAssetMarket, loadPriceSeries } from '../../utils/stellar/assetMarket.js';
+import { DAY_MS, LONG_RANGES, loadAssetMarket, loadAssetSeries, loadPriceSeries } from '../../utils/stellar/assetMarket.js';
 
 const EMPTY = { loading: false, data: null, error: false };
 const EMPTY_SERIES = { key: '', loading: false, data: null, error: false };
@@ -19,8 +19,9 @@ function assetsFor(code, issuer) {
  * laufend. Immer mit dem Netz der Seite (getHorizonServerForNetwork). Spaete Antworten nach einem Wechsel von
  * Asset oder Netz werden verworfen; bei einem Wechsel verschwinden die alten Daten sofort (Review AM-1), nur ein
  * Reload desselben Assets laesst sie bis zur neuen Antwort stehen.
+ * seriesOnly (Token-Ansicht im Trading, Review KT-3): nur der Kursverlauf, ohne Orderbuch, letzten Trade und Pfadsuche.
  */
-export default function useAssetMarket({ code, issuer, network, enabled }) {
+export default function useAssetMarket({ code, issuer, network, enabled, seriesOnly = false }) {
   const [state, setState] = useState(EMPTY);
   const [range, setRange] = useState('7d');
   // Tageswerte (30 Tage bis 1 Jahr) je Zeitraum, nur der zuletzt gewaehlte
@@ -40,11 +41,10 @@ export default function useAssetMarket({ code, issuer, network, enabled }) {
     }
     setState((prev) => (sameAsset ? { ...prev, loading: true, error: false } : { ...EMPTY, loading: true }));
     try {
-      const data = await loadAssetMarket({
-        server: getHorizonServerForNetwork(network),
-        ...assets,
-        token: { code, issuer },
-      });
+      const server = getHorizonServerForNetwork(network);
+      const data = seriesOnly
+        ? await loadAssetSeries({ server, ...assets })
+        : await loadAssetMarket({ server, ...assets, token: { code, issuer } });
       if (id !== requestRef.current) return;
       setState(data.allFailed
         ? { loading: false, data: null, error: true, rateLimited: !!data.rateLimited }
@@ -53,7 +53,7 @@ export default function useAssetMarket({ code, issuer, network, enabled }) {
       if (id !== requestRef.current) return;
       setState({ loading: false, data: null, error: true });
     }
-  }, [code, issuer, network, enabled]);
+  }, [code, issuer, network, enabled, seriesOnly]);
 
   useEffect(() => {
     void load();

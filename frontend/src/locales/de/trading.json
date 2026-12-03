@@ -410,7 +410,7 @@
     },
     "priceHistory": {
       "title": "Kursverlauf",
-      "summary": "in XLM",
+      "summary": "gegen XLM",
       "allDetails": "Alle Details zum Token (Kennzahlen, Orderbuch, Issuer)"
     }
   },

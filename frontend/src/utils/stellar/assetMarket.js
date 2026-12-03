@@ -326,6 +326,26 @@ export async function loadAssetMarket({ server, tokenAsset, nativeAsset, token, 
 }
 
 /**
+ * Nur der Kursverlauf (7 Tage in Stundenwerten) fuer die Token-Ansicht im Trading (Review KT-3): eine Abfrage statt
+ * vier, ohne Orderbuch, letzten Trade und Pfadsuche. Gleicher Cache-Eintrag wie loadAssetMarket (7 Tage plus ein Tag),
+ * Form wie loadAssetMarket, soweit useAssetMarket sie fuer den Verlauf braucht.
+ */
+export async function loadAssetSeries({ server, tokenAsset, nativeAsset, now = Date.now() }) {
+  try {
+    const agg = await loadAggregations(server, tokenAsset, nativeAsset, '7d', now, DAY_MS);
+    return {
+      loadedAt: now,
+      allFailed: false,
+      statsError: false,
+      rateLimited: false,
+      series7d: aggregationsToSeries(agg).filter((p) => p.t >= now - 7 * DAY_MS),
+    };
+  } catch (err) {
+    return { loadedAt: now, allFailed: true, statsError: true, rateLimited: isRateLimited(err), series7d: null };
+  }
+}
+
+/**
  * Kursverlauf fuer einen Zeitraum aus CHART_RANGES. Alle Zeitraeume mit Tageswerten kommen aus einer Abfrage fuer
  * 1 Jahr (ein Cache-Eintrag), zugeschnitten auf den Zeitraum: spart Aufrufe bei dem eng begrenzten
  * trade_aggregations (Review KV-3).

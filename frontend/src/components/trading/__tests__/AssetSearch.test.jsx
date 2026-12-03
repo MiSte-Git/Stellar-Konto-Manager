@@ -7,6 +7,7 @@ import AssetSearch from '../AssetSearch.jsx';
 import { resetServerNetworkCalls, serverNetworkCalls } from '../../../test/horizonMock.js';
 import { hasSessionSecrets, setSessionSecrets, SESSION_LOCKED_EVENT } from '../../../utils/sessionSecrets.js';
 import { hasNavigationGuard } from '../../../utils/navigationGuard.js';
+import { clearAggregationCache } from '../../../utils/stellar/assetMarket.js';
 
 // Same well-known testnet-style keypairs used in tradingTransactions.test.js, so a
 // human scanning both files recognizes the same fixture accounts.
@@ -33,6 +34,8 @@ const hoisted = vi.hoisted(() => ({
   pathDeferred: { value: null },
   createJob: vi.fn(),
   pendingRemember: [],
+  // Kursverlauf (Review KT-3/KT-7): Abfragen von trade_aggregations
+  aggCalls: { value: 0 },
 }));
 
 vi.mock('../../../utils/sessionSecrets.js', async (importOriginal) => {
@@ -64,6 +67,11 @@ vi.mock('../../../utils/stellar/stellarUtils.js', async (importOriginal) => (awa
       }),
     }),
     orderbook: () => ({ call: async () => ({ bids: [], asks: [] }) }),
+    tradeAggregation: () => {
+      hoisted.aggCalls.value += 1;
+      const builder = { limit: () => builder, order: () => builder, call: async () => ({ records: [] }) };
+      return builder;
+    },
     liquidityPools: () => ({ forAssets: () => ({ call: async () => ({ records: [] }) }) }),
     strictSendPaths: (_source, amount) => ({
       call: async () => {
@@ -195,6 +203,8 @@ beforeEach(() => {
   hoisted.pathRecords.value = [{ destination_amount: '100.0000000', path: [], source_asset_type: 'native' }];
   hoisted.strictSendCalls.length = 0;
   hoisted.pathDeferred.value = null;
+  hoisted.aggCalls.value = 0;
+  clearAggregationCache();
 });
 
 afterEach(async () => {
@@ -504,7 +514,8 @@ describe('AssetSearch - Konto aus der App (28.11.)', () => {
     await waitFor(() => expect(release).toBeTypeOf('function'));
     expect(within(dialog).getByTestId('trading-asset-checking')).toHaveTextContent('Konto und Trustline werden geprüft');
     expect(within(dialog).queryByTestId('trading-token-facts')).toBeNull();
-    expect(within(dialog).queryByTestId('trading-price-history')).toBeNull();
+    // Kursverlauf nur versteckt, nicht ausgehaengt (Review KT-2)
+    expect(within(dialog).getByTestId('trading-price-history-section')).not.toBeVisible();
     expect(within(dialog).queryByText(/geprüft\.\.\./)).toBeNull();
     await act(async () => { release(); });
     await waitFor(() => expect(within(dialog).queryByTestId('trading-asset-checking')).toBeNull());
@@ -512,6 +523,7 @@ describe('AssetSearch - Konto aus der App (28.11.)', () => {
     expect(within(dialog).getByTestId('trading-token-facts')).toBeInTheDocument();
     expect(within(dialog).getByTestId('swap-section')).toBeInTheDocument();
     // Kursverlauf eingeklappt in der Token-Ansicht (03.12.)
+    expect(within(dialog).getByTestId('trading-price-history-section')).toBeVisible();
     expect(within(within(dialog).getByTestId('trading-price-history')).getByRole('button', { name: /Kursverlauf/ })).toHaveAttribute('aria-expanded', 'false');
   });
 
@@ -1406,3 +1418,74 @@ describe('AssetSearch: Domain-Suche', () => {
   });
 });
 
+
+describe('AssetSearch - Kursverlauf in der Token-Ansicht (Review KT)', () => {
+  const openHistory = () => {
+    const box = screen.getByTestId('trading-price-history');
+    fireEvent.click(within(box).getByRole('button', { name: /Kursverlauf/ }));
+    return box;
+  };
+
+  it('KT-3/KT-7: vor dem Aufklappen keine Abfrage, danach nur trade_aggregations, keine Pfadsuche', async () => {
+    renderPage();
+    await searchAndSelectAsset();
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.aggCalls.value).toBe(0);
+    const pathsBefore = hoisted.strictSendCalls.length;
+    openHistory();
+    await waitFor(() => expect(hoisted.aggCalls.value).toBe(1));
+    await screen.findByTestId('asset-chart-title');
+    // Gegenprobe: das ganze Marktpaket fragte strictSendPaths mit Betrag 1
+    expect(hoisted.strictSendCalls.length).toBe(pathsBefore);
+  });
+
+  it('KT-2/KT-7: nach einem Swap bleibt der Verlauf offen, mit Zeitraum, ohne neue Abfrage', async () => {
+    // Mit Konto aus der App: dann zeigt die Ansicht waehrend der neuen Trustline-Pruefung kurz nur den Ladehinweis
+    render(<I18nextProvider i18n={i18n}><AssetSearch account={ACCOUNT.publicKey} /></I18nextProvider>);
+    await searchAndSelectAsset();
+    const box = openHistory();
+    await within(box).findByTestId('asset-chart-title');
+    fireEvent.click(within(box).getByRole('button', { name: '24 h' }));
+    const aggAfterOpen = hoisted.aggCalls.value;
+
+    const swapSection = screen.getByTestId('swap-section');
+    const [amountInput] = within(swapSection).getAllByRole('textbox');
+    fireEvent.change(amountInput, { target: { value: '20' } });
+    await waitForSwapQuote(swapSection);
+    // Die neue Trustline-Pruefung nach dem Senden zurueckhalten, damit der Ladehinweis sicher erscheint
+    let submitted = false;
+    let release;
+    hoisted.submitTransactionMock.mockImplementation(async () => { submitted = true; return { hash: 'submittedhash123' }; });
+    hoisted.loadTrustlinesMock.mockImplementation(async () => (submitted && !release
+      ? new Promise((resolve) => { release = () => resolve([PRESENT_TRUSTLINE]); })
+      : [PRESENT_TRUSTLINE]));
+    fireEvent.click(within(swapSection).getByRole('button', { name: 'Swap ausführen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Weiter zur Signatur' }));
+    typeSecret(ACCOUNT.secret);
+    submitSecretModal();
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    expect(await screen.findByTestId('trading-asset-checking')).toBeInTheDocument();
+    expect(screen.getByTestId('trading-price-history-section')).not.toBeVisible();
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.queryByTestId('trading-asset-checking')).toBeNull());
+    expect(screen.getByText(/Swap wurde ausgeführt\. Transaktion:/)).toBeInTheDocument();
+
+    const after = screen.getByTestId('trading-price-history');
+    expect(within(after).getByRole('button', { name: /Kursverlauf/ })).toHaveAttribute('aria-expanded', 'true');
+    expect(within(after).getByRole('button', { name: '24 h' })).toHaveAttribute('aria-pressed', 'true');
+    expect(hoisted.aggCalls.value).toBe(aggAfterOpen);
+  });
+
+  it('KT-7: Schliessen und neu Oeffnen der Token-Ansicht: Verlauf wieder eingeklappt', async () => {
+    renderPage();
+    await searchAndSelectAsset();
+    const box = openHistory();
+    await within(box).findByTestId('asset-chart-title');
+    fireEvent.click(within(screen.getByTestId('trading-asset-dialog')).getAllByRole('button', { name: /Schließen/ })[0]);
+    await waitFor(() => expect(screen.queryByTestId('trading-asset-dialog')).toBeNull());
+    fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    await waitFor(() => expect(screen.getAllByText('Trustline vorhanden').length).toBeGreaterThan(0));
+    expect(within(screen.getByTestId('trading-price-history')).getByRole('button', { name: /Kursverlauf/ })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('asset-chart-title')).toBeNull();
+  });
+});

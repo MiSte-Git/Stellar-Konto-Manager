@@ -59,7 +59,8 @@ Vor einem Security-Review ist `docs/SECURITY.md` Pflicht. Dort steht, was gewoll
    läuft (`closeDisabled`), bleiben X, Escape und Abbrechen (`DialogCloseButton`) bedienbar, schliessen aber nicht:
    Der Dialog zeigt, dass der laufende Vorgang erst abgeschlossen werden muss, und lässt sich danach schliessen. Der
    Vorgang braucht ein Zeitlimit oder eine Freigabe nach Zeit (`useStallRelease`), damit niemand im Dialog festsitzt.
-   Weitere Knöpfe, die den Dialog verlassen (z. B. Zurück), laufen über `DialogCloseButton` mit `onAction`. Wartet
+   Weitere Knöpfe, die den Dialog verlassen (z. B. Zurück), laufen über `DialogCloseButton` mit `onAction`,
+   Links auf eine andere Seite über `DialogExitLink`. Wartet
    ein Sendeweg am Sende-Lock, meldet er das (`onWaiting` → `waitingForLock`), und Schliessen ist sofort frei.
    Schliessen bricht den Ablauf ab: ein `AbortController` je Ablauf beendet das Warten, nach jedem `await` wird ein
    Abbruch-Merker geprüft (kein Folgedialog, nichts gemerkt). Was schon beim Netz oder Backend angekommen ist, wird

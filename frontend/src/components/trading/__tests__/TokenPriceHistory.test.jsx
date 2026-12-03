@@ -5,6 +5,7 @@ import { I18nextProvider } from 'react-i18next';
 import { Keypair } from '@stellar/stellar-sdk';
 import i18n from '../../../i18n.js';
 import TokenPriceHistory from '../TokenPriceHistory.jsx';
+import DialogShell from '../../ui/DialogShell.jsx';
 
 const hoisted = vi.hoisted(() => ({ useMarket: vi.fn(), navigate: vi.fn() }));
 vi.mock('../../assetDetail/useAssetMarket.js', () => ({ default: (args) => hoisted.useMarket(args) }));
@@ -19,6 +20,13 @@ const market = (o = {}) => ({
 const renderIt = (props = {}) => render(
   <I18nextProvider i18n={i18n}><TokenPriceHistory code="USDC" issuer={ISSUER} network="PUBLIC" {...props} /></I18nextProvider>,
 );
+const renderInDialog = (closeDisabled) => render(
+  <I18nextProvider i18n={i18n}>
+    <DialogShell title="USDC" onClose={() => {}} closeDisabled={closeDisabled}>
+      <TokenPriceHistory code="USDC" issuer={ISSUER} network="PUBLIC" />
+    </DialogShell>
+  </I18nextProvider>,
+);
 
 beforeEach(() => { hoisted.useMarket.mockReset().mockImplementation(() => market()); hoisted.navigate.mockReset(); });
 
@@ -29,7 +37,12 @@ describe('TokenPriceHistory', () => {
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     expect(hoisted.useMarket).not.toHaveBeenCalled();
     fireEvent.click(toggle);
-    expect(hoisted.useMarket).toHaveBeenCalledWith({ code: 'USDC', issuer: ISSUER, network: 'PUBLIC', enabled: true });
+    // Nur die Reihe, ohne Orderbuch und Pfadsuche (Review KT-3)
+    expect(hoisted.useMarket).toHaveBeenCalledWith({ code: 'USDC', issuer: ISSUER, network: 'PUBLIC', enabled: true, seriesOnly: true });
+    // Kopf neutral, unter der Kopfzeile nur das Paar, keine zweite Ueberschrift Kursverlauf (Review KT-5, KT-6)
+    expect(toggle.textContent).toMatch(/gegen XLM/);
+    expect(toggle.textContent).not.toMatch(/in XLM/);
+    expect(screen.queryByRole('heading', { name: /Kursverlauf/ })).toBeNull();
     expect(screen.getByTestId('asset-chart-title').textContent).toMatch(/XLM je 1 USDC/);
     expect(screen.getAllByRole('button', { name: '1 Jahr' })).toHaveLength(1);
   });
@@ -49,23 +62,99 @@ describe('TokenPriceHistory', () => {
     hoisted.useMarket.mockImplementation(() => market({ data: null, loading: true }));
     const { unmount } = renderIt();
     fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
-    expect(screen.getByText('Lädt …')).toBeInTheDocument();
+    // Ladehinweis wird angesagt (Review KT-5)
+    expect(screen.getByRole('status')).toHaveTextContent('Lädt …');
     unmount();
-    hoisted.useMarket.mockImplementation(() => market({ data: null, error: true }));
+    const reload = vi.fn();
+    hoisted.useMarket.mockImplementation(() => market({ data: null, error: true, reload }));
     renderIt();
     fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
     expect(screen.getByRole('alert').textContent).toMatch(/nicht geladen/);
+    // Kein Graph, aber Link und Neuladen (Review KT-4, KT-7)
+    expect(screen.queryByTestId('asset-chart-title')).toBeNull();
+    expect(screen.getByTestId('trading-price-history-details')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('trading-price-history-reload'));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('Link fuehrt zur Asset-Detailseite', () => {
+  it('KT-4: Rate-Limit-Hinweis und Neuladen bei fehlender Reihe; waehrend des Ladens gesperrt', () => {
+    const reload = vi.fn();
+    hoisted.useMarket.mockImplementation(() => market({ seriesError: true, data: { loadedAt: Date.now(), rateLimited: true }, reload }));
+    const { unmount } = renderIt();
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
+    expect(screen.getByTestId('trading-price-history-rate-limited')).toHaveTextContent(/Horizon begrenzt/);
+    expect(screen.getByText('nicht verfügbar')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('trading-price-history-reload'));
+    expect(reload).toHaveBeenCalledTimes(1);
+    unmount();
+    // Rate-Limit beim Gesamtfehler (data leer) und Sperre waehrend des Ladens
+    hoisted.useMarket.mockImplementation(() => market({ data: null, error: true, rateLimited: true, loading: true, reload }));
     renderIt();
     fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
-    fireEvent.click(screen.getByTestId('trading-price-history-details'));
+    expect(screen.getByTestId('trading-price-history-rate-limited')).toBeInTheDocument();
+    expect(screen.getByTestId('trading-price-history-reload')).toBeDisabled();
+  });
+
+  it('KT-4 Gegenprobe: ohne Fehler kein Neuladen und kein Rate-Limit-Hinweis', () => {
+    renderIt();
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
+    expect(screen.queryByTestId('trading-price-history-reload')).toBeNull();
+    expect(screen.queryByTestId('trading-price-history-rate-limited')).toBeNull();
+  });
+
+  it('Link fuehrt zur Asset-Detailseite, als echter Link (KT-5)', () => {
+    renderIt();
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
+    const link = screen.getByTestId('trading-price-history-details');
+    expect(link.tagName).toBe('A');
+    expect(link.getAttribute('href')).toMatch(new RegExp(`/assets/USDC-${ISSUER}$`));
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 });
+    link.dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(true);
     expect(hoisted.navigate).toHaveBeenCalledWith(`assets/USDC-${ISSUER}`);
+  });
+
+  it('KT-5: Klick mit Strg (neuer Tab) bleibt beim Browser', () => {
+    renderIt();
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
+    const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true });
+    screen.getByTestId('trading-price-history-details').dispatchEvent(ev);
+    expect(ev.defaultPrevented).toBe(false);
+    expect(hoisted.navigate).not.toHaveBeenCalled();
+  });
+
+  it('KT-1: im Dialog waehrend eines Vorgangs kein Verlassen, Hinweis, Link ohne href', () => {
+    renderInDialog(true);
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
+    const link = screen.getByTestId('trading-price-history-details');
+    expect(link).not.toHaveAttribute('href');
+    expect(link).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(link);
+    expect(hoisted.navigate).not.toHaveBeenCalled();
+    expect(screen.getByTestId('dialog-busy-hint')).toBeInTheDocument();
+    // Auch per Tastatur
+    fireEvent.keyDown(link, { key: 'Enter' });
+    expect(hoisted.navigate).not.toHaveBeenCalled();
+  });
+
+  it('KT-1 Gegenprobe: im Dialog ohne Vorgang fuehrt der Link zur Detailseite', () => {
+    renderInDialog(false);
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
+    const link = screen.getByTestId('trading-price-history-details');
+    expect(link).toHaveAttribute('href');
+    fireEvent.click(link);
+    expect(hoisted.navigate).toHaveBeenCalledWith(`assets/USDC-${ISSUER}`);
+    expect(screen.queryByTestId('dialog-busy-hint')).toBeNull();
   });
 
   it('ungueltiges Asset: nichts', () => {
     renderIt({ issuer: 'GBAD' });
     expect(screen.queryByTestId('trading-price-history')).toBeNull();
+  });
+
+  it('KT-7: XLM (ohne Issuer): kein Kursverlauf', () => {
+    renderIt({ code: 'XLM', issuer: '' });
+    expect(screen.queryByTestId('trading-price-history')).toBeNull();
+    expect(hoisted.useMarket).not.toHaveBeenCalled();
   });
 });

@@ -110,7 +110,7 @@ export default function AssetMarketCard({ code, issuer, network, balance }) {
         </p>
       )}
       {!data && market.loading && (
-        <p className="text-sm text-gray-600 dark:text-gray-300" aria-busy="true">{t('wallet:assetDetail.market.loading', 'Lädt …')}</p>
+        <p className="text-sm text-gray-600 dark:text-gray-300" role="status" aria-busy="true">{t('wallet:assetDetail.market.loading', 'Lädt …')}</p>
       )}
 
       {data && (

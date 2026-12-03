@@ -1698,8 +1698,10 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
             </Collapsible>
           </section>
           )}
-          {!assetViewChecking && selectedStellarAsset && !selectedStellarAsset.isNative() && (
-          <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
+          {selectedStellarAsset && !selectedStellarAsset.isNative() && (
+          // Waehrend der Konto- und Trustline-Pruefung nur versteckt, nicht ausgehaengt (Review KT-2): Nach einem Trade
+          // prueft die Ansicht neu, der Verlauf bleibt dabei offen, mit Zeitraum, Umkehren und geladenen Daten.
+          <section hidden={assetViewChecking} data-testid="trading-price-history-section" className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
             {/* Kursverlauf eingeklappt (03.12.), gleicher Verlauf wie auf der Asset-Detailseite */}
             <TokenPriceHistory
               key={`${network}|${selectedStellarAsset.getCode()}|${selectedStellarAsset.getIssuer()}`}
