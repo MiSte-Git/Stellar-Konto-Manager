@@ -2,6 +2,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import RatePair from '../trading/RatePair.jsx';
 import PriceHistory from './PriceHistory.jsx';
+import LoadingStatus from './LoadingStatus.jsx';
 import { useMarketFormat } from './marketFormat.js';
 import useAssetMarket from './useAssetMarket.js';
 import { referencePrice } from '../../utils/stellar/assetMarket.js';
@@ -104,14 +105,12 @@ export default function AssetMarketCard({ code, issuer, network, balance }) {
       {market.error && (
         <p className="text-sm text-red-700 dark:text-red-400" role="alert">{t('wallet:assetDetail.market.loadError', 'Marktdaten konnten nicht geladen werden.')}</p>
       )}
-      {(market.rateLimited || data?.rateLimited) && (
+      {(market.rateLimited || data?.rateLimited || market.seriesRateLimited) && (
         <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100" role="status" data-testid="asset-market-rate-limited">
           {t('wallet:assetDetail.market.rateLimited', 'Horizon begrenzt gerade die Anfragen von deiner Verbindung, ein Teil der Marktdaten fehlt deshalb. Bitte in einigen Minuten aktualisieren.')}
         </p>
       )}
-      {!data && market.loading && (
-        <p className="text-sm text-gray-600 dark:text-gray-300" role="status" aria-busy="true">{t('wallet:assetDetail.market.loading', 'Lädt …')}</p>
-      )}
+      <LoadingStatus loading={!data && market.loading} testId="asset-market-status" />
 
       {data && (
         <div className="space-y-4">

@@ -1476,6 +1476,22 @@ describe('AssetSearch - Kursverlauf in der Token-Ansicht (Review KT)', () => {
     expect(hoisted.aggCalls.value).toBe(aggAfterOpen);
   });
 
+  it('KT-11: XLM als gewaehltes Asset (nativ): kein Kursverlauf, keine Abfrage', async () => {
+    const base = mockFetch();
+    vi.stubGlobal('fetch', vi.fn(async (url) => (String(url).includes('trade/assets/search')
+      ? { ok: true, json: async () => ({ items: [{ assetCode: 'XLM', assetIssuer: '' }] }) }
+      : base(url))));
+    renderPage();
+    switchToBlockchain();
+    fireEvent.change(screen.getByPlaceholderText('USDC, G…, USDC:G… oder example.com'), { target: { value: 'XLM' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Suchen' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Details' }));
+    const dialog = await screen.findByTestId('trading-asset-dialog');
+    await waitFor(() => expect(within(dialog).queryByTestId('trading-asset-checking')).toBeNull());
+    expect(within(dialog).queryByTestId('trading-price-history-section')).toBeNull();
+    expect(hoisted.aggCalls.value).toBe(0);
+  });
+
   it('KT-7: Schliessen und neu Oeffnen der Token-Ansicht: Verlauf wieder eingeklappt', async () => {
     renderPage();
     await searchAndSelectAsset();

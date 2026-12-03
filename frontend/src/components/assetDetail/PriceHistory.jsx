@@ -4,6 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart.jsx';
+import LoadingStatus from './LoadingStatus.jsx';
 import { invertSeries } from '../../utils/stellar/assetMarket.js';
 
 export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
@@ -55,9 +56,8 @@ export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
           ))}
         </div>
       </div>
-      {market.seriesLoading ? (
-        <p className="text-sm text-gray-600 dark:text-gray-300" role="status" aria-busy="true">{t('wallet:assetDetail.market.loading', 'Lädt …')}</p>
-      ) : market.seriesError ? (
+      <LoadingStatus loading={!!market.seriesLoading} testId="asset-chart-status" />
+      {market.seriesLoading ? null : market.seriesError ? (
         <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.market.unavailable', 'nicht verfügbar')}</p>
       ) : (
         <PriceChart series={chartSeries} fmtPrice={fmt.price} fmtXlm={fmt.amount} rangeLabel={rangeLabel} base={base} unit={unit} dateTimeFormat={market.daily ? fmt.day : fmt.date} />

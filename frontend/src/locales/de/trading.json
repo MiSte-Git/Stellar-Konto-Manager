@@ -411,7 +411,9 @@
     "priceHistory": {
       "title": "Kursverlauf",
       "summary": "gegen XLM",
-      "allDetails": "Alle Details zum Token (Kennzahlen, Orderbuch, Issuer)"
+      "allDetails": "Alle Details zum Token (Kennzahlen, Orderbuch, Issuer)",
+      "loadError": "Kursverlauf konnte nicht geladen werden.",
+      "rateLimited": "Horizon begrenzt gerade die Anfragen von deiner Verbindung, der Kursverlauf ist deshalb nicht verfügbar. Bitte in einigen Minuten aktualisieren."
     }
   },
   "assetPicker": {

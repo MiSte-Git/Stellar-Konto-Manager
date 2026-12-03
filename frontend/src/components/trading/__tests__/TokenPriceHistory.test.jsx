@@ -78,8 +78,9 @@ describe('TokenPriceHistory', () => {
   });
 
   it('KT-4: Rate-Limit-Hinweis und Neuladen bei fehlender Reihe; waehrend des Ladens gesperrt', () => {
+    // Zustand wie vom echten Hook bei 429 auf den Tageswerten (Review KT-10; echter Ablauf in TokenPriceHistoryLive)
     const reload = vi.fn();
-    hoisted.useMarket.mockImplementation(() => market({ seriesError: true, data: { loadedAt: Date.now(), rateLimited: true }, reload }));
+    hoisted.useMarket.mockImplementation(() => market({ range: '365d', daily: true, series: null, seriesError: true, seriesRateLimited: true, reload }));
     const { unmount } = renderIt();
     fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
     expect(screen.getByTestId('trading-price-history-rate-limited')).toHaveTextContent(/Horizon begrenzt/);
@@ -118,8 +119,16 @@ describe('TokenPriceHistory', () => {
     renderIt();
     fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
     const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ctrlKey: true });
-    screen.getByTestId('trading-price-history-details').dispatchEvent(ev);
-    expect(ev.defaultPrevented).toBe(false);
+    // Nach der Pruefung die Standardaktion verhindern: jsdom kann nicht navigieren (Review KT-11)
+    let preventedByLink = null;
+    const stop = (e) => { preventedByLink = e.defaultPrevented; e.preventDefault(); };
+    document.addEventListener('click', stop);
+    try {
+      screen.getByTestId('trading-price-history-details').dispatchEvent(ev);
+    } finally {
+      document.removeEventListener('click', stop);
+    }
+    expect(preventedByLink).toBe(false);
     expect(hoisted.navigate).not.toHaveBeenCalled();
   });
 

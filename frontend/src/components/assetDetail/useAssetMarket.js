@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Asset } from '@stellar/stellar-sdk';
 import { getHorizonServerForNetwork } from '../../utils/stellar/stellarUtils.js';
-import { DAY_MS, LONG_RANGES, loadAssetMarket, loadAssetSeries, loadPriceSeries } from '../../utils/stellar/assetMarket.js';
+import { DAY_MS, isRateLimited, LONG_RANGES, loadAssetMarket, loadAssetSeries, loadPriceSeries } from '../../utils/stellar/assetMarket.js';
 
 const EMPTY = { loading: false, data: null, error: false };
 const EMPTY_SERIES = { key: '', loading: false, data: null, error: false };
@@ -76,7 +76,10 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
     setSeriesLong({ key: wanted, loading: true, data: null, error: false });
     loadPriceSeries({ server: getHorizonServerForNetwork(network), ...assets, range, now: loadedAt })
       .then((data) => setSeriesLong((prev) => (prev.key === wanted ? { key: wanted, loading: false, data, error: false } : prev)))
-      .catch(() => setSeriesLong((prev) => (prev.key === wanted ? { key: wanted, loading: false, data: null, error: true } : prev)));
+      // 429 getrennt melden: der Hinweis dazu fehlte fuer 30 Tage bis 1 Jahr (Review KT-9)
+      .catch((err) => setSeriesLong((prev) => (prev.key === wanted
+        ? { key: wanted, loading: false, data: null, error: true, rateLimited: isRateLimited(err) }
+        : prev)));
   }, [longKey, longCurrent, range, code, issuer, network, enabled, loadedAt]);
 
   // Zeitraum waehlen; ein Fehler wird bei der naechsten Auswahl erneut versucht, auch fuer denselben Zeitraum
@@ -90,11 +93,13 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
   let series = null;
   let seriesLoading = state.loading && !data;
   let seriesError = false;
+  let seriesRateLimited = false;
   if (isLong) {
     series = longCurrent ? seriesLong.data : null;
     // Vor dem ersten Laden (noch kein Ergebnis, kein Fehler) als laedt zeigen, nicht als zu wenig Handel (AM-10).
     seriesLoading = !!loadedAt && (!longCurrent || seriesLong.loading);
     seriesError = longCurrent && seriesLong.error;
+    seriesRateLimited = seriesError && !!seriesLong.rateLimited;
   } else if (data?.series7d) {
     const since = range === '24h' ? data.loadedAt - DAY_MS : data.loadedAt - 7 * DAY_MS;
     series = data.series7d.filter((p) => p.t >= since);
@@ -102,5 +107,5 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
     seriesError = !!data.statsError;
   }
 
-  return { ...state, reload: load, range, setRange: selectRange, series, seriesLoading, seriesError, daily: isLong };
+  return { ...state, reload: load, range, setRange: selectRange, series, seriesLoading, seriesError, seriesRateLimited, daily: isLong };
 }

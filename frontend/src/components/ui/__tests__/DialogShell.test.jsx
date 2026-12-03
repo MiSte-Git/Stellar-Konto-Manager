@@ -1,10 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../../i18n.js';
-import DialogShell, { DialogCloseButton } from '../DialogShell.jsx';
+import DialogShell, { DialogCloseButton, DialogExitLink } from '../DialogShell.jsx';
+import { registerNavigationGuard, setNavigationPrompt } from '../../../utils/navigationGuard.js';
+import { buildPath } from '../../../utils/basePath.js';
 import { btnClass, DIALOG_CLOSE_CLASS } from '../buttonStyles.js';
 
 const wrap = (ui) => render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>);
@@ -405,5 +407,93 @@ describe('DialogShell: Popover mit eigenem Escape (data-escape-owner)', () => {
     expect(onClose).not.toHaveBeenCalled();
     esc();
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+// Review KT-11: Link aus dem Dialog auf eine andere Seite (Regel 10).
+describe('DialogShell: DialogExitLink', () => {
+  const href = buildPath('assets/TEST-X');
+  const Exit = ({ busy, onAction }) => (
+    <DialogShell title="T" onClose={() => {}} closeDisabled={busy}>
+      <DialogExitLink href={href} onAction={onAction} testId="exit">Weg</DialogExitLink>
+    </DialogShell>
+  );
+
+  it('Waechter aktiv, kein Vorgang: genau eine Rueckfrage, nach Trotzdem verlassen onAction ohne zweite Frage', async () => {
+    const onAction = vi.fn();
+    const prompt = vi.fn(async () => true);
+    const unregister = registerNavigationGuard('Vorgang laeuft');
+    const unsetPrompt = setNavigationPrompt(prompt);
+    try {
+      wrap(<Exit busy={false} onAction={onAction} />);
+      fireEvent.click(screen.getByTestId('exit'));
+      await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
+      expect(prompt).toHaveBeenCalledTimes(1);
+    } finally {
+      unsetPrompt();
+      unregister();
+    }
+  });
+
+  it('Waechter aktiv, Bleiben: kein onAction', async () => {
+    const onAction = vi.fn();
+    const prompt = vi.fn(async () => false);
+    const unregister = registerNavigationGuard('Vorgang laeuft');
+    const unsetPrompt = setNavigationPrompt(prompt);
+    try {
+      wrap(<Exit busy={false} onAction={onAction} />);
+      fireEvent.click(screen.getByTestId('exit'));
+      await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+      await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+      expect(onAction).not.toHaveBeenCalled();
+    } finally {
+      unsetPrompt();
+      unregister();
+    }
+  });
+
+  it('waehrend eines Vorgangs: kein href, Hinweis statt Rueckfrage des Waechters; Leertaste loest nichts aus', () => {
+    const onAction = vi.fn();
+    const prompt = vi.fn(async () => true);
+    const unregister = registerNavigationGuard('Vorgang laeuft');
+    const unsetPrompt = setNavigationPrompt(prompt);
+    try {
+      wrap(<Exit busy onAction={onAction} />);
+      const link = screen.getByTestId('exit');
+      expect(link).not.toHaveAttribute('href');
+      fireEvent.keyDown(link, { key: ' ' });
+      expect(screen.queryByTestId('dialog-busy-hint')).toBeNull();
+      fireEvent.click(link);
+      expect(screen.getByTestId('dialog-busy-hint')).toBeInTheDocument();
+      expect(prompt).not.toHaveBeenCalled();
+      expect(onAction).not.toHaveBeenCalled();
+    } finally {
+      unsetPrompt();
+      unregister();
+    }
+  });
+
+  it('Vorgang endet, waehrend der Link den Fokus hat: href zurueck, Rolle und tabIndex weg, Fokus bleibt', () => {
+    const onAction = vi.fn();
+    const view = wrap(<Exit busy onAction={onAction} />);
+    const link = screen.getByTestId('exit');
+    act(() => { link.focus(); });
+    expect(link).toHaveAttribute('tabindex', '0');
+    expect(link).toHaveAttribute('role', 'link');
+    view.rerender(<I18nextProvider i18n={i18n}><Exit busy={false} onAction={onAction} /></I18nextProvider>);
+    expect(link).toHaveAttribute('href', href);
+    expect(link).not.toHaveAttribute('tabindex');
+    expect(link).not.toHaveAttribute('role');
+    expect(link).not.toHaveAttribute('aria-disabled');
+    expect(document.activeElement).toBe(link);
+    fireEvent.click(link);
+    expect(onAction).toHaveBeenCalledTimes(1);
+  });
+
+  it('ausserhalb eines Dialogs: onAction direkt', () => {
+    const onAction = vi.fn();
+    wrap(<DialogExitLink href={href} onAction={onAction} testId="exit">Weg</DialogExitLink>);
+    fireEvent.click(screen.getByTestId('exit'));
+    expect(onAction).toHaveBeenCalledTimes(1);
   });
 });

@@ -327,6 +327,22 @@ describe('AssetDetailPage: Kurs, Kennzahlen, Verlauf, Orderbuch', () => {
     expect(screen.getByTestId('asset-chart-volume-note')).toBeInTheDocument();
   });
 
+  it('KT-9: 429 bei 1 Jahr zeigt den Rate-Limit-Hinweis auch auf der Detailseite; Ladehinweis als Live-Region', async () => {
+    withMarket();
+    hoisted.loadAccount.mockResolvedValue(account([]));
+    renderAt(`/assets/LDEX-${ISSUER}`);
+    await screen.findByTestId('asset-chart');
+    expect(screen.queryByText(/Horizon begrenzt/)).toBeNull();
+    // Dauerhafte Region, kein aria-busy (Review KT-8)
+    expect(screen.getByTestId('asset-chart-status')).toHaveAttribute('role', 'status');
+    expect(screen.getByTestId('asset-market-status')).toHaveTextContent('');
+    expect([...document.querySelectorAll('[aria-busy="true"]')].some((el) => /Lädt/.test(el.textContent))).toBe(false);
+    hoisted.aggs.mockRejectedValue(Object.assign(new Error('rate'), { response: { status: 429 } }));
+    fireEvent.click(screen.getByRole('button', { name: '1 Jahr' }));
+    expect(await screen.findByText(/Horizon begrenzt/)).toBeInTheDocument();
+    expect(screen.getByText('nicht verfügbar')).toBeInTheDocument();
+  });
+
   it('KV-2: nach Aktualisieren holt der lange Verlauf den neuen Stand; KV-6: Fehler wird bei erneuter Auswahl wiederholt', async () => {
     withMarket();
     hoisted.loadAccount.mockResolvedValue(account([]));

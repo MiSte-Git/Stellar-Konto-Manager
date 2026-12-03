@@ -6,6 +6,7 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import Collapsible from './Collapsible.jsx';
 import PriceHistory from '../assetDetail/PriceHistory.jsx';
+import LoadingStatus from '../assetDetail/LoadingStatus.jsx';
 import useAssetMarket from '../assetDetail/useAssetMarket.js';
 import { useMarketFormat } from '../assetDetail/marketFormat.js';
 import { DialogExitLink } from '../ui/DialogShell.jsx';
@@ -34,11 +35,13 @@ function HistoryBody({ code, issuer, network }) {
   return (
     <div className="space-y-2" data-testid="trading-price-history-body">
       {market.error && (
-        <p className="text-sm text-red-700 dark:text-red-400" role="alert">{t('wallet:assetDetail.market.loadError', 'Marktdaten konnten nicht geladen werden.')}</p>
+        <p className="text-sm text-red-700 dark:text-red-400" role="alert">{t('trading:assetSearch.priceHistory.loadError', 'Kursverlauf konnte nicht geladen werden.')}</p>
       )}
-      {(market.rateLimited || market.data?.rateLimited) && (
+      {/* Nur der Verlauf wird geladen, er kommt ganz oder gar nicht (loadAssetSeries): ein 429 kommt ueber den
+          Gesamtfehler oder ueber die Tageswerte von 30 Tagen bis 1 Jahr (Review KT-9). */}
+      {(market.rateLimited || market.seriesRateLimited) && (
         <p className="text-sm text-amber-800 dark:text-amber-200" role="status" data-testid="trading-price-history-rate-limited">
-          {t('wallet:assetDetail.market.rateLimited', 'Horizon begrenzt gerade die Anfragen von deiner Verbindung, ein Teil der Marktdaten fehlt deshalb. Bitte in einigen Minuten aktualisieren.')}
+          {t('trading:assetSearch.priceHistory.rateLimited', 'Horizon begrenzt gerade die Anfragen von deiner Verbindung, der Kursverlauf ist deshalb nicht verfügbar. Bitte in einigen Minuten aktualisieren.')}
         </p>
       )}
       {canReload && (
@@ -52,9 +55,7 @@ function HistoryBody({ code, issuer, network }) {
           {market.loading ? t('wallet:assetDetail.market.loading', 'Lädt …') : t('wallet:assetDetail.market.reload', 'Aktualisieren')}
         </button>
       )}
-      {!market.data && market.loading && (
-        <p className="text-sm text-gray-600 dark:text-gray-300" role="status" aria-busy="true">{t('wallet:assetDetail.market.loading', 'Lädt …')}</p>
-      )}
+      <LoadingStatus loading={!market.data && market.loading} testId="trading-price-history-status" />
       {market.data && <PriceHistory market={market} code={code} fmt={fmt} pairTitle />}
       <DetailsLink code={code} issuer={issuer}>
         {t('trading:assetSearch.priceHistory.allDetails', 'Alle Details zum Token')}
