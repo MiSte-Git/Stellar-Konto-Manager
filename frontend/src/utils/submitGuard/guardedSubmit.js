@@ -125,14 +125,21 @@ export async function lookupInLedger({
 
 /** Stand eines Konto-Eintrags fuer den Vergleich in N13 ({ hash, status } oder null). */
 export function actionBaselineOf(entry) {
-  return entry && entry.status ? { hash: String(entry.hash || ''), status: String(entry.status) } : null;
+  if (!entry || !entry.status) return null;
+  const base = { hash: String(entry.hash || ''), status: String(entry.status) };
+  // N13R-5: Stand, den dieser (womoeglich noch laufende) Versuch ersetzt hat; wird er nach einer Ablehnung
+  // wiederhergestellt, ist das kein neuer Erfolg.
+  if (entry.replaced?.status) base.replaced = { hash: String(entry.replaced.hash || ''), status: String(entry.replaced.status) };
+  return base;
 }
 
 // Erfolg derselben Aktion seit dem Stand bei der Bestaetigung? Ohne Schluessel nie (andere Wege).
 export function sentSinceBaseline(entry, actionKey, baseline) {
   if (!actionKey || entry?.status !== 'success' || entry.actionKey !== String(actionKey)) return false;
   if (!baseline) return true;
-  return baseline.status !== 'success' || baseline.hash !== String(entry.hash || '');
+  const hash = String(entry.hash || '');
+  if (baseline.replaced && baseline.replaced.status === 'success' && baseline.replaced.hash === hash) return false;
+  return baseline.status !== 'success' || baseline.hash !== hash;
 }
 
 /**
@@ -206,6 +213,8 @@ export async function guardedSubmit({
       const prev = earlier ? [earlier.hash, ...(earlier.prev || [])] : undefined;
       const pending = {
         ...entryData(built), ...(actionKey ? { actionKey: String(actionKey) } : {}), hash, at: Date.now(), status: 'ambiguous', maxTime, seq, source, prev,
+        // Ersetzter Stand (N13R-5): Nach einer eindeutigen Ablehnung kommt er zurueck und darf nicht als neue Sendung gelten.
+        ...(before?.status ? { replaced: { hash: before.hash || '', status: before.status } } : {}),
       };
       markSubmitting(network, source, hash, true);
       try {
@@ -219,7 +228,8 @@ export async function guardedSubmit({
         const isOwn = () => readAccountEntry(network, source)?.hash === hash;
         try {
           const res = await submit(server, tx, { skipMemoRequiredCheck });
-          if (isOwn()) writeAccountEntry(network, source, { ...pending, status: 'success', at: Date.now(), prev: undefined });
+          // replaced gilt nur, solange der Versuch laeuft (N13R-5); nach dem Erfolg entfaellt es (Review SZ-2).
+          if (isOwn()) writeAccountEntry(network, source, { ...pending, status: 'success', at: Date.now(), prev: undefined, replaced: undefined });
           // Sequence durch diese Transaktion verbraucht: Pins mit ihr sind erledigt.
           releasePins(network, source, seq);
           forgetSignedTx(network, source);

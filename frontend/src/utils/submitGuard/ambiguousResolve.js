@@ -247,7 +247,11 @@ export async function settleAmbiguousEntry({
   const { outcome } = res;
   const original = entry;
   if (outcome === 'success') {
-    entry = { ...extra(entry), hash: res.hash || entry.hash, at: entry.at, status: 'success', maxTime: entry.maxTime, seq: entry.seq, source: entry.source };
+    const kept = extra(entry);
+    // N13R-6: Gefunden wurde ein frueherer Versuch (Hash aus prev), nicht diese Aktion: deren Schluessel nicht
+    // an den Erfolg schreiben (der Schluessel des frueheren Versuchs ist unbekannt, also keiner).
+    if (res.hash && res.hash !== entry.hash) delete kept.actionKey;
+    entry = { ...kept, hash: res.hash || entry.hash, at: entry.at, status: 'success', maxTime: entry.maxTime, seq: entry.seq, source: entry.source };
     write(entry);
     if (entry.hash === original.hash) onConsumed?.(original);
   } else if (outcome === 'failed' || outcome === 'expired' || outcome === 'expiredPinned') {

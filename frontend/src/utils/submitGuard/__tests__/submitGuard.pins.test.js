@@ -331,6 +331,87 @@ describe('N13: dieselbe Aktion seit der Bestaetigung gesendet (Review N13R-1, N1
     expect(readAccountEntry('PUBLIC', account)).toMatchObject({ status: 'success', actionKey: KEY });
   });
 
+  it('N13R-5: A eindeutig abgelehnt, alter Erfolg wiederhergestellt: B sendet', async () => {
+    // Frueherer Erfolg derselben Aktion mit eigenem Hash (nicht ueber run: gleiche Sequence ergaebe denselben Hash)
+    writeAccountEntry('PUBLIC', account, pinEntry({ status: 'success', pin: false, hash: 'c'.repeat(64), actionKey: KEY }));
+    const old = readAccountEntry('PUBLIC', account);
+    let releaseA;
+    const submitA = vi.fn(() => new Promise((_, reject) => { releaseA = () => reject(txFailed400('tx_bad_auth')); }));
+    const a = run(KEY, actionBaselineOf(old), submitA).catch(() => {});
+    await waitFor(() => expect(submitA).toHaveBeenCalled());
+    // B bestaetigt, waehrend A sendet: Baseline ist A's unklarer Eintrag mit dem ersetzten alten Erfolg
+    const baselineB = actionBaselineOf(readAccountEntry('PUBLIC', account));
+    expect(baselineB).toMatchObject({ status: 'ambiguous', replaced: { hash: old.hash, status: 'success' } });
+    releaseA();
+    await a;
+    expect(readAccountEntry('PUBLIC', account)).toMatchObject({ status: 'success', hash: old.hash });
+    const submitB = ok('b');
+    await run(KEY, baselineB, submitB);
+    expect(submitB).toHaveBeenCalledTimes(1);
+  });
+
+  it('N13R-5 Gegenprobe: A unklar, Klaerung findet A erfolgreich: B sendet nicht', async () => {
+    // Frueherer Erfolg derselben Aktion mit eigenem Hash (nicht ueber run: gleiche Sequence ergaebe denselben Hash)
+    writeAccountEntry('PUBLIC', account, pinEntry({ status: 'success', pin: false, hash: 'c'.repeat(64), actionKey: KEY }));
+    const submitA = vi.fn(async () => { throw new AmbiguousSubmitResultError('x', new TypeError('Failed to fetch')); });
+    await run(KEY, actionBaselineOf(readAccountEntry('PUBLIC', account)), submitA).catch(() => {});
+    const pending = readAccountEntry('PUBLIC', account);
+    const baselineB = actionBaselineOf(pending);
+    writeAccountEntry('PUBLIC', account, { ...pending, status: 'success' });
+    const submitB = ok('b');
+    await expect(run(KEY, baselineB, submitB)).rejects.toMatchObject({ reason: 'sentMeanwhile' });
+  });
+
+  it('N13R-6: Klaerung findet einen frueheren Hash aus prev: kein Schluessel am Erfolg', async () => {
+    const hX = 'a'.repeat(64);
+    const hY = 'b'.repeat(64);
+    writeAccountEntry('PUBLIC', account, pinEntry({
+      hash: hX, prev: [hY], status: 'ambiguous', pin: false, actionKey: KEY, origin: 'trade', maxTime: 2000, cause: { kind: 'network', status: null },
+    }));
+    await settleAccountBlock({
+      network: 'PUBLIC', account, block: findAccountSendBlock('PUBLIC', account), server: {}, resolve: async () => ({ outcome: 'success', hash: hY }),
+    });
+    const e = readAccountEntry('PUBLIC', account);
+    expect(e).toMatchObject({ status: 'success', hash: hY });
+    expect(e.actionKey).toBeUndefined();
+    expect(sentSinceBaseline(e, KEY, null)).toBe(false);
+  });
+
+  it('N13R-7: Abbruch laesst die Baseline stehen; gesperrt bleibt nur, wenn X inzwischen anderswo gesendet wurde', async () => {
+    const baseline = actionBaselineOf(readAccountEntry('PUBLIC', account));
+    const ctrl = new AbortController();
+    ctrl.abort();
+    await expect(guardedSubmit({
+      network: 'PUBLIC', account, server: server(() => nf()), buildTx: build(new Account(account, '100')), submit: ok('x'), actionKey: KEY, actionBaseline: baseline, signal: ctrl.signal,
+    })).rejects.toBeTruthy();
+    const submit = ok('y');
+    await run(KEY, baseline, submit);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('N13R-7: eigener unklarer Versuch, Klaerung meldet Erfolg, erneuter Klick im selben Dialog: gesperrt', async () => {
+    const baseline = actionBaselineOf(readAccountEntry('PUBLIC', account));
+    await run(KEY, baseline, vi.fn(async () => { throw new AmbiguousSubmitResultError('x', new TypeError('Failed to fetch')); })).catch(() => {});
+    const pending = readAccountEntry('PUBLIC', account);
+    writeAccountEntry('PUBLIC', account, { ...pending, status: 'success' });
+    await expect(run(KEY, baseline, ok('z'))).rejects.toMatchObject({ reason: 'sentMeanwhile' });
+  });
+
+  it('replaced gilt nur waehrend des Versuchs: nach dem Erfolg entfaellt es (Review SZ-2)', async () => {
+    writeAccountEntry('PUBLIC', account, pinEntry({ status: 'success', pin: false, hash: 'c'.repeat(64), actionKey: KEY }));
+    await run(KEY, actionBaselineOf(readAccountEntry('PUBLIC', account)), ok('n'));
+    const e = readAccountEntry('PUBLIC', account);
+    expect(e.status).toBe('success');
+    expect(e.replaced).toBeUndefined();
+  });
+
+  it('replaced wird bereinigt (nur Hash und bekannter Status)', () => {
+    writeAccountEntry('PUBLIC', account, pinEntry({ status: 'ambiguous', pin: false, replaced: { hash: 'C'.repeat(64), status: 'success', extra: 1 } }));
+    expect(readAccountEntry('PUBLIC', account).replaced).toEqual({ hash: 'c'.repeat(64), status: 'success' });
+    writeAccountEntry('PUBLIC', account, pinEntry({ status: 'ambiguous', pin: false, replaced: { hash: 'x', status: 'evil' } }));
+    expect(readAccountEntry('PUBLIC', account).replaced).toBeUndefined();
+  });
+
   it('sentSinceBaseline: nur Erfolg mit gleichem Schluessel und neuem Stand', () => {
     const e = { status: 'success', hash: 'h1', actionKey: KEY };
     expect(sentSinceBaseline(e, KEY, null)).toBe(true);

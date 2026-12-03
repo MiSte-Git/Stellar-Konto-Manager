@@ -192,7 +192,7 @@ export function useAccountSendBlock({ network, account, onApplied, onNotApplied 
           await submitTransactionSafely(getHorizonServerForNetwork(net), tx, { skipMemoRequiredCheck: true });
           const now = readAccountEntry(net, acc);
           if (now?.hash === mem.hash && now.status === 'ambiguous') {
-            writeAccountEntry(net, acc, { ...now, status: 'success', prev: undefined });
+            writeAccountEntry(net, acc, { ...now, status: 'success', prev: undefined, replaced: undefined });
           }
           // N4 (Review 4a): Sequence durch diese Transaktion verbraucht, Pins mit ihr sind erledigt
           // (wie in guardedSubmit). Sonst meldete das naechste Senden pinConsumed und klaerte streng.

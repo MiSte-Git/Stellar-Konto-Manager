@@ -54,6 +54,7 @@ const CAUSE_KINDS = ['network', 'timeout', 'server'];
 // Warum ein frueher als nicht ausgefuehrt gefuehrter Eintrag wieder unklar ist.
 const RECHECK_REASONS = ['pinConsumed', 'badSeq'];
 const HASH_RE = /^[0-9a-f]{64}$/i;
+const SENT_STATUSES = ['ambiguous', 'success', 'notApplied'];
 const MAX_TEXT = 200;
 const SUCCESS_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const PAYMENT_FIELDS = ['dest', 'amount', 'assetKey', 'memoType', 'memoVal', 'resolvedDest', 'federationAccount'];
@@ -123,6 +124,11 @@ export function sanitizeAccountEntry(raw, network, account) {
   if (core.status === 'ambiguous' && RECHECK_REASONS.includes(raw.recheck)) entry.recheck = raw.recheck;
   const payment = cleanFields(raw.payment, PAYMENT_FIELDS);
   if (payment) entry.payment = payment;
+  // Ersetzter Stand eines laufenden Versuchs (N13R-5): nur Hash und Status.
+  if (raw.replaced && typeof raw.replaced === 'object' && SENT_STATUSES.includes(raw.replaced.status)) {
+    const h = String(raw.replaced.hash || '');
+    entry.replaced = { hash: HASH_RE.test(h) ? h.toLowerCase() : '', status: raw.replaced.status };
+  }
   // Schluessel der Aktion (N13, Trading): nur Vergleich "dieselbe Aktion eben gesendet".
   if (raw.actionKey !== undefined && raw.actionKey !== null && raw.actionKey !== '') {
     const actionKey = cleanText(raw.actionKey);

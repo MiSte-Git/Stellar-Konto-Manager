@@ -54,3 +54,11 @@ describe('tradingActionKey', () => {
     expect(k.length).toBeLessThanOrEqual(200);
   });
 });
+
+describe('tradingActionKey: Trustline-Limit (N13R-7)', () => {
+  it('leeres Limit und Standard-Limit sind verschiedene Schluessel (fail-open, der State ist nie leer)', () => {
+    const a = tradingActionKey({ type: 'trustline', asset: usdc(), limit: '' });
+    const b = tradingActionKey({ type: 'trustline', asset: usdc(), limit: '922337203685.4775807' });
+    expect(a).not.toBe(b);
+  });
+});
