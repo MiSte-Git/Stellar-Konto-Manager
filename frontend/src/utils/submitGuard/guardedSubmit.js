@@ -31,7 +31,8 @@ import {
  * blocked (unklarer Eintrag), pinConsumed (Sequence eines offenen Pins passt nicht mehr,
  * fruehere Transaktion erneut unklar), badSeq (Netz lehnt die gepinnte Sequence ab, erneut
  * unklar), storageUnavailable, concurrent (anderer Tab), lockCancelled (Warten abgebrochen, auch
- * ein Abbruch, der erst nach dem Erteilen des Locks, aber vor dem Eintrag kam).
+ * ein Abbruch, der erst nach dem Erteilen des Locks, aber vor dem Eintrag kam), sentMeanwhile
+ * (waehrend des Wartens am Lock wurde dieselbe Aktion dieses Kontos erfolgreich gesendet, N13).
  */
 export class SendBlockedError extends Error {
   constructor(reason) {
@@ -132,17 +133,28 @@ export async function lookupInLedger({
  * waehrend buildTx (Lock schon erteilt), wird ebenfalls nichts geschrieben und nichts gesendet.
  * buildTimeoutMs (optional): Zeitlimit nur fuer buildTx (Laden und Bauen im Lock, nie fuer den
  * POST); danach LoadTimeoutError (PreSubmitCheckError: nichts gesendet, kein Eintrag).
+ * actionKey (optional, N13): Schluessel der Aktion (z. B. Swap mit Betrag und Paar). Musste dieses
+ * Senden am Lock warten und hat in der Zeit ein anderer Ablauf (anderer Tab, neu eingehaengte Seite)
+ * dieselbe Aktion von diesem Konto erfolgreich gesendet, wird nicht gesendet ('sentMeanwhile'):
+ * Bestaetigt wurde vor diesem Ergebnis. Ein neuer Versuch ohne Warten sendet normal.
  */
 export async function guardedSubmit({
   network, account, server, networkPassphrase, buildTx, entryData = () => ({}), onWaiting, signal,
-  submit = submitTransactionSafely, skipMemoRequiredCheck = false, buildTimeoutMs = 0,
+  submit = submitTransactionSafely, skipMemoRequiredCheck = false, buildTimeoutMs = 0, actionKey = '',
 }) {
   const source = String(account || '').trim();
   if (!isStorageWritable()) throw new SendBlockedError('storageUnavailable');
+  const startedAt = Date.now();
+  let waited = false;
+  const notifyWaiting = () => { waited = true; onWaiting?.(); };
   try {
     return await withSendLock(network, async (lock) => {
       if (findAccountSendBlock(network, source)) throw new SendBlockedError('blocked');
       const before = readAccountEntry(network, source);
+      if (actionKey && waited && before?.status === 'success' && before.actionKey === String(actionKey)
+        && Number(before.at) >= startedAt) {
+        throw new SendBlockedError('sentMeanwhile');
+      }
       const earlier = before?.status === 'notApplied' ? before : null;
       // Pins des Kontos aus beiden Sendewegen (gilt fuer das Konto, nicht fuer den Weg).
       const pins = findAccountPins(network, source);
@@ -183,7 +195,9 @@ export async function guardedSubmit({
       if (!lock.isHeld()) throw new SendBlockedError('concurrent');
       if (findAccountSendBlock(network, source)) throw new SendBlockedError('blocked');
       const prev = earlier ? [earlier.hash, ...(earlier.prev || [])] : undefined;
-      const pending = { ...entryData(built), hash, at: Date.now(), status: 'ambiguous', maxTime, seq, source, prev };
+      const pending = {
+        ...entryData(built), ...(actionKey ? { actionKey: String(actionKey) } : {}), hash, at: Date.now(), status: 'ambiguous', maxTime, seq, source, prev,
+      };
       markSubmitting(network, source, hash, true);
       try {
         const written = writeAccountEntry(network, source, pending);
@@ -243,7 +257,7 @@ export async function guardedSubmit({
       } finally {
         markSubmitting(network, source, hash, false);
       }
-    }, { signal, onWaiting });
+    }, { signal, onWaiting: notifyWaiting });
   } catch (err) {
     if (err?.name === 'AbortError') throw new SendBlockedError('lockCancelled');
     throw err;

@@ -532,7 +532,8 @@
           "storageUnavailable": "Nicht gesendet: Der lokale Speicher des Browsers ist nicht beschreibbar. Ohne ihn fehlt der Schutz gegen Doppelzahlung.",
           "concurrent": "Nicht gesendet: Ein anderer Tab sendet gerade von diesem Konto.",
           "lockCancelled": "Warten abgebrochen. Nicht gesendet.",
-          "validityTooLong": "Nicht gesendet: Die Gültigkeit der Transaktion ist länger als der Sendeschutz zulässt."
+          "validityTooLong": "Nicht gesendet: Die Gültigkeit der Transaktion ist länger als der Sendeschutz zulässt.",
+          "sentMeanwhile": "Nicht gesendet: Während du gewartet hast, wurde dieselbe Aktion von diesem Konto gerade erfolgreich gesendet (anderer Tab oder vorheriger Ablauf). Prüfe den Kontostand. Willst du sie wirklich ein zweites Mal ausführen, bestätige erneut."
         },
         "unsignedBlockedReason": {
           "blocked": "Nicht erstellt: Von diesem Konto ist eine Transaktion mit unklarem Status offen. Solange Horizon den Ausgang nicht zeigt, entstehen weder Job noch XDR. Die Sperre gilt nur in diesem Browser: Bei unklarem Ergebnis nicht von einem anderen Gerät oder aus einer anderen Wallet erneut senden, bevor Horizon geprüft ist.",

@@ -123,6 +123,11 @@ export function sanitizeAccountEntry(raw, network, account) {
   if (core.status === 'ambiguous' && RECHECK_REASONS.includes(raw.recheck)) entry.recheck = raw.recheck;
   const payment = cleanFields(raw.payment, PAYMENT_FIELDS);
   if (payment) entry.payment = payment;
+  // Schluessel der Aktion (N13, Trading): nur Vergleich "dieselbe Aktion eben gesendet".
+  if (raw.actionKey !== undefined && raw.actionKey !== null && raw.actionKey !== '') {
+    const actionKey = cleanText(raw.actionKey);
+    if (actionKey) entry.actionKey = actionKey;
+  }
   const summary = cleanFields(raw.summary, SUMMARY_FIELDS);
   if (summary) {
     summary.activated = raw.summary.activated === true;

@@ -257,3 +257,53 @@ describe('N4: Erneut senden, Sperre danach weg', () => {
     expect(result.current.block).toBeNull();
   });
 });
+
+describe('N13: dieselbe Aktion waehrend des Wartens am Lock gesendet', () => {
+  const account = SRC.publicKey();
+  const KEY = JSON.stringify(['swap', '10|native|USDC:GX']);
+  const run = (actionKey, submit) => guardedSubmit({
+    network: 'PUBLIC', account, server: server(() => nf()), buildTx: build(new Account(account, '100')), submit, actionKey,
+  });
+
+  async function twoTabs(keyB) {
+    let releaseA;
+    const submitA = vi.fn(() => new Promise((resolve) => { releaseA = () => resolve({ hash: 'x' }); }));
+    const submitB = vi.fn(async () => ({ hash: 'y' }));
+    const a = run(KEY, submitA);
+    await waitFor(() => expect(submitA).toHaveBeenCalled());
+    const b = run(keyB, submitB);
+    // B wartet am Lock, waehrend A sendet
+    await new Promise((r) => setTimeout(r, 50));
+    expect(submitB).not.toHaveBeenCalled();
+    releaseA();
+    await a;
+    return { b: await b.then(() => null, (e) => e), submitB };
+  }
+
+  it('gleiche Aktion: B sendet nicht (sentMeanwhile)', async () => {
+    const { b, submitB } = await twoTabs(KEY);
+    expect(b).toMatchObject({ reason: 'sentMeanwhile' });
+    expect(submitB).not.toHaveBeenCalled();
+    expect(readAccountEntry('PUBLIC', account)).toMatchObject({ status: 'success', actionKey: KEY });
+  });
+
+  it('Gegenprobe: andere Aktion wird nach dem Warten normal gesendet', async () => {
+    const { b, submitB } = await twoTabs(JSON.stringify(['swap', '11|native|USDC:GX']));
+    expect(b).toBeNull();
+    expect(submitB).toHaveBeenCalledTimes(1);
+  }, 10000);
+
+  it('Gegenprobe: ohne Warten (bewusst erneut bestaetigt) wird gesendet', async () => {
+    await run(KEY, vi.fn(async () => ({ hash: 'x' })));
+    const submit = vi.fn(async () => ({ hash: 'y' }));
+    await run(KEY, submit);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('actionKey ueberlebt die Bereinigung, leer und Secret fallen weg', () => {
+    writeAccountEntry('PUBLIC', account, pinEntry({ status: 'success', pin: false, actionKey: KEY }));
+    expect(readAccountEntry('PUBLIC', account).actionKey).toBe(KEY);
+    writeAccountEntry('PUBLIC', account, pinEntry({ status: 'success', pin: false, actionKey: Keypair.random().secret() }));
+    expect(readAccountEntry('PUBLIC', account).actionKey).toBeUndefined();
+  });
+});

@@ -976,6 +976,8 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
         return { tx: attachSignatures(tx, signers) };
       },
       entryData: () => ({ origin: 'trade', summary: { action: actionText } }),
+      // Dieselbe Aktion waehrend des Wartens am Lock schon gesendet: nicht noch einmal (N13).
+      actionKey: flow.actionKey || '',
       // Laden und Bauen im Lock mit Zeitlimit wie Liquidity und Sammel-Tausch (Review DE-1).
       buildTimeoutMs: LOAD_IN_LOCK_TIMEOUT_MS,
     });
@@ -1085,8 +1087,19 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
   };
   // Netz und Konto der Bestaetigung gehen in die Aktion; alle Wege (direkt, lokal, Job, XDR)
   // bauen und pruefen nur gegen diese Werte.
+  // Schluessel der Aktion fuer den Sendeschutz (N13): gleiche Aktion heisst gleicher Typ und gleiche
+  // Eingaben (Swap: Betrag und Paar, nicht der Mindestbetrag aus der Vorschau, der je Tab abweicht).
+  const tradingActionKey = (type, payload) => {
+    const ak = (a) => (a && typeof a === 'object' ? assetKeyOf(a) : String(a || ''));
+    if (type === 'trustline') return JSON.stringify([type, ak(selectedStellarAsset), normalizeTrustlineLimit(trustlineLimit)]);
+    if (type === 'swap' || type === 'trustlineSwap') {
+      return JSON.stringify([type, swapQuoteKey(normalizeAmount(swapAmount), swapSourceAsset, swapDestinationAsset)]);
+    }
+    if (type === 'cancelOffer') return JSON.stringify([type, String(payload?.offerId || '')]);
+    return JSON.stringify([type, ak(payload?.selling), ak(payload?.buying), String(payload?.amount || ''), String(payload?.price || ''), String(payload?.offerId || '0')]);
+  };
   const startTradingAction = (type, payload, execute, prepare) => {
-    const flow = { network, accountId, lockEpoch: lockEpochRef.current };
+    const flow = { network, accountId, lockEpoch: lockEpochRef.current, actionKey: tradingActionKey(type, payload) };
     flowRef.current = flow;
     const description = describeTradingAction(type, payload);
     const details = describeTradingDetails(type, payload);

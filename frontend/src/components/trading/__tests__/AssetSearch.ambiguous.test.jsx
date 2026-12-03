@@ -298,6 +298,10 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
     await screen.findByText(/Limit-Order wurde platziert/);
     expect(readAccountEntry('PUBLIC', ACCOUNT.publicKey)).toMatchObject({ status: 'success', origin: 'trade' });
     expect(screen.queryByTestId('send-ambiguous')).not.toBeInTheDocument();
+    // N13: Schluessel der Aktion steht im Eintrag (Typ, Paar, Betrag, Preis)
+    const key = JSON.parse(readAccountEntry('PUBLIC', ACCOUNT.publicKey).actionKey);
+    expect(key[0]).toBe('offer');
+    expect(key.length).toBe(6);
   });
 
   it('eindeutig abgelehnt (op_underfunded): kein Eintrag, keine Sperre', async () => {
