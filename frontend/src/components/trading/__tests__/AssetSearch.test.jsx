@@ -504,12 +504,15 @@ describe('AssetSearch - Konto aus der App (28.11.)', () => {
     await waitFor(() => expect(release).toBeTypeOf('function'));
     expect(within(dialog).getByTestId('trading-asset-checking')).toHaveTextContent('Konto und Trustline werden geprüft');
     expect(within(dialog).queryByTestId('trading-token-facts')).toBeNull();
+    expect(within(dialog).queryByTestId('trading-price-history')).toBeNull();
     expect(within(dialog).queryByText(/geprüft\.\.\./)).toBeNull();
     await act(async () => { release(); });
     await waitFor(() => expect(within(dialog).queryByTestId('trading-asset-checking')).toBeNull());
     expect(within(dialog).getAllByText('Trustline vorhanden').length).toBeGreaterThan(0);
     expect(within(dialog).getByTestId('trading-token-facts')).toBeInTheDocument();
     expect(within(dialog).getByTestId('swap-section')).toBeInTheDocument();
+    // Kursverlauf eingeklappt in der Token-Ansicht (03.12.)
+    expect(within(within(dialog).getByTestId('trading-price-history')).getByRole('button', { name: /Kursverlauf/ })).toHaveAttribute('aria-expanded', 'false');
   });
 
   it('waehrend die App das Konto noch laedt, bleibt der Speicherwert', async () => {

@@ -407,6 +407,11 @@
         "offerId": "Offer-ID"
       },
       "busy": "Es läuft gerade ein Sendevorgang. Bitte warte, bis er abgeschlossen ist."
+    },
+    "priceHistory": {
+      "title": "Kursverlauf",
+      "summary": "in XLM",
+      "allDetails": "Alle Details zum Token (Kennzahlen, Orderbuch, Issuer)"
     }
   },
   "assetPicker": {

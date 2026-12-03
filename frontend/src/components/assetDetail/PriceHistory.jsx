@@ -1,0 +1,65 @@
+// Kursverlauf eines Tokens gegen XLM mit Zeitraum und Umkehren (aus AssetMarketCard ausgelagert, 03.12.): auf der
+// Asset-Detailseite und eingeklappt in der Token-Ansicht im Trading. market: Ergebnis von useAssetMarket.
+import React, { useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import PriceChart from './PriceChart.jsx';
+import { invertSeries } from '../../utils/stellar/assetMarket.js';
+
+export default function PriceHistory({ market, code, fmt }) {
+  const { t } = useTranslation(['wallet']);
+  const [inverted, setInverted] = useState(false);
+  const chartSeries = useMemo(() => (inverted ? invertSeries(market.series) : market.series), [inverted, market.series]);
+  const ranges = [
+    ['24h', t('wallet:assetDetail.market.range.24h', '24 h')],
+    ['7d', t('wallet:assetDetail.market.range.7d', '7 Tage')],
+    ['30d', t('wallet:assetDetail.market.range.30d', '30 Tage')],
+    ['90d', t('wallet:assetDetail.market.range.90d', '3 Monate')],
+    ['180d', t('wallet:assetDetail.market.range.180d', '6 Monate')],
+    ['365d', t('wallet:assetDetail.market.range.365d', '1 Jahr')],
+  ];
+  // Umkehren (nur der Verlauf): XLM je 1 Token oder Token je 1 XLM, z. B. bei USDC der Kurs von XLM in USDC.
+  const base = inverted ? 'XLM' : code;
+  const unit = inverted ? code : 'XLM';
+  const rangeLabel = ranges.find(([k]) => k === market.range)?.[1] || '';
+
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="asset-chart-title">{t('wallet:assetDetail.market.chart.title', { base, unit, defaultValue: 'Kursverlauf ({{unit}} je 1 {{base}})' })}</h3>
+          <button
+            type="button"
+            onClick={() => setInverted((v) => !v)}
+            className="rounded-sm border border-gray-300 px-2 py-0.5 text-xs font-medium text-gray-700 hover:bg-gray-100 dark:border-gray-600 dark:text-gray-200 dark:hover:bg-gray-700"
+            data-testid="asset-chart-invert"
+          >
+            <span aria-hidden="true">⇄ </span>{t('wallet:assetDetail.market.chart.showIn', { unit: base, defaultValue: 'In {{unit}} anzeigen' })}
+          </button>
+        </div>
+        <div className="inline-flex rounded-sm border border-gray-300 p-0.5 text-xs dark:border-gray-600" role="group" aria-label={t('wallet:assetDetail.market.range.label', 'Zeitraum')}>
+          {ranges.map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              aria-pressed={market.range === key}
+              onClick={() => market.setRange(key)}
+              className={`rounded-sm px-2 py-0.5 font-medium ${market.range === key ? 'bg-blue-600 text-white' : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {market.seriesLoading ? (
+        <p className="text-sm text-gray-600 dark:text-gray-300" aria-busy="true">{t('wallet:assetDetail.market.loading', 'Lädt …')}</p>
+      ) : market.seriesError ? (
+        <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.market.unavailable', 'nicht verfügbar')}</p>
+      ) : (
+        <PriceChart series={chartSeries} fmtPrice={fmt.price} fmtXlm={fmt.amount} rangeLabel={rangeLabel} base={base} unit={unit} dateTimeFormat={market.daily ? fmt.day : fmt.date} />
+      )}
+      {inverted && (
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="asset-chart-volume-note">{t('wallet:assetDetail.market.chart.volumeStaysXlm', 'Das Volumen bleibt in XLM.')}</p>
+      )}
+    </div>
+  );
+}

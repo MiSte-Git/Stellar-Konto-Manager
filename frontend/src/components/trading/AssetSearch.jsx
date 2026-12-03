@@ -59,6 +59,7 @@ import {
 import HelpLabel from './HelpLabel.jsx';
 import TokenFactsSummary from './TokenFactsSummary.jsx';
 import Collapsible from './Collapsible.jsx';
+import TokenPriceHistory from './TokenPriceHistory.jsx';
 import { SWAP_QUOTE_DEBOUNCE_MS, assetKeyOf, swapQuoteKey } from './swapQuote.js';
 import TokenExchangeRate from './TokenExchangeRate.jsx';
 import LimitOrdersSection from './LimitOrdersSection.jsx';
@@ -1695,6 +1696,17 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
               )}
               <TokenFactsSummary facts={assetFacts} asset={selectedAsset} includeDisclaimer routeStatus={swapRouteStatus} />
             </Collapsible>
+          </section>
+          )}
+          {!assetViewChecking && selectedStellarAsset && !selectedStellarAsset.isNative() && (
+          <section className="mt-4 rounded-sm border border-gray-200 bg-white p-3 dark:border-blue-900 dark:bg-blue-900/40">
+            {/* Kursverlauf eingeklappt (03.12.), gleicher Verlauf wie auf der Asset-Detailseite */}
+            <TokenPriceHistory
+              key={`${network}|${selectedStellarAsset.getCode()}|${selectedStellarAsset.getIssuer()}`}
+              code={selectedStellarAsset.getCode()}
+              issuer={selectedStellarAsset.getIssuer()}
+              network={network}
+            />
           </section>
           )}
           {trustlineStatus.state === 'missing' && accountId && (
