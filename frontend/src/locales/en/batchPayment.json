@@ -1,5 +1,4 @@
 {
-  "openButton": "Bulk Payment",
   "title": "Bulk Payment",
   "subtitle": "Send multiple payments from different accounts one after another",
   "network": "Network: {{network}}",
@@ -37,7 +36,6 @@
     "backToList": "Back to the list",
     "send_one": "1 Send Payment",
     "send_other": "{{count}} Send payments",
-    "close": "Close",
     "copyDetails": "Copy details",
     "copied": "Copied",
     "cancelWaiting": "Cancel Wait",
@@ -157,7 +155,6 @@
     "deactivated": "Note: This recipient is marked as disabled in the trusted list."
   },
   "networkChanged": {
-    "closed": "Network changed: The batch payment has been closed. The list for the previous network remains saved.",
     "stopped": "Network changed: The run was stopped after the current payment was processed. No further payments will be sent. The list remains saved."
   },
   "ambiguous": {

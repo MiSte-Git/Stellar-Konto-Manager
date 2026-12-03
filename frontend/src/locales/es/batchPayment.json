@@ -1,5 +1,4 @@
 {
-  "openButton": "Pago masivo",
   "title": "Pago masivo",
   "subtitle": "Enviar varios pagos desde diferentes cuentas, uno tras otro",
   "network": "Red: {{network}}",
@@ -37,7 +36,6 @@
     "backToList": "Volver a la lista",
     "send_one": "1. Realizar el pago",
     "send_other": "{{count}} Enviar pagos",
-    "close": "Cerrar",
     "copyDetails": "Copiar detalles",
     "copied": "Copiado",
     "cancelWaiting": "Cancelar Esperar",
@@ -157,7 +155,6 @@
     "deactivated": "Nota: Este destinatario aparece marcado como desactivado en la lista de contactos de confianza."
   },
   "networkChanged": {
-    "closed": "Cambio de red: Se ha cerrado el pago por lotes. La lista de la red anterior sigue guardada.",
     "stopped": "Se ha producido un cambio en la red: la ejecución se ha detenido tras procesarse el pago actual. No se enviarán más pagos. La lista permanece guardada."
   },
   "ambiguous": {

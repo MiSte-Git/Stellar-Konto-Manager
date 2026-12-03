@@ -1,5 +1,4 @@
 {
-  "batchPayment.openButton": "492739a08978deed45ba2875b19e2b07f503e7891a181b4a5528add0cab1a0f6",
   "batchPayment.title": "492739a08978deed45ba2875b19e2b07f503e7891a181b4a5528add0cab1a0f6",
   "batchPayment.subtitle": "63fb7b414b99857cca1aa040ed9bd560a9db05af0e164a504f503f7d0da0dcdb",
   "batchPayment.network": "5861808c605affc47e469aa4a189632846444b9c39ecfea783bb362b6dff7f03",
@@ -30,7 +29,6 @@
   "batchPayment.actions.backToList": "5121c610374f357adda70575b7874c88feed4fb4f22fc2f44b71f0b4813011ea",
   "batchPayment.actions.send_one": "bc279035d8dc572be7efc663c3aae0c608a4bc167f2dc18e52724fd5a3f1ba62",
   "batchPayment.actions.send_other": "755626acd5169bd55e76286119f06553ea3081c133738742382c2f55c3b579c8",
-  "batchPayment.actions.close": "8b6874e00872f7d1e31f5b643a6824dcec3d5e8b854ed5a83f5094db23e3d300",
   "batchPayment.actions.copyDetails": "26d806d5de36ec8948b8d041ab07dea85766fc087ddd8698af56ff7dde1cace5",
   "batchPayment.actions.copied": "c2756e0294f8cf4c96bf3ec5716fff03c55da921c5052040a721a7edc621a947",
   "batchPayment.actions.cancelWaiting": "e19d622070ff2b36c12de3227ab101cec36d6e8b75f1a1c7390923d02f45349b",
@@ -136,7 +134,6 @@
   "batchPayment.errors.importMemoFormulaPrefix": "8e8a7d1e45b6769ef92fbb4929f4ba3d25b52cf7a763308aefe5f6164cebbd30",
   "batchPayment.flags.compromised": "cce8b77a14e2efd7600bcd9460e06ca41fa4160581ef37664368a2a5362d98bb",
   "batchPayment.flags.deactivated": "25a2b5b766fda6483e8d13de6e000b5a4e8a81c25ffc12e2de883de20597b2f1",
-  "batchPayment.networkChanged.closed": "95da47d007fc06416799a94c84c890974c3c77e50e4aaaa1e7092f4a30dd0f94",
   "batchPayment.networkChanged.stopped": "800a585a79d5afcfc5c428fa2212a866ff97950effe7473f836d784599e36858",
   "batchPayment.ambiguous.clearAt": "6e829385c1d113af7019b9fd9073dfa53d02d84210fdcb7985b65657c613a5c3",
   "batchPayment.ambiguous.clearAtUnknown": "32cf07f2657c8274021f2900e89eed94028993506ab43e338bfed8257b437b60",

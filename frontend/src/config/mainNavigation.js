@@ -10,6 +10,7 @@ export const MAIN_MENU_NAV = [
   // Gruppe 1
   { id: 'createAccount', labelKey: 'menu:createAccount', group: 1 },
   { id: 'sendPayment', labelKey: 'menu:sendPayment', group: 1 },
+  { id: 'batchPayment', labelKey: 'menu:batchPayment', group: 1 },
   { id: 'balance', labelKey: 'menu:balance', group: 1 },
 
   // Gruppe 2
@@ -33,7 +34,7 @@ export const MAIN_MENU_NAV = [
  * den Wallet-Kopf (Kontowahl, Testnet-Checkbox, Saldo, Zeile "Quelle") aus. Das
  * geladene Konto bleibt im Hintergrund erhalten.
  */
-export const ACCOUNT_FREE_PAGES = Object.freeze(['createAccount', 'feedback']);
+export const ACCOUNT_FREE_PAGES = Object.freeze(['createAccount', 'feedback', 'batchPayment']);
 
 /** @type {MainNavItem[]} */
 export const MAINPAGE_EXTRA_NAV = [
@@ -82,6 +83,7 @@ export const SIDEBAR_SECTIONS = [
     titleFallback: 'Konto',
     items: [
       { id: 'sendPayment', kind: 'main', labelKey: 'menu:sendPayment', icon: 'send' },
+      { id: 'batchPayment', kind: 'main', labelKey: 'menu:batchPayment', fallback: 'Sammelzahlung', icon: 'layers' },
       { id: 'receive', kind: 'main', labelKey: 'menu:receive', fallback: 'Empfangen', icon: 'receive' },
       { id: 'createAccount', kind: 'main', labelKey: 'menu:createAccount', icon: 'plusCircle' },
     ],

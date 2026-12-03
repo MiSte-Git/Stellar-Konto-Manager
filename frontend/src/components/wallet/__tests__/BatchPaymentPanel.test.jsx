@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair, MuxedAccount } from '@stellar/stellar-sdk';
 import { Buffer } from 'buffer';
 import i18n from '../../../i18n.js';
-import BatchPaymentDialog from '../BatchPaymentDialog.jsx';
+import BatchPaymentPanel from '../BatchPaymentPanel.jsx';
 import {
   BATCH_PAYMENT_STORAGE_KEY, createEmptyRow, readSentEntry, saveBatchRows, sentEntryKey, writeSentEntry,
 } from '../../../utils/batchPayment/batchPaymentStore.js';
@@ -89,7 +89,7 @@ function account(id, sequence = '100') {
 function renderDialog() {
   return render(
     <I18nextProvider i18n={i18n}>
-      <BatchPaymentDialog onClose={() => {}} />
+      <BatchPaymentPanel />
     </I18nextProvider>
   );
 }
@@ -131,7 +131,7 @@ beforeEach(() => {
 
 afterEach(() => vi.restoreAllMocks());
 
-describe('BatchPaymentDialog', () => {
+describe('BatchPaymentPanel', () => {
   it('saves the entered list without a secret and loads it again', async () => {
     const first = renderDialog();
     fireEvent.change(screen.getByRole('textbox', { name: 'Sender' }), { target: { value: SENDER.publicKey() } });
@@ -725,60 +725,58 @@ describe('BatchPaymentDialog', () => {
   });
 });
 
-describe('BatchPaymentDialog: Rahmen (B2b)', () => {
-  it('X und Escape schliessen in der Liste; waehrend des Sendens gesperrt (Gegenprobe nach dem Senden frei)', async () => {
-    const onClose = vi.fn();
+describe('BatchPaymentPanel: Seite statt Dialog (Review SZ-9)', () => {
+  it('ohne Dialog-Rahmen und ohne Schliessen; Waechter nur waehrend des Sendens', async () => {
     let release;
     hoisted.submitMock.mockImplementationOnce((_s, tx) => new Promise((resolve) => { release = () => resolve({ hash: hashOf(tx) }); }));
     saveBatchRows('PUBLIC', [rowA()]);
-    render(<I18nextProvider i18n={i18n}><BatchPaymentDialog onClose={onClose} /></I18nextProvider>);
-    expect(screen.getByRole('dialog', { name: i18n.t('batchPayment:title') })).toBeInTheDocument();
+    renderDialog();
+    expect(screen.getByTestId('batch-payment-page')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('heading', { name: i18n.t('batchPayment:title') })).toBeInTheDocument();
     await checkAndWait(1);
     fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
     await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
-    expect(screen.getByTestId('batch-payment-x')).toHaveAttribute('aria-disabled', 'true');
-    // Buendel 5 Teil A: Navigationswaechter waehrend des Sendens
     expect(hasNavigationGuard()).toBe(true);
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).not.toHaveBeenCalled();
     await act(async () => { release(); });
     await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
     expect(hasNavigationGuard()).toBe(false);
-    expect(screen.getByTestId('batch-payment-x')).not.toHaveAttribute('aria-disabled');
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Schliessen' })).toBeNull();
   });
-});
 
-describe('BatchPaymentDialog: Rahmen beim Pruefen und bei der Key-Abfrage (DD-7)', () => {
-  it('beim Pruefen gesperrt; bei der Key-Abfrage gesperrt, Escape schliesst den Dialog nicht', async () => {
-    const onClose = vi.fn();
+  it('Pruefen ohne Waechter; offene Key-Abfrage sendet nichts', async () => {
     saveBatchRows('PUBLIC', [rowA()]);
-    render(<I18nextProvider i18n={i18n}><BatchPaymentDialog onClose={onClose} /></I18nextProvider>);
+    renderDialog();
     let releaseLoad;
-    hoisted.loadAccountMock.mockImplementationOnce((id) => new Promise((resolve) => { releaseLoad = () => resolve(account(id)); }));
+    hoisted.loadAccountMock.mockImplementation((id) => new Promise((resolve) => { releaseLoad = () => resolve(account(id)); }));
     fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
     await waitFor(() => expect(releaseLoad).toBeTypeOf('function'));
-    expect(screen.getByTestId('batch-payment-x')).toHaveAttribute('aria-disabled', 'true');
-    // Review AB-9: Pruefen sendet nichts, deshalb kein Navigationswaechter
     expect(hasNavigationGuard()).toBe(false);
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).not.toHaveBeenCalled();
+    hoisted.loadAccountMock.mockImplementation(async (id) => account(id));
     await act(async () => { releaseLoad(); });
     await waitFor(() => expect(screen.getAllByText('Bereit')).toHaveLength(1));
-    expect(screen.getByTestId('batch-payment-x')).not.toHaveAttribute('aria-disabled');
-    // Kein gemerkter Key: Key-Abfrage (alter Dialog darueber). Rahmen gesperrt, Escape aendert nichts.
     hoisted.getSessionSecretMock.mockImplementation(async () => '');
     fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
     await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
-    expect(screen.getByTestId('batch-payment-x')).toHaveAttribute('aria-disabled', 'true');
-    fireEvent.keyDown(window, { key: 'Escape' });
-    expect(onClose).not.toHaveBeenCalled();
     expect(hoisted.submitMock).not.toHaveBeenCalled();
+  });
+
+  it('Verlassen waehrend des Pruefens bricht ab: keine weiteren Abfragen (Review SZ-6)', async () => {
+    saveBatchRows('PUBLIC', [rowA(), rowB({ source: SENDER2.publicKey() })]);
+    const view = renderDialog();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalled());
+    let releaseLoad;
+    hoisted.loadAccountMock.mockImplementation((id) => new Promise((resolve) => { releaseLoad = () => resolve(account(id)); }));
+    const before = hoisted.loadAccountMock.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
+    await waitFor(() => expect(hoisted.loadAccountMock.mock.calls.length).toBe(before + 1));
+    view.unmount();
+    await act(async () => { releaseLoad(); await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.loadAccountMock.mock.calls.length).toBe(before + 1);
   });
 });
 
-describe('BatchPaymentDialog: CSV-Export', () => {
+describe('BatchPaymentPanel: CSV-Export', () => {
   // Download abfangen: Inhalt aus dem Blob, Dateiname aus dem Link, keine Navigation in jsdom.
   function captureDownloads() {
     const files = [];
@@ -909,10 +907,10 @@ describe('BatchPaymentDialog: CSV-Export', () => {
   });
 });
 
-describe('BatchPaymentDialog: Netzwechsel', () => {
+describe('BatchPaymentPanel: Netzwechsel', () => {
   const renderWith = (props) => render(
     <I18nextProvider i18n={i18n}>
-      <BatchPaymentDialog onClose={() => {}} {...props} />
+      <BatchPaymentPanel {...props} />
     </I18nextProvider>
   );
   const switchTo = async (net) => {
@@ -924,28 +922,19 @@ describe('BatchPaymentDialog: Netzwechsel', () => {
     const a = rowA();
     saveBatchRows('PUBLIC', [a]);
     const onNetworkChangeClose = vi.fn();
-    const onClose = vi.fn();
-    renderWith({ onClose, onNetworkChangeClose });
+    renderWith({ onNetworkChangeClose });
     await checkAndWait(1); // Pruefung fertig, Lauf nicht gestartet
     await switchTo('TESTNET');
     expect(onNetworkChangeClose).toHaveBeenCalledTimes(1);
-    expect(onClose).not.toHaveBeenCalled();
     expect(hoisted.submitMock).not.toHaveBeenCalled();
     expect(window.localStorage.getItem(BATCH_PAYMENT_STORAGE_KEY)).toContain(DEST_A);
   });
 
-  it('ohne eigenen Callback fuer den Netzwechsel schliesst er ueber onClose', async () => {
-    const onClose = vi.fn();
-    renderWith({ onClose });
-    await switchTo('TESTNET');
-    expect(onClose).toHaveBeenCalledTimes(1);
-  });
-
   it('ein Event fuer dasselbe Netz schliesst nicht', async () => {
-    const onClose = vi.fn();
-    renderWith({ onClose });
+    const onNetworkChangeClose = vi.fn();
+    renderWith({ onNetworkChangeClose });
     await switchTo('PUBLIC');
-    expect(onClose).not.toHaveBeenCalled();
+    expect(onNetworkChangeClose).not.toHaveBeenCalled();
   });
 
   it('mit aktivem Lauf: laufende Zahlung endet, keine weitere Zahlung, Hinweis, Liste bleibt', async () => {
@@ -1083,7 +1072,7 @@ describe('BatchPaymentDialog: Netzwechsel', () => {
 });
 
 
-describe('BatchPaymentDialog: Server und Key-Abfrage beim Netzwechsel (N2, N3)', () => {
+describe('BatchPaymentPanel: Server und Key-Abfrage beim Netzwechsel (N2, N3)', () => {
   const switchTo = async (net) => {
     window.localStorage.setItem('SKM_NETWORK', net);
     await act(async () => { window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: net })); });
@@ -1115,7 +1104,7 @@ describe('BatchPaymentDialog: Server und Key-Abfrage beim Netzwechsel (N2, N3)',
 
 });
 
-describe('BatchPaymentDialog: unklarer Status: Uhrzeit, Status jetzt pruefen, automatische Pruefung', () => {
+describe('BatchPaymentPanel: unklarer Status: Uhrzeit, Status jetzt pruefen, automatische Pruefung', () => {
   const nowSec = () => Math.floor(Date.now() / 1000);
   const isoAt = (sec) => new Date(sec * 1000).toISOString();
   const clearTimeOf = (maxTime) => {
@@ -1255,7 +1244,7 @@ describe('BatchPaymentDialog: unklarer Status: Uhrzeit, Status jetzt pruefen, au
   });
 });
 
-describe('BatchPaymentDialog: Countdown und Diagnose bei unklarem Status', () => {
+describe('BatchPaymentPanel: Countdown und Diagnose bei unklarem Status', () => {
   const nowSec = () => Math.floor(Date.now() / 1000);
   const isoAt = (sec) => new Date(sec * 1000).toISOString();
   const countdownSeconds = () => {
@@ -1405,7 +1394,7 @@ describe('BatchPaymentDialog: Countdown und Diagnose bei unklarem Status', () =>
   });
 });
 
-describe('BatchPaymentDialog: Sequence beim erneuten Senden (F1)', () => {
+describe('BatchPaymentPanel: Sequence beim erneuten Senden (F1)', () => {
   const nowSec = () => Math.floor(Date.now() / 1000);
   const OLD = 'e'.repeat(64);
   const pinned = (o = {}) => ({
@@ -1568,7 +1557,7 @@ describe('BatchPaymentDialog: Sequence beim erneuten Senden (F1)', () => {
   });
 });
 
-describe('BatchPaymentDialog: fehlender Protokolleintrag (F2)', () => {
+describe('BatchPaymentPanel: fehlender Protokolleintrag (F2)', () => {
   const isoAt = (sec) => new Date(sec * 1000).toISOString();
   const checkNow = () => fireEvent.click(screen.getByRole('button', { name: 'Status jetzt prüfen' }));
   const match = (o = {}) => ({
@@ -1665,7 +1654,7 @@ describe('BatchPaymentDialog: fehlender Protokolleintrag (F2)', () => {
   });
 });
 
-describe('BatchPaymentDialog: unlesbarer Eintrag und Details kopieren (F4, F6)', () => {
+describe('BatchPaymentPanel: unlesbarer Eintrag und Details kopieren (F4, F6)', () => {
   it('F4: unlesbarer Eintrag bleibt stehen und sperrt die Zahlung als unklar', async () => {
     const a = rowA();
     const key = sentEntryKey('PUBLIC', fpOf(a, DEST_A));
@@ -1709,7 +1698,7 @@ describe('BatchPaymentDialog: unlesbarer Eintrag und Details kopieren (F4, F6)',
 
 // Gemeinsame Sperre mit "Zahlung senden": Ein unklarer Eintrag einer Einzelzahlung sperrt
 // jede Zahlung desselben Senders in der Sammelzahlung (utils/submitGuard/accountSendGuard.js).
-describe('BatchPaymentDialog: Sperre durch unklare Einzelzahlung', () => {
+describe('BatchPaymentPanel: Sperre durch unklare Einzelzahlung', () => {
   const pendingSingle = () => ({
     hash: 'e'.repeat(64), at: Date.now(), status: 'ambiguous', maxTime: Math.floor(Date.now() / 1000) + 170,
     seq: '101', source: SENDER.publicKey(), origin: 'payment', cause: { kind: 'network', status: null },
@@ -1743,7 +1732,7 @@ describe('BatchPaymentDialog: Sperre durch unklare Einzelzahlung', () => {
 
 // Nachbesserung review_zahlung_unklar_sonnet.md: Pin und Sperre gelten fuer das Konto, in
 // beiden Sendewegen; unlesbare Eintraege sperren alle Konten im Netz.
-describe('BatchPaymentDialog: Pin und Sperre pro Konto (F1, F2)', () => {
+describe('BatchPaymentPanel: Pin und Sperre pro Konto (F1, F2)', () => {
   const nowSec = () => Math.floor(Date.now() / 1000);
   const singlePin = (o = {}) => ({
     hash: 'e'.repeat(64), at: Date.now() - 600000, status: 'notApplied', maxTime: nowSec() - 300, seq: '105',
@@ -1920,7 +1909,7 @@ describe('BatchPaymentDialog: Pin und Sperre pro Konto (F1, F2)', () => {
 
 // N4 (Buendel 4a): Abbruch der Pruefung. Die Klaerung unklarer Eintraege laeuft seriell, bis ca.
 // 32 s je Eintrag; ein Abbruch durch die Nutzerin beendet sie, ohne etwas freizugeben.
-describe('BatchPaymentDialog: Pruefung abbrechen (N4)', () => {
+describe('BatchPaymentPanel: Pruefung abbrechen (N4)', () => {
   it('Abbrechen mitten in der Klaerung: zurueck zur Liste, Eintrag bleibt unklar und gesperrt', async () => {
     const { resetAccountSendGuardMemory } = await import('../../../utils/submitGuard/accountSendGuard.js');
     resetAccountSendGuardMemory();
@@ -1948,7 +1937,7 @@ describe('BatchPaymentDialog: Pruefung abbrechen (N4)', () => {
   });
 });
 
-describe('BatchPaymentDialog: CSV-Import', () => {
+describe('BatchPaymentPanel: CSV-Import', () => {
   const upload = async (text) => {
     const input = screen.getByTestId('batch-csv-input');
     const file = new File([text], 'liste.csv', { type: 'text/csv' });
@@ -2017,5 +2006,172 @@ describe('BatchPaymentDialog: CSV-Import', () => {
     expect(screen.getByTestId('batch-csv-file-error')).toHaveTextContent('Empfänger');
     expect(screen.queryByTestId('batch-csv-append')).toBeNull();
     expect(screen.queryByTestId('batch-csv-replace')).toBeNull();
+  });
+});
+
+describe('BatchPaymentPanel: Kontostand unter dem Sender-Feld (03.12.)', () => {
+  it('XLM-Zeile: Guthaben und verfuegbar nach Reserve', async () => {
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    // 1000 XLM, Reserve 2 x 0,5 = 1 XLM, verfuegbar 999
+    await waitFor(() => expect(screen.getByTestId('batch-source-balance').textContent).toMatch(/Guthaben 1.000 XLM, verfügbar 999 XLM/));
+  });
+
+  it('Token-Zeile: Token-Guthaben, ohne Trustline eigener Text, XLM verfuegbar darunter', async () => {
+    const issuer = Keypair.random().publicKey();
+    hoisted.loadAccountMock.mockImplementation(async (id) => Object.assign(account(id), {
+      subentry_count: 1,
+      balances: [{ asset_type: 'native', balance: '10.5', selling_liabilities: '0.5' }, { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: issuer, balance: '42.25' }],
+    }));
+    saveBatchRows('PUBLIC', [rowA({ assetKey: `USDC:${issuer}` }), rowB({ assetKey: `EURC:${issuer}` })]);
+    renderDialog();
+    await waitFor(() => expect(screen.getAllByTestId('batch-source-balance')[0].textContent).toMatch(/Guthaben 42,25 USDC/));
+    const [first, second] = screen.getAllByTestId('batch-source-balance');
+    // 10,5 - 0,5 (Verkaufsauftraege) - 1,5 (Reserve mit einer Trustline) = 8,5
+    expect(first.textContent).toMatch(/Guthaben 10,5 XLM, verfügbar 8,5 XLM/);
+    expect(second.textContent).toMatch(/Keine Trustline für EURC/);
+  });
+
+  it('Konto nicht gefunden und nicht ladbar: Text statt Zahl; Aktualisieren laedt neu', async () => {
+    hoisted.loadAccountMock.mockImplementation(async () => { const e = new Error('nf'); e.response = { status: 404 }; throw e; });
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    await waitFor(() => expect(screen.getByTestId('batch-source-balance').textContent).toMatch(/nicht gefunden/));
+    hoisted.loadAccountMock.mockImplementation(async () => { throw new Error('down'); });
+    fireEvent.click(screen.getByTestId('batch-balance-refresh'));
+    await waitFor(() => expect(screen.getByTestId('batch-source-balance').textContent).toMatch(/nicht ladbar/));
+    hoisted.loadAccountMock.mockImplementation(async (id) => account(id));
+    fireEvent.click(screen.getByTestId('batch-balance-refresh'));
+    await waitFor(() => expect(screen.getByTestId('batch-source-balance').textContent).toMatch(/Guthaben 1.000 XLM/));
+  });
+
+  it('nach dem Lauf und Zurueck zur Liste: Kontostand neu geladen', async () => {
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    await waitFor(() => expect(screen.getByTestId('batch-source-balance').textContent).toMatch(/Guthaben 1.000 XLM/));
+    await checkAndWait(1);
+    fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
+    await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
+    hoisted.loadAccountMock.mockImplementation(async (id) => Object.assign(account(id), { balances: [{ asset_type: 'native', balance: '994.99999' }] }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('batchPayment:actions.backToList') }));
+    await waitFor(() => expect(screen.getByTestId('batch-source-balance').textContent).toMatch(/Guthaben 994,99999 XLM/));
+  });
+
+  it('ungueltige Sender-Adresse: keine Anzeige', () => {
+    saveBatchRows('PUBLIC', [rowA({ source: 'GBAD' })]);
+    renderDialog();
+    expect(screen.queryByTestId('batch-source-balance')).toBeNull();
+  });
+});
+
+describe('BatchPaymentPage: Netzwechsel waehrend des Sendens (03.12.)', () => {
+  it('Lauf stoppt wie im Dialog, Ergebnis bleibt, Knopf oeffnet danach die Liste des neuen Netzes', async () => {
+    const { default: BatchPaymentPage } = await import('../../../pages/BatchPaymentPage.jsx');
+    let release;
+    hoisted.submitMock.mockImplementationOnce((_s, tx) => new Promise((resolve) => { release = () => resolve({ hash: hashOf(tx) }); }));
+    saveBatchRows('PUBLIC', [rowA(), rowB()]);
+    render(<I18nextProvider i18n={i18n}><BatchPaymentPage /></I18nextProvider>);
+    await checkAndWait(2);
+    // Pruefen setzt keinen Waechter (AB-9), Senden schon
+    fireEvent.click(screen.getByRole('button', { name: '2 Zahlungen senden' }));
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    expect(hasNavigationGuard()).toBe(true);
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    await act(async () => { window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' })); });
+    expect(screen.getByTestId('batch-network-stopped')).toBeInTheDocument();
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 0)); });
+    await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
+    expect(hoisted.submitMock).toHaveBeenCalledTimes(1);
+    // Statt Zurueck zur Liste (altes Netz) nur der Knopf fuer das aktuelle Netz (Review SZ-3)
+    expect(screen.queryByRole('button', { name: i18n.t('batchPayment:actions.backToList') })).toBeNull();
+    expect(screen.getByTestId('batch-open-new-network').textContent).toMatch(/Testnet/);
+    fireEvent.click(screen.getByTestId('batch-open-new-network'));
+    expect(screen.getByText('Netz: Testnet')).toBeInTheDocument();
+    expect(screen.queryByTestId('batch-summary')).toBeNull();
+    expect(screen.getByTestId('batch-network-notice')).toBeInTheDocument();
+  });
+
+  it('Pruefen setzt als Seite keinen Navigationswaechter (AB-9)', async () => {
+    const { default: BatchPaymentPage } = await import('../../../pages/BatchPaymentPage.jsx');
+    saveBatchRows('PUBLIC', [rowA()]);
+    render(<I18nextProvider i18n={i18n}><BatchPaymentPage /></I18nextProvider>);
+    let releaseLoad;
+    hoisted.loadAccountMock.mockImplementationOnce((id) => new Promise((resolve) => { releaseLoad = () => resolve(account(id)); }));
+    fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
+    await waitFor(() => expect(releaseLoad).toBeTypeOf('function'));
+    expect(hasNavigationGuard()).toBe(false);
+    await act(async () => { releaseLoad(); });
+  });
+});
+
+describe('BatchPaymentPage: Netzstopp mit Rueckwechsel und Zugaenglichkeit (Review SZ-3, SZ-10)', () => {
+  it('Rueckwechsel vor dem Klick: Knopf bleibt, oeffnet die Liste des aktuellen Netzes frisch, ein neuer Lauf sendet', async () => {
+    const { default: BatchPaymentPage } = await import('../../../pages/BatchPaymentPage.jsx');
+    let release;
+    hoisted.submitMock.mockImplementationOnce((_s, tx) => new Promise((resolve) => { release = () => resolve({ hash: hashOf(tx) }); }));
+    saveBatchRows('PUBLIC', [rowA(), rowB()]);
+    render(<I18nextProvider i18n={i18n}><BatchPaymentPage /></I18nextProvider>);
+    await checkAndWait(2);
+    fireEvent.click(screen.getByRole('button', { name: '2 Zahlungen senden' }));
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    await act(async () => { window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' })); });
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 0)); });
+    await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    await act(async () => { window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' })); });
+    const open = screen.getByTestId('batch-open-new-network');
+    expect(open.textContent).toMatch(/Mainnet/);
+    fireEvent.click(open);
+    expect(screen.queryByTestId('batch-network-stopped')).toBeNull();
+    expect(screen.getByText('Netz: Mainnet')).toBeInTheDocument();
+    // Fokus auf der Ueberschrift (SZ-10)
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: i18n.t('batchPayment:title') }));
+    // Neuer Lauf wird nicht mehr als Netzwechsel gestoppt (zweite Zeile ist noch offen)
+    await checkAndWait(1);
+    fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('BatchPaymentPanel: Kontostand, Review SZ-4, SZ-5, SZ-7, SZ-10', () => {
+  it('Aussteller als Sender: kein Keine Trustline', async () => {
+    saveBatchRows('PUBLIC', [rowA({ assetKey: `USDC:${SENDER.publicKey()}` })]);
+    renderDialog();
+    await waitFor(() => expect(screen.getByTestId('batch-source-balance').textContent).toMatch(/Aussteller von USDC/));
+    expect(screen.getByTestId('batch-source-balance').textContent).not.toMatch(/Keine Trustline/);
+  });
+
+  it('Token mit offenen Orders: Guthaben und verfuegbar wie die Pruefung', async () => {
+    const issuer = Keypair.random().publicKey();
+    hoisted.loadAccountMock.mockImplementation(async (id) => Object.assign(account(id), {
+      subentry_count: 1,
+      balances: [{ asset_type: 'native', balance: '100' }, { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: issuer, balance: '100', selling_liabilities: '60' }],
+    }));
+    saveBatchRows('PUBLIC', [rowA({ assetKey: `USDC:${issuer}` })]);
+    renderDialog();
+    await waitFor(() => expect(screen.getByTestId('batch-source-balance').textContent).toMatch(/Guthaben 100 USDC, verfügbar 40 USDC/));
+  });
+
+  it('404 wird beim Tippen nicht erneut abgefragt, nur ueber Aktualisieren', async () => {
+    hoisted.loadAccountMock.mockImplementation(async () => { const e = new Error('nf'); e.response = { status: 404 }; throw e; });
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    await waitFor(() => expect(screen.getByTestId('batch-source-balance').textContent).toMatch(/nicht gefunden/));
+    const calls = hoisted.loadAccountMock.mock.calls.length;
+    fireEvent.change(screen.getAllByLabelText(/Betrag/)[0], { target: { value: '7' } });
+    fireEvent.change(screen.getAllByLabelText(/Betrag/)[0], { target: { value: '8' } });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.loadAccountMock.mock.calls.length).toBe(calls);
+    fireEvent.click(screen.getByTestId('batch-balance-refresh'));
+    await waitFor(() => expect(hoisted.loadAccountMock.mock.calls.length).toBe(calls + 1));
+  });
+
+  it('Kontostand ist mit dem Sender-Feld verbunden (aria-describedby)', async () => {
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    const balance = await screen.findByTestId('batch-source-balance');
+    const field = screen.getByLabelText(i18n.t('batchPayment:fields.source'));
+    expect(field.getAttribute('aria-describedby')).toContain(balance.id);
   });
 });

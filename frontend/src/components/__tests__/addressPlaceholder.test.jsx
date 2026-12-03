@@ -41,7 +41,7 @@ describe('Adressfeld-Platzhalter ueber i18n', () => {
     const uses = (rel, key) => readFileSync(`${root}/${rel}`, 'utf8').split(`t('common:addressPlaceholder.${key}')`).length - 1;
     expect(uses('components/CompareTrustlines.jsx', 'account')).toBe(1);
     expect(uses('components/SettingsPanel.jsx', 'account')).toBe(1);
-    expect(uses('components/wallet/BatchPaymentDialog.jsx', 'account')).toBe(1);
+    expect(uses('components/wallet/BatchPaymentPanel.jsx', 'account')).toBe(1);
     expect(uses('pages/PracticePage.jsx', 'account')).toBe(1);
     expect(uses('pages/PracticePage.jsx', 'issuer')).toBe(1);
     expect(uses('pages/SendPaymentPage.jsx', 'accountOrFederation')).toBe(1);

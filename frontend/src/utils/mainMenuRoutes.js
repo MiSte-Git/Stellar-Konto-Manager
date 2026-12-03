@@ -6,6 +6,7 @@ import {
   getMultisigJobId,
   isMultisigJobsListPath,
   isSettingsPath,
+  isBatchPaymentPath,
   isTradingAssetsPath,
   isLiquidityPoolsPath,
 } from './basePath.js';
@@ -21,7 +22,7 @@ import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.
 // reflection at all). This component is now the single source of truth for
 // those 3 features; the URL is only mirrored for deep-linking/back-forward/
 // bookmarking, never a second place that independently decides what to render.
-export const MANAGED_MENU_SELECTIONS = ['settings', 'tradingAssets', 'liquidityPools', 'liquidityPool', 'multisigJobs', 'assetDetail'];
+export const MANAGED_MENU_SELECTIONS = ['settings', 'tradingAssets', 'liquidityPools', 'liquidityPool', 'multisigJobs', 'assetDetail', 'batchPayment'];
 
 // Ansichten, die nur das geladene Konto zeigen: Konto laden (auch dasselbe erneut) oder ein
 // Netzwechsel fuehrt von dort zur Wallet-Startseite (Entscheidung 13.11.). Zahlung senden,
@@ -43,6 +44,9 @@ export function readMenuStateFromUrl() {
   if (isSettingsPath(pathname)) {
     return { menuSelection: 'settings', activeJobId: null, activeJobToken: null };
   }
+  if (isBatchPaymentPath(pathname)) {
+    return { menuSelection: 'batchPayment', activeJobId: null, activeJobToken: null };
+  }
   if (isTradingAssetsPath(pathname)) {
     return { menuSelection: 'tradingAssets', activeJobId: null, activeJobToken: null };
   }
@@ -61,6 +65,7 @@ export function readMenuStateFromUrl() {
 export function pathForMenuState(menuSelection, activeJobId) {
   if (activeJobId) return buildPath(`multisig/jobs/${activeJobId}`);
   if (menuSelection === 'settings') return buildPath('settings');
+  if (menuSelection === 'batchPayment') return buildPath('batch-payment');
   if (menuSelection === 'tradingAssets') return buildPath('trading/assets');
   if (menuSelection === 'liquidityPools') return buildPath('trading/pools');
   // Der Pool steht nur im Pfad: aktuellen Pfad behalten, solange er eine Pool-Ansicht ist

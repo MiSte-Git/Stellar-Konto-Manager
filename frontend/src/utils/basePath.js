@@ -254,6 +254,16 @@ export function isStoryPath(pathname) {
 }
 
 /**
+ * isBatchPaymentPath: Pfad zur Sammelzahlung (/batch-payment, eigener Menuepunkt seit 03.12.)
+ */
+export function isBatchPaymentPath(pathname) {
+  const current = typeof pathname === 'string'
+    ? pathname
+    : (typeof window !== 'undefined' ? window.location.pathname : '');
+  return normalizePath(current) === normalizePath(buildPath('batch-payment'));
+}
+
+/**
  * isSettingsPath: Pfad zur gemeinsamen Einstellungsseite (/settings)
  */
 export function isSettingsPath(pathname) {

@@ -1,5 +1,4 @@
 {
-  "openButton": "Sammelzahlung",
   "title": "Sammelzahlung",
   "subtitle": "Mehrere Zahlungen von verschiedenen Konten nacheinander senden",
   "network": "Netz: {{network}}",
@@ -37,7 +36,6 @@
     "backToList": "Zurück zur Liste",
     "send_one": "1 Zahlung senden",
     "send_other": "{{count}} Zahlungen senden",
-    "close": "Schliessen",
     "copyDetails": "Details kopieren",
     "copied": "Kopiert",
     "cancelWaiting": "Warten abbrechen",
@@ -164,7 +162,6 @@
     "sourceDeactivated": "Hinweis: Dieses Absenderkonto ist in der Vertrauensliste als deaktiviert markiert."
   },
   "networkChanged": {
-    "closed": "Netz gewechselt: Die Sammelzahlung wurde geschlossen. Die Liste für das vorige Netz bleibt gespeichert.",
     "stopped": "Netz gewechselt: Der Lauf wurde nach der laufenden Zahlung gestoppt. Weitere Zahlungen werden nicht gesendet. Die Liste bleibt gespeichert."
   },
   "ambiguous": {
@@ -223,5 +220,21 @@
     "exportSpreadsheetHint": "Tabellenprogramme wie Excel können beim Speichern Werte verändern (z. B. Memo 007 zu 7, lange Memo-IDs, Beträge). Nach einem Import die Zeilen in der Prüfansicht vergleichen.",
     "unclearHint": "Stand zum Zeitpunkt des Exports. Nicht erneut senden, erst im Explorer oder mit Status jetzt prüfen klären.",
     "skippedHint": "Von diesem Lauf nicht gesendet, Grund siehe Meldung. Vor einem neuen Versuch die Liste neu prüfen, der Sendeschutz erkennt bereits gesendete Zahlungen."
+  },
+  "balance": {
+    "xlm": "Guthaben {{amount}} XLM, verfügbar {{available}} XLM",
+    "token": "Guthaben {{amount}} {{code}}",
+    "noTrustline": "Keine Trustline für {{code}}",
+    "loading": "Kontostand wird geladen …",
+    "notFound": "Konto im Netz nicht gefunden (nicht aktiviert?)",
+    "failed": "Kontostand nicht ladbar",
+    "refresh": "Kontostände aktualisieren",
+    "issuer": "Aussteller von {{code}} (keine Trustline nötig)",
+    "tokenAvailable": "Guthaben {{amount}} {{code}}, verfügbar {{available}} {{code}} (Rest in offenen Orders)"
+  },
+  "page": {
+    "networkChanged": "Netz gewechselt: Hier steht jetzt die Liste für {{network}}. Die Liste für das vorige Netz bleibt gespeichert.",
+    "linkFromSend": "Mehrere Zahlungen auf einmal? Zur Sammelzahlung",
+    "openCurrentNetwork": "Liste für {{network}} öffnen"
   }
 }

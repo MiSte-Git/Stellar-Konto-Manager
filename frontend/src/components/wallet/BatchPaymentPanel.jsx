@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import AmountInput from '../AmountInput.jsx';
 import { formatAmount, numberLocale } from '../../utils/amountFormat.js';
-import DialogShell from '../ui/DialogShell.jsx';
 import { StrKey } from '@stellar/stellar-sdk';
 import AddressDropdown from '../AddressDropdown.jsx';
 import SecretKeyModal from '../SecretKeyModal.jsx';
@@ -47,6 +46,7 @@ import { AMBER_BOX_CLS, autoCheckDue, diagnosticsLines, formatClearTime, safeDia
 import { lookupInLedger, mayBeInLedger } from '../../utils/submitGuard/guardedSubmit.js';
 import { keypairFromSecret } from '../../utils/signers/keyMaterial.js';
 import useOperationGuard from '../../utils/useOperationGuard.js';
+import { sourceBalanceInfo } from './batchSourceBalance.js';
 
 const inputCls = 'border rounded-sm w-full px-2 py-1 text-base md:text-sm bg-white dark:bg-gray-900';
 const btnCls = 'px-3 py-1.5 rounded-sm border text-sm font-medium disabled:opacity-50';
@@ -152,7 +152,10 @@ function isFilledRow(row) {
   return ['source', 'dest', 'amount', 'memoVal'].some((f) => String(row?.[f] || '').trim());
 }
 
-export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
+// Sammelzahlung als Inhalt der eigenen Seite (Menuepunkt seit 03.12., pages/BatchPaymentPage.jsx); bis dahin ein
+// Dialog auf Zahlung senden (Rahmen entfernt, Review SZ-9). Waehrend des Sendens fragt der Navigationswaechter vor dem
+// Verlassen. onNetworkChangeClose: Netz gewechselt ohne laufendes Senden, oder Knopf nach einem Netzstopp.
+export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading = false }) {
   const { t, i18n } = useTranslation(['batchPayment', 'common']);
   const amountLocale = numberLocale(i18n);
   const amountText = (v) => formatAmount(v, amountLocale, { fallback: String(v ?? '') });
@@ -191,6 +194,8 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
     return () => {
       mountedRef.current = false;
       lockAbortRef.current?.abort();
+      // Pruefen beim Verlassen abbrechen (Review SZ-6): keine weiteren Horizon-Abfragen im Hintergrund.
+      checkAbortRef.current?.abort();
       const resolve = secretResolveRef.current;
       secretResolveRef.current = null;
       resolve?.(null);
@@ -204,7 +209,12 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
   useEffect(() => { saveBatchRows(network, rows); }, [network, rows]);
 
   const [phase, setPhase] = useState('edit'); // edit | checking | review | sending | done
+  // Nach dem Oeffnen der Liste eines anderen Netzes den Fokus auf die Ueberschrift (Review SZ-10).
+  const headingRef = useRef(null);
+  useEffect(() => { if (focusHeading) headingRef.current?.focus?.(); }, [focusHeading]);
   // Buendel 5 Teil A: Zahlungen werden gesendet: vor dem Verlassen nachfragen (Pruefen sendet nichts)
+  // Auch als Seite nur beim Senden: Pruefen sendet nichts, Verlassen bricht es ab (Unmount, Review SZ-6;
+  // vgl. review_buendel5ab_opus.md, Bereiche ohne Befund).
   useOperationGuard(phase === 'sending');
   const phaseRef = useRef(phase);
   phaseRef.current = phase;
@@ -222,10 +232,11 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
   const [stopRequested, setStopRequested] = useState(false);
   const onNetworkChangeCloseRef = useRef(onNetworkChangeClose);
   onNetworkChangeCloseRef.current = onNetworkChangeClose;
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  // Aktuelles Netz (auch nach einem Rueckwechsel) fuer den Knopf nach einem Netzstopp (Review SZ-3).
+  const [currentNetwork, setCurrentNetwork] = useState(network);
   useEffect(() => {
     const handler = (e) => {
+      setCurrentNetwork(networkFromEvent(e) || readStoredNetworkId());
       if (networkFromEvent(e) === network) return;
       if (phaseRef.current === 'sending') {
         networkChangedRef.current = true;
@@ -237,7 +248,7 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
         lockAbortRef.current?.abort();
         return;
       }
-      (onNetworkChangeCloseRef.current || onCloseRef.current)?.();
+      onNetworkChangeCloseRef.current?.();
     };
     window.addEventListener(NETWORK_CHANGED_EVENT, handler);
     return () => window.removeEventListener(NETWORK_CHANGED_EVENT, handler);
@@ -267,7 +278,10 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
   const locked = phase !== 'edit';
 
   // Trustlines der Sender fuer die Asset-Auswahl (nur lesend, pro Adresse einmal geladen).
+  // Auch fuer den Kontostand unter dem Sender-Feld (03.12.); Fehler je Adresse: notFound | failed.
   const [sourceAccounts, setSourceAccounts] = useState({});
+  const [sourceErrors, setSourceErrors] = useState({});
+  const [sourceRefresh, setSourceRefresh] = useState(0);
   const requestedSourcesRef = useRef(new Set());
   useEffect(() => {
     const sources = [...new Set(rows.map((r) => r.source.trim()).filter((s) => StrKey.isValidEd25519PublicKey(s)))];
@@ -275,10 +289,31 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
       if (requestedSourcesRef.current.has(s)) return;
       requestedSourcesRef.current.add(s);
       server.loadAccount(s)
-        .then((acc) => { if (mountedRef.current) setSourceAccounts((prev) => ({ ...prev, [s]: acc })); })
-        .catch(() => { requestedSourcesRef.current.delete(s); });
+        .then((acc) => {
+          if (!mountedRef.current) return;
+          setSourceAccounts((prev) => ({ ...prev, [s]: acc }));
+          setSourceErrors((prev) => { if (!(s in prev)) return prev; const next = { ...prev }; delete next[s]; return next; });
+        })
+        .catch((e) => {
+          // Adresse bleibt angefragt (Review SZ-7): kein neuer Versuch bei jedem Tastendruck, nur ueber
+          // Aktualisieren, Pruefen oder nach einem Lauf.
+          if (!mountedRef.current) return;
+          const kind = e?.response?.status === 404 || e?.name === 'NotFoundError' ? 'notFound' : 'failed';
+          setSourceErrors((prev) => ({ ...prev, [s]: kind }));
+        });
     });
-  }, [rows, server]);
+  }, [rows, server, sourceRefresh]);
+  // Kontostaende neu laden: per Knopf und beim Zurueckkehren zur Liste nach einem Lauf (nie waehrend des
+  // Sendens). Das Pruefen uebernimmt seine frisch geladenen Konten direkt (keine zusaetzliche Abfrage).
+  const refreshSourceAccounts = useCallback(() => {
+    requestedSourcesRef.current = new Set();
+    setSourceRefresh((n) => n + 1);
+  }, []);
+  const sawRunRef = useRef(false);
+  useEffect(() => {
+    if (phase === 'sending' || phase === 'done') sawRunRef.current = true;
+    if (phase === 'edit' && sawRunRef.current) { sawRunRef.current = false; refreshSourceAccounts(); }
+  }, [phase, refreshSourceAccounts]);
 
   const assetOptionsFor = useCallback((row) => {
     const opts = [{ key: 'XLM', label: 'XLM' }];
@@ -418,8 +453,14 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
           const acc = await server.loadAccount(source);
           accounts.set(source, acc);
           sourceCodes.set(source, checkSourceAccount(acc));
+          // Kontostand unter dem Sender-Feld mit dem Stand der Pruefung (ohne eigene Abfrage).
+          if (mountedRef.current) {
+            setSourceAccounts((prev) => ({ ...prev, [source]: acc }));
+            setSourceErrors((prev) => { if (!(source in prev)) return prev; const next = { ...prev }; delete next[source]; return next; });
+          }
         } catch (e) {
           sourceCodes.set(source, e?.response?.status === 404 ? 'sourceNotFound' : 'sourceLoadFailed');
+          if (mountedRef.current) setSourceErrors((prev) => ({ ...prev, [source]: e?.response?.status === 404 ? 'notFound' : 'failed' }));
         }
       }
       let baseReserveStroops = 5000000n;
@@ -1162,21 +1203,12 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
     ].filter(Boolean).join('\n');
   }).join('\n\n');
 
-  // Rahmen aus ui/DialogShell.jsx (B2b), z-40 wie bisher (Secret-Key-Dialog z-50 darueber; solange er offen ist, tut
-  // Escape nichts, DD-6). X statt Text-Knopf, gesperrt waehrend Pruefen und Senden wie vorher; Escape wirkt gleich.
-  // Die Key-Abfrage liegt in der Phase sending (gesperrt). Die Aktionen bleiben je Phase im Inhalt.
-  return (
-    <DialogShell
-      title={t('batchPayment:title')}
-      onClose={onClose}
-      closeDisabled={phase === 'sending' || phase === 'checking'}
-      size="4xl"
-      zClass="z-40"
-      testId="batch-payment-dialog"
-      closeTestId="batch-payment-x"
-    >
+  // Die Key-Abfrage (SecretKeyModal, eigener Dialog) liegt in der Phase sending. Die Aktionen bleiben je Phase im Inhalt.
+  const body = (
+    <>
       <div className="space-y-4">
         <div>
+          <h2 ref={headingRef} tabIndex={-1} className="text-xl font-semibold mb-1 focus:outline-none">{t('batchPayment:title')}</h2>
           <p className="text-sm text-gray-600 dark:text-gray-400">{t('batchPayment:subtitle')}</p>
           <p className="text-xs text-gray-500 dark:text-gray-400 mt-1">
             {t('batchPayment:network', { network: network === 'TESTNET' ? 'Testnet' : 'Mainnet' })}
@@ -1192,7 +1224,12 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
 
         {(phase === 'edit' || phase === 'checking') && (
           <>
-            <p className="text-xs text-gray-600 dark:text-gray-400">{t('batchPayment:edit.hint')}</p>
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <p className="text-xs text-gray-600 dark:text-gray-400">{t('batchPayment:edit.hint')}</p>
+              <button type="button" className="px-2 py-0.5 border rounded-sm text-xs disabled:opacity-40" onClick={refreshSourceAccounts} disabled={locked} data-testid="batch-balance-refresh">
+                {t('batchPayment:balance.refresh')}
+              </button>
+            </div>
             <div className="space-y-3">
               {rows.map((row, idx) => (
                 <div key={row.id} className="border rounded-sm p-3 space-y-2" data-testid="batch-row">
@@ -1218,9 +1255,18 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
                         includeAccountList
                         accountListNetwork={network}
                         disabled={locked}
-                        inputProps={{ 'aria-label': t('batchPayment:fields.source') }}
+                        inputProps={{ 'aria-label': t('batchPayment:fields.source'), 'aria-describedby': `batch-source-balance-${row.id}` }}
                       />
                       {labelOf(row.source) && <div className="text-xs text-gray-500 mt-0.5">{labelOf(row.source)}</div>}
+                      <SourceBalance
+                        id={`batch-source-balance-${row.id}`}
+                        source={row.source.trim()}
+                        assetKey={row.assetKey}
+                        account={sourceAccounts[row.source.trim()]}
+                        error={sourceErrors[row.source.trim()]}
+                        amountText={amountText}
+                        t={t}
+                      />
                       <div className="text-xs mt-0.5"><FlagWarnings flags={editFlagsOf(row.source)} t={t} role="source" /></div>
                     </div>
                     <div>
@@ -1503,8 +1549,15 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
             </div>
 
             <div className="flex flex-wrap justify-between gap-2">
-              <button type="button" className={btnCls} onClick={() => { sendStartedRef.current = false; setReview(null); setResults({}); setAmbiguousChecks({}); setPhase('edit'); }}>{t('batchPayment:actions.backToList')}</button>
-              <button type="button" className={primaryBtnCls} onClick={onClose}>{t('batchPayment:actions.close')}</button>
+              {networkStopped ? (
+                // Nach einem Netzstopp nicht zur Liste des alten Netzes zurueck (dort waere jeder neue Lauf sofort
+                // gestoppt), sondern die Liste des aktuellen Netzes oeffnen, auch nach einem Rueckwechsel (Review SZ-3).
+                <button type="button" className={btnCls} data-testid="batch-open-new-network" onClick={() => onNetworkChangeCloseRef.current?.()}>
+                  {t('batchPayment:page.openCurrentNetwork', { network: currentNetwork === 'TESTNET' ? 'Testnet' : 'Mainnet' })}
+                </button>
+              ) : (
+                <button type="button" className={btnCls} onClick={() => { sendStartedRef.current = false; setReview(null); setResults({}); setAmbiguousChecks({}); setPhase('edit'); }}>{t('batchPayment:actions.backToList')}</button>
+              )}
             </div>
           </>
         )}
@@ -1530,6 +1583,30 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
           onlySignerKey={secretPrompt.source}
         />
       )}
-    </DialogShell>
+    </>
+  );
+  return <section className="max-w-4xl mx-auto px-3 pb-6" data-testid="batch-payment-page">{body}</section>;
+}
+
+// Kontostand unter dem Sender-Feld (nur Anzeige, 03.12.).
+function SourceBalance({ id, source, assetKey, account, error, amountText, t }) {
+  if (!StrKey.isValidEd25519PublicKey(source)) return null;
+  const cls = 'text-xs text-gray-600 dark:text-gray-400 mt-0.5';
+  if (error === 'notFound') return <div id={id} className={cls} data-testid="batch-source-balance">{t('batchPayment:balance.notFound')}</div>;
+  if (error) return <div id={id} className={cls} data-testid="batch-source-balance">{t('batchPayment:balance.failed')}</div>;
+  const info = sourceBalanceInfo(account, assetKey);
+  if (!info) return <div id={id} className={cls} data-testid="batch-source-balance">{t('batchPayment:balance.loading')}</div>;
+  const tokenLine = () => {
+    const tk = info.token;
+    if (tk.issuer) return t('batchPayment:balance.issuer', { code: tk.code });
+    if (tk.missing) return t('batchPayment:balance.noTrustline', { code: tk.code });
+    if (tk.available != null) return t('batchPayment:balance.tokenAvailable', { amount: amountText(tk.balance), available: amountText(tk.available), code: tk.code });
+    return t('batchPayment:balance.token', { amount: amountText(tk.balance), code: tk.code });
+  };
+  return (
+    <div id={id} className={cls} data-testid="batch-source-balance">
+      {info.token && <div>{tokenLine()}</div>}
+      <div>{t('batchPayment:balance.xlm', { amount: amountText(info.xlm), available: amountText(info.xlmAvailable) })}</div>
+    </div>
   );
 }

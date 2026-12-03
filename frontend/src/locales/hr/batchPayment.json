@@ -1,5 +1,4 @@
 {
-  "openButton": "Masovna uplata",
   "title": "Masovna uplata",
   "subtitle": "Pošaljite više uplata s različitih računa jednu za drugom",
   "network": "Mreža: {{network}}",
@@ -37,7 +36,6 @@
     "backToList": "Povratak na popis",
     "send_one": "1 Pošalji uplatu",
     "send_other": "{{count}} Pošalji uplate",
-    "close": "Zatvori",
     "copyDetails": "Kopiraj detalje",
     "copied": "Kopirano",
     "cancelWaiting": "Otkaži čekanje",
@@ -157,7 +155,6 @@
     "deactivated": "Napomena: Ovaj primatelj je označen kao onemogućen na pouzdanoj listi."
   },
   "networkChanged": {
-    "closed": "Mreža promijenjena: Masovna uplata je zatvorena. Popis za prethodnu mrežu ostaje sačuvan.",
     "stopped": "Mreža je promijenjena: Pokretanje je zaustavljeno nakon što je trenutna uplata obrađena. Daljnje uplate neće biti poslane. Popis ostaje spremljen."
   },
   "ambiguous": {

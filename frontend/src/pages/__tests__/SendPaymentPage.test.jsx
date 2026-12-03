@@ -1797,17 +1797,18 @@ describe('Netzwechsel bei offener Seite', () => {
     expect(screen.queryByTestId('send-network-notice')).toBeNull();
   });
 
-  it('Sammelzahlung ohne Lauf: Dialog schliesst beim Netzwechsel, die Seite zeigt den Hinweis', async () => {
-    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+  it('Sammelzahlung: nur noch ein Link, der den eigenen Menuepunkt oeffnet (03.12.)', () => {
     renderFor(SENDER.publicKey);
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('batchPayment:openButton') }));
-    expect(await screen.findByTestId('batch-payment-dialog')).toBeInTheDocument();
-    await switchTo('TESTNET');
     expect(screen.queryByTestId('batch-payment-dialog')).toBeNull();
-    expect(screen.getByTestId('batch-network-notice').textContent).toContain(i18n.t('batchPayment:networkChanged.closed'));
-    // Erneutes Oeffnen blendet den Hinweis aus
-    fireEvent.click(screen.getByRole('button', { name: i18n.t('batchPayment:openButton') }));
-    expect(screen.queryByTestId('batch-network-notice')).toBeNull();
+    const seen = [];
+    const onOpen = (e) => seen.push(e.detail);
+    window.addEventListener('stm:openMenu', onOpen);
+    try {
+      fireEvent.click(screen.getByTestId('send-batch-link'));
+    } finally {
+      window.removeEventListener('stm:openMenu', onOpen);
+    }
+    expect(seen).toEqual(['batchPayment']);
   });
 
   it('laufendes Senden wird nicht abgebrochen, das Ergebnis gehoert zum alten Netz', async () => {

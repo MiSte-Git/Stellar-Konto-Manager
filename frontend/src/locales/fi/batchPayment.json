@@ -1,5 +1,4 @@
 {
-  "openButton": "Yhteenlaskettu maksu",
   "title": "Yhteenlaskettu maksu",
   "subtitle": "Lähetä useita maksuja peräkkäin eri tileiltä",
   "network": "Verkko: {{network}}",
@@ -37,7 +36,6 @@
     "backToList": "Takaisin luetteloon",
     "send_one": "1 Lähetä maksu",
     "send_other": "{{count}} Lähetä maksut",
-    "close": "Sulje",
     "copyDetails": "Kopioi tiedot",
     "copied": "Kopioitu",
     "cancelWaiting": "Peruuta Odota",
@@ -157,7 +155,6 @@
     "deactivated": "Huomautus: Tämä vastaanottaja on merkitty luotettujen lähettäjien luettelossa käytöstä poistetuksi."
   },
   "networkChanged": {
-    "closed": "Verkko on vaihtunut: Erämaksu on suljettu. Edellisen verkon luettelo on tallennettu.",
     "stopped": "Verkko muuttui: Suoritus keskeytettiin sen jälkeen, kun kulloinenkin maksu oli käsitelty. Lisämaksuja ei lähetetä. Luettelo säilyy tallennettuna."
   },
   "ambiguous": {

@@ -1,5 +1,4 @@
 {
-  "openButton": "Bulkbetaling",
   "title": "Bulkbetaling",
   "subtitle": "Meerdere betalingen vanaf verschillende rekeningen achter elkaar versturen",
   "network": "Netwerk: {{network}}",
@@ -37,7 +36,6 @@
     "backToList": "Terug naar de lijst",
     "send_one": "1 Betaling verzenden",
     "send_other": "{{count}} Betalingen versturen",
-    "close": "Sluiten",
     "copyDetails": "Gegevens kopiëren",
     "copied": "Gekopieerd",
     "cancelWaiting": "Annuleren Wachten",
@@ -157,7 +155,6 @@
     "deactivated": "Opmerking: Deze ontvanger is in de lijst met vertrouwde afzenders gemarkeerd als uitgeschakeld."
   },
   "networkChanged": {
-    "closed": "Netwerk gewijzigd: De batchbetaling is afgesloten. De lijst voor het vorige netwerk blijft opgeslagen.",
     "stopped": "Netwerk gewijzigd: De verwerking is gestopt nadat de huidige betaling was verwerkt. Er worden geen verdere betalingen meer verzonden. De lijst blijft opgeslagen."
   },
   "ambiguous": {

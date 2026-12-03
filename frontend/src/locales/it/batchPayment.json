@@ -1,5 +1,4 @@
 {
-  "openButton": "Pagamento in blocco",
   "title": "Pagamento in blocco",
   "subtitle": "Invia più pagamenti da conti diversi uno dopo l'altro",
   "network": "Rete: {{network}}",
@@ -37,7 +36,6 @@
     "backToList": "Torna all'elenco",
     "send_one": "1 Effettua il pagamento",
     "send_other": "{{count}} Invia pagamenti",
-    "close": "Chiudi",
     "copyDetails": "Copia i dettagli",
     "copied": "Copiato",
     "cancelWaiting": "Annulla Attendi",
@@ -157,7 +155,6 @@
     "deactivated": "Nota: questo destinatario è contrassegnato come disabilitato nell'elenco dei mittenti attendibili."
   },
   "networkChanged": {
-    "closed": "Rete modificata: il pagamento in blocco è stato chiuso. L'elenco relativo alla rete precedente rimane salvato.",
     "stopped": "Modifica alla rete: l'esecuzione è stata interrotta dopo l'elaborazione del pagamento corrente. Non verranno inviati ulteriori pagamenti. L'elenco rimane salvato."
   },
   "ambiguous": {

@@ -97,6 +97,7 @@ const BalancePage        = lazy(() => import('./pages/BalancePage.jsx'));
 const WalletHome         = lazy(() => import('./pages/WalletHome.jsx'));
 const ReceivePage        = lazy(() => import('./pages/ReceivePage.jsx'));
 const SendPaymentPage    = lazy(() => import('./pages/SendPaymentPage.jsx'));
+const BatchPaymentPage   = lazy(() => import('./pages/BatchPaymentPage.jsx'));
 const FeedbackPage       = lazy(() => import('./pages/FeedbackPage.jsx'));
 const MuxedAccountsPage  = lazy(() => import('./pages/MuxedAccountsPage.jsx'));
 const MultisigJobList    = lazy(() => import('./pages/MultisigJobList.jsx'));
@@ -1261,6 +1262,9 @@ function Main() {
           initial={sendInit}
         />
       )}
+      {menuSelection === 'batchPayment' && (
+        <BatchPaymentPage />
+      )}
       {menuSelection === 'groupfund' && !accountGateActive && sourcePublicKey && (
         <GroupfundPage
           key={`${devTestnet ? 'TESTNET' : 'PUBLIC'}:${sourcePublicKey}`}
@@ -1302,7 +1306,7 @@ function Main() {
       )}
        
        {menuSelection &&
-       !['listAll','compare','xlmByMemo','groupfund','payments','tradingAssets','liquidityPools','liquidityPool','assetDetail','settings','createAccount','multisigEdit','multisigJobs','balance','sendPayment','receive','feedback','muxed'].includes(menuSelection) && (
+       !['listAll','compare','xlmByMemo','groupfund','payments','tradingAssets','liquidityPools','liquidityPool','assetDetail','settings','createAccount','multisigEdit','multisigJobs','balance','sendPayment','batchPayment','receive','feedback','muxed'].includes(menuSelection) && (
          <div className="p-3 text-sm text-red-600">
            {t('menu:unknown', { value: String(menuSelection) }, 'Unbekannte Menüauswahl')}
          </div>

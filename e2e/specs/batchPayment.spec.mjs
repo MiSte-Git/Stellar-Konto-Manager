@@ -3,7 +3,7 @@
 // den Eingabefeldern haengt. Empfaenger sind Fixture-Konten, Betraege klein, Memo je Zeile verschieden.
 import { test, expect } from '@playwright/test';
 import { readFixtures, accountBalances, xlmOf } from '../setup/fixtures.mjs';
-import { openApp, loadAccount, openMenuItem, signWithKey, pollUntil } from '../helpers.mjs';
+import { openApp, openMenuItem, signWithKey, pollUntil } from '../helpers.mjs';
 
 const STORAGE_KEY = 'skm_batch_payment_v1';
 
@@ -18,9 +18,9 @@ async function openBatch(page, fx, list) {
     try { window.localStorage.setItem(key, value); } catch { /* noop */ }
   }, [STORAGE_KEY, JSON.stringify({ version: 1, networks: { TESTNET: list } })]);
   await openApp(page);
-  await loadAccount(page, fx.main.public);
-  await openMenuItem(page, 'Zahlung senden');
-  await page.getByRole('button', { name: 'Sammelzahlung', exact: true }).click();
+  // Eigener Menuepunkt seit 03.12., ohne geladenes Konto erreichbar.
+  await openMenuItem(page, 'Sammelzahlung');
+  await expect(page.getByTestId('batch-payment-page')).toBeVisible();
   await page.getByRole('button', { name: 'Prüfen', exact: true }).click();
   await expect(page.getByRole('button', { name: '2 Zahlungen senden' })).toBeEnabled({ timeout: 60000 });
 }
@@ -76,9 +76,7 @@ test('Sammelzahlung CSV-Import: Vorschau mit Fehlerzeile, anhaengen, Pruefen bes
   test.setTimeout(120000);
   const fx = readFixtures();
   await openApp(page);
-  await loadAccount(page, fx.main.public);
-  await openMenuItem(page, 'Zahlung senden');
-  await page.getByRole('button', { name: 'Sammelzahlung', exact: true }).click();
+  await openMenuItem(page, 'Sammelzahlung');
   const csv = `Sender;Empfänger;Betrag;Memo\n${fx.main.public};${fx.lp.public};1,5;e2e-csv-${Date.now() % 100000}\n${fx.main.public};${fx.cb.public};1.000;x\n`;
   await page.getByTestId('batch-csv-input').setInputFiles({ name: 'liste.csv', mimeType: 'text/csv', buffer: Buffer.from(csv, 'utf8') });
   await expect(page.getByTestId('batch-csv-summary')).toContainText('1 Zeilen übernehmbar, 1 mit Fehler');

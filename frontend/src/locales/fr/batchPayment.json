@@ -1,5 +1,4 @@
 {
-  "openButton": "Paiement groupé",
   "title": "Paiement groupé",
   "subtitle": "Effectuer plusieurs paiements successifs à partir de différents comptes",
   "network": "Réseau : {{network}}",
@@ -37,7 +36,6 @@
     "backToList": "Retour à la liste",
     "send_one": "1 Effectuer le paiement",
     "send_other": "{{count}} Envoyer des paiements",
-    "close": "Fermer",
     "copyDetails": "Copier les détails",
     "copied": "Copié",
     "cancelWaiting": "Annuler Attendre",
@@ -157,7 +155,6 @@
     "deactivated": "Remarque : ce destinataire est marqué comme désactivé dans la liste des contacts de confiance."
   },
   "networkChanged": {
-    "closed": "Réseau modifié : le paiement groupé a été clôturé. La liste correspondant à l'ancien réseau reste enregistrée.",
     "stopped": "Problème réseau : l'exécution a été interrompue après le traitement du paiement en cours. Aucun autre paiement ne sera envoyé. La liste reste enregistrée."
   },
   "ambiguous": {

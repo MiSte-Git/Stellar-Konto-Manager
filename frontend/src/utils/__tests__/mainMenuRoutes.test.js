@@ -33,4 +33,12 @@ describe('mainMenuRoutes', () => {
     expect(HOME_ON_ACCOUNT_CHANGE).toContain('liquidityPool');
     expect(Object.isFrozen(HOME_ON_ACCOUNT_CHANGE)).toBe(true);
   });
+
+  it('Sammelzahlung als eigene Ansicht mit Pfad, bleibt bei Konto- oder Netzwechsel (03.12.)', () => {
+    at('/batch-payment');
+    expect(readMenuStateFromUrl()).toEqual({ menuSelection: 'batchPayment', activeJobId: null, activeJobToken: null });
+    expect(pathForMenuState('batchPayment', null)).toBe('/batch-payment');
+    expect(MANAGED_MENU_SELECTIONS).toContain('batchPayment');
+    expect(HOME_ON_ACCOUNT_CHANGE).not.toContain('batchPayment');
+  });
 });

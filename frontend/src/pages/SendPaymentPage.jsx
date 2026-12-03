@@ -62,7 +62,6 @@ import { JOB_CREATE_TIMEOUT_MS } from '../utils/multisig/jobCreateTimeout.js';
 import { PENDING_TX_PREFIX, findAccountSendBlock, readAccountEntry } from '../utils/submitGuard/accountSendGuard.js';
 import { useAccountSendBlock } from '../utils/submitGuard/useAccountSendBlock.js';
 import SendAmbiguousPanel, { SendResolvedNotice } from '../components/wallet/SendAmbiguousPanel.jsx';
-import BatchPaymentDialog from '../components/wallet/BatchPaymentDialog.jsx';
 import { requestHeaderBalanceRefresh } from '../utils/balanceRefresh.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransaction.js';
@@ -2278,9 +2277,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // QR-Scan / eingefuegter Link (SEP-7). Fuellt nur das Formular vor; alle Pruefungen beim
   // Senden laufen danach unveraendert. Gibt einen Fehlertext zurueck, wenn nichts uebernommen wurde.
   const [showQrScan, setShowQrScan] = useState(false);
-  const [showBatchDialog, setShowBatchDialog] = useState(false);
   const [qrInfo, setQrInfo] = useState(null); // { msg, originDomain, hasCallback, assetMissing }
-  const [batchNotice, setBatchNotice] = useState('');
 
   // Netzwechsel bei eingehaengter Seite (eigener Tab oder anderer Tab, beides kommt als
   // stm-network-changed): Die Eingaben gehoeren zum alten Netz. Formular leeren, offene
@@ -2388,26 +2385,16 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     <div className="space-y-4">
       <div className="text-center">
         <h2 className="text-xl font-semibold">{t('common:payment.send.title')}</h2>
+        {/* Sammelzahlung ist seit 03.12. ein eigener Menuepunkt (ohne geladenes Konto); hier nur ein Link. */}
         <button
           type="button"
-          onClick={() => { setBatchNotice(''); setShowBatchDialog(true); }}
-          className="mt-2 rounded-md border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50 dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100"
+          onClick={() => window.dispatchEvent(new CustomEvent('stm:openMenu', { detail: 'batchPayment' }))}
+          className="mt-1 text-xs text-blue-700 underline hover:no-underline dark:text-blue-300"
+          data-testid="send-batch-link"
         >
-          {t('batchPayment:openButton')}
+          {t('batchPayment:page.linkFromSend')}
         </button>
       </div>
-      {showBatchDialog && (
-        <BatchPaymentDialog
-          onClose={() => { setShowBatchDialog(false); bumpSendGuard(); }}
-          onNetworkChangeClose={() => { setShowBatchDialog(false); setBatchNotice(t('batchPayment:networkChanged.closed')); }}
-        />
-      )}
-      {batchNotice && (
-        <div role="status" data-testid="batch-network-notice" className="text-sm bg-amber-50 dark:bg-amber-900/30 border border-amber-300/60 text-amber-800 dark:text-amber-200 rounded-sm p-3 max-w-4xl mx-auto">
-          {batchNotice}
-          <button type="button" className="ml-2 underline text-xs" onClick={() => setBatchNotice('')}>{t('common:close', 'Schliessen')}</button>
-        </div>
-      )}
 
       {networkNotice && (
         <div role="status" data-testid="send-network-notice" className="text-sm bg-amber-50 dark:bg-amber-900/30 border border-amber-300/60 text-amber-800 dark:text-amber-200 rounded-sm p-3 max-w-4xl mx-auto">

@@ -15,6 +15,13 @@ const PATHS = {
       <path d="M8 7h9v9" />
     </>
   ),
+  // Mehrere Zahlungen (Sammelzahlung)
+  layers: (
+    <>
+      <path d="m12 3 9 5-9 5-9-5 9-5z" />
+      <path d="m3 13 9 5 9-5" />
+    </>
+  ),
   plusCircle: (
     <>
       <circle cx="12" cy="12" r="9" />

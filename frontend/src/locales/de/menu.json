@@ -2,6 +2,7 @@
   "balance": "Kontoinformation anzeigen",
   "devTestnet": "Testnet (für Entwickler)",
   "sendPayment": "Zahlung senden",
+  "batchPayment": "Sammelzahlung",
   "donate": "Spenden",
   "feedback": "Feedback",
   "xlmByMemo": "Transaktionen durchsuchen",
