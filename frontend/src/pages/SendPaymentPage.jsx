@@ -519,7 +519,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     const cur = findSentPayment(key);
     if (cur?.status !== 'ambiguous') return;
     if (own.status === 'success') markSent(key, { hash: own.hash, status: 'success', at: cur.at });
-    else { forgetSentPayment(key); setSentVersion((v) => v + 1); }
+    else { forgetSentPayment(key, own.hash); setSentVersion((v) => v + 1); }
   }, [sendGuard.block, netLabel, publicKey, markSent]);
   // Klaerung in einem anderen Tab (storage-Event): unklare Vermerke im Arbeitsspeicher dieses
   // Tabs fuer dasselbe Konto und denselben Hash angleichen, auch wenn der Eintrag danach schon
@@ -559,7 +559,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return (
         <div role="alert" data-testid="send-sent-before" className={`text-xs ${spacing} text-amber-700 dark:text-amber-400`}>
           {sentBefore.status === 'job'
-            ? t('common:payment.send.sentBeforeJob', { time, defaultValue: 'For this payment with the same data you already created a multisig job from this account ({{time}}). It may still be open: check it in the job list before creating a new one.' })
+            ? t('common:payment.send.sentBeforeJob', { time, defaultValue: 'For this payment with the same data you already created a multisig job from this account ({{time}}). It may still be open or already sent: check it in the job list before sending again or creating a new job.' })
             : t('common:payment.send.sentBeforeXdr', { time, defaultValue: 'You already exported this payment with the same data from this account as XDR ({{time}}). If it was signed and submitted elsewhere, a new one sends the amount twice.' })}
         </div>
       );
@@ -1652,7 +1652,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             expectedJob: { network: getNetworkConfig(netLabel).backendId, accountId: publicKey, txHash: hashHex },
           });
           // Der Job existiert auch nach einem Abbruch (er wird angezeigt), also vermerken.
-          markSent({ ...sentKeyAtStart, resolvedDest: meta.recipient || '' }, { hash: jobHash, status: 'job', jobId });
+          // Reicht die Signatur beim Anlegen schon, sendet das Backend sofort (R-2): dann als gesendet vermerken (F5R-5).
+          markSent({ ...sentKeyAtStart, resolvedDest: meta.recipient || '' }, {
+            hash: jobHash, status: job?.status === 'submitted_success' ? 'success' : 'job', jobId,
+          });
           // Abgebrochen, waehrend der Job angelegt wurde: Job anzeigen, aber keine Keys merken.
           if (!isCancelled()) await rememberPendingKeys();
           closeConfirmDialogs();
@@ -2071,7 +2074,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   };
   notAppliedRef.current = ({ network, account, block }) => {
     if (block.kind !== 'single' || !block.entry?.payment) return;
-    forgetSentPayment({ network, account, ...block.entry.payment });
+    forgetSentPayment({ network, account, ...block.entry.payment }, block.entry.hash);
     setSentVersion((v) => v + 1);
   };
 

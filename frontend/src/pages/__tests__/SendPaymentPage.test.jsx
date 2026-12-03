@@ -1107,6 +1107,20 @@ describe('muxedActivationCapture hint surfaces on every result path (G4)', () =>
       }
     });
 
+    it('F5R-5: Job, den das Backend beim Anlegen schon gesendet hat, gilt als gesendet', async () => {
+      const fetchMock = vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ id: 'job-124', txHash: 'deadbeefcafe', txXdrCurrent: 'AAAAAA==', status: 'submitted_success' }),
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      try {
+        await driveToConfirmModal(/Multisig-Job erstellen/);
+        await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent('bereits gesendet'));
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+
     it('multisig job result dialog shows the two-operations hint', async () => {
       const fetchMock = vi.fn(async () => ({
         ok: true,

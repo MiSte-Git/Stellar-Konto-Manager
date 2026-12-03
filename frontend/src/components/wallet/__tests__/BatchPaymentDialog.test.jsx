@@ -1808,6 +1808,28 @@ describe('BatchPaymentDialog: Pin und Sperre pro Konto (F1, F2)', () => {
     expect(readAccountEntry('PUBLIC', SENDER.publicKey()).pin).toBeUndefined();
   });
 
+  it('PN-1: direkte 400, aber erfolgreich im Ledger: gesendet, nicht fehlgeschlagen', async () => {
+    const { writeAccountEntry, readAccountEntry } = await guard();
+    hoisted.loadAccountMock.mockImplementation(async (id) => { countRequest(); return account(id, '104'); });
+    writeAccountEntry('PUBLIC', SENDER.publicKey(), singlePin());
+    let sentHash = '';
+    hoisted.submitMock.mockImplementation(async (_s, tx) => {
+      sentHash = hashOf(tx);
+      const e = new Error('bad'); e.response = { status: 400, data: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded'] } } } }; throw e;
+    });
+    hoisted.txLookupMock.mockImplementation(async (hash) => {
+      if (hash === sentHash) return { hash, successful: true };
+      const e = new Error('nf'); e.response = { status: 404 }; throw e;
+    });
+    saveBatchRows('PUBLIC', [rowA()]);
+    renderDialog();
+    await checkAndWait(1);
+    fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
+    await waitFor(() => expect(screen.getByTestId('batch-summary').textContent).toContain('1 von 1'));
+    expect(readSentEntry('PUBLIC', fpOf(rowA(), DEST_A))).toMatchObject({ status: 'success', hash: sentHash });
+    expect(readAccountEntry('PUBLIC', SENDER.publicKey()).pin).toBeUndefined();
+  });
+
   it('N5 Gegenprobe: direkte 400, Hash nicht im Ledger: Pin bleibt', async () => {
     const { writeAccountEntry, readAccountEntry } = await guard();
     hoisted.loadAccountMock.mockImplementation(async (id) => { countRequest(); return account(id, '104'); });
@@ -1820,7 +1842,8 @@ describe('BatchPaymentDialog: Pin und Sperre pro Konto (F1, F2)', () => {
     renderDialog();
     await checkAndWait(1);
     fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
-    await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument());
+    // Drei Abfragen im Abstand von 1,5 s (PN-4), dann bleibt der Pin.
+    await waitFor(() => expect(screen.getByTestId('batch-summary')).toBeInTheDocument(), { timeout: 8000 });
     expect(readAccountEntry('PUBLIC', SENDER.publicKey())).toMatchObject({ pin: true });
   });
 

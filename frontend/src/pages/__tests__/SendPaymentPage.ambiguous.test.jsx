@@ -5,7 +5,8 @@ import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import SendPaymentPage, { PRECHECK_TIMEOUT_MS } from '../SendPaymentPage.jsx';
-import { clearSentPaymentsForTests, clearSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
+import { clearSentPaymentsForTests, clearSendPaymentDraft, findSentPayment, recordSentPayment } from '../../utils/sendPaymentDraft.js';
+import { resolveOrValidateAccount } from '../../utils/stellar/stellarUtils.js';
 import { clearAllSessionSecrets } from '../../utils/sessionSecrets.js';
 import { AmbiguousSubmitResultError } from '../../utils/stellar/submitTransactionSafely.js';
 import { txHashHex } from '../../utils/stellar/txHash.js';
@@ -512,5 +513,46 @@ describe('Zahlung senden: Texte je Zustand, Sperre durch die Sammelzahlung, Verm
     const tx = hoisted.submitMock.mock.calls[0][1];
     expect(screen.getByTestId('sent-result-feebump').textContent).toContain(H('c'));
     expect(readAccountEntry('PUBLIC', SENDER.publicKey())).toMatchObject({ status: 'success', hash: txHashHex(tx) });
+  });
+});
+
+describe('F5R-7: aufgeloestes Ziel im Eintrag und im Vermerk', () => {
+  const FED = 'bob*example.com';
+  const key = (dest) => ({ network: 'PUBLIC', account: SENDER.publicKey(), dest, amount: '10', assetKey: 'XLM', memoType: 'text', memoVal: '' });
+  beforeEach(() => {
+    resolveOrValidateAccount.mockImplementation(async (input) => (
+      input === FED ? { accountId: DEST_PK, muxedAddress: null, address: input } : { accountId: input, muxedAddress: null, address: input }
+    ));
+  });
+
+  it('unklar an Federation-Namen: Eintrag und Vermerk kennen das aufgeloeste Ziel', async () => {
+    hoisted.submitMock.mockImplementationOnce(async (_s, tx) => { throw ambiguousFetch(tx); });
+    renderFor();
+    fireEvent.change(destInput(), { target: { value: FED } });
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    await confirmSend();
+    await screen.findByTestId('send-ambiguous');
+    const stored = readAccountEntry('PUBLIC', SENDER.publicKey());
+    expect(stored.payment).toMatchObject({ dest: FED, resolvedDest: DEST_PK });
+    expect(findSentPayment(key(DEST_PK))).toMatchObject({ status: 'ambiguous', hash: stored.hash });
+  });
+
+  it('Abgleich: Eintrag laut Horizon nicht ausgefuehrt entfernt nur den unklaren Vermerk mit diesem Hash', async () => {
+    recordSentPayment(key(DEST_PK), { hash: H('b'), status: 'success', at: Date.now() - 9000 });
+    recordSentPayment({ ...key(FED), resolvedDest: DEST_PK }, { hash: H('a'), status: 'ambiguous', at: Date.now() - 5000 });
+    writeAccountEntry('PUBLIC', SENDER.publicKey(), storedEntry({
+      status: 'notApplied', payment: { ...PAYMENT, dest: FED, resolvedDest: DEST_PK, federationAccount: DEST_PK },
+    }));
+    renderFor();
+    // Der unklare Vermerk ist weg, der Erfolg der gleichwertigen Zahlung bleibt (F5R-1).
+    await waitFor(() => expect(findSentPayment(key(FED))).toBeNull());
+    expect(findSentPayment({ ...key(FED), federationAccount: DEST_PK })).toMatchObject({ status: 'success', hash: H('b') });
+  });
+
+  it('Abgleich mit Alteintrag ohne resolvedDest: angewendet macht den Vermerk zum Erfolg', async () => {
+    recordSentPayment(key(DEST_PK), { hash: H('a'), status: 'ambiguous', at: Date.now() - 5000 });
+    writeAccountEntry('PUBLIC', SENDER.publicKey(), storedEntry({ status: 'success' }));
+    renderFor();
+    await waitFor(() => expect(findSentPayment(key(DEST_PK))?.status).toBe('success'));
   });
 });

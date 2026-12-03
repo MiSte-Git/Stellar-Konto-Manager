@@ -44,7 +44,7 @@ import {
 } from '../../utils/submitGuard/accountSendGuard.js';
 import { AmbiguousStatus } from '../AmbiguousSubmitStatus.jsx';
 import { AMBER_BOX_CLS, autoCheckDue, diagnosticsLines, formatClearTime, safeDiagText } from '../../utils/submitGuard/ambiguousDisplay.js';
-import { releasePinsIfInLedger } from '../../utils/submitGuard/guardedSubmit.js';
+import { lookupInLedger, mayBeInLedger } from '../../utils/submitGuard/guardedSubmit.js';
 import { keypairFromSecret } from '../../utils/signers/keyMaterial.js';
 import useOperationGuard from '../../utils/useOperationGuard.js';
 
@@ -1006,15 +1006,27 @@ export default function BatchPaymentDialog({ onClose, onNetworkChangeClose }) {
             } else {
               // Eindeutig fehlgeschlagen: vorherigen Stand wiederherstellen, aber nur, wo
               // im Protokoll noch unser eigener Eintrag steht.
-              if (wroteOwn) {
-                if (readSentEntry(network, item.fp)?.hash === hash) writeSentEntry(network, item.fp, before);
-                if (routeFp && readSentEntry(network, routeFp)?.hash === hash) writeSentEntry(network, routeFp, routeBefore);
-                // Im Ledger fehlgeschlagen: Sequence verbraucht, Pins mit ihr sind erledigt. Bei einer
-                // direkten 400-Antwort nur, wenn der Hash im Ledger steht (N5, wie guardedSubmit).
-                if (err instanceof SubmittedTransactionFailedError) releasePins(network, source, seq);
-                else if (pinned) await releasePinsIfInLedger({ network, source, server, hash, seq });
+              // Im Ledger (auch nach einer direkten 400 mit tx_failed, N5, wie guardedSubmit): Sequence
+              // verbraucht, Pins mit ihr sind erledigt. Nur mit Pin nachfragen.
+              let ledger = wroteOwn && err instanceof SubmittedTransactionFailedError ? 'failed' : null;
+              if (!ledger && wroteOwn && pinned && mayBeInLedger(err)) {
+                ledger = await lookupInLedger({ server, hash, signal: controller.signal });
               }
-              setResult(row.id, { status: 'failed', hash: err?.hash || '', message: describeSubmitError(err) || errorText('sendFailed') });
+              if (ledger === 'success') {
+                // PN-1: Horizon widerspricht sich (Ablehnung, aber erfolgreich im Ledger): gesendet.
+                const done = { hash, at: Date.now(), status: 'success', maxTime, seq, source };
+                if (readSentEntry(network, item.fp)?.hash === hash) writeSentEntry(network, item.fp, done);
+                if (routeFp && readSentEntry(network, routeFp)?.hash === hash) writeSentEntry(network, routeFp, done);
+                releasePins(network, source, seq);
+                setResult(row.id, { status: 'success', hash, message: '' });
+              } else {
+                if (wroteOwn) {
+                  if (readSentEntry(network, item.fp)?.hash === hash) writeSentEntry(network, item.fp, before);
+                  if (routeFp && readSentEntry(network, routeFp)?.hash === hash) writeSentEntry(network, routeFp, routeBefore);
+                  if (ledger) releasePins(network, source, seq);
+                }
+                setResult(row.id, { status: 'failed', hash: err?.hash || '', message: describeSubmitError(err) || errorText('sendFailed') });
+              }
             }
           }
         }

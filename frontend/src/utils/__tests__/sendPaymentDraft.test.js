@@ -158,9 +158,9 @@ describe('F5: Hinweis bereits gesendet', () => {
     recordSentPayment(pay, { hash: 's1', status: 'success', at: 1600 });
     recordSentPayment(pay, { hash: 'j2', status: 'job', at: 1700 });
     expect(findSentPayment(pay, 2000)).toMatchObject({ status: 'success', hash: 's1' });
-    // nicht ausgefuehrt entfernt nur den gesendeten Vermerk
+    // nicht ausgefuehrt entfernt nur unklare Vermerke, nie einen Erfolg (F5R-1)
     forgetSentPayment(pay);
-    expect(findSentPayment(pay, 2000)).toMatchObject({ status: 'job', hash: 'j2' });
+    expect(findSentPayment(pay, 2000)).toMatchObject({ status: 'success', hash: 's1' });
   });
 
   it('Klaerung per Hash gleicht nur unklare Vermerke von Konto und Netz an', () => {
@@ -168,6 +168,67 @@ describe('F5: Hinweis bereits gesendet', () => {
     expect(settleSentPaymentsByHash({ network: 'TESTNET', account: SRC, hashes: ['aa'], status: 'success' })).toBe(false);
     expect(settleSentPaymentsByHash({ network: 'PUBLIC', account: SRC, hashes: ['aa'], status: 'success' })).toBe(true);
     expect(findSentPayment(pay, 2000)?.status).toBe('success');
+  });
+
+  it('L3: unklar, danach nicht ausgefuehrt: Job-Vermerk bleibt', () => {
+    recordSentPayment(pay, { hash: 'j1', status: 'job', at: 1000 });
+    recordSentPayment(pay, { hash: 'u1', status: 'ambiguous', at: 1500 });
+    expect(findSentPayment(pay, 2000)?.status).toBe('ambiguous');
+    forgetSentPayment(pay, 'U1');
+    expect(findSentPayment(pay, 2000)).toMatchObject({ status: 'job', hash: 'j1' });
+  });
+
+  it('F5R-1: Erfolg bleibt, wenn eine gleichwertige Zahlung (1.0) unklar und dann nicht ausgefuehrt ist', () => {
+    recordSentPayment({ ...pay, amount: '1' }, { hash: 'a1', status: 'success', at: 1000 });
+    recordSentPayment({ ...pay, amount: '1.0' }, { hash: 'b1', status: 'ambiguous', at: 1500 });
+    forgetSentPayment({ ...pay, amount: '1.0' }, 'b1');
+    expect(findSentPayment({ ...pay, amount: '1' }, 2000)).toMatchObject({ status: 'success', hash: 'a1' });
+    // auch ohne Hash nie den Erfolg
+    forgetSentPayment({ ...pay, amount: '1' });
+    expect(findSentPayment({ ...pay, amount: '1' }, 2000)).toMatchObject({ status: 'success' });
+  });
+
+  it('F5R-1: mit Hash wird nur der Vermerk mit genau diesem Hash vergessen', () => {
+    recordSentPayment(pay, { hash: 'u1', status: 'ambiguous', at: 1000 });
+    forgetSentPayment(pay, 'other');
+    expect(findSentPayment(pay, 2000)?.status).toBe('ambiguous');
+    forgetSentPayment(pay, 'u1');
+    expect(findSentPayment(pay, 2000)).toBeNull();
+  });
+
+  it('F5R-2: Ersetzen uebernimmt Ziele, der Federation-Name trifft auch ohne Aufloesung', () => {
+    recordSentPayment({ ...pay, dest: 'bob*x.com', resolvedDest: G }, { hash: 'a1', at: 1000 });
+    recordSentPayment(pay, { hash: 'b1', at: 1500 });
+    expect(findSentPayment({ ...pay, dest: 'bob*x.com' }, 2000)).toMatchObject({ hash: 'b1' });
+  });
+
+  it('F5R-3: 20 XDR-Vermerke verdraengen keinen gesendeten', () => {
+    recordSentPayment(pay, { hash: 's1', status: 'success', at: 1000 });
+    for (let i = 0; i < 25; i += 1) {
+      recordSentPayment({ ...pay, dest: Keypair.random().publicKey() }, { hash: `x${i}`, status: 'xdr', at: 1100 + i });
+    }
+    expect(findSentPayment(pay, 2000)).toMatchObject({ status: 'success', hash: 's1' });
+  });
+
+  it('F5R-4: Secret in federationAccount wird nicht vermerkt, jobId nur in sicherer Form', () => {
+    recordSentPayment({ ...pay, federationAccount: SECRET }, { at: 1000 });
+    expect(findSentPayment(pay, 2000)).toBeNull();
+    recordSentPayment(pay, { status: 'job', jobId: SECRET, at: 1000 });
+    expect(findSentPayment(pay, 2000).jobId).toBe('');
+    recordSentPayment(pay, { status: 'job', jobId: 'job-1_a', at: 1100 });
+    expect(findSentPayment(pay, 2000).jobId).toBe('job-1_a');
+  });
+
+  it('Klaerung per Hash laesst Job- und XDR-Vermerke mit gleichem Hash unberuehrt', () => {
+    recordSentPayment(pay, { hash: 'AA', status: 'job', at: 1000 });
+    expect(settleSentPaymentsByHash({ network: 'PUBLIC', account: SRC, hashes: ['aa'], status: 'notApplied' })).toBe(false);
+    expect(findSentPayment(pay, 2000)?.status).toBe('job');
+  });
+
+  it('unlesbare Memo ID trifft nur denselben Rohtext', () => {
+    recordSentPayment({ ...pay, memoType: 'id', memoVal: 'abc' }, { at: 1000 });
+    expect(findSentPayment({ ...pay, memoType: 'id', memoVal: 'abc' }, 2000)).not.toBeNull();
+    expect(findSentPayment({ ...pay, memoType: 'id', memoVal: 'abd' }, 2000)).toBeNull();
   });
 
   it('vermerkt nichts mit Secret-Muster', () => {

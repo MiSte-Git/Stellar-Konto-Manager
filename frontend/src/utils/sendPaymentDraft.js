@@ -148,7 +148,30 @@ function sameIdentity(a, b) {
   return a.routes.some((r) => b.routes.includes(r));
 }
 
-const carriesSecret = (p) => ['dest', 'resolvedDest', 'amount', 'memoVal'].some((f) => isSecretValue(p?.[f]));
+// Jedes Feld, das im Vermerk landet oder ihn bestimmt (F5R-4): Die Liste ueberlebt das Sperren.
+const carriesSecret = (p) => ['dest', 'resolvedDest', 'federationAccount', 'amount', 'memoVal'].some((f) => isSecretValue(p?.[f]));
+const cleanJobId = (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v || '')) && !isSecretValue(String(v)) ? String(v) : '');
+const lowerHash = (v) => String(v || '').toLowerCase();
+
+// Ersetzt ein neuer Vermerk einen alten derselben Zahlung? Vorbereitet ersetzt nur vorbereitet.
+// Gesendet: Erfolg ersetzt jeden gesendeten Vermerk; ein unklarer ersetzt nur unklare oder den
+// mit demselben Hash, nie einen Erfolg mit anderem Hash (F5R-1, sonst ginge der Hinweis auf eine
+// wirklich gesendete Zahlung nach "nicht ausgefuehrt" verloren).
+function replaces(next, old) {
+  if (kindOf(next.status) !== kindOf(old.status)) return false;
+  if (kindOf(next.status) === 'prepared' || next.status === 'success') return true;
+  return old.status === 'ambiguous' || (!!next.hash && lowerHash(old.hash) === lowerHash(next.hash));
+}
+
+// Hoechstens SENT_MAX Vermerke je Art (F5R-3): Job und XDR verdraengen keine gesendeten.
+function capPerKind(list) {
+  const count = { sent: 0, prepared: 0 };
+  return list.filter((e) => {
+    const k = kindOf(e.status);
+    count[k] += 1;
+    return count[k] <= SENT_MAX;
+  });
+}
 
 // status: 'success' | 'ambiguous' | 'job' | 'xdr'. Ein unklarer Vermerk folgt der Sperre pro Konto
 // (utils/submitGuard/accountSendGuard.js): Nach der Klaerung ueber Horizon wird er auf
@@ -157,9 +180,21 @@ const carriesSecret = (p) => ['dest', 'resolvedDest', 'amount', 'memoVal'].some(
 export function recordSentPayment(payment, { hash = '', status = 'success', at = Date.now(), jobId = '' } = {}) {
   if (carriesSecret(payment)) return;
   const id = identityOf(payment);
-  const kind = kindOf(status);
-  const rest = sentPayments.filter((e) => kindOf(e.status) !== kind || !sameIdentity(e, id));
-  sentPayments = [{ ...id, hash, status, at, jobId }, ...rest].slice(0, SENT_MAX);
+  const next = { ...id, hash: String(hash || ''), status, at, jobId: cleanJobId(jobId) };
+  const rest = [];
+  const dests = new Set(id.dests);
+  const routes = new Set(id.routes);
+  for (const e of sentPayments) {
+    if (replaces(next, e) && sameIdentity(e, id)) {
+      // Ziele und Routing des ersetzten Vermerks uebernehmen (F5R-2): Die Identitaet ist nicht
+      // transitiv, sonst fehlte z.B. der Federation-Name, solange er nicht aufgeloest ist.
+      e.dests.forEach((d) => dests.add(d));
+      e.routes.forEach((r) => routes.add(r));
+    } else {
+      rest.push(e);
+    }
+  }
+  sentPayments = capPerKind([{ ...next, dests: [...dests], routes: [...routes] }, ...rest]);
 }
 
 // Letzter Vermerk zu dieser Zahlung von diesem Konto in diesem Netz, sonst null. Gesendet
@@ -170,11 +205,13 @@ export function findSentPayment(payment, now = Date.now()) {
   return hits.find((e) => kindOf(e.status) === 'sent') || hits[0] || null;
 }
 
-// Vermerk "gesendet" entfernen (z.B. laut Horizon nicht ausgefuehrt). Mit hash nur,
-// wenn der Vermerk genau diesen Hash hat. Vermerke zu Job und XDR bleiben.
+// Unklaren Vermerk entfernen (laut Horizon nicht ausgefuehrt). Mit hash nur den Vermerk mit genau
+// diesem Hash (oder ohne Hash). Erfolge, Job und XDR bleiben immer (F5R-1).
 export function forgetSentPayment(payment, hash = '') {
   const id = identityOf(payment);
-  sentPayments = sentPayments.filter((e) => kindOf(e.status) !== 'sent' || !sameIdentity(e, id) || (hash && e.hash !== hash));
+  const want = lowerHash(hash);
+  sentPayments = sentPayments.filter((e) => e.status !== 'ambiguous' || !sameIdentity(e, id)
+    || (want && e.hash && lowerHash(e.hash) !== want));
 }
 
 /**
