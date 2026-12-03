@@ -4,7 +4,7 @@ import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
 import i18n from '../../../i18n.js';
 import AssetSearch from '../AssetSearch.jsx';
-import { hasSessionSecrets } from '../../../utils/sessionSecrets.js';
+import { clearAllSessionSecrets, hasSessionSecrets } from '../../../utils/sessionSecrets.js';
 import { readAccountEntry, resetAccountSendGuardMemory, writeAccountEntry } from '../../../utils/submitGuard/accountSendGuard.js';
 import { txHashHex } from '../../../utils/stellar/txHash.js';
 import { readSentEntry, writeSentEntry } from '../../../utils/batchPayment/batchPaymentStore.js';
@@ -302,6 +302,34 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
     const key = JSON.parse(readAccountEntry('PUBLIC', ACCOUNT.publicKey).actionKey);
     expect(key[0]).toBe('offer');
     expect(key.length).toBe(6);
+  });
+
+  it('N13R-4: dieselbe Order seit der Bestaetigung anderswo gesendet: Hinweis, Dialog offen, erneuter Klick sendet', async () => {
+    const limitSection = await openLimitOrder();
+    await sendLimitOrder(limitSection);
+    await screen.findByText(/Limit-Order wurde platziert/);
+    const first = readAccountEntry('PUBLIC', ACCOUNT.publicKey);
+    expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1);
+
+    // Gemerkten Key vergessen (Schloss), damit der Key-Dialog wieder erscheint wie im zweiten Tab.
+    act(() => { clearAllSessionSecrets(); });
+    // Die Token-Ansicht ist nach dem Erfolg neu aufgebaut: Abschnitt neu holen.
+    const section = await waitFor(() => openLimitSection());
+    const [amountInput, priceInput] = within(section).getAllByRole('textbox');
+    fireEvent.change(amountInput, { target: { value: '50.0' } });
+    fireEvent.change(priceInput, { target: { value: '0.75' } });
+    fireEvent.click(within(section).getByRole('button', { name: 'Limit-Order platzieren' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Weiter zur Signatur' }));
+    await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
+    // Nach der Bestaetigung sendet ein anderer Tab dieselbe Order (neuer Hash, gleicher Schluessel).
+    writeAccountEntry('PUBLIC', ACCOUNT.publicKey, { ...first, hash: 'b'.repeat(64), at: Date.now() });
+    typeSecret(ACCOUNT.secret);
+    submitSecretModal();
+    expect(await screen.findAllByText(/Seit deiner Bestätigung wurde dieselbe Aktion/)).not.toHaveLength(0);
+    expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1);
+
+    submitSecretModal();
+    await waitFor(() => expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(2));
   });
 
   it('eindeutig abgelehnt (op_underfunded): kein Eintrag, keine Sperre', async () => {

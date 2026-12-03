@@ -19,7 +19,9 @@ import {
   buildPathPaymentStrictSendTransaction,
 } from '../../utils/stellar/tradingTransactions.js';
 import { AmbiguousSubmitResultError } from '../../utils/stellar/submitTransactionSafely.js';
-import { guardedSubmit, SendBlockedError } from '../../utils/submitGuard/guardedSubmit.js';
+import { actionBaselineOf, guardedSubmit, SendBlockedError } from '../../utils/submitGuard/guardedSubmit.js';
+import { tradingActionKey } from './tradingActionKey.js';
+import { readAccountEntry } from '../../utils/submitGuard/accountSendGuard.js';
 import { LOAD_IN_LOCK_TIMEOUT_MS } from '../../utils/submitGuard/loadTimeout.js';
 import { useStallRelease } from '../ui/useStallRelease.js';
 import { useAccountSendBlock } from '../../utils/submitGuard/useAccountSendBlock.js';
@@ -955,32 +957,43 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
         throw Object.assign(new Error('submitTransaction.failed:multisig.insufficientWeight'), { required, current });
       }
     };
-    const { res } = await guardedSubmit({
-      network: flow.network,
-      account: flow.accountId,
-      server,
-      networkPassphrase: passphraseFor(flow.network),
-      // Trading hat kein fremdes Ziel (Swap sendet an das eigene Konto): keine Memo-Pruefung (SEP-29).
-      skipMemoRequiredCheck: true,
-      signal,
-      onWaiting: () => setTradeLockWaiting(true),
-      buildTx: async ({ adjustAccount }) => {
-        setTradeLockWaiting(false);
-        const { tx } = await prepare({ server, flow, checkAccount, adjustAccount, timeoutSeconds: TRADING_SUBMIT_TIMEOUT_SECONDS });
-        // Nach den Horizon-Aufrufen: passt die Transaktion zur Aktion, gilt das Netz noch?
-        assertTxMatchesFlow(tx, flow, 'createAccount:networkChanged.funderAborted');
-        // Gesperrt seit der Bestaetigung: nichts signieren (der Key kam vor der Sperre aus der Sitzung).
-        if (flow.lockEpoch !== undefined && flow.lockEpoch !== lockEpochRef.current) {
-          throw new Error('submitTransaction.failed:sessionLocked');
-        }
-        return { tx: attachSignatures(tx, signers) };
-      },
-      entryData: () => ({ origin: 'trade', summary: { action: actionText } }),
-      // Dieselbe Aktion waehrend des Wartens am Lock schon gesendet: nicht noch einmal (N13).
-      actionKey: flow.actionKey || '',
-      // Laden und Bauen im Lock mit Zeitlimit wie Liquidity und Sammel-Tausch (Review DE-1).
-      buildTimeoutMs: LOAD_IN_LOCK_TIMEOUT_MS,
-    });
+    let res;
+    try {
+      ({ res } = await guardedSubmit({
+        network: flow.network,
+        account: flow.accountId,
+        server,
+        networkPassphrase: passphraseFor(flow.network),
+        // Trading hat kein fremdes Ziel (Swap sendet an das eigene Konto): keine Memo-Pruefung (SEP-29).
+        skipMemoRequiredCheck: true,
+        signal,
+        onWaiting: () => setTradeLockWaiting(true),
+        buildTx: async ({ adjustAccount }) => {
+          setTradeLockWaiting(false);
+          const { tx } = await prepare({ server, flow, checkAccount, adjustAccount, timeoutSeconds: TRADING_SUBMIT_TIMEOUT_SECONDS });
+          // Nach den Horizon-Aufrufen: passt die Transaktion zur Aktion, gilt das Netz noch?
+          assertTxMatchesFlow(tx, flow, 'createAccount:networkChanged.funderAborted');
+          // Gesperrt seit der Bestaetigung: nichts signieren (der Key kam vor der Sperre aus der Sitzung).
+          if (flow.lockEpoch !== undefined && flow.lockEpoch !== lockEpochRef.current) {
+            throw new Error('submitTransaction.failed:sessionLocked');
+          }
+          return { tx: attachSignatures(tx, signers) };
+        },
+        entryData: () => ({ origin: 'trade', summary: { action: actionText } }),
+        // Dieselbe Aktion seit der Bestaetigung von anderswo gesendet: nicht noch einmal (N13).
+        actionKey: flow.actionKey || '',
+        actionBaseline: flow.actionBaseline,
+        // Laden und Bauen im Lock mit Zeitlimit wie Liquidity und Sammel-Tausch (Review DE-1).
+        buildTimeoutMs: LOAD_IN_LOCK_TIMEOUT_MS,
+      }));
+    } catch (err) {
+      // Nach "dieselbe Aktion gesendet" gilt der jetzige Stand als neuer Bezugspunkt: Ein erneuter Klick
+      // im noch offenen Dialog sendet dann bewusst (Text: bestaetige erneut), Review N13R-1.
+      if (err instanceof SendBlockedError && err.reason === 'sentMeanwhile') {
+        flow.actionBaseline = actionBaselineOf(readAccountEntry(flow.network, flow.accountId));
+      }
+      throw err;
+    }
     return res;
   };
 
@@ -1087,19 +1100,13 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
   };
   // Netz und Konto der Bestaetigung gehen in die Aktion; alle Wege (direkt, lokal, Job, XDR)
   // bauen und pruefen nur gegen diese Werte.
-  // Schluessel der Aktion fuer den Sendeschutz (N13): gleiche Aktion heisst gleicher Typ und gleiche
-  // Eingaben (Swap: Betrag und Paar, nicht der Mindestbetrag aus der Vorschau, der je Tab abweicht).
-  const tradingActionKey = (type, payload) => {
-    const ak = (a) => (a && typeof a === 'object' ? assetKeyOf(a) : String(a || ''));
-    if (type === 'trustline') return JSON.stringify([type, ak(selectedStellarAsset), normalizeTrustlineLimit(trustlineLimit)]);
-    if (type === 'swap' || type === 'trustlineSwap') {
-      return JSON.stringify([type, swapQuoteKey(normalizeAmount(swapAmount), swapSourceAsset, swapDestinationAsset)]);
-    }
-    if (type === 'cancelOffer') return JSON.stringify([type, String(payload?.offerId || '')]);
-    return JSON.stringify([type, ak(payload?.selling), ak(payload?.buying), String(payload?.amount || ''), String(payload?.price || ''), String(payload?.offerId || '0')]);
-  };
   const startTradingAction = (type, payload, execute, prepare) => {
-    const flow = { network, accountId, lockEpoch: lockEpochRef.current, actionKey: tradingActionKey(type, payload) };
+    // Schluessel der Aktion und Stand des Konto-Eintrags bei der Bestaetigung (N13, Review N13R-1):
+    // Bezugspunkt ist die Bestaetigung, nicht der Start des Sendens nach der Key-Eingabe.
+    const actionKey = tradingActionKey({
+      type, payload, asset: selectedStellarAsset, limit: trustlineLimit, amount: swapAmount, source: swapSourceAsset, destination: swapDestinationAsset,
+    });
+    const flow = { network, accountId, lockEpoch: lockEpochRef.current, actionKey, actionBaseline: actionBaselineOf(readAccountEntry(network, accountId)) };
     flowRef.current = flow;
     const description = describeTradingAction(type, payload);
     const details = describeTradingDetails(type, payload);

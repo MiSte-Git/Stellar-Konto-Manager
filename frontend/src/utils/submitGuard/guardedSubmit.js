@@ -123,6 +123,18 @@ export async function lookupInLedger({
   return null;
 }
 
+/** Stand eines Konto-Eintrags fuer den Vergleich in N13 ({ hash, status } oder null). */
+export function actionBaselineOf(entry) {
+  return entry && entry.status ? { hash: String(entry.hash || ''), status: String(entry.status) } : null;
+}
+
+// Erfolg derselben Aktion seit dem Stand bei der Bestaetigung? Ohne Schluessel nie (andere Wege).
+export function sentSinceBaseline(entry, actionKey, baseline) {
+  if (!actionKey || entry?.status !== 'success' || entry.actionKey !== String(actionKey)) return false;
+  if (!baseline) return true;
+  return baseline.status !== 'success' || baseline.hash !== String(entry.hash || '');
+}
+
 /**
  * buildTx({ adjustAccount }) baut und signiert die Transaktion ({ tx, ... }); adjustAccount
  * (oder null) muss auf das geladene Quellkonto angewendet werden, bevor gebaut wird.
@@ -133,28 +145,25 @@ export async function lookupInLedger({
  * waehrend buildTx (Lock schon erteilt), wird ebenfalls nichts geschrieben und nichts gesendet.
  * buildTimeoutMs (optional): Zeitlimit nur fuer buildTx (Laden und Bauen im Lock, nie fuer den
  * POST); danach LoadTimeoutError (PreSubmitCheckError: nichts gesendet, kein Eintrag).
- * actionKey (optional, N13): Schluessel der Aktion (z. B. Swap mit Betrag und Paar). Musste dieses
- * Senden am Lock warten und hat in der Zeit ein anderer Ablauf (anderer Tab, neu eingehaengte Seite)
- * dieselbe Aktion von diesem Konto erfolgreich gesendet, wird nicht gesendet ('sentMeanwhile'):
- * Bestaetigt wurde vor diesem Ergebnis. Ein neuer Versuch ohne Warten sendet normal.
+ * actionKey, actionBaseline (optional, N13): Schluessel der Aktion (z. B. Swap mit Betrag und Paar) und
+ * Stand des Konto-Eintrags bei der Bestaetigung (actionBaselineOf). Steht jetzt im Lock ein Erfolg mit
+ * demselben Schluessel, der seit der Bestaetigung neu ist (anderer Hash oder vorher nicht erfolgreich),
+ * hat ein anderer Ablauf (anderer Tab, neu eingehaengte Seite, Klaerung, Erneut senden) dieselbe Aktion
+ * gesendet: nicht senden ('sentMeanwhile'). Bestaetigt wurde vor diesem Ergebnis. Bezugspunkt ist die
+ * Bestaetigung, nicht der Start dieses Sendens (Review N13R-1), ohne Uhr. Der Aufrufer setzt danach die
+ * Baseline neu; ein erneuter Versuch sendet dann normal.
  */
 export async function guardedSubmit({
   network, account, server, networkPassphrase, buildTx, entryData = () => ({}), onWaiting, signal,
-  submit = submitTransactionSafely, skipMemoRequiredCheck = false, buildTimeoutMs = 0, actionKey = '',
+  submit = submitTransactionSafely, skipMemoRequiredCheck = false, buildTimeoutMs = 0, actionKey = '', actionBaseline = null,
 }) {
   const source = String(account || '').trim();
   if (!isStorageWritable()) throw new SendBlockedError('storageUnavailable');
-  const startedAt = Date.now();
-  let waited = false;
-  const notifyWaiting = () => { waited = true; onWaiting?.(); };
   try {
     return await withSendLock(network, async (lock) => {
       if (findAccountSendBlock(network, source)) throw new SendBlockedError('blocked');
       const before = readAccountEntry(network, source);
-      if (actionKey && waited && before?.status === 'success' && before.actionKey === String(actionKey)
-        && Number(before.at) >= startedAt) {
-        throw new SendBlockedError('sentMeanwhile');
-      }
+      if (sentSinceBaseline(before, actionKey, actionBaseline)) throw new SendBlockedError('sentMeanwhile');
       const earlier = before?.status === 'notApplied' ? before : null;
       // Pins des Kontos aus beiden Sendewegen (gilt fuer das Konto, nicht fuer den Weg).
       const pins = findAccountPins(network, source);
@@ -257,7 +266,7 @@ export async function guardedSubmit({
       } finally {
         markSubmitting(network, source, hash, false);
       }
-    }, { signal, onWaiting: notifyWaiting });
+    }, { signal, onWaiting });
   } catch (err) {
     if (err?.name === 'AbortError') throw new SendBlockedError('lockCancelled');
     throw err;

@@ -452,6 +452,8 @@ export function releasePins(network, account, seq) {
 // Gleiche Felder wie der Eintrag, damit Anzeige und Vermerk auch nach der Klaerung stimmen.
 const keepFields = (e) => ({
   network: e.network, origin: e.origin, cause: e.cause, payment: e.payment, summary: e.summary,
+  // N13R-2: Schluessel der Aktion bleibt bei der Klaerung erhalten (Vergleich "dieselbe Aktion gesendet").
+  ...(e.actionKey ? { actionKey: e.actionKey } : {}),
 });
 
 /**

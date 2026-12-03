@@ -14,9 +14,11 @@ vi.mock('../../stellar/stellarUtils.js', async (orig) => ({
 }));
 
 import {
-  readAccountEntry, rememberSignedTx, resetAccountSendGuardMemory, writeAccountEntry,
+  findAccountSendBlock, readAccountEntry, rememberSignedTx, resetAccountSendGuardMemory, settleAccountBlock, writeAccountEntry,
 } from '../accountSendGuard.js';
-import { guardedSubmit, lookupInLedger, mayBeInLedger } from '../guardedSubmit.js';
+import {
+  actionBaselineOf, guardedSubmit, lookupInLedger, mayBeInLedger, sentSinceBaseline,
+} from '../guardedSubmit.js';
 import { useAccountSendBlock } from '../useAccountSendBlock.js';
 import { readSentEntry, writeSentEntry } from '../../batchPayment/batchPaymentStore.js';
 import { txHashHex } from '../../stellar/txHash.js';
@@ -258,46 +260,87 @@ describe('N4: Erneut senden, Sperre danach weg', () => {
   });
 });
 
-describe('N13: dieselbe Aktion waehrend des Wartens am Lock gesendet', () => {
+describe('N13: dieselbe Aktion seit der Bestaetigung gesendet (Review N13R-1, N13R-2)', () => {
   const account = SRC.publicKey();
-  const KEY = JSON.stringify(['swap', '10|native|USDC:GX']);
-  const run = (actionKey, submit) => guardedSubmit({
-    network: 'PUBLIC', account, server: server(() => nf()), buildTx: build(new Account(account, '100')), submit, actionKey,
+  const KEY = JSON.stringify(['swap', '10', 'native', 'USDC:GX']);
+  const run = (actionKey, actionBaseline, submit) => guardedSubmit({
+    network: 'PUBLIC', account, server: server(() => nf()), buildTx: build(new Account(account, '100')), submit, actionKey, actionBaseline,
+  });
+  const ok = (h) => vi.fn(async () => ({ hash: h }));
+
+  it('N13R-1: B bestaetigt, A sendet fertig, B gibt den Key erst danach ein (ohne Warten): nicht gesendet', async () => {
+    const baselineB = actionBaselineOf(readAccountEntry('PUBLIC', account));
+    await run(KEY, null, ok('a'));
+    const submitB = ok('b');
+    await expect(run(KEY, baselineB, submitB)).rejects.toMatchObject({ reason: 'sentMeanwhile' });
+    expect(submitB).not.toHaveBeenCalled();
   });
 
-  async function twoTabs(keyB) {
+  it('B wartet am Lock, waehrend A sendet: nicht gesendet', async () => {
+    const baselineB = actionBaselineOf(readAccountEntry('PUBLIC', account));
     let releaseA;
     const submitA = vi.fn(() => new Promise((resolve) => { releaseA = () => resolve({ hash: 'x' }); }));
-    const submitB = vi.fn(async () => ({ hash: 'y' }));
-    const a = run(KEY, submitA);
+    const a = run(KEY, null, submitA);
     await waitFor(() => expect(submitA).toHaveBeenCalled());
-    const b = run(keyB, submitB);
-    // B wartet am Lock, waehrend A sendet
+    const submitB = ok('b');
+    const b = run(KEY, baselineB, submitB).then(() => null, (e) => e);
     await new Promise((r) => setTimeout(r, 50));
-    expect(submitB).not.toHaveBeenCalled();
     releaseA();
     await a;
-    return { b: await b.then(() => null, (e) => e), submitB };
-  }
-
-  it('gleiche Aktion: B sendet nicht (sentMeanwhile)', async () => {
-    const { b, submitB } = await twoTabs(KEY);
-    expect(b).toMatchObject({ reason: 'sentMeanwhile' });
+    expect(await b).toMatchObject({ reason: 'sentMeanwhile' });
     expect(submitB).not.toHaveBeenCalled();
+  });
+
+  it('Gegenprobe: Bestaetigung nach dem Erfolg (Baseline ist dieser Erfolg): gesendet', async () => {
+    await run(KEY, null, ok('a'));
+    const baseline = actionBaselineOf(readAccountEntry('PUBLIC', account));
+    const submit = ok('b');
+    await run(KEY, baseline, submit);
+    expect(submit).toHaveBeenCalledTimes(1);
+  });
+
+  it('Gegenprobe: andere Aktion oder ohne Schluessel wird gesendet', async () => {
+    const baseline = actionBaselineOf(readAccountEntry('PUBLIC', account));
+    await run(KEY, null, ok('a'));
+    const other = ok('b');
+    await run(JSON.stringify(['swap', '11', 'native', 'USDC:GX']), baseline, other);
+    expect(other).toHaveBeenCalledTimes(1);
+    const none = ok('c');
+    await run('', baseline, none);
+    expect(none).toHaveBeenCalledTimes(1);
+  });
+
+  it('N13R-2: unklar bei der Bestaetigung, danach Erfolg (Erneut senden, gleicher Hash): nicht gesendet', async () => {
+    writeAccountEntry('PUBLIC', account, pinEntry({ status: 'ambiguous', pin: false, actionKey: KEY, maxTime: Math.floor(Date.now() / 1000) + 60 }));
+    const baseline = actionBaselineOf(readAccountEntry('PUBLIC', account));
+    writeAccountEntry('PUBLIC', account, { ...readAccountEntry('PUBLIC', account), status: 'success' });
+    const submit = ok('b');
+    await expect(run(KEY, baseline, submit)).rejects.toMatchObject({ reason: 'sentMeanwhile' });
+    expect(submit).not.toHaveBeenCalled();
+  });
+
+  it('N13R-2: die Klaerung ueber Horizon behaelt den Schluessel', async () => {
+    const hash = 'a'.repeat(64);
+    writeAccountEntry('PUBLIC', account, pinEntry({
+      hash, status: 'ambiguous', pin: false, actionKey: KEY, origin: 'trade', maxTime: 2000, cause: { kind: 'network', status: null },
+    }));
+    const block = findAccountSendBlock('PUBLIC', account);
+    await settleAccountBlock({
+      network: 'PUBLIC', account, block, server: {}, resolve: async () => ({ outcome: 'success', hash }),
+    });
     expect(readAccountEntry('PUBLIC', account)).toMatchObject({ status: 'success', actionKey: KEY });
   });
 
-  it('Gegenprobe: andere Aktion wird nach dem Warten normal gesendet', async () => {
-    const { b, submitB } = await twoTabs(JSON.stringify(['swap', '11|native|USDC:GX']));
-    expect(b).toBeNull();
-    expect(submitB).toHaveBeenCalledTimes(1);
-  }, 10000);
-
-  it('Gegenprobe: ohne Warten (bewusst erneut bestaetigt) wird gesendet', async () => {
-    await run(KEY, vi.fn(async () => ({ hash: 'x' })));
-    const submit = vi.fn(async () => ({ hash: 'y' }));
-    await run(KEY, submit);
-    expect(submit).toHaveBeenCalledTimes(1);
+  it('sentSinceBaseline: nur Erfolg mit gleichem Schluessel und neuem Stand', () => {
+    const e = { status: 'success', hash: 'h1', actionKey: KEY };
+    expect(sentSinceBaseline(e, KEY, null)).toBe(true);
+    expect(sentSinceBaseline(e, KEY, { status: 'success', hash: 'h1' })).toBe(false);
+    expect(sentSinceBaseline(e, KEY, { status: 'success', hash: 'h0' })).toBe(true);
+    expect(sentSinceBaseline(e, KEY, { status: 'ambiguous', hash: 'h1' })).toBe(true);
+    expect(sentSinceBaseline({ ...e, status: 'notApplied' }, KEY, null)).toBe(false);
+    expect(sentSinceBaseline(e, 'other', null)).toBe(false);
+    expect(sentSinceBaseline(e, '', null)).toBe(false);
+    expect(sentSinceBaseline({ status: 'success', hash: 'h1' }, KEY, null)).toBe(false);
   });
 
   it('actionKey ueberlebt die Bereinigung, leer und Secret fallen weg', () => {
