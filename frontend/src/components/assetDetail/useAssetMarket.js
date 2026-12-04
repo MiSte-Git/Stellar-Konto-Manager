@@ -108,6 +108,14 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
   } else if (data) {
     seriesError = !!data.statsError;
   }
+  // Beim Neuladen gilt ein alter Fehler des Verlaufs als laedt (Review KT-17): bis der neue Stand da ist, stuende sonst
+  // weiter nicht verfuegbar und Bitte aktualisieren. seriesLong bleibt dabei unangetastet, sonst fragte der Effekt
+  // sofort mit dem alten loadedAt erneut ab.
+  if (state.loading && data && seriesError) {
+    seriesError = false;
+    seriesRateLimited = false;
+    seriesLoading = true;
+  }
 
   return { ...state, reload: load, range, setRange: selectRange, series, seriesLoading, seriesError, seriesRateLimited, daily: isLong };
 }

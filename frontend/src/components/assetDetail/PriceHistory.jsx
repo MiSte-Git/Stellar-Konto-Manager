@@ -1,15 +1,16 @@
 // Kursverlauf eines Tokens gegen XLM mit Zeitraum und Umkehren (aus AssetMarketCard ausgelagert, 03.12.): auf der
 // Asset-Detailseite und eingeklappt in der Token-Ansicht im Trading. market: Ergebnis von useAssetMarket.
 // pairTitle (Trading, Review KT-5): Kopf nur mit dem Paar, weil der Knopf der Collapsible schon Kursverlauf sagt.
-// announce=false (Trading, Review KT-15): die Statusregion liegt beim Aufrufer, ausserhalb der Collapsible.
+// Ansagen macht der Aufrufer ueber eine Region, die schon vor den Daten steht (Trading: ausserhalb der Collapsible,
+// Detailseite: in der Karte; Review KT-15, KT-19); hier nur der sichtbare Ladetext.
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart.jsx';
 import LoadingStatus from './LoadingStatus.jsx';
-import { chartRateLimitedText, chartStatusText } from './priceHistoryStatus.js';
+import { chartRateLimitedText } from './priceHistoryStatus.js';
 import { invertSeries } from '../../utils/stellar/assetMarket.js';
 
-export default function PriceHistory({ market, code, fmt, pairTitle = false, announce = true }) {
+export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
   const { t } = useTranslation(['wallet']);
   const [inverted, setInverted] = useState(false);
   const chartSeries = useMemo(() => (inverted ? invertSeries(market.series) : market.series), [inverted, market.series]);
@@ -58,7 +59,7 @@ export default function PriceHistory({ market, code, fmt, pairTitle = false, ann
           ))}
         </div>
       </div>
-      <LoadingStatus loading={!!market.seriesLoading} message={chartStatusText(t, market)} testId="asset-chart-status" announce={announce} />
+      <LoadingStatus loading={!!market.seriesLoading} announce={false} />
       {market.seriesLoading ? null : market.seriesError ? (
         <div className="space-y-1">
           <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.market.unavailable', 'nicht verfügbar')}</p>

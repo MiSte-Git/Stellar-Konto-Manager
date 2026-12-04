@@ -334,21 +334,50 @@ describe('AssetDetailPage: Kurs, Kennzahlen, Verlauf, Orderbuch', () => {
     withMarket();
     hoisted.loadAccount.mockResolvedValue(account([]));
     renderAt(`/assets/LDEX-${ISSUER}`);
+    // Eine Region fuer die ganze Karte, schon vor den Daten im DOM (Review KT-8, KT-19)
+    const region = screen.getByTestId('asset-market-status');
+    expect(region).toHaveAttribute('role', 'status');
     await screen.findByTestId('asset-chart');
     expect(screen.queryByText(/Horizon begrenzt/)).toBeNull();
-    // Dauerhafte Region, kein aria-busy (Review KT-8)
-    expect(screen.getByTestId('asset-chart-status')).toHaveAttribute('role', 'status');
-    expect(screen.getByTestId('asset-market-status')).toHaveTextContent('');
+    expect(screen.queryByTestId('asset-chart-status')).toBeNull();
+    expect(region.textContent).toBe('');
     expect([...document.querySelectorAll('[aria-busy="true"]')].some((el) => /Lädt/.test(el.textContent))).toBe(false);
-    const region = screen.getByTestId('asset-chart-status');
     hoisted.aggs.mockRejectedValue(Object.assign(new Error('rate'), { response: { status: 429 } }));
     fireEvent.click(screen.getByRole('button', { name: '1 Jahr' }));
     // Hinweis an der Stelle des Verlaufs, nicht oben in der Karte; Ansage ueber dieselbe Region (Review KT-14)
     expect(await screen.findByTestId('asset-chart-rate-limited')).toHaveTextContent('Verlauf für diesen Zeitraum');
     expect(screen.queryByTestId('asset-market-rate-limited')).toBeNull();
-    expect(screen.getByTestId('asset-chart-status')).toBe(region);
+    expect(screen.getByTestId('asset-market-status')).toBe(region);
     expect(region).toHaveTextContent('Verlauf für diesen Zeitraum');
-    expect(screen.getByTestId('asset-market-status')).toHaveTextContent('');
+  });
+
+  it('KT-17: Aktualisieren nach 429 bei 1 Jahr zeigt sofort Laden statt nicht verfuegbar und Hinweis', async () => {
+    withMarket();
+    hoisted.loadAccount.mockResolvedValue(account([]));
+    renderAt(`/assets/LDEX-${ISSUER}`);
+    await screen.findByTestId('asset-chart');
+    hoisted.aggs.mockRejectedValue(Object.assign(new Error('rate'), { response: { status: 429 } }));
+    fireEvent.click(screen.getByRole('button', { name: '1 Jahr' }));
+    await screen.findByTestId('asset-chart-rate-limited');
+    hoisted.book.mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(screen.getByTestId('asset-market-reload'));
+    await waitFor(() => expect(screen.queryByTestId('asset-chart-rate-limited')).toBeNull());
+    expect(screen.queryByText('nicht verfügbar')).toBeNull();
+    expect(screen.getByTestId('asset-market-status')).toHaveTextContent('Lädt …');
+  });
+
+  it('KT-19: erstes Laden mit 429 nur bei den Aggregationen: hoechstens eine Region traegt Text, mit Bezug', async () => {
+    withMarket();
+    hoisted.aggs.mockRejectedValue(Object.assign(new Error('rate'), { response: { status: 429 } }));
+    hoisted.loadAccount.mockResolvedValue(account([]));
+    renderAt(`/assets/LDEX-${ISSUER}`);
+    expect(await screen.findByTestId('asset-market-rate-limited')).toBeInTheDocument();
+    const filled = [...document.querySelectorAll('[role="status"], [role="alert"], [aria-live]')]
+      .filter((el) => el.textContent.trim());
+    expect(filled).toHaveLength(1);
+    expect(filled[0]).toBe(screen.getByTestId('asset-market-status'));
+    expect(filled[0]).toHaveTextContent('ein Teil der Marktdaten fehlt');
+    expect(filled[0]).toHaveTextContent('Kursverlauf für diesen Zeitraum nicht verfügbar.');
   });
 
   it('KT-13: Aktualisieren nach Gesamt-429 nimmt den Rate-Limit-Hinweis sofort weg', async () => {

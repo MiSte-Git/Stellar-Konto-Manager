@@ -62,9 +62,10 @@ describe('TokenPriceHistory mit echtem Hook', () => {
     hoisted.handlers.PUBLIC = async () => recentRecords();
     const before = hoisted.calls.length;
     fireEvent.click(screen.getByTestId('trading-price-history-reload'));
+    // Der Hinweis verschwindet sofort (KT-17); danach kommt die neue Reihe mit einer neuen Abfrage der Tageswerte
     await waitFor(() => expect(screen.queryByTestId('asset-chart-rate-limited')).toBeNull());
-    expect(hoisted.calls.filter((c) => c.resolution === DAY_MS).length).toBeGreaterThan(0);
-    expect(hoisted.calls.length).toBeGreaterThan(before);
+    await screen.findByTestId('asset-chart');
+    await waitFor(() => expect(hoisted.calls.slice(before).some((c) => c.resolution === DAY_MS)).toBe(true));
   });
 
   it('KT-9: anderer Fehler bei 1 Jahr: nicht verfuegbar, Aktualisieren, kein Rate-Limit-Hinweis', async () => {
@@ -80,7 +81,9 @@ describe('TokenPriceHistory mit echtem Hook', () => {
     expect(screen.getByTestId('trading-price-history-reload')).toBeInTheDocument();
     expect(screen.queryByTestId('asset-chart-rate-limited')).toBeNull();
     // Ansage ueber die Region der Token-Ansicht (Review KT-14)
-    expect(screen.getByTestId('trading-price-history-status')).toHaveTextContent('nicht verfügbar');
+    // Ansage mit Bezug, nicht nur nicht verfuegbar (Review KT-19)
+    // Die Region folgt per Effekt einen Render spaeter
+    await waitFor(() => expect(screen.getByTestId('trading-price-history-status')).toHaveTextContent('Kursverlauf für diesen Zeitraum nicht verfügbar.'));
   });
 
   it('KT-9: Gesamtfehler mit 429: Texte zum Kursverlauf, nicht zu Marktdaten', async () => {
@@ -93,7 +96,7 @@ describe('TokenPriceHistory mit echtem Hook', () => {
     // Eine Ansage mit Fehler und Grund, kein zusaetzliches alert (Review KT-14)
     expect(screen.queryByRole('alert')).toBeNull();
     const region = screen.getByTestId('trading-price-history-status');
-    expect(region).toHaveTextContent('Kursverlauf konnte nicht geladen werden.');
+    await waitFor(() => expect(region).toHaveTextContent('Kursverlauf konnte nicht geladen werden.'));
     expect(region).toHaveTextContent('der Kursverlauf ist deshalb nicht verfügbar');
   });
 
@@ -104,7 +107,7 @@ describe('TokenPriceHistory mit echtem Hook', () => {
     // Region steht schon zugeklappt leer im DOM (Review KT-15)
     const region = screen.getByTestId('trading-price-history-status');
     expect(region).toHaveAttribute('role', 'status');
-    expect(region).toHaveTextContent('');
+    expect(region.textContent).toBe('');
     expect(hoisted.calls).toHaveLength(0);
     open();
     expect(screen.getByTestId('trading-price-history-status')).toBe(region);
@@ -114,7 +117,7 @@ describe('TokenPriceHistory mit echtem Hook', () => {
     await screen.findByTestId('asset-chart');
     // Dieselbe Region bleibt, ihr Text wird leer
     expect(screen.getByTestId('trading-price-history-status')).toBe(region);
-    expect(region).toHaveTextContent('');
+    await waitFor(() => expect(region.textContent).toBe(''));
   });
 
   it('KT-11: Netzwechsel klappt zu; spaete Antwort des alten Netzes erscheint nicht', async () => {
@@ -174,7 +177,8 @@ describe('TokenPriceHistory mit echtem Hook', () => {
     await act(async () => { release(); });
     await screen.findByTestId('asset-chart');
     expect(screen.queryByTestId('trading-price-history-reload')).toBeNull();
-    expect(document.activeElement).toBe(screen.getByTestId('trading-price-history-body'));
+    // Fokus auf den gewaehlten Zeitraum (Review KT-18)
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '7 Tage' }));
   });
 
   it('KT-12: auch bei einem Fehler der Tageswerte bleibt der Fokus erhalten', async () => {
@@ -197,7 +201,52 @@ describe('TokenPriceHistory mit echtem Hook', () => {
     expect(document.activeElement).toBe(btn);
     await act(async () => { release(); });
     await waitFor(() => expect(screen.queryByTestId('trading-price-history-reload')).toBeNull());
-    expect(document.activeElement).toBe(screen.getByTestId('trading-price-history-body'));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: '1 Jahr' }));
+  });
+
+  it('KT-18: hat der Nutzer den Knopf vor der Antwort verlassen, wird der Fokus nicht verschoben', async () => {
+    let fail = true;
+    let release;
+    hoisted.handlers.PUBLIC = () => (fail
+      ? Promise.reject(err(500))
+      : new Promise((resolve) => { release = () => resolve(recentRecords()); }));
+    render(ui('PUBLIC'));
+    open();
+    const btn = await screen.findByTestId('trading-price-history-reload');
+    fail = false;
+    act(() => { btn.focus(); });
+    fireEvent.click(btn);
+    await waitFor(() => expect(release).toBeTypeOf('function'));
+    // Klick daneben: der Knopf verliert den Fokus ohne relatedTarget
+    await act(async () => { btn.blur(); await Promise.resolve(); });
+    expect(document.activeElement).toBe(document.body);
+    await act(async () => { release(); });
+    await screen.findByTestId('asset-chart');
+    expect(screen.queryByTestId('trading-price-history-reload')).toBeNull();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('KT-17: Aktualisieren nach 429 bei 1 Jahr zeigt sofort Laden statt nicht verfuegbar und Hinweis', async () => {
+    hoisted.handlers.PUBLIC = async (_start, resolution) => {
+      if (resolution === DAY_MS) throw err(429);
+      return recentRecords();
+    };
+    render(ui('PUBLIC'));
+    open();
+    await screen.findByTestId('asset-chart');
+    fireEvent.click(screen.getByRole('button', { name: '1 Jahr' }));
+    await screen.findByTestId('asset-chart-rate-limited');
+    // Nach Ablauf des Caches: die 7-Tage-Reihe wird echt abgefragt und bleibt offen
+    clearAggregationCache();
+    hoisted.handlers.PUBLIC = (_start, resolution) => (resolution === DAY_MS ? Promise.resolve(recentRecords()) : new Promise(() => {}));
+    const btn = screen.getByTestId('trading-price-history-reload');
+    act(() => { btn.focus(); });
+    fireEvent.click(btn);
+    await waitFor(() => expect(screen.queryByTestId('asset-chart-rate-limited')).toBeNull());
+    expect(screen.queryByText('nicht verfügbar')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('trading-price-history-status')).toHaveTextContent('Lädt …'));
+    expect(document.activeElement).toBe(btn);
+    expect(btn).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('KT-13: Aktualisieren nach Gesamt-429 nimmt den Rate-Limit-Hinweis sofort weg', async () => {
@@ -209,7 +258,7 @@ describe('TokenPriceHistory mit echtem Hook', () => {
     limited = false;
     fireEvent.click(screen.getByTestId('trading-price-history-reload'));
     await waitFor(() => expect(screen.queryByTestId('trading-price-history-rate-limited')).toBeNull());
-    expect(screen.getByTestId('trading-price-history-status')).toHaveTextContent('Lädt …');
+    await waitFor(() => expect(screen.getByTestId('trading-price-history-status')).toHaveTextContent('Lädt …'));
   });
 
   it('KT-14: hoechstens eine Live-Region traegt gleichzeitig Text', async () => {

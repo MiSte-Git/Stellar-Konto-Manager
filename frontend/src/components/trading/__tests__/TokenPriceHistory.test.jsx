@@ -90,6 +90,7 @@ describe('TokenPriceHistory', () => {
     expect(screen.getByText('nicht verfügbar')).toBeInTheDocument();
     // Nur die Region der Token-Ansicht, keine zweite aus PriceHistory
     expect(screen.queryByTestId('asset-chart-status')).toBeNull();
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
     expect(screen.getByTestId('trading-price-history-status')).toHaveTextContent('Verlauf für diesen Zeitraum');
     fireEvent.click(screen.getByTestId('trading-price-history-reload'));
     expect(reload).toHaveBeenCalledTimes(1);

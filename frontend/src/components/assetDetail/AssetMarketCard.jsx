@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import RatePair from '../trading/RatePair.jsx';
 import PriceHistory from './PriceHistory.jsx';
 import LoadingStatus from './LoadingStatus.jsx';
+import { chartStatusText } from './priceHistoryStatus.js';
 import { useMarketFormat } from './marketFormat.js';
 import useAssetMarket from './useAssetMarket.js';
 import { referencePrice } from '../../utils/stellar/assetMarket.js';
@@ -117,8 +118,9 @@ export default function AssetMarketCard({ code, issuer, network, balance }) {
           {rateLimitedText}
         </p>
       )}
-      {/* Eine dauerhafte Region sagt Laden, Fehler und Rate-Limit an; die Hinweise oben haben keine eigene Rolle (KT-14) */}
-      <LoadingStatus loading={!data && market.loading} message={cardStatus} testId="asset-market-status" />
+      {/* Eine dauerhafte Region sagt Laden, Fehler und Rate-Limit an, auch die des Verlaufs: hoechstens eine Region traegt
+          Text, und sie steht schon vor den Daten (KT-14, KT-19). Die sichtbaren Hinweise haben keine eigene Rolle. */}
+      <LoadingStatus loading={!data && market.loading} message={[cardStatus, data ? chartStatusText(t, market) : ''].filter(Boolean).join(' ')} testId="asset-market-status" />
 
       {data && (
         <div className="space-y-4">
