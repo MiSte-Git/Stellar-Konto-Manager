@@ -352,6 +352,7 @@
       "chart": {
         "title": "Kursverlauf ({{unit}} je 1 {{base}})",
         "pair": "{{unit}} je 1 {{base}}",
+        "rateLimited": "Horizon begrenzt gerade die Anfragen von deiner Verbindung, der Verlauf für diesen Zeitraum ist deshalb nicht verfügbar. Bitte in einigen Minuten aktualisieren.",
         "aria": "Kursverlauf {{code}} in {{unit}}, {{range}}",
         "tooFew": "Zu wenig Handel in diesem Zeitraum für einen Verlauf.",
         "volume": "Volumen {{value}} XLM",

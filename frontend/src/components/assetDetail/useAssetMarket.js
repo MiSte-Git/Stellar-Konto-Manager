@@ -39,7 +39,9 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
       setState(EMPTY);
       return;
     }
-    setState((prev) => (sameAsset ? { ...prev, loading: true, error: false } : { ...EMPTY, loading: true }));
+    // Beim Neuladen auch den Rate-Limit-Hinweis des Gesamtfehlers wegnehmen, sonst steht waehrend des Ladens
+    // weiter Bitte spaeter aktualisieren (Review KT-13)
+    setState((prev) => (sameAsset ? { ...prev, loading: true, error: false, rateLimited: false } : { ...EMPTY, loading: true }));
     try {
       const server = getHorizonServerForNetwork(network);
       const data = seriesOnly

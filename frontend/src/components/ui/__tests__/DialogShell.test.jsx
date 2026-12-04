@@ -7,6 +7,7 @@ import i18n from '../../../i18n.js';
 import DialogShell, { DialogCloseButton, DialogExitLink } from '../DialogShell.jsx';
 import { registerNavigationGuard, setNavigationPrompt } from '../../../utils/navigationGuard.js';
 import { buildPath } from '../../../utils/basePath.js';
+import { navigateToPath } from '../../../utils/appNavigation.js';
 import { btnClass, DIALOG_CLOSE_CLASS } from '../buttonStyles.js';
 
 const wrap = (ui) => render(<I18nextProvider i18n={i18n}>{ui}</I18nextProvider>);
@@ -419,19 +420,24 @@ describe('DialogShell: DialogExitLink', () => {
     </DialogShell>
   );
 
-  it('Waechter aktiv, kein Vorgang: genau eine Rueckfrage, nach Trotzdem verlassen onAction ohne zweite Frage', async () => {
-    const onAction = vi.fn();
+  it('Waechter aktiv, kein Vorgang: genau eine Rueckfrage, nach Trotzdem verlassen Wechsel mit dem echten navigateToPath', async () => {
+    // Echtes navigateToPath (Review KT-16): die zweite moegliche Rueckfrage kaeme aus requestNavigation und laeuft nur
+    // dank der Freigabe nach Trotzdem verlassen durch.
+    const startPath = window.location.pathname;
+    const onAction = vi.fn(() => navigateToPath('assets/TEST-X'));
     const prompt = vi.fn(async () => true);
     const unregister = registerNavigationGuard('Vorgang laeuft');
     const unsetPrompt = setNavigationPrompt(prompt);
     try {
       wrap(<Exit busy={false} onAction={onAction} />);
       fireEvent.click(screen.getByTestId('exit'));
-      await waitFor(() => expect(onAction).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(window.location.pathname).toBe(href));
       expect(prompt).toHaveBeenCalledTimes(1);
+      expect(onAction).toHaveBeenCalledTimes(1);
     } finally {
       unsetPrompt();
       unregister();
+      window.history.replaceState({}, '', startPath);
     }
   });
 

@@ -1,13 +1,15 @@
 // Kursverlauf eines Tokens gegen XLM mit Zeitraum und Umkehren (aus AssetMarketCard ausgelagert, 03.12.): auf der
 // Asset-Detailseite und eingeklappt in der Token-Ansicht im Trading. market: Ergebnis von useAssetMarket.
 // pairTitle (Trading, Review KT-5): Kopf nur mit dem Paar, weil der Knopf der Collapsible schon Kursverlauf sagt.
+// announce=false (Trading, Review KT-15): die Statusregion liegt beim Aufrufer, ausserhalb der Collapsible.
 import React, { useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart.jsx';
 import LoadingStatus from './LoadingStatus.jsx';
+import { chartRateLimitedText, chartStatusText } from './priceHistoryStatus.js';
 import { invertSeries } from '../../utils/stellar/assetMarket.js';
 
-export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
+export default function PriceHistory({ market, code, fmt, pairTitle = false, announce = true }) {
   const { t } = useTranslation(['wallet']);
   const [inverted, setInverted] = useState(false);
   const chartSeries = useMemo(() => (inverted ? invertSeries(market.series) : market.series), [inverted, market.series]);
@@ -56,9 +58,15 @@ export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
           ))}
         </div>
       </div>
-      <LoadingStatus loading={!!market.seriesLoading} testId="asset-chart-status" />
+      <LoadingStatus loading={!!market.seriesLoading} message={chartStatusText(t, market)} testId="asset-chart-status" announce={announce} />
       {market.seriesLoading ? null : market.seriesError ? (
-        <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.market.unavailable', 'nicht verfügbar')}</p>
+        <div className="space-y-1">
+          <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.market.unavailable', 'nicht verfügbar')}</p>
+          {/* 429 bei den Tageswerten: Hinweis an der Stelle des Verlaufs, nicht oben in der Karte (Review KT-14) */}
+          {market.seriesRateLimited && (
+            <p className="text-xs text-amber-800 dark:text-amber-200" data-testid="asset-chart-rate-limited">{chartRateLimitedText(t)}</p>
+          )}
+        </div>
       ) : (
         <PriceChart series={chartSeries} fmtPrice={fmt.price} fmtXlm={fmt.amount} rangeLabel={rangeLabel} base={base} unit={unit} dateTimeFormat={market.daily ? fmt.day : fmt.date} />
       )}

@@ -8,7 +8,7 @@ import useAssetMarket from './useAssetMarket.js';
 import { referencePrice } from '../../utils/stellar/assetMarket.js';
 
 const cardCls = 'rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800';
-const btnCls = 'rounded-md border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700';
+const btnCls = 'rounded-md border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50 disabled:cursor-not-allowed disabled:opacity-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700';
 
 function Stat({ label, children, testId }) {
   return (
@@ -93,24 +93,32 @@ export default function AssetMarketCard({ code, issuer, network, balance }) {
     </div>
   );
 
+  const loadErrorText = t('wallet:assetDetail.market.loadError', 'Marktdaten konnten nicht geladen werden.');
+  const rateLimitedText = t('wallet:assetDetail.market.rateLimited', 'Horizon begrenzt gerade die Anfragen von deiner Verbindung, ein Teil der Marktdaten fehlt deshalb. Bitte in einigen Minuten aktualisieren.');
+  const cardStatus = market.error
+    ? (market.rateLimited ? `${loadErrorText} ${rateLimitedText}` : loadErrorText)
+    : (data?.rateLimited ? rateLimitedText : '');
+
   return (
     <section className={cardCls} data-testid="asset-market">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <h2 className="text-sm font-semibold text-gray-900 dark:text-white">{t('wallet:assetDetail.market.title', { code, defaultValue: 'Kurs {{code}} in XLM' })}</h2>
-        <button type="button" className={btnCls} onClick={market.reload} disabled={market.loading} data-testid="asset-market-reload">
+        {/* aria-disabled statt disabled: ein fokussierter Knopf, der disabled wird, verliert im Browser den Fokus (Review KT-12) */}
+        <button type="button" className={btnCls} onClick={() => { if (!market.loading) market.reload(); }} aria-disabled={market.loading ? 'true' : undefined} data-testid="asset-market-reload">
           {market.loading ? t('wallet:assetDetail.market.loading', 'Lädt …') : t('wallet:assetDetail.market.reload', 'Aktualisieren')}
         </button>
       </div>
 
       {market.error && (
-        <p className="text-sm text-red-700 dark:text-red-400" role="alert">{t('wallet:assetDetail.market.loadError', 'Marktdaten konnten nicht geladen werden.')}</p>
+        <p className="text-sm text-red-700 dark:text-red-400">{loadErrorText}</p>
       )}
-      {(market.rateLimited || data?.rateLimited || market.seriesRateLimited) && (
-        <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100" role="status" data-testid="asset-market-rate-limited">
-          {t('wallet:assetDetail.market.rateLimited', 'Horizon begrenzt gerade die Anfragen von deiner Verbindung, ein Teil der Marktdaten fehlt deshalb. Bitte in einigen Minuten aktualisieren.')}
+      {(market.rateLimited || data?.rateLimited) && (
+        <p className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100" data-testid="asset-market-rate-limited">
+          {rateLimitedText}
         </p>
       )}
-      <LoadingStatus loading={!data && market.loading} testId="asset-market-status" />
+      {/* Eine dauerhafte Region sagt Laden, Fehler und Rate-Limit an; die Hinweise oben haben keine eigene Rolle (KT-14) */}
+      <LoadingStatus loading={!data && market.loading} message={cardStatus} testId="asset-market-status" />
 
       {data && (
         <div className="space-y-4">

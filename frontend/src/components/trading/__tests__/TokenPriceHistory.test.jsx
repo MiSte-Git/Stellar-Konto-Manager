@@ -69,7 +69,9 @@ describe('TokenPriceHistory', () => {
     hoisted.useMarket.mockImplementation(() => market({ data: null, error: true, reload }));
     renderIt();
     fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
-    expect(screen.getByRole('alert').textContent).toMatch(/nicht geladen/);
+    expect(screen.getByTestId('trading-price-history-error').textContent).toMatch(/nicht geladen/);
+    expect(screen.getByTestId('trading-price-history-status')).toHaveTextContent('Kursverlauf konnte nicht geladen werden.');
+    expect(screen.queryByRole('alert')).toBeNull();
     // Kein Graph, aber Link und Neuladen (Review KT-4, KT-7)
     expect(screen.queryByTestId('asset-chart-title')).toBeNull();
     expect(screen.getByTestId('trading-price-history-details')).toBeInTheDocument();
@@ -77,23 +79,20 @@ describe('TokenPriceHistory', () => {
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
-  it('KT-4: Rate-Limit-Hinweis und Neuladen bei fehlender Reihe; waehrend des Ladens gesperrt', () => {
+  it('KT-4/KT-14: 429 bei den Tageswerten: Hinweis an der Stelle des Verlaufs, Neuladen', () => {
     // Zustand wie vom echten Hook bei 429 auf den Tageswerten (Review KT-10; echter Ablauf in TokenPriceHistoryLive)
     const reload = vi.fn();
     hoisted.useMarket.mockImplementation(() => market({ range: '365d', daily: true, series: null, seriesError: true, seriesRateLimited: true, reload }));
-    const { unmount } = renderIt();
-    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
-    expect(screen.getByTestId('trading-price-history-rate-limited')).toHaveTextContent(/Horizon begrenzt/);
-    expect(screen.getByText('nicht verfügbar')).toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('trading-price-history-reload'));
-    expect(reload).toHaveBeenCalledTimes(1);
-    unmount();
-    // Rate-Limit beim Gesamtfehler (data leer) und Sperre waehrend des Ladens
-    hoisted.useMarket.mockImplementation(() => market({ data: null, error: true, rateLimited: true, loading: true, reload }));
     renderIt();
     fireEvent.click(screen.getByRole('button', { name: /Kursverlauf/ }));
-    expect(screen.getByTestId('trading-price-history-rate-limited')).toBeInTheDocument();
-    expect(screen.getByTestId('trading-price-history-reload')).toBeDisabled();
+    expect(screen.getByTestId('asset-chart-rate-limited')).toHaveTextContent(/Horizon begrenzt/);
+    expect(screen.queryByTestId('trading-price-history-rate-limited')).toBeNull();
+    expect(screen.getByText('nicht verfügbar')).toBeInTheDocument();
+    // Nur die Region der Token-Ansicht, keine zweite aus PriceHistory
+    expect(screen.queryByTestId('asset-chart-status')).toBeNull();
+    expect(screen.getByTestId('trading-price-history-status')).toHaveTextContent('Verlauf für diesen Zeitraum');
+    fireEvent.click(screen.getByTestId('trading-price-history-reload'));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 
   it('KT-4 Gegenprobe: ohne Fehler kein Neuladen und kein Rate-Limit-Hinweis', () => {

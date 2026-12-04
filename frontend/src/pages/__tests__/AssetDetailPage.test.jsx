@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n.js';
 import AssetDetailPage from '../AssetDetailPage.jsx';
@@ -212,7 +212,10 @@ describe('AssetDetailPage: Kurs, Kennzahlen, Verlauf, Orderbuch', () => {
     for (const m of [hoisted.trades, hoisted.aggs, hoisted.book, hoisted.paths]) m.mockRejectedValue(new Error('down'));
     hoisted.loadAccount.mockResolvedValue(account([]));
     renderAt(`/assets/LDEX-${ISSUER}`);
-    expect(await screen.findByText('Marktdaten konnten nicht geladen werden.')).toBeInTheDocument();
+    expect((await screen.findAllByText('Marktdaten konnten nicht geladen werden.')).length).toBeGreaterThan(0);
+    // Angesagt ueber die dauerhafte Region, kein zusaetzliches alert (Review KT-14)
+    expect(screen.getByTestId('asset-market-status')).toHaveTextContent('Marktdaten konnten nicht geladen werden.');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('Horizon 429: Hinweis auf begrenzte Anfragen', async () => {
@@ -337,10 +340,48 @@ describe('AssetDetailPage: Kurs, Kennzahlen, Verlauf, Orderbuch', () => {
     expect(screen.getByTestId('asset-chart-status')).toHaveAttribute('role', 'status');
     expect(screen.getByTestId('asset-market-status')).toHaveTextContent('');
     expect([...document.querySelectorAll('[aria-busy="true"]')].some((el) => /Lädt/.test(el.textContent))).toBe(false);
+    const region = screen.getByTestId('asset-chart-status');
     hoisted.aggs.mockRejectedValue(Object.assign(new Error('rate'), { response: { status: 429 } }));
     fireEvent.click(screen.getByRole('button', { name: '1 Jahr' }));
-    expect(await screen.findByText(/Horizon begrenzt/)).toBeInTheDocument();
-    expect(screen.getByText('nicht verfügbar')).toBeInTheDocument();
+    // Hinweis an der Stelle des Verlaufs, nicht oben in der Karte; Ansage ueber dieselbe Region (Review KT-14)
+    expect(await screen.findByTestId('asset-chart-rate-limited')).toHaveTextContent('Verlauf für diesen Zeitraum');
+    expect(screen.queryByTestId('asset-market-rate-limited')).toBeNull();
+    expect(screen.getByTestId('asset-chart-status')).toBe(region);
+    expect(region).toHaveTextContent('Verlauf für diesen Zeitraum');
+    expect(screen.getByTestId('asset-market-status')).toHaveTextContent('');
+  });
+
+  it('KT-13: Aktualisieren nach Gesamt-429 nimmt den Rate-Limit-Hinweis sofort weg', async () => {
+    const e429 = Object.assign(new Error('429'), { response: { status: 429 } });
+    for (const m of [hoisted.trades, hoisted.aggs, hoisted.book, hoisted.paths]) m.mockRejectedValue(e429);
+    hoisted.loadAccount.mockResolvedValue(account([]));
+    renderAt(`/assets/LDEX-${ISSUER}`);
+    expect(await screen.findByTestId('asset-market-rate-limited')).toBeInTheDocument();
+    for (const m of [hoisted.trades, hoisted.aggs, hoisted.book, hoisted.paths]) m.mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(screen.getByTestId('asset-market-reload'));
+    await waitFor(() => expect(screen.queryByTestId('asset-market-rate-limited')).toBeNull());
+    expect(screen.getByTestId('asset-market-status')).toHaveTextContent('Lädt …');
+  });
+
+  it('KT-12: Aktualisieren bleibt waehrend des Ladens fokussiert (aria-disabled statt disabled)', async () => {
+    withMarket();
+    hoisted.loadAccount.mockResolvedValue(account([]));
+    renderAt(`/assets/LDEX-${ISSUER}`);
+    await screen.findByTestId('asset-chart');
+    let release;
+    hoisted.book.mockImplementation(() => new Promise((resolve) => { release = () => resolve({ bids: [], asks: [] }); }));
+    const btn = screen.getByTestId('asset-market-reload');
+    btn.focus();
+    fireEvent.click(btn);
+    await waitFor(() => expect(btn).toHaveAttribute('aria-disabled', 'true'));
+    expect(btn).not.toBeDisabled();
+    expect(document.activeElement).toBe(btn);
+    // Klick waehrend des Ladens fragt nicht erneut
+    fireEvent.click(btn);
+    expect(hoisted.book).toHaveBeenCalledTimes(2);
+    await act(async () => { release(); });
+    await waitFor(() => expect(btn).not.toHaveAttribute('aria-disabled'));
+    expect(document.activeElement).toBe(btn);
   });
 
   it('KV-2: nach Aktualisieren holt der lange Verlauf den neuen Stand; KV-6: Fehler wird bei erneuter Auswahl wiederholt', async () => {
@@ -362,7 +403,7 @@ describe('AssetDetailPage: Kurs, Kennzahlen, Verlauf, Orderbuch', () => {
       clearAggregationCache();
       fireEvent.click(screen.getByRole('button', { name: '6 Monate' }));
       await waitFor(() => expect(hoisted.aggs).toHaveBeenCalledTimes(5));
-      await screen.findByText('nicht verfügbar');
+      await screen.findAllByText('nicht verfügbar');
       fireEvent.click(screen.getByRole('button', { name: '6 Monate' }));
       await waitFor(() => expect(hoisted.aggs).toHaveBeenCalledTimes(6));
     } finally {
