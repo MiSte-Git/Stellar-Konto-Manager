@@ -7,7 +7,7 @@ import RecentActivity from '../components/wallet/RecentActivity.jsx';
 import ClaimableBalancesPanel from '../components/wallet/ClaimableBalancesPanel.jsx';
 import IdentityRoundCard from '../components/groupfund/IdentityRoundCard.jsx';
 import { getHorizonServerForNetwork } from '../utils/stellar/stellarUtils.js';
-import { computeWalletSummary, shortenAddress } from '../utils/stellar/walletSummary.js';
+import { ADDRESS_COMPARE_CHARS, computeWalletSummary, shortenAddress } from '../utils/stellar/walletSummary.js';
 import { looksLikeNativeCode } from '../utils/stellar/activity.js';
 import { useSettings } from '../utils/useSettings.js';
 import { loadGroupfundPrefs, saveGroupfundPrefs } from '../utils/groupfundPrefs.js';
@@ -565,7 +565,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                   type="button"
                   onClick={() => onOpenRoute(XLM_DETAIL_SUBPATH)}
                   data-testid="wallet-home-xlm-details"
-                  aria-label={t('wallet:home.assetDetailsAria', { code: 'XLM', defaultValue: 'Details zu {{code}}' })}
+                  aria-label={t('wallet:home.xlmDetailsAria', 'Details zu XLM (Stellar Lumens)')}
                   className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
                 >
                   {t('wallet:home.assetDetails', 'Details')}
@@ -645,7 +645,10 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                     type="button"
                     onClick={() => onOpenRoute(assetDetailSubpath(asset.code, asset.issuer))}
                     data-testid="wallet-home-asset-details"
-                    aria-label={t('wallet:home.assetDetailsAria', { code: asset.code, defaultValue: 'Details zu {{code}}' })}
+                    // Token mit einem Code wie XLM: Herausgeber im Namen, damit er nicht wie das native XLM heisst (Review XD-7)
+                    aria-label={looksLikeNativeCode({ code: asset.code, isNative: false })
+                      ? t('wallet:home.assetDetailsAriaToken', { code: asset.code, issuer: shortenAddress(asset.issuer, ADDRESS_COMPARE_CHARS, ADDRESS_COMPARE_CHARS), defaultValue: 'Details zu {{code}} (Token, Herausgeber {{issuer}})' })
+                      : t('wallet:home.assetDetailsAria', { code: asset.code, defaultValue: 'Details zu {{code}}' })}
                     className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
                   >
                     {t('wallet:home.assetDetails', 'Details')}

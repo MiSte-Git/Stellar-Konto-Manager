@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { historyCurrency, loadXlmPriceHistory, XLM_HISTORY_RANGES } from '../../utils/xlmPriceHistory.js';
+import { historyCurrency, isXlmHistoryRange, loadXlmPriceHistory, XLM_HISTORY_RANGES } from '../../utils/xlmPriceHistory.js';
 
-const IDLE = { key: '', loading: false, series: null, error: false, status: null, loadedAt: null };
+const IDLE = { key: '', loading: false, series: null, error: false, status: null, backoff: false, loadedAt: null };
 
 /**
  * Kursverlauf von XLM in einer Waehrung der Kopfzeile (XLM-Detailseite, 04.12.). Laedt beim Oeffnen und bei jedem
@@ -21,16 +21,16 @@ export default function useXlmPriceHistory({ currency, enabled = true }) {
     if (!key) { setState(IDLE); return; }
     const [c, r] = key.split('|');
     setState((prev) => (prev.key === key
-      ? { ...prev, loading: true, error: false, status: null }
+      ? { ...prev, loading: true, error: false, status: null, backoff: false }
       : { ...IDLE, key, loading: true }));
-    const now = Date.now();
     try {
-      const series = await loadXlmPriceHistory({ currency: c, range: r, now, force });
+      const { series, at } = await loadXlmPriceHistory({ currency: c, range: r, now: Date.now(), force });
       if (id !== requestRef.current) return;
-      setState({ key, loading: false, series, error: false, status: null, loadedAt: now });
+      // Stand ist der Zeitpunkt des Abrufs, auch aus dem Cache (Review XD-4)
+      setState({ key, loading: false, series, error: false, status: null, backoff: false, loadedAt: at });
     } catch (err) {
       if (id !== requestRef.current) return;
-      setState({ ...IDLE, key, error: true, status: err?.status ?? null });
+      setState({ ...IDLE, key, error: true, status: err?.status ?? null, backoff: !!err?.backoff });
     }
   }, [key]);
 
@@ -41,7 +41,7 @@ export default function useXlmPriceHistory({ currency, enabled = true }) {
 
   const reload = useCallback(() => { void load(true); }, [load]);
   const selectRange = useCallback((next) => {
-    if (XLM_HISTORY_RANGES[next]) setRange(next);
+    if (isXlmHistoryRange(next)) setRange(next);
   }, []);
 
   const current = state.key === key;
@@ -57,7 +57,9 @@ export default function useXlmPriceHistory({ currency, enabled = true }) {
     error: current && state.error,
     // 429 kommt meist ohne CORS-Header als Netzfehler (status null); nur ein lesbares 429 ist sicher eine Begrenzung
     rateLimited: current && state.error && state.status === 429,
+    // Gemeinsamer Backoff mit der Kopfzeile: nicht gefragt (Review XD-1)
+    backoff: current && state.error && state.backoff,
     loadedAt: current ? state.loadedAt : null,
-    daily: !!XLM_HISTORY_RANGES[range]?.daily,
+    daily: isXlmHistoryRange(range) && XLM_HISTORY_RANGES[range].daily,
   };
 }

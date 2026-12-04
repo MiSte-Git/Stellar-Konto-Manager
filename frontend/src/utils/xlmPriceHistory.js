@@ -3,33 +3,47 @@
 // (CSP connect-src erlaubt api.coingecko.com schon). Nur oeffentliche Kursdaten, keine Kontodaten in der Anfrage.
 //
 // Die freie API ist je IP eng begrenzt; eine 429-Antwort kommt ohne CORS-Header, der Browser meldet dann nur
-// Failed to fetch. Deshalb: Ergebnis je Waehrung und Zeitraum 5 Minuten im Speicher, gleiche laufende Anfragen werden
-// geteilt, Fehler werden nicht gespeichert (Aktualisieren fragt neu), und die Anzeige nennt die Begrenzung als
-// moeglichen Grund, ohne ihn zu behaupten.
-import { XLM_PRICE_PAIRS } from './useXlmPrice.js';
+// Failed to fetch. Deshalb (Review XD-1, XD-2):
+// - alle Zeitraeume mit Tageswerten aus einer Abfrage fuer 1 Jahr, zugeschnitten (3 Abfragen je Waehrung statt 6),
+// - Ergebnis je Waehrung und Quelle 5 Minuten im Speicher, gleiche laufende Anfragen werden geteilt,
+// - gemeinsamer Backoff mit der Kopfzeile (SKM_XLM_PRICE_CACHE): steht er, wird nicht abgefragt; ein Fehler hier
+//   verlaengert ihn, ein Erfolg hebt ihn auf,
+// - Zeitlimit 15 s je Abfrage, Fehler werden nicht gespeichert (Aktualisieren fragt neu).
+import { notePriceFailure, notePriceSuccess, priceBackoffActive, XLM_PRICE_PAIRS } from './useXlmPrice.js';
 
 export const XLM_HISTORY_CACHE_MS = 5 * 60 * 1000;
+export const XLM_HISTORY_TIMEOUT_MS = 15 * 1000;
 const HOUR_MS = 3600 * 1000;
-const DAY_MS = 24 * HOUR_MS;
+export const DAY_MS = 24 * HOUR_MS;
 
-// days und interval fuer CoinGecko. Ab 30 Tagen Tageswerte (interval=daily), sonst liefert CoinGecko bis 90 Tage
-// Stundenwerte (bis zu 2160 Punkte). 24 h kommen in 5-Minuten-Werten, 7 Tage in Stundenwerten.
+// source: welche Abfrage den Zeitraum liefert. 24 h kommen in 5-Minuten-Werten, 7 Tage in Stundenwerten, 30 Tage bis
+// 1 Jahr aus den Tageswerten fuer 1 Jahr (interval=daily, sonst bis 90 Tage Stundenwerte).
 export const XLM_HISTORY_RANGES = Object.freeze({
-  '24h': { days: 1, daily: false, spanMs: DAY_MS },
-  '7d': { days: 7, daily: false, spanMs: 7 * DAY_MS },
-  '30d': { days: 30, daily: true, spanMs: 30 * DAY_MS },
-  '90d': { days: 90, daily: true, spanMs: 90 * DAY_MS },
-  '180d': { days: 180, daily: true, spanMs: 180 * DAY_MS },
-  '365d': { days: 365, daily: true, spanMs: 365 * DAY_MS },
+  '24h': { source: '24h', spanMs: DAY_MS, daily: false },
+  '7d': { source: '7d', spanMs: 7 * DAY_MS, daily: false },
+  '30d': { source: 'daily', spanMs: 30 * DAY_MS, daily: true },
+  '90d': { source: 'daily', spanMs: 90 * DAY_MS, daily: true },
+  '180d': { source: 'daily', spanMs: 180 * DAY_MS, daily: true },
+  '365d': { source: 'daily', spanMs: 365 * DAY_MS, daily: true },
+});
+const SOURCES = Object.freeze({
+  '24h': { days: 1, spanMs: DAY_MS, interval: null },
+  '7d': { days: 7, spanMs: 7 * DAY_MS, interval: null },
+  daily: { days: 365, spanMs: 365 * DAY_MS, interval: 'daily' },
 });
 
-// Obergrenze der Punkte, die angenommen werden (365 Tageswerte, 288 Fuenf-Minuten-Werte, Reserve fuer Randwerte).
+// Obergrenze der Punkte, die angenommen werden (366 Tageswerte, 288 Fuenf-Minuten-Werte, Reserve fuer Randwerte).
 const MAX_POINTS = 1000;
 
 const cache = new Map();
 
 export function clearXlmHistoryCache() {
   cache.clear();
+}
+
+/** Nur eigene Schluessel, nichts aus der Prototypkette (Review XD-8). */
+export function isXlmHistoryRange(range) {
+  return typeof range === 'string' && Object.hasOwn(XLM_HISTORY_RANGES, range);
 }
 
 /** Waehrung aus der festen Liste der Kopfzeile, sonst null (nichts Fremdes in die URL). */
@@ -40,66 +54,97 @@ export function historyCurrency(key) {
 
 export function xlmMarketChartUrl(currency, range) {
   const cur = historyCurrency(currency);
-  const r = XLM_HISTORY_RANGES[range];
-  if (!cur || !r) return null;
-  const params = new URLSearchParams({ vs_currency: cur, days: String(r.days) });
-  if (r.daily) params.set('interval', 'daily');
+  if (!cur || !isXlmHistoryRange(range)) return null;
+  const src = SOURCES[XLM_HISTORY_RANGES[range].source];
+  const params = new URLSearchParams({ vs_currency: cur, days: String(src.days) });
+  if (src.interval) params.set('interval', src.interval);
   return `https://api.coingecko.com/api/v3/coins/stellar/market_chart?${params.toString()}`;
 }
 
 /**
- * Liest prices aus der Antwort: [[ms, preis], ...] -> [{ t, price, xlm: 0 }], aufsteigend, je Zeitpunkt ein Wert,
- * nur endliche Preise > 0 und Zeiten im Zeitraum (mit einem Tag Spielraum vor dem Anfang, CoinGecko liefert den
- * Tageswert davor mit). Unlesbare Antwort: Fehler.
+ * Liest prices aus der Antwort: [[ms, preis], ...] -> [{ t, price, xlm: 0 }], aufsteigend, je Zeitpunkt ein Wert, nur
+ * endliche Preise > 0. Das Fenster richtet sich nach dem neuesten Zeitstempel der Antwort, nicht nach der Uhr des
+ * Geraets (Review XD-5); diese dient nur als grobe Plausibilitaet (hoechstens einen Tag in der Zukunft). Unlesbare oder
+ * leere Antwort: Fehler, damit die Anzeige nicht verfuegbar sagt statt zu wenig Handel.
  */
 export function parseMarketChart(json, now, spanMs) {
   const prices = json?.prices;
   if (!Array.isArray(prices)) throw new Error('xlmHistory.invalid');
   const byTime = new Map();
-  for (const row of prices.slice(0, MAX_POINTS * 2)) {
+  // Die neuesten Zeilen behalten (CoinGecko liefert aufsteigend, Review XD-9)
+  for (const row of prices.slice(-MAX_POINTS * 2)) {
     if (!Array.isArray(row)) continue;
     const t = Number(row[0]);
     const price = Number(row[1]);
     if (!Number.isFinite(t) || !Number.isFinite(price) || price <= 0) continue;
-    if (t < now - spanMs - DAY_MS || t > now + HOUR_MS) continue;
+    if (t > now + DAY_MS) continue;
     byTime.set(t, price);
   }
-  return [...byTime.entries()]
+  if (!byTime.size) throw new Error('xlmHistory.empty');
+  const maxT = Math.max(...byTime.keys());
+  const series = [...byTime.entries()]
+    .filter(([t]) => t >= maxT - spanMs - DAY_MS)
     .sort((a, b) => a[0] - b[0])
     .slice(-MAX_POINTS)
     .map(([t, price]) => ({ t, price, xlm: 0 }));
+  return series;
+}
+
+/** Ausschnitt eines Zeitraums aus einer Quelle (Tageswerte fuer 1 Jahr), am neuesten Punkt ausgerichtet. */
+function cutToRange(series, range) {
+  const { spanMs } = XLM_HISTORY_RANGES[range];
+  if (!series.length) return series;
+  const maxT = series[series.length - 1].t;
+  return series.filter((p) => p.t >= maxT - spanMs - DAY_MS);
+}
+
+async function fetchSource(url, now, spanMs, doFetch) {
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timer = setTimeout(() => controller?.abort(), XLM_HISTORY_TIMEOUT_MS);
+  try {
+    // Ein Abbruch trifft alle Aufrufer der geteilten Anfrage; das ist bei einem Zeitlimit gewollt (XD-2).
+    const res = await doFetch(url, { headers: { Accept: 'application/json' }, signal: controller?.signal });
+    if (!res?.ok) throw Object.assign(new Error('xlmHistory.http'), { status: res?.status });
+    const json = await res.json();
+    return parseMarketChart(json, now, spanMs);
+  } catch (err) {
+    if (err?.name === 'AbortError') throw Object.assign(new Error('xlmHistory.timeout'), { timeout: true });
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /**
- * Laedt den Verlauf. force: Cache uebergehen (Aktualisieren). Wirft bei Netzfehler, HTTP-Fehler oder unlesbarer
- * Antwort; err.status traegt den HTTP-Status, falls es einen gab.
+ * Laedt den Verlauf eines Zeitraums. Liefert { series, at } (at: Zeitpunkt des Abrufs, auch aus dem Cache, Review
+ * XD-4). force: Cache uebergehen (Aktualisieren), der gemeinsame Backoff gilt trotzdem. Wirft bei Backoff
+ * (err.backoff), Netzfehler, Zeitlimit (err.timeout), HTTP-Fehler (err.status) oder unlesbarer bzw. leerer Antwort.
  */
 export async function loadXlmPriceHistory({ currency, range, now = Date.now(), force = false, fetchImpl } = {}) {
   const url = xlmMarketChartUrl(currency, range);
   if (!url) throw new Error('xlmHistory.invalidRequest');
-  const key = `${historyCurrency(currency)}|${range}`;
+  const source = XLM_HISTORY_RANGES[range].source;
+  const key = `${historyCurrency(currency)}|${source}`;
+  const cut = (entry) => ({ series: cutToRange(entry.series, range), at: entry.at });
   const hit = cache.get(key);
   if (!force && hit) {
-    if (hit.promise) return hit.promise;
-    if (now - hit.at < XLM_HISTORY_CACHE_MS) return hit.series;
+    if (hit.promise) return cut(await hit.promise);
+    if (now - hit.at < XLM_HISTORY_CACHE_MS) return cut(hit);
   }
+  if (priceBackoffActive(now)) throw Object.assign(new Error('xlmHistory.backoff'), { backoff: true });
   const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch : null);
   if (!doFetch) throw new Error('xlmHistory.noFetch');
-  const promise = (async () => {
-    // Ohne AbortSignal: die Anfrage wird geteilt, ein Abbruch eines Aufrufers traefe alle. Spaete Antworten verwirft
-    // der Hook selbst.
-    const res = await doFetch(url, { headers: { Accept: 'application/json' } });
-    if (!res?.ok) throw Object.assign(new Error('xlmHistory.http'), { status: res?.status });
-    const json = await res.json();
-    return parseMarketChart(json, now, XLM_HISTORY_RANGES[range].spanMs);
-  })();
+  const promise = fetchSource(url, now, SOURCES[source].spanMs, doFetch).then((series) => ({ series, at: now }));
   cache.set(key, { promise });
   try {
-    const series = await promise;
-    cache.set(key, { at: now, series });
-    return series;
+    const entry = await promise;
+    cache.set(key, entry);
+    notePriceSuccess();
+    return cut(entry);
   } catch (err) {
     if (cache.get(key)?.promise === promise) cache.delete(key);
+    // Netzfehler, Zeitlimit und HTTP-Fehler zaehlen in den gemeinsamen Backoff; eine unlesbare Antwort nicht
+    if (!/^xlmHistory\.(invalid|empty)$/.test(String(err?.message || ''))) notePriceFailure(Date.now());
     throw err;
   }
 }

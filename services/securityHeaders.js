@@ -27,7 +27,7 @@ const BASE_CONNECT_SRC = Object.freeze([
   'https://horizon.stellar.org',
   'https://horizon-testnet.stellar.org',
   'https://friendbot.stellar.org', // testnet activation (story, scam simulator, multisig create)
-  'https://api.coingecko.com', // XLM price display (useXlmPrice.js)
+  'https://api.coingecko.com', // XLM price display (useXlmPrice.js) and XLM price history (xlmPriceHistory.js)
 ]);
 
 // Backlog P2.1 (QR scan): camera=(self), only SKM's own origin may use the camera

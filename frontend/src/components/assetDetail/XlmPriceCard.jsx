@@ -9,6 +9,7 @@ import { useMarketFormat } from './marketFormat.js';
 import useXlmPriceHistory from './useXlmPriceHistory.js';
 import { useXlmPriceData } from '../../utils/xlmPriceContext.js';
 import { XLM_PRICE_PAIRS } from '../../utils/useXlmPrice.js';
+import { DAY_MS } from '../../utils/xlmPriceHistory.js';
 
 const cardCls = 'rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800';
 const btnCls = 'rounded-md border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700';
@@ -31,12 +32,28 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
   const rangeLabel = ranges.find(([k]) => k === history.range)?.[1] || '';
 
   const unavailableText = t('wallet:assetDetail.market.chart.unavailable', 'Kursverlauf für diesen Zeitraum nicht verfügbar.');
-  const reasonText = history.rateLimited
-    ? t('wallet:assetDetail.xlm.price.rateLimited', 'CoinGecko begrenzt gerade die Anfragen von deiner Verbindung. Bitte in einigen Minuten aktualisieren.')
-    : t('wallet:assetDetail.xlm.price.failed', 'CoinGecko hat nicht geantwortet, oft wegen der Begrenzung der freien Abfragen. Bitte in einigen Minuten aktualisieren.');
+  let reasonText;
+  if (history.backoff) {
+    reasonText = t('wallet:assetDetail.xlm.price.backoff', 'CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst in einigen Minuten wieder. Bitte dann aktualisieren.');
+  } else if (history.rateLimited) {
+    reasonText = t('wallet:assetDetail.xlm.price.rateLimited', 'CoinGecko begrenzt gerade die Anfragen von deiner Verbindung. Bitte in einigen Minuten aktualisieren.');
+  } else {
+    reasonText = t('wallet:assetDetail.xlm.price.failed', 'CoinGecko hat nicht geantwortet, oft wegen der Begrenzung der freien Abfragen. Bitte in einigen Minuten aktualisieren.');
+  }
   const status = history.error ? `${unavailableText} ${reasonText}` : '';
   const busy = history.loading;
   const chartSeries = useMemo(() => history.series || [], [history.series]);
+  // Kurse mit 6 signifikanten Stellen wie in der Kopfzeile, auch ab 1 (RUB), Review XD-10
+  const fmtPrice = useMemo(() => {
+    const nf = new Intl.NumberFormat(fmt.locale, { maximumSignificantDigits: 6 });
+    return (v) => (Number.isFinite(v) ? nf.format(v) : '–');
+  }, [fmt.locale]);
+  // Tageswerte von CoinGecko stehen auf 00:00 UTC und sind der Kurs zu Tagesbeginn, also der Schluss des Vortags; der
+  // letzte Punkt ist der aktuelle Kurs. Beschriftung daher: Mitternacht als Datum des Vortags (wie die Tageswerte von
+  // Horizon im Token-Verlauf), sonst Datum mit Uhrzeit (Review XD-3).
+  const dateTimeFormat = useMemo(() => (history.daily
+    ? (v) => (v % DAY_MS === 0 ? fmt.day(v - 1) : fmt.date(v))
+    : fmt.date), [history.daily, fmt]);
 
   return (
     <section className={cardCls} data-testid="xlm-price">
@@ -100,12 +117,12 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
       ) : history.series ? (
         <PriceChart
           series={chartSeries}
-          fmtPrice={fmt.price}
+          fmtPrice={fmtPrice}
           fmtXlm={fmt.amount}
           rangeLabel={rangeLabel}
           base="XLM"
           unit={pair.key}
-          dateTimeFormat={history.daily ? fmt.day : fmt.date}
+          dateTimeFormat={dateTimeFormat}
           showVolume={false}
         />
       ) : null}

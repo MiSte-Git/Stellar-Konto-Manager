@@ -65,6 +65,28 @@ export function priceFetchDecision(cache, now) {
   return 'fetch';
 }
 
+/**
+ * Fehler eines CoinGecko-Abrufs fuer alle Tabs und Anzeigen vermerken: Kopfzeile und XLM-Verlauf teilen sich den
+ * Backoff (Review XD-1), denn die Begrenzung gilt je IP.
+ */
+export function notePriceFailure(now = Date.now()) {
+  const prev = readPriceCache();
+  const failCount = (Number(prev.failCount) || 0) + 1;
+  writePriceCache({ ...prev, failCount, retryAt: now + backoffMs(failCount) });
+}
+
+/** Erfolg eines anderen CoinGecko-Abrufs (XLM-Verlauf): Backoff aufheben, die Kursdaten der Kopfzeile bleiben. */
+export function notePriceSuccess() {
+  const prev = readPriceCache();
+  if (prev.failCount || prev.retryAt) writePriceCache({ ...prev, failCount: 0, retryAt: 0 });
+}
+
+/** Steht CoinGecko gerade im gemeinsamen Backoff? */
+export function priceBackoffActive(now = Date.now()) {
+  const cache = readPriceCache();
+  return !!cache.retryAt && now < cache.retryAt;
+}
+
 function isDocumentHidden() {
   return typeof document !== 'undefined' && document.visibilityState === 'hidden';
 }
@@ -165,9 +187,7 @@ export function useXlmPrice() {
       } catch (err) {
         if (err?.name === 'AbortError' || !isActive) return;
         // Fehler (meist 429 ohne CORS-Header) fuer alle Tabs vermerken.
-        const prev = readPriceCache();
-        const failCount = (Number(prev.failCount) || 0) + 1;
-        writePriceCache({ ...prev, failCount, retryAt: Date.now() + backoffMs(failCount) });
+        notePriceFailure();
         if (!loadedRef.current) setError(String(err?.message || 'price.fetchFailed'));
       } finally {
         inFlight = false;

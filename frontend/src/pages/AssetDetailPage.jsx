@@ -43,7 +43,9 @@ function useAssetFromUrl() {
 const EMPTY_ACCOUNT = { loading: false, error: '', notFound: false, account: null };
 
 function useAccount(publicKey, network) {
-  const [state, setState] = useState(EMPTY_ACCOUNT);
+  // Mit Konto gleich als laedt starten: sonst zeigt der erste Render vor dem Effekt kurz einen Ladefehler bzw. keine
+  // Trustline (Review XD-6)
+  const [state, setState] = useState(() => (publicKey ? { ...EMPTY_ACCOUNT, loading: true } : EMPTY_ACCOUNT));
   useEffect(() => {
     if (!publicKey) { setState(EMPTY_ACCOUNT); return undefined; }
     let cancelled = false;
@@ -108,7 +110,8 @@ function XlmDetail({ publicKey, network, onBack }) {
   } else if (accountState.notFound) {
     accountBody = <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.account.notFound', 'Dieses Konto existiert in diesem Netz noch nicht.')}</p>;
   } else if (accountState.error || !native) {
-    accountBody = <p className="text-sm text-red-700 dark:text-red-400">{t('wallet:assetDetail.account.loadError', 'Kontodaten konnten nicht geladen werden.')}</p>;
+    // Wie TokenDetail als alert, damit ein Ladefehler angesagt wird (Review XD-6)
+    accountBody = <p className="text-sm text-red-700 dark:text-red-400" role="alert" data-testid="xlm-detail-load-error">{t('wallet:assetDetail.account.loadError', 'Kontodaten konnten nicht geladen werden.')}</p>;
   } else {
     const reserve = stroopsText(minimumReserveStroops(account));
     const available = stroopsText(availableXlmStroops(account));

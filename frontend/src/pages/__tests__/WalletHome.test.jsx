@@ -141,9 +141,29 @@ describe('WalletHome', () => {
     const onOpenRoute = vi.fn();
     renderHome({ publicKey: PK, onOpenRoute });
     const btn = await screen.findByTestId('wallet-home-xlm-details');
-    expect(btn).toHaveAccessibleName('Details zu XLM');
+    expect(btn).toHaveAccessibleName('Details zu XLM (Stellar Lumens)');
     fireEvent.click(btn);
     expect(onOpenRoute).toHaveBeenCalledWith('assets/XLM');
+  });
+  it('XD-7: natives XLM und ein Token mit Code XLM haben verschiedene Namen', async () => {
+    loadAccount.mockResolvedValue({
+      subentry_count: 1,
+      balances: [
+        { asset_type: 'native', balance: '10' },
+        { asset_type: 'credit_alphanum4', asset_code: 'XLM', asset_issuer: PK, balance: '5' },
+      ],
+    });
+    window.localStorage.setItem('skm.wallet.assetsOpen', '1');
+    const onOpenRoute = vi.fn();
+    renderHome({ publicKey: PK, onOpenRoute });
+    const native = await screen.findByTestId('wallet-home-xlm-details');
+    const token = screen.getByTestId('wallet-home-asset-details');
+    expect(native).toHaveAccessibleName('Details zu XLM (Stellar Lumens)');
+    expect(token).toHaveAccessibleName(`Details zu XLM (Token, Herausgeber ${PK.slice(0, 8)}…${PK.slice(-8)})`);
+    fireEvent.click(native);
+    expect(onOpenRoute).toHaveBeenLastCalledWith('assets/XLM');
+    fireEvent.click(token);
+    expect(onOpenRoute).toHaveBeenLastCalledWith(`assets/XLM-${PK}`);
   });
   it('Pool-Anteile zeigen Paar, Shares und Gegenwert beider Assets, Details fuehrt zur Pool-Ansicht', async () => {
     const xlm = parseHorizonPoolAsset('native');

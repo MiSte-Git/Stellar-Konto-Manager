@@ -7,6 +7,8 @@ import i18n from '../../i18n.js';
 import AssetDetailPage from '../AssetDetailPage.jsx';
 import { XlmPriceContext } from '../../utils/xlmPriceContext.js';
 import { clearXlmHistoryCache } from '../../utils/xlmPriceHistory.js';
+import { PRICE_CACHE_KEY, readPriceCache } from '../../utils/useXlmPrice.js';
+import { renderToStaticMarkup } from 'react-dom/server';
 
 const PK = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';
 const ISSUER = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
@@ -15,7 +17,19 @@ const DAY = 24 * 3600 * 1000;
 const hoisted = vi.hoisted(() => ({ loadAccount: vi.fn() }));
 vi.mock('../../utils/stellar/stellarUtils.js', async (orig) => (await import('../../test/horizonMock.js')).withNetworkServer({
   ...(await orig()),
-  getHorizonServer: () => ({ loadAccount: hoisted.loadAccount }),
+  // Die Token-Ansicht (Wechsel XLM -> Token) braucht die Marktabfragen, hier alle leer
+  getHorizonServer: () => {
+    const c = { limit: () => c, order: () => c, cursor: () => c, forCode: () => c, forIssuer: () => c, forAccount: () => c, forAssetPair: () => c, call: async () => ({ records: [], bids: [], asks: [] }) };
+    return {
+      loadAccount: hoisted.loadAccount,
+      orderbook: () => c,
+      trades: () => c,
+      strictSendPaths: () => c,
+      tradeAggregation: () => c,
+      assets: () => c,
+      effects: () => c,
+    };
+  },
 }));
 
 const account = () => ({
@@ -63,6 +77,7 @@ function renderXlm({ ctx = priceCtx(), network = 'PUBLIC', publicKey = PK } = {}
 beforeAll(async () => { await i18n.changeLanguage('de'); });
 beforeEach(() => {
   clearXlmHistoryCache();
+  window.localStorage.clear();
   hoisted.loadAccount.mockReset().mockResolvedValue(account());
   coingecko = async () => ok(chart());
 });
@@ -120,7 +135,7 @@ describe('XLM-Detailseite', () => {
     expect(screen.getByRole('button', { name: '1 Jahr' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('Netzfehler (429 ohne CORS): nicht verfuegbar mit Grund, eine Statusregion, Aktualisieren fragt neu', async () => {
+  it('Netzfehler (429 ohne CORS): nicht verfuegbar mit Grund, eine Statusregion; im Backoff wird nicht gefragt; danach fragt Aktualisieren neu', async () => {
     let fail = true;
     coingecko = async () => {
       if (fail) throw new TypeError('Failed to fetch');
@@ -136,9 +151,16 @@ describe('XLM-Detailseite', () => {
     await waitFor(() => expect(region).toHaveTextContent('oft wegen der Begrenzung'));
     expect(screen.getByTestId('xlm-price-status')).toBe(region);
     expect(screen.queryByRole('alert')).toBeNull();
+    // Der Fehler zaehlt in den gemeinsamen Backoff der Kopfzeile (Review XD-1)
+    expect(readPriceCache().failCount).toBe(1);
     fail = false;
     const btn = screen.getByTestId('xlm-price-reload');
     act(() => { btn.focus(); });
+    fireEvent.click(btn);
+    await waitFor(() => expect(screen.getByTestId('xlm-chart-error')).toHaveTextContent('fragt deshalb erst in einigen Minuten wieder'));
+    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('coingecko'))).toHaveLength(1);
+    // Backoff vorbei
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 1, retryAt: 1 }));
     fireEvent.click(btn);
     await waitFor(() => expect(screen.queryByTestId('xlm-chart-error')).toBeNull());
     await screen.findByTestId('asset-chart');
@@ -167,5 +189,145 @@ describe('XLM-Detailseite', () => {
     expect(await screen.findByTestId('asset-chart')).toBeInTheDocument();
     expect(screen.getByText(/Kein Konto geladen/)).toBeInTheDocument();
     expect(hoisted.loadAccount).not.toHaveBeenCalled();
+  });
+
+  it('XD-3: Tageswerte ohne doppeltes Datum; Mitternacht als Schluss des Vortags, der letzte Punkt mit Uhrzeit', async () => {
+    const now = Date.now();
+    const midnight = Math.floor(now / DAY) * DAY;
+    const rows = [];
+    for (let i = 40; i >= 0; i -= 1) rows.push([midnight - i * DAY, 0.2 + i / 1000]);
+    rows.push([now - 60000, 0.25]);
+    coingecko = async () => ok({ prices: rows });
+    stubFetch();
+    renderXlm();
+    await screen.findByTestId('asset-chart');
+    fireEvent.click(screen.getByRole('button', { name: '30 Tage' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '30 Tage' })).toHaveAttribute('aria-pressed', 'true'));
+    await screen.findByTestId('asset-chart');
+    const firstCells = [...document.querySelectorAll('[data-testid="xlm-price"] tbody tr')].map((tr) => tr.cells[0].textContent);
+    expect(new Set(firstCells).size).toBe(firstCells.length);
+    const dayFmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeZone: 'UTC' });
+    // Mitternacht heute ist der Schluss von gestern
+    expect(firstCells[firstCells.length - 2]).toBe(dayFmt.format(new Date(midnight - 1)));
+    expect(firstCells[firstCells.length - 1]).not.toBe(dayFmt.format(new Date(midnight)));
+    expect(firstCells[firstCells.length - 1]).toMatch(/\d{1,2}:\d{2}/);
+    // Keine Volumen-Spalte
+    expect(document.querySelectorAll('[data-testid="xlm-price"] thead th')).toHaveLength(2);
+  });
+
+  it('XD-4: Stand ist der Zeitpunkt des Abrufs, auch aus dem Cache', async () => {
+    const t0 = Date.UTC(2026, 11, 4, 11, 0);
+    const spy = vi.spyOn(Date, 'now').mockReturnValue(t0);
+    try {
+      coingecko = async () => ok({ prices: [[t0 - 3 * 3600000, 0.24], [t0 - 3600000, 0.25]] });
+      stubFetch();
+      renderXlm();
+      await screen.findByTestId('asset-chart');
+      const fmtDate = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
+      const stand = (v) => `Stand ${fmtDate.format(new Date(v))}`;
+      expect(screen.getByTestId('xlm-price')).toHaveTextContent(stand(t0));
+      spy.mockReturnValue(t0 + 4 * 60000);
+      fireEvent.click(screen.getByRole('button', { name: '24 h' }));
+      fireEvent.click(screen.getByRole('button', { name: '7 Tage' }));
+      await waitFor(() => expect(screen.getByRole('button', { name: '7 Tage' })).toHaveAttribute('aria-pressed', 'true'));
+      await screen.findByTestId('asset-chart');
+      expect(screen.getByTestId('xlm-price')).toHaveTextContent(stand(t0));
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('XD-5: leere Antwort ist nicht verfuegbar mit Ansage, nicht zu wenig Handel', async () => {
+    coingecko = async () => ok({ prices: [] });
+    stubFetch();
+    renderXlm();
+    expect(await screen.findByTestId('xlm-chart-error')).toHaveTextContent('Kursverlauf für diesen Zeitraum nicht verfügbar.');
+    expect(screen.queryByText(/Zu wenig Handel/)).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('xlm-price-status')).toHaveTextContent('nicht verfügbar'));
+  });
+
+  it('XD-6: erster Render mit Konto zeigt Laden, keinen Ladefehler; ein Ladefehler wird angesagt', async () => {
+    stubFetch();
+    window.history.replaceState({}, '', '/assets/XLM');
+    const html = renderToStaticMarkup(
+      <I18nextProvider i18n={i18n}>
+        <XlmPriceContext.Provider value={priceCtx()}>
+          <AssetDetailPage publicKey={PK} network="PUBLIC" />
+        </XlmPriceContext.Provider>
+      </I18nextProvider>,
+    );
+    expect(html).toContain('Konto wird geladen');
+    expect(html).not.toContain('Kontodaten konnten nicht geladen werden');
+    hoisted.loadAccount.mockRejectedValue(Object.assign(new Error('boom'), { response: { status: 500 } }));
+    renderXlm();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Kontodaten konnten nicht geladen werden');
+  });
+
+  it('XD-10: Kurse mit 6 signifikanten Stellen, auch ab 1 (RUB)', async () => {
+    const now = Date.now();
+    coingecko = async () => ok({ prices: [[now - 7200000, 11.234567891], [now - 3600000, 11.3]] });
+    stubFetch();
+    renderXlm({ ctx: priceCtx({ selectedPair: 'RUB', symbol: '₽' }) });
+    await screen.findByTestId('asset-chart');
+    fireEvent.keyDown(screen.getByTestId('asset-chart'), { key: 'Home' });
+    expect(screen.getByTestId('asset-chart-tooltip')).toHaveTextContent('11,2346 RUB');
+  });
+
+  it('XD-12: Sponsoring in Reserve und Verfuegbar; Konto nicht gefunden ohne Wertzeile', async () => {
+    stubFetch();
+    hoisted.loadAccount.mockResolvedValue({ ...account(), num_sponsoring: 2, num_sponsored: 1 });
+    const view = renderXlm();
+    // (2 + 3 + 2 - 1) * 0,5 = 3; verfuegbar 100 - 3 - 10 = 87
+    expect(await screen.findByTestId('xlm-detail-reserve')).toHaveTextContent(/^3 XLM$/);
+    expect(screen.getByTestId('xlm-detail-available')).toHaveTextContent(/^87 XLM$/);
+    view.unmount();
+    hoisted.loadAccount.mockRejectedValue(Object.assign(new Error('nf'), { response: { status: 404 } }));
+    renderXlm();
+    expect(await screen.findByText(/existiert in diesem Netz noch nicht/)).toBeInTheDocument();
+    expect(screen.queryByTestId('xlm-detail-value')).toBeNull();
+  });
+
+  it('XD-12: Wechsel XLM, Token, XLM ueber Zurueck bei gemounteter Seite', async () => {
+    stubFetch();
+    renderXlm();
+    await screen.findByTestId('xlm-price');
+    await act(async () => {
+      window.history.pushState({}, '', `/assets/XLM-${ISSUER}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.queryByTestId('xlm-detail')).toBeNull();
+    expect(screen.queryByTestId('xlm-price')).toBeNull();
+    expect(screen.getByTestId('asset-detail-issuer')).toHaveTextContent(ISSUER);
+    await act(async () => {
+      window.history.pushState({}, '', '/assets/XLM');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(screen.getByTestId('xlm-detail')).toBeInTheDocument();
+    expect(screen.queryByTestId('asset-detail-issuer')).toBeNull();
+  });
+
+  it('XD-12: Aktualisieren und Zeitraumwechsel sagen Laedt an, eine Region, Fokus bleibt', async () => {
+    let release;
+    stubFetch();
+    renderXlm();
+    await screen.findByTestId('asset-chart');
+    coingecko = () => new Promise((resolve) => { release = () => resolve(ok(chart())); });
+    const btn = screen.getByTestId('xlm-price-reload');
+    act(() => { btn.focus(); });
+    fireEvent.click(btn);
+    await waitFor(() => expect(screen.getByTestId('xlm-price-status')).toHaveTextContent('Lädt …'));
+    expect(document.querySelectorAll('[role="status"]')).toHaveLength(1);
+    expect(screen.getByTestId('asset-chart')).toBeInTheDocument();
+    expect(document.activeElement).toBe(btn);
+    await act(async () => { release(); });
+    await waitFor(() => expect(screen.getByTestId('xlm-price-status').textContent).toBe(''));
+    const range = screen.getByRole('button', { name: '24 h' });
+    act(() => { range.focus(); });
+    fireEvent.click(range);
+    await waitFor(() => expect(screen.getByTestId('xlm-price-status')).toHaveTextContent('Lädt …'));
+    expect(document.activeElement).toBe(range);
+    await act(async () => { release(); });
+    await screen.findByTestId('asset-chart');
+    expect(document.activeElement).toBe(range);
   });
 });

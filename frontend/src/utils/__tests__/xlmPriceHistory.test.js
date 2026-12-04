@@ -1,31 +1,53 @@
-// Kursverlauf von XLM (CoinGecko market_chart) fuer die XLM-Detailseite (04.12.).
+// Kursverlauf von XLM (CoinGecko market_chart) fuer die XLM-Detailseite (04.12., Review XD-1 bis XD-9).
 import {
-  clearXlmHistoryCache, historyCurrency, loadXlmPriceHistory, parseMarketChart, xlmMarketChartUrl, XLM_HISTORY_CACHE_MS,
+  clearXlmHistoryCache, historyCurrency, isXlmHistoryRange, loadXlmPriceHistory, parseMarketChart, xlmMarketChartUrl,
+  XLM_HISTORY_CACHE_MS, XLM_HISTORY_TIMEOUT_MS,
 } from '../xlmPriceHistory.js';
+import { PRICE_CACHE_KEY, readPriceCache } from '../useXlmPrice.js';
 
 const DAY = 24 * 3600 * 1000;
 const NOW = Date.UTC(2026, 11, 4, 12);
 const okRes = (json) => ({ ok: true, status: 200, json: async () => json });
+// Echte Form der Tageswerte: Mitternacht UTC je Tag plus der aktuelle Zeitpunkt (Review XD-3)
+const dailyRows = (days, now = NOW) => {
+  const midnight = Math.floor(now / DAY) * DAY;
+  const rows = [];
+  for (let i = days; i >= 0; i -= 1) rows.push([midnight - i * DAY, 0.2 + i / 1000]);
+  rows.push([now - 600000, 0.25]);
+  return rows;
+};
 
-beforeEach(() => clearXlmHistoryCache());
+beforeEach(() => {
+  clearXlmHistoryCache();
+  window.localStorage.clear();
+});
 
 describe('xlmMarketChartUrl', () => {
-  it('nur Waehrungen der Kopfzeile und bekannte Zeitraeume; ab 30 Tagen Tageswerte', () => {
+  it('nur Waehrungen der Kopfzeile und eigene Zeitraeume; 30 Tage bis 1 Jahr aus den Tageswerten fuer 1 Jahr', () => {
     expect(xlmMarketChartUrl('EUR', '7d')).toBe('https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=eur&days=7');
     expect(xlmMarketChartUrl('chf', '24h')).toBe('https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=chf&days=1');
-    expect(xlmMarketChartUrl('USD', '365d')).toBe('https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=usd&days=365&interval=daily');
+    for (const r of ['30d', '90d', '180d', '365d']) {
+      expect(xlmMarketChartUrl('USD', r)).toBe('https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=usd&days=365&interval=daily');
+    }
     expect(xlmMarketChartUrl('JPY', '7d')).toBeNull();
     expect(xlmMarketChartUrl('eur&x=1', '7d')).toBeNull();
     expect(xlmMarketChartUrl('EUR', '2y')).toBeNull();
     expect(historyCurrency('RUB')).toBe('rub');
   });
+
+  it('XD-8: Schluessel aus der Prototypkette sind keine Zeitraeume', () => {
+    for (const r of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      expect(xlmMarketChartUrl('EUR', r)).toBeNull();
+      expect(isXlmHistoryRange(r)).toBe(false);
+    }
+  });
 });
 
 describe('parseMarketChart', () => {
-  it('sortiert, je Zeitpunkt ein Wert, nur endliche Preise > 0 im Zeitraum', () => {
+  it('sortiert, je Zeitpunkt ein Wert, nur endliche Preise > 0', () => {
     const json = { prices: [
       [NOW - DAY, 0.3], [NOW - 2 * DAY, 0.2], [NOW - DAY, 0.31], ['x', 1], [NOW - 3 * DAY, 0], [NOW - 3 * DAY, -1],
-      [NOW - 3 * DAY, Infinity], [NOW - 40 * DAY, 0.1], [NOW + 5 * DAY, 0.4], null, [NOW, '0.25'],
+      [NOW - 3 * DAY, Infinity], null, [NOW, '0.25'],
     ] };
     expect(parseMarketChart(json, NOW, 7 * DAY)).toEqual([
       { t: NOW - 2 * DAY, price: 0.2, xlm: 0 },
@@ -33,43 +55,123 @@ describe('parseMarketChart', () => {
       { t: NOW, price: 0.25, xlm: 0 },
     ]);
   });
-  it('unlesbare Antwort: Fehler, nie eine leere Reihe als Erfolg', () => {
-    expect(() => parseMarketChart({}, NOW, DAY)).toThrow();
-    expect(() => parseMarketChart(null, NOW, DAY)).toThrow();
-    expect(parseMarketChart({ prices: [] }, NOW, DAY)).toEqual([]);
+
+  it('XD-5: Fenster am neuesten Punkt der Antwort, nicht an der Uhr des Geraets', () => {
+    const json = { prices: [[NOW - 23 * 3600000, 0.2], [NOW - 3600000, 0.21], [NOW, 0.22]] };
+    // Geraeteuhr 2 Tage vor: frueher fiel im 24-h-Verlauf alles aus dem Fenster
+    expect(parseMarketChart(json, NOW + 2 * DAY, DAY)).toHaveLength(3);
+    // Geraeteuhr 2 Stunden nach: die neuesten Punkte bleiben
+    expect(parseMarketChart(json, NOW - 2 * 3600000, DAY)).toHaveLength(3);
+    // Mehr als einen Tag in der Zukunft der Geraeteuhr: unplausibel, faellt weg
+    expect(parseMarketChart({ prices: [[NOW, 0.2], [NOW + 3 * DAY, 0.3]] }, NOW, DAY)).toEqual([{ t: NOW, price: 0.2, xlm: 0 }]);
+  });
+
+  it('unlesbare oder leere Antwort: Fehler, nie eine leere Reihe als Erfolg', () => {
+    expect(() => parseMarketChart({}, NOW, DAY)).toThrow('xlmHistory.invalid');
+    expect(() => parseMarketChart(null, NOW, DAY)).toThrow('xlmHistory.invalid');
+    expect(() => parseMarketChart({ prices: [] }, NOW, DAY)).toThrow('xlmHistory.empty');
+    expect(() => parseMarketChart({ prices: [['x', 0]] }, NOW, DAY)).toThrow('xlmHistory.empty');
+  });
+
+  it('XD-9: bei sehr grosser Antwort bleiben die neuesten Punkte', () => {
+    const rows = Array.from({ length: 3000 }, (_, i) => [NOW - (3000 - i) * 60000, 0.2 + i / 1e6]);
+    const series = parseMarketChart({ prices: rows }, NOW, 7 * DAY);
+    expect(series[series.length - 1].t).toBe(rows[rows.length - 1][0]);
+    expect(series.length).toBeLessThanOrEqual(1000);
   });
 });
 
 describe('loadXlmPriceHistory', () => {
-  it('5 Minuten im Cache je Waehrung und Zeitraum, gleiche laufende Anfragen geteilt, force fragt neu', async () => {
+  it('5 Minuten im Cache, geteilte Anfragen, force fragt neu; at ist der Zeitpunkt des Abrufs (XD-4)', async () => {
     const fetchImpl = vi.fn(async () => okRes({ prices: [[NOW - 3600000, 0.25], [NOW, 0.26]] }));
     const a = loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl });
     const b = loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl });
-    expect((await a)).toEqual(await b);
+    expect(await a).toEqual(await b);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-    await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW + XLM_HISTORY_CACHE_MS - 1, fetchImpl });
+    const later = await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW + XLM_HISTORY_CACHE_MS - 1, fetchImpl });
+    expect(later.at).toBe(NOW);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     await loadXlmPriceHistory({ currency: 'USD', range: '7d', now: NOW, fetchImpl });
-    await loadXlmPriceHistory({ currency: 'EUR', range: '30d', now: NOW, fetchImpl });
-    expect(fetchImpl).toHaveBeenCalledTimes(3);
-    await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW + XLM_HISTORY_CACHE_MS, fetchImpl });
-    expect(fetchImpl).toHaveBeenCalledTimes(4);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const fresh = await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW + XLM_HISTORY_CACHE_MS, fetchImpl });
+    expect(fresh.at).toBe(NOW + XLM_HISTORY_CACHE_MS);
     await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW + XLM_HISTORY_CACHE_MS, fetchImpl, force: true });
-    expect(fetchImpl).toHaveBeenCalledTimes(5);
-    // Ohne AbortSignal (geteilte Anfrage) und ohne Kontodaten
-    expect(fetchImpl.mock.calls[0][1].signal).toBeUndefined();
+    expect(fetchImpl).toHaveBeenCalledTimes(4);
     expect(fetchImpl.mock.calls[0][0]).not.toMatch(/G[A-Z2-7]{55}/);
   });
 
-  it('Fehler werden nicht gespeichert und tragen den HTTP-Status', async () => {
+  it('XD-1: 30 Tage, 3 Monate, 6 Monate und 1 Jahr aus einer Abfrage, je Zeitraum zugeschnitten', async () => {
+    const fetchImpl = vi.fn(async () => okRes({ prices: dailyRows(365) }));
+    const m1 = await loadXlmPriceHistory({ currency: 'EUR', range: '30d', now: NOW, fetchImpl });
+    const m3 = await loadXlmPriceHistory({ currency: 'EUR', range: '90d', now: NOW, fetchImpl });
+    const y1 = await loadXlmPriceHistory({ currency: 'EUR', range: '365d', now: NOW, fetchImpl });
+    await loadXlmPriceHistory({ currency: 'EUR', range: '180d', now: NOW, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(m1.series.length).toBeGreaterThanOrEqual(31);
+    expect(m1.series.length).toBeLessThanOrEqual(33);
+    expect(m3.series.length).toBeGreaterThan(m1.series.length);
+    expect(y1.series.length).toBeGreaterThan(m3.series.length);
+    expect(m1.series[m1.series.length - 1]).toEqual(y1.series[y1.series.length - 1]);
+  });
+
+  it('XD-1: steht der gemeinsame Backoff der Kopfzeile, wird nicht abgefragt; ein Cache-Treffer gilt weiter', async () => {
+    const fetchImpl = vi.fn(async () => okRes({ prices: [[NOW, 0.25]] }));
+    await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now: NOW, fetchImpl });
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 2, retryAt: NOW + 60000 }));
+    await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl })).rejects.toMatchObject({ backoff: true });
+    await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl, force: true })).rejects.toMatchObject({ backoff: true });
+    expect((await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now: NOW, fetchImpl })).series).toHaveLength(1);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('XD-1: Netzfehler und HTTP-Fehler zaehlen in den gemeinsamen Backoff, ein Erfolg hebt ihn auf', async () => {
     const fetchImpl = vi.fn()
       .mockResolvedValueOnce({ ok: false, status: 429, json: async () => ({}) })
-      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(okRes({ prices: [[NOW, 0.25]] }));
     await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl })).rejects.toMatchObject({ status: 429 });
+    expect(readPriceCache().failCount).toBe(1);
+    expect(readPriceCache().retryAt).toBeGreaterThan(Date.now());
+    // Backoff von Hand aufheben, damit der zweite Abruf laufen darf
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 1, retryAt: 1 }));
+    await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl });
+    expect(readPriceCache().failCount).toBe(0);
+  });
+
+  it('Fehler werden nicht gespeichert; eine leere Antwort zaehlt nicht in den Backoff', async () => {
+    const fetchImpl = vi.fn()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(okRes({ prices: [] }))
+      .mockResolvedValueOnce(okRes({ prices: [[NOW, 0.25]] }));
     await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl })).rejects.toThrow('Failed to fetch');
-    await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl })).resolves.toHaveLength(1);
+    window.localStorage.clear();
+    await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl })).rejects.toThrow('xlmHistory.empty');
+    expect(readPriceCache().failCount).toBeUndefined();
+    await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl })).resolves.toMatchObject({ at: NOW });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  it('XD-2: haengende Anfrage endet nach dem Zeitlimit, danach wird neu gefragt', async () => {
+    vi.useFakeTimers();
+    try {
+      let signal;
+      const fetchImpl = vi.fn((url, opts) => {
+        signal = opts.signal;
+        return new Promise((_, reject) => {
+          opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+        });
+      });
+      const p = loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl });
+      const caught = p.catch((e) => e);
+      await vi.advanceTimersByTimeAsync(XLM_HISTORY_TIMEOUT_MS);
+      expect(signal.aborted).toBe(true);
+      expect(await caught).toMatchObject({ timeout: true });
+      window.localStorage.clear();
+      fetchImpl.mockImplementationOnce(async () => okRes({ prices: [[NOW, 0.25]] }));
+      await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl })).resolves.toMatchObject({ at: NOW });
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('ungueltige Waehrung: keine Anfrage', async () => {

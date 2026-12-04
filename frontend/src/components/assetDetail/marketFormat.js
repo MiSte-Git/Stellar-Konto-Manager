@@ -20,6 +20,7 @@ export function useMarketFormat() {
     // Tageswerte von Horizon beginnen um 00:00 UTC: nur das Datum in UTC, sonst zeigt UTC-5 den Vortag (Review KV-8).
     const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeZone: 'UTC' });
     return {
+      locale: numLocale,
       price: (v) => {
         if (!Number.isFinite(v)) return '–';
         if (v >= 1000) return bigPrice.format(v); // Kehrwert sehr kleiner Kurse nicht genauer zeigen als die Daten
