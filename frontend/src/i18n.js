@@ -43,6 +43,15 @@ Object.entries(localeModules).forEach(([path, module]) => {
 // Namespaces are derived from the German source files to mirror ./locales/de/*.json
 const namespaces = resources.de ? Object.keys(resources.de) : [];
 
+// Sprache des Dokuments (lang am html-Element) folgt der App-Sprache: Screenreader waehlen danach Stimme und
+// Aussprache, Browser die Silbentrennung. index.html startet mit lang=de, passend zu lng unten.
+export function syncDocumentLang(lng) {
+  if (typeof document === 'undefined') return;
+  const lang = String(lng || '').trim();
+  if (lang) document.documentElement.setAttribute('lang', lang);
+}
+i18n.on('languageChanged', syncDocumentLang);
+
 i18n
   .use(initReactI18next)
   .init({
@@ -59,5 +68,7 @@ i18n
       escapeValue: false
     }
   });
+
+syncDocumentLang(i18n.language);
 
 export default i18n;
