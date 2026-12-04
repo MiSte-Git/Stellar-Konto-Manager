@@ -15,6 +15,9 @@ export function assetDetailSubpath(code, issuer) {
   return `assets/${encodeURIComponent(code)}-${encodeURIComponent(issuer)}`;
 }
 
+/** Unterpfad der XLM-Detailseite (natives Asset, ohne Issuer; 04.12.). */
+export const XLM_DETAIL_SUBPATH = 'assets/XLM';
+
 /** Voller Pfad mit Basis. */
 export function assetDetailPath(code, issuer) {
   return buildPath(assetDetailSubpath(code, issuer));
@@ -22,6 +25,7 @@ export function assetDetailPath(code, issuer) {
 
 /**
  * Liest { code, issuer } aus dem Pfad. null, wenn der Pfad keine Asset-Detailseite ist.
+ * { code: 'XLM', issuer: '', native: true } fuer assets/XLM (XLM-Detailseite).
  * { code, issuer, invalid: true }, wenn der Pfad passt, das Asset aber ungueltig ist
  * (die Seite zeigt dann einen Hinweis statt still zur Startseite zu springen).
  */
@@ -36,6 +40,8 @@ export function parseAssetDetailPath(pathname) {
   if (!m) return null;
   let raw;
   try { raw = decodeURIComponent(m[1]); } catch { return { code: '', issuer: '', invalid: true }; }
+  // Natives XLM: genau assets/XLM (ein Token mit Code XLM hat immer einen Issuer im Pfad)
+  if (raw === 'XLM') return { code: 'XLM', issuer: '', native: true };
   const idx = raw.lastIndexOf('-');
   const code = idx > 0 ? raw.slice(0, idx) : raw;
   const issuer = idx > 0 ? raw.slice(idx + 1) : '';

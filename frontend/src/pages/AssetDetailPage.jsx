@@ -13,9 +13,13 @@ import AssetLogo from '../components/assetDetail/AssetLogo.jsx';
 import AssetSupplyCard from '../components/assetDetail/AssetSupplyCard.jsx';
 import TrustlineSince from '../components/assetDetail/TrustlineSince.jsx';
 import { issuerTomlInfo } from '../utils/stellar/issuerToml.js';
+import XlmPriceCard from '../components/assetDetail/XlmPriceCard.jsx';
+import { useXlmPriceData } from '../utils/xlmPriceContext.js';
+import { availableXlmStroops, minimumReserveStroops } from '../utils/stellar/liquidityChecks.js';
+import { stroopsText } from '../components/wallet/batchSourceBalance.js';
 
 /**
- * Asset-Detailseite (/assets/CODE-ISSUER), verlinkbar.
+ * Asset-Detailseite (/assets/CODE-ISSUER, fuer XLM /assets/XLM), verlinkbar.
  * Zeigt das Asset im geladenen Konto (Saldo, Limit, gebundene Betraege, Autorisierung) und die
  * Fakten zum Issuer (gleiche TokenFactsSummary wie Trading und Liquidity), dazu Kurs gegen XLM mit Kennzahlen,
  * Kursverlauf und Orderbuch (AssetMarketCard), Holder und ausgegebene Menge (AssetSupplyCard). Nur Anzeige und Links:
@@ -78,10 +82,86 @@ function Row({ label, children, testId }) {
 const cardCls = 'rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800';
 const linkBtnCls = 'rounded-md border border-gray-300 bg-white px-3 py-1.5 text-sm font-medium text-gray-800 hover:bg-gray-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700';
 
-export default function AssetDetailPage({ publicKey = '', network = 'PUBLIC', onBack, onTrade, onManageTrustlines }) {
+/**
+ * XLM-Detailseite (/assets/XLM, 04.12.): natives Asset ohne Issuer und ohne Trustline. Zeigt Saldo, Mindestreserve,
+ * gebundene und frei verfuegbare XLM des geladenen Kontos (exakt in Stroops wie Liquidity und Sammelzahlung) und den
+ * Kurs mit Verlauf in der Waehrung der Kopfzeile (XlmPriceCard, CoinGecko). Nur Anzeige, gesendet wird nichts.
+ */
+function XlmDetail({ publicKey, network, onBack }) {
+  const { t, i18n } = useTranslation(['wallet', 'common']);
+  const numLocale = numberLocale(i18n);
+  const accountState = useAccount(publicKey, network);
+  const price = useXlmPriceData();
+  const netLabel = network === 'TESTNET' ? 'Testnet' : 'Mainnet';
+  const fmt = useMemo(() => {
+    const nf = amountFormatter(numLocale, { minimumFractionDigits: 0, maximumFractionDigits: 7 });
+    return (v) => (v != null && v !== '' ? nf.format(v) : '–');
+  }, [numLocale]);
+
+  const account = accountState.account;
+  const native = Array.isArray(account?.balances) ? account.balances.find((b) => b.asset_type === 'native') : null;
+  let accountBody;
+  if (!publicKey) {
+    accountBody = <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.account.noAccount', 'Kein Konto geladen. Lade oben ein Konto, um deinen Bestand zu sehen.')}</p>;
+  } else if (accountState.loading) {
+    accountBody = <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.account.loading', 'Konto wird geladen …')}</p>;
+  } else if (accountState.notFound) {
+    accountBody = <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.account.notFound', 'Dieses Konto existiert in diesem Netz noch nicht.')}</p>;
+  } else if (accountState.error || !native) {
+    accountBody = <p className="text-sm text-red-700 dark:text-red-400">{t('wallet:assetDetail.account.loadError', 'Kontodaten konnten nicht geladen werden.')}</p>;
+  } else {
+    const reserve = stroopsText(minimumReserveStroops(account));
+    const available = stroopsText(availableXlmStroops(account));
+    // Wert nur im Mainnet: XLM im Testnet hat keinen Wert
+    const value = network !== 'TESTNET' && price?.value != null && Number.isFinite(Number(native.balance))
+      ? `${price.symbol}${new Intl.NumberFormat(numLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(native.balance) * price.value)}`
+      : null;
+    accountBody = (
+      <dl className="grid gap-3 sm:grid-cols-2" data-testid="xlm-detail-balance">
+        <Row label={t('wallet:assetDetail.account.balance', 'Saldo')} testId="xlm-detail-balance-value">{fmt(native.balance)} XLM</Row>
+        {value && <Row label={t('wallet:assetDetail.xlm.account.value', 'Wert etwa (Kurs der Kopfzeile)')} testId="xlm-detail-value">{value}</Row>}
+        <Row label={t('wallet:assetDetail.xlm.account.minReserve', 'Mindestreserve')} testId="xlm-detail-reserve">{fmt(reserve)} XLM</Row>
+        <Row label={t('wallet:assetDetail.account.sellingLiabilities', 'In Verkaufsaufträgen gebunden')}>{fmt(native.selling_liabilities || '0')} XLM</Row>
+        <Row label={t('wallet:assetDetail.xlm.account.available', 'Verfügbar (Saldo minus Reserve und Verkaufsaufträge)')} testId="xlm-detail-available">{fmt(available)} XLM</Row>
+      </dl>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-4xl space-y-4 px-4 pb-10 text-left" data-testid="xlm-detail">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500 dark:text-gray-400">
+            {t('wallet:assetDetail.title', 'Asset-Details')} · {netLabel}
+          </div>
+          <h1 className="mt-1 text-2xl font-bold text-gray-900 dark:text-white" data-testid="asset-detail-code">XLM</h1>
+          <p className="mt-1 text-sm text-gray-600 dark:text-gray-300">
+            {t('wallet:assetDetail.xlm.native', 'Stellar Lumens, das native Asset des Stellar-Netzes, ohne Issuer und ohne Trustline.')}
+          </p>
+        </div>
+        {onBack && (
+          <button type="button" className={linkBtnCls} onClick={onBack}>{t('wallet:assetDetail.back', 'Zurück zur Wallet')}</button>
+        )}
+      </div>
+      <section className={cardCls}>
+        <h2 className="mb-3 text-sm font-semibold text-gray-900 dark:text-white">{t('wallet:assetDetail.account.title', 'In deinem Konto')}</h2>
+        {accountBody}
+      </section>
+      <XlmPriceCard network={network} />
+    </div>
+  );
+}
+
+export default function AssetDetailPage(props) {
+  const asset = useAssetFromUrl();
+  // key: Wechsel zwischen XLM und einem Token haengt die jeweils andere Ansicht mit ihrem Zustand aus
+  if (asset?.native) return <XlmDetail key="xlm" publicKey={props.publicKey || ''} network={props.network || 'PUBLIC'} onBack={props.onBack} />;
+  return <TokenDetail key="token" {...props} asset={asset} />;
+}
+
+function TokenDetail({ publicKey = '', network = 'PUBLIC', onBack, onTrade, onManageTrustlines, asset }) {
   const { t, i18n } = useTranslation(['wallet', 'trading', 'common']);
   const numLocale = numberLocale(i18n);
-  const asset = useAssetFromUrl();
   const valid = !!asset && !asset.invalid;
   const code = valid ? asset.code : '';
   const issuer = valid ? asset.issuer : '';

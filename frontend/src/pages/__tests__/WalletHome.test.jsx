@@ -135,6 +135,16 @@ describe('WalletHome', () => {
     fireEvent.click(buttons[0]);
     expect(onOpenRoute).toHaveBeenCalledWith(`assets/LDEX-${PK}`);
   });
+  it('XLM-Zeile: Details fuehrt zur XLM-Detailseite (04.12.)', async () => {
+    loadAccount.mockResolvedValue({ subentry_count: 0, balances: [{ asset_type: 'native', balance: '10' }] });
+    window.localStorage.setItem('skm.wallet.assetsOpen', '1');
+    const onOpenRoute = vi.fn();
+    renderHome({ publicKey: PK, onOpenRoute });
+    const btn = await screen.findByTestId('wallet-home-xlm-details');
+    expect(btn).toHaveAccessibleName('Details zu XLM');
+    fireEvent.click(btn);
+    expect(onOpenRoute).toHaveBeenCalledWith('assets/XLM');
+  });
   it('Pool-Anteile zeigen Paar, Shares und Gegenwert beider Assets, Details fuehrt zur Pool-Ansicht', async () => {
     const xlm = parseHorizonPoolAsset('native');
     const ldex = parseHorizonPoolAsset(`LDEX:${PK}`);

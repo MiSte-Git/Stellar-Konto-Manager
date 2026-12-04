@@ -30,7 +30,8 @@ function useWidth(ref) {
  * es zusaetzlich als Tabelle.
  */
 // base: was 1 Einheit ist, unit: worin der Preis steht (normal base = Token, unit = XLM; umgekehrt XLM und Token).
-export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base, unit = 'XLM', dateTimeFormat }) {
+// showVolume=false: ohne Volumen (XLM-Kurs in einer Waehrung von CoinGecko, dort gibt es kein Volumen in XLM).
+export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base, unit = 'XLM', dateTimeFormat, showVolume = true }) {
   const { t } = useTranslation(['wallet']);
   const [active, setActive] = useState(null);
   const boxRef = useRef(null);
@@ -65,7 +66,7 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
             <tr className="text-gray-500 dark:text-gray-400">
               <th className="py-1 font-medium">{t('wallet:assetDetail.market.chart.time', 'Zeit')}</th>
               <th className="py-1 text-right font-medium">{t('wallet:assetDetail.market.chart.close', { unit, defaultValue: 'Schlusskurs ({{unit}})' })}</th>
-              <th className="py-1 text-right font-medium">{t('wallet:assetDetail.market.chart.volumeCol', 'Volumen (XLM)')}</th>
+              {showVolume && <th className="py-1 text-right font-medium">{t('wallet:assetDetail.market.chart.volumeCol', 'Volumen (XLM)')}</th>}
             </tr>
           </thead>
           <tbody className="font-mono">
@@ -73,7 +74,7 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
               <tr key={p.t}>
                 <td className="py-0.5">{dateTimeFormat(p.t)}</td>
                 <td className="py-0.5 text-right">{fmtPrice(p.price)}</td>
-                <td className="py-0.5 text-right">{fmtXlm(p.xlm)}</td>
+                {showVolume && <td className="py-0.5 text-right">{fmtXlm(p.xlm)}</td>}
               </tr>
             ))}
           </tbody>
@@ -168,7 +169,7 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
           >
             <div className="text-gray-500 dark:text-gray-400">{dateTimeFormat(point.t)}</div>
             <div className="font-mono text-gray-900 dark:text-gray-100">{fmtPrice(point.price)} {unit}</div>
-            <div className="text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.market.chart.volume', { value: fmtXlm(point.xlm), defaultValue: 'Volumen {{value}} XLM' })}</div>
+            {showVolume && <div className="text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.market.chart.volume', { value: fmtXlm(point.xlm), defaultValue: 'Volumen {{value}} XLM' })}</div>}
           </div>
         )}
       </div>
