@@ -53,6 +53,17 @@
         ]
       },
       {
+        "title": "Direkte Abfragen aus Ihrem Browser",
+        "body": [
+          "Für einige Funktionen ruft Ihr Browser Dienste Dritter direkt ab. Diese Dienste erhalten dabei technisch bedingt Ihre IP-Adresse, Angaben zu Ihrem Browser und die Adresse dieser Anwendung als Herkunft der Anfrage.",
+          "Stellar Horizon (horizon.stellar.org im Mainnet, horizon-testnet.stellar.org im Testnet): Abfrage von Konten, Salden, Kursen und Verlauf sowie das Senden signierter Transaktionen. Übermittelt werden dabei die abgefragten Kontoadressen und die gesendeten Transaktionen. Transaktionen sind auf der Stellar-Blockchain ohnehin öffentlich.",
+          "Friendbot (friendbot.stellar.org): nur im Testnet, zum Aktivieren von Testkonten. Übermittelt wird die zu aktivierende Kontoadresse.",
+          "CoinGecko (api.coingecko.com): Kurs von XLM in der Kopfzeile und Kursverlauf auf der XLM-Detailseite. Übermittelt werden nur die gewählte Währung und der Zeitraum, keine Kontodaten.",
+          "Für Angaben zu Token (z. B. Logo und stellar.toml des Herausgebers) und für Federation-Adressen (name*domain) ruft der Server dieser Anwendung die betreffende Domain ab. Dabei geht die eingegebene Federation-Adresse an diese Domain, Ihre IP-Adresse wird nicht weitergegeben.",
+          "Ob und wie lange diese Dienste Daten speichern, richtet sich nach deren eigenen Datenschutzbestimmungen."
+        ]
+      },
+      {
         "title": "Ihre Rechte",
         "body": [
           "Sie haben das Recht auf Auskunft über die zu Ihrer Person gespeicherten Daten sowie das Recht auf Berichtigung, Löschung oder Einschränkung der Verarbeitung dieser Daten.",
