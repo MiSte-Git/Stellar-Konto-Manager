@@ -1,4 +1,6 @@
 <?php
+// Datenschutz: Wer hier Empfaenger oder uebermittelte Daten aendert, prueft die Abschnitte Direkte Abfragen aus
+// Ihrem Browser und Abfragen durch den Server dieser Anwendung in frontend/src/locales/de/legal.json (Review XD-29).
 // SEP-2 federation lookups done server-side (Backlog P1.2) - PHP twin of
 // services/federationService.js. See there for why this runs on the backend
 // and for the reverse lookup rules; both files must apply identical rules

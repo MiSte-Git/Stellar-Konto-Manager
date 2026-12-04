@@ -88,6 +88,8 @@ const linkBtnCls = 'rounded-md border border-gray-300 bg-white px-3 py-1.5 text-
  * XLM-Detailseite (/assets/XLM, 04.12.): natives Asset ohne Issuer und ohne Trustline. Zeigt Saldo, Mindestreserve,
  * gebundene und frei verfuegbare XLM des geladenen Kontos (exakt in Stroops wie Liquidity und Sammelzahlung) und den
  * Kurs mit Verlauf in der Waehrung der Kopfzeile (XlmPriceCard, CoinGecko). Nur Anzeige, gesendet wird nichts.
+ * Bewusst ohne Knopf Handeln wie auf der Token-Seite: XLM ist bei fast jedem Handel eine Seite des Paars, ein Handeln
+ * mit XLM haette kein eigenes Ziel im Trading (Review XD-33).
  */
 function XlmDetail({ publicKey, network, onBack }) {
   const { t, i18n } = useTranslation(['wallet', 'common']);
@@ -122,9 +124,11 @@ function XlmDetail({ publicKey, network, onBack }) {
     accountBody = (
       <dl className="grid gap-3 sm:grid-cols-2" data-testid="xlm-detail-balance">
         <Row label={t('wallet:assetDetail.account.balance', 'Saldo')} testId="xlm-detail-balance-value">{fmt(native.balance)} XLM</Row>
-        {value && <Row label={t('wallet:assetDetail.xlm.account.value', 'Wert etwa (Kurs der Kopfzeile)')} testId="xlm-detail-value">{value}</Row>}
+        {value && <Row label={t('wallet:assetDetail.xlm.account.value', 'Ungefährer Wert (zum Kurs der Kopfzeile)')} testId="xlm-detail-value">{value}</Row>}
         <Row label={t('wallet:assetDetail.xlm.account.minReserve', 'Mindestreserve')} testId="xlm-detail-reserve">{fmt(reserve)} XLM</Row>
         <Row label={t('wallet:assetDetail.account.sellingLiabilities', 'In Verkaufsaufträgen gebunden')}>{fmt(native.selling_liabilities || '0')} XLM</Row>
+        {/* Wie auf der Token-Seite (Review XD-33); bei XLM mindert es das Verfuegbare nicht */}
+        <Row label={t('wallet:assetDetail.account.buyingLiabilities', 'In Kaufaufträgen reserviert')} testId="xlm-detail-buying">{fmt(native.buying_liabilities || '0')} XLM</Row>
         <Row label={t('wallet:assetDetail.xlm.account.available', 'Verfügbar (Saldo minus Reserve und Verkaufsaufträge)')} testId="xlm-detail-available">{fmt(available)} XLM</Row>
       </dl>
     );
@@ -217,7 +221,9 @@ function TokenDetail({ publicKey = '', network = 'PUBLIC', onBack, onTrade, onMa
   if (!publicKey) {
     accountBody = <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.account.noAccount', 'Kein Konto geladen. Lade oben ein Konto, um deinen Bestand zu sehen.')}</p>;
   } else if (accountState.loading) {
-    accountBody = <p className="text-sm text-gray-600 dark:text-gray-300" aria-busy="true">{t('wallet:assetDetail.account.loading', 'Konto wird geladen …')}</p>;
+    // Ohne aria-busy wie auf der XLM-Seite: aria-busy an einem Element, das beim Ende des Ladens verschwindet, schiebt
+    // die Ansage nur auf (KT-8, Review XD-33)
+    accountBody = <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.account.loading', 'Konto wird geladen …')}</p>;
   } else if (accountState.notFound) {
     accountBody = <p className="text-sm text-gray-600 dark:text-gray-300">{t('wallet:assetDetail.account.notFound', 'Dieses Konto existiert in diesem Netz noch nicht.')}</p>;
   } else if (accountState.error) {

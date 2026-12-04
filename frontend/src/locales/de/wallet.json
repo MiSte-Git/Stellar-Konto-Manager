@@ -444,7 +444,7 @@
     "xlm": {
       "native": "Stellar Lumens, das native Asset des Stellar-Netzes, ohne Issuer und ohne Trustline.",
       "account": {
-        "value": "Wert etwa (Kurs der Kopfzeile)",
+        "value": "Ungefährer Wert (zum Kurs der Kopfzeile)",
         "minReserve": "Mindestreserve",
         "available": "Verfügbar (Saldo minus Reserve und Verkaufsaufträge)"
       },
@@ -460,7 +460,12 @@
         "disclaimer": "Kurse von CoinGecko (Durchschnitt über viele Handelsplätze), keine Bewertung.",
         "priceCol": "Kurs ({{unit}})",
         "single": "Nur ein Wert: {{time}}, Kurs {{price}} {{unit}}.",
-        "dailyHint": "Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der aktuelle Kurs, ebenfalls in UTC."
+        "dailyHint": "Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der aktuelle Kurs, ebenfalls in UTC.",
+        "backoffAt": "CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst ab etwa {{time}} wieder. Bitte dann aktualisieren.",
+        "dayColUtc": "Tag (UTC)",
+        "currentAt": "Stand der Kopfzeile",
+        "reloadHistory": "Verlauf aktualisieren",
+        "historyUpdated": "Verlauf Stand {{time}}."
       }
     }
   }

@@ -32,8 +32,9 @@ function useWidth(ref) {
 // base: was 1 Einheit ist, unit: worin der Preis steht (normal base = Token, unit = XLM; umgekehrt XLM und Token).
 // showVolume=false: ohne Volumen (XLM-Kurs in einer Waehrung von CoinGecko, dort gibt es kein Volumen in XLM).
 // labels: eigene Texte fuer die Preisspalte und den Fall mit nur einem Wert (CoinGecko kennt keine Schlusskurse je
-// Handelszeitraum, Review XD-19); ohne labels die Texte des Token-Verlaufs.
-export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base, unit = 'XLM', dateTimeFormat, showVolume = true, labels = null }) {
+// Handelszeitraum, Review XD-19), timeCol fuer die Zeitspalte; ohne labels die Texte des Token-Verlaufs.
+// describedBy: id eines Hinweises zur Grafik (z. B. Tageswerte in UTC, Review XD-32).
+export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base, unit = 'XLM', dateTimeFormat, showVolume = true, labels = null, describedBy }) {
   const { t } = useTranslation(['wallet']);
   const [active, setActive] = useState(null);
   const boxRef = useRef(null);
@@ -66,7 +67,7 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
         <table className="w-full text-left">
           <thead>
             <tr className="text-gray-500 dark:text-gray-400">
-              <th className="py-1 font-medium">{t('wallet:assetDetail.market.chart.time', 'Zeit')}</th>
+              <th className="py-1 font-medium">{labels?.timeCol || t('wallet:assetDetail.market.chart.time', 'Zeit')}</th>
               <th className="py-1 text-right font-medium">{labels?.priceCol ? labels.priceCol(unit) : t('wallet:assetDetail.market.chart.close', { unit, defaultValue: 'Schlusskurs ({{unit}})' })}</th>
               {showVolume && <th className="py-1 text-right font-medium">{t('wallet:assetDetail.market.chart.volumeCol', 'Volumen (XLM)')}</th>}
             </tr>
@@ -125,6 +126,7 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
         role="group"
         aria-label={`${label}. ${t('wallet:assetDetail.market.chart.keyboardHint', 'Pfeiltasten, Pos1 und Ende wählen einen Punkt. Die Werte gibt es auch als Tabelle unter der Grafik.')}`}
         tabIndex={0}
+        aria-describedby={describedBy}
         data-testid="asset-chart"
         onKeyDown={(e) => {
           if (e.key === 'ArrowRight') setActive((i) => Math.min(count - 1, (i ?? -1) + 1));

@@ -42,8 +42,11 @@ let storageBroken = false;
  */
 export function readPriceCache() {
   if (storageBroken) return { ...memoryCache };
+  const store = storage();
+  // Kein Speicher (localStorage null, z. B. Firefox mit dom.storage.enabled=false): Spiegel (Review XD-28)
+  if (!store) return { ...memoryCache };
   try {
-    const raw = window.localStorage?.getItem(PRICE_CACHE_KEY);
+    const raw = store.getItem(PRICE_CACHE_KEY);
     if (!raw) return {};
     const v = JSON.parse(raw);
     return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
@@ -54,10 +57,22 @@ export function readPriceCache() {
   }
 }
 
+/** localStorage oder null, wenn er fehlt oder der Zugriff wirft. */
+function storage() {
+  try {
+    const store = typeof window !== 'undefined' ? window.localStorage : null;
+    return store && typeof store.getItem === 'function' ? store : null;
+  } catch {
+    return null;
+  }
+}
+
 function writePriceCache(next) {
   memoryCache = { ...next };
+  const store = storage();
+  if (!store) { storageBroken = true; return; }
   try {
-    window.localStorage?.setItem(PRICE_CACHE_KEY, JSON.stringify(next));
+    store.setItem(PRICE_CACHE_KEY, JSON.stringify(next));
     storageBroken = false;
   } catch {
     storageBroken = true;
@@ -86,9 +101,14 @@ export function activeRetryAt(cache, now) {
  * @param {number} now
  */
 export function priceFetchDecision(cache, now) {
-  if (activeRetryAt(cache, now)) return cache?.data ? 'cache' : 'wait';
-  // Ein Stand in der Zukunft (Uhr war vorgestellt) gilt nicht als frisch (XD-15)
   const at = Number(cache?.at) || 0;
+  if (activeRetryAt(cache, now)) {
+    // Im Backoff nur Daten zeigen, die hoechstens so alt sind wie der laengste Backoff plus ein Takt; ein Kurs von
+    // gestern wuerde sonst als aktuell erscheinen (Review XD-27)
+    const usable = cache?.data && at && at <= now && now - at <= MAX_BACKOFF_MS + REFRESH_MS;
+    return usable ? 'cache' : 'wait';
+  }
+  // Ein Stand in der Zukunft (Uhr war vorgestellt) gilt nicht als frisch (XD-15)
   if (cache?.data && at && at <= now && now - at < REFRESH_MS - 1000) return 'cache';
   return 'fetch';
 }
@@ -117,6 +137,11 @@ export function notePriceSuccess(startedAt, extra = null) {
   const next = clear ? { ...prev, failCount: 0, retryAt: 0, failAt: 0 } : { ...prev };
   if (extra) Object.assign(next, extra);
   if (extra || (clear && (prev.failCount || prev.retryAt || prev.failAt))) writePriceCache(next);
+}
+
+/** Zeitpunkt, ab dem wieder gefragt wird, oder 0 (fuer den Hinweis mit Uhrzeit, Review XD-33). */
+export function priceRetryAt(now = Date.now()) {
+  return activeRetryAt(readPriceCache(), now);
 }
 
 /** Steht CoinGecko gerade im gemeinsamen Backoff? */
@@ -278,9 +303,12 @@ export function useXlmPrice() {
     [changeMap, locale, pair, priceMap]
   );
 
+  // Uhrzeit, bei einem Stand von einem anderen Tag mit Datum (Review XD-27)
   const updatedLabel = useMemo(() => {
     if (!updatedAt) return '';
-    return new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(updatedAt);
+    const today = new Date().toDateString() === updatedAt.toDateString();
+    const opts = today ? { hour: '2-digit', minute: '2-digit' } : { dateStyle: 'short', timeStyle: 'short' };
+    return new Intl.DateTimeFormat(locale, opts).format(updatedAt);
   }, [locale, updatedAt]);
 
   return {

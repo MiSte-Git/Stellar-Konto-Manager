@@ -45,7 +45,7 @@ export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
             <span aria-hidden="true">⇄ </span>{t('wallet:assetDetail.market.chart.showIn', { unit: base, defaultValue: 'In {{unit}} anzeigen' })}
           </button>
         </div>
-        <div className="inline-flex rounded-sm border border-gray-300 p-0.5 text-xs dark:border-gray-600" role="group" aria-label={t('wallet:assetDetail.market.range.label', 'Zeitraum')}>
+        <div className="flex max-w-full flex-wrap rounded-sm border border-gray-300 p-0.5 text-xs dark:border-gray-600" role="group" aria-label={t('wallet:assetDetail.market.range.label', 'Zeitraum')}>
           {ranges.map(([key, label]) => (
             <button
               key={key}

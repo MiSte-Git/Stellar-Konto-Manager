@@ -223,7 +223,7 @@ describe('loadXlmPriceHistory', () => {
     expect(priceBackoffActive(now)).toBe(false);
     expect(priceFetchDecision({ retryAt: now + 365 * DAY }, now)).toBe('fetch');
     expect(priceFetchDecision({ retryAt: now + 60000 }, now)).toBe('wait');
-    expect(priceFetchDecision({ retryAt: now + MAX_BACKOFF_MS, data: {} }, now)).toBe('cache');
+    expect(priceFetchDecision({ retryAt: now + MAX_BACKOFF_MS, data: {}, at: now - 60000 }, now)).toBe('cache');
     expect(priceFetchDecision({ at: now + 365 * DAY, data: {} }, now)).toBe('fetch');
     expect(priceFetchDecision({ at: now - REFRESH_MS / 2, data: {} }, now)).toBe('cache');
     const fetchImpl = vi.fn(async () => okRes({ prices: [[NOW, 0.25]] }));
@@ -280,5 +280,28 @@ describe('loadXlmPriceHistory', () => {
       notePriceFailure(0);
       window.localStorage.clear();
     }
+  });
+
+  it('XD-28: fehlender localStorage (null) wird wie gesperrter behandelt', async () => {
+    const desc = Object.getOwnPropertyDescriptor(window, 'localStorage');
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: () => null });
+    try {
+      const fetchImpl = vi.fn(async () => ({ ok: false, status: 429, json: async () => ({}) }));
+      await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', fetchImpl, force: true })).rejects.toMatchObject({ status: 429 });
+      await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', fetchImpl, force: true })).rejects.toMatchObject({ backoff: true });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    } finally {
+      Object.defineProperty(window, 'localStorage', desc);
+      notePriceFailure(0);
+      window.localStorage.clear();
+    }
+  });
+
+  it('XD-27: im Backoff gelten nur Daten, die hoechstens so alt sind wie der laengste Backoff plus ein Takt', () => {
+    const now = Date.now();
+    const retryAt = now + 60000;
+    expect(priceFetchDecision({ retryAt, data: {}, at: now - 24 * 3600000 }, now)).toBe('wait');
+    expect(priceFetchDecision({ retryAt, data: {}, at: now - 3 * 60000 }, now)).toBe('cache');
+    expect(priceFetchDecision({ retryAt, data: {}, at: now - MAX_BACKOFF_MS - REFRESH_MS - 1 }, now)).toBe('wait');
   });
 });

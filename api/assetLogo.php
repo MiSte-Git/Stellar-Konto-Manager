@@ -1,4 +1,6 @@
 <?php
+// Datenschutz: Wer hier Empfaenger oder uebermittelte Daten aendert, prueft die Abschnitte Direkte Abfragen aus
+// Ihrem Browser und Abfragen durch den Server dieser Anwendung in frontend/src/locales/de/legal.json (Review XD-29).
 // Logo-Proxy fuer GET /api/trade/assets/logo. Gegenstueck zu services/assetLogo.js, gemeinsame Faelle in
 // test/assets/asset-logo.json. Die Route steht in api/trade.php (asset_logo_route).
 //

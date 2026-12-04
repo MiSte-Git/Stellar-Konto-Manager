@@ -1,14 +1,14 @@
 // Kurs und Kursverlauf von XLM in der Waehrung der Kopfzeile (XLM-Detailseite, 04.12.). Quelle CoinGecko wie die
 // Kopfzeile; die Waehrung folgt der Auswahl dort (XlmPriceContext). Nur Anzeige, keine Bewertung: neutrale Farben,
 // keine Kursrichtung in Rot oder Gruen. Eine dauerhafte Statusregion sagt Laden und Fehler an (wie KT-14/KT-19).
-import React, { useMemo } from 'react';
+import React, { useId, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart.jsx';
 import LoadingStatus from './LoadingStatus.jsx';
 import { useMarketFormat } from './marketFormat.js';
 import useXlmPriceHistory from './useXlmPriceHistory.js';
 import { useXlmPriceData } from '../../utils/xlmPriceContext.js';
-import { XLM_PRICE_PAIRS, xlmFiatPriceFormat } from '../../utils/useXlmPrice.js';
+import { priceRetryAt, XLM_PRICE_PAIRS, xlmFiatPriceFormat } from '../../utils/useXlmPrice.js';
 import { DAY_MS } from '../../utils/xlmPriceHistory.js';
 
 const cardCls = 'rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800';
@@ -34,7 +34,11 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
   const unavailableText = t('wallet:assetDetail.market.chart.unavailable', 'Kursverlauf für diesen Zeitraum nicht verfügbar.');
   let reasonText;
   if (history.backoff) {
-    reasonText = t('wallet:assetDetail.xlm.price.backoff', 'CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst in einigen Minuten wieder. Bitte dann aktualisieren.');
+    // Mit Uhrzeit, ab der wieder gefragt wird, statt in einigen Minuten (Review XD-33)
+    const retryAt = priceRetryAt();
+    reasonText = retryAt
+      ? t('wallet:assetDetail.xlm.price.backoffAt', { time: new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' }).format(new Date(retryAt)), defaultValue: 'CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst ab etwa {{time}} wieder. Bitte dann aktualisieren.' })
+      : t('wallet:assetDetail.xlm.price.backoff', 'CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst in einigen Minuten wieder. Bitte dann aktualisieren.');
   } else if (history.rateLimited) {
     reasonText = t('wallet:assetDetail.xlm.price.rateLimited', 'CoinGecko begrenzt gerade die Anfragen von deiner Verbindung. Bitte in einigen Minuten aktualisieren.');
   } else {
@@ -47,9 +51,11 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
   else if (history.backoff && history.series) status = reasonText;
   // Begriffe passend zu CoinGecko: Kurse sind Durchschnitte, keine Schlusskurse einzelner Handelszeitraeume (XD-19)
   const chartLabels = useMemo(() => ({
+    // Tageswerte: Spalte Tag (UTC), damit die Zeitzone auch in der Tabelle steht (Review XD-32)
+    timeCol: history.daily ? t('wallet:assetDetail.xlm.price.dayColUtc', 'Tag (UTC)') : null,
     priceCol: (unit) => t('wallet:assetDetail.xlm.price.priceCol', { unit, defaultValue: 'Kurs ({{unit}})' }),
     single: (time, price, unit) => t('wallet:assetDetail.xlm.price.single', { time, price, unit, defaultValue: 'Nur ein Wert: {{time}}, Kurs {{price}} {{unit}}.' }),
-  }), [t]);
+  }), [t, history.daily]);
   const busy = history.loading;
   const chartSeries = useMemo(() => history.series || [], [history.series]);
   // Kurse im selben Format wie die Kopfzeile (4 bis 6 Nachkommastellen), damit Aktuell und der letzte Punkt gleich
@@ -71,6 +77,13 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
       return Number.isNaN(d.getTime()) ? '–' : `${utc.format(d)} UTC`;
     };
   }, [history.daily, fmt, i18n.language]);
+  // Stand im Tagesmodus im selben UTC-Format wie der letzte Punkt, sonst Ortszeit wie die Punkte (Review XD-26)
+  const standFormat = useMemo(() => {
+    if (!history.daily) return fmt.date;
+    const utc = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' });
+    return (v) => `${utc.format(new Date(v))} UTC`;
+  }, [history.daily, fmt, i18n.language]);
+  const dailyHintId = useId();
 
   return (
     <section className={cardCls} data-testid="xlm-price">
@@ -79,26 +92,29 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
           <h2 className="text-sm font-semibold text-gray-900 dark:text-white">{t('wallet:assetDetail.xlm.price.title', { currency: pair.key, defaultValue: 'Kurs XLM in {{currency}}' })}</h2>
           <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.currencyHint', 'Die Währung wählst du oben in der Kopfzeile.')}</p>
         </div>
-        {/* aria-disabled statt disabled: der fokussierte Knopf behaelt beim Laden den Fokus (wie KT-12) */}
-        <button type="button" className={btnCls} onClick={() => { if (!busy) history.reload(); }} aria-disabled={busy ? 'true' : undefined} data-testid="xlm-price-reload">
-          {busy ? t('wallet:assetDetail.market.loading', 'Lädt …') : t('wallet:assetDetail.market.reload', 'Aktualisieren')}
-        </button>
       </div>
 
-      {price?.value != null && (
-        <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm" data-testid="xlm-price-current">
+      {/* Aktueller Kurs aus der Kopfzeile, mit deren Stand; fehlt er, sagt die Karte das (Review XD-27, XD-30) */}
+      <dl className="mb-3 flex flex-wrap gap-x-6 gap-y-1 text-sm" data-testid="xlm-price-current">
+        <div>
+          <dt className="text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.current', 'Aktuell')}</dt>
+          <dd className="font-mono text-gray-900 dark:text-gray-100">
+            {price?.value != null ? price.priceDisplay : t('wallet:assetDetail.market.unavailable', 'nicht verfügbar')}
+          </dd>
+        </div>
+        {price?.value != null && price.changeDisplay && (
           <div>
-            <dt className="text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.current', 'Aktuell')}</dt>
-            <dd className="font-mono text-gray-900 dark:text-gray-100">{price.priceDisplay}</dd>
+            <dt className="text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.change24h', 'Änderung 24 h')}</dt>
+            <dd className="font-mono text-gray-900 dark:text-gray-100">{price.changeDisplay}</dd>
           </div>
-          {price.changeDisplay && (
-            <div>
-              <dt className="text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.change24h', 'Änderung 24 h')}</dt>
-              <dd className="font-mono text-gray-900 dark:text-gray-100">{price.changeDisplay}</dd>
-            </div>
-          )}
-        </dl>
-      )}
+        )}
+        {price?.value != null && price.updatedLabel && (
+          <div>
+            <dt className="text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.currentAt', 'Stand der Kopfzeile')}</dt>
+            <dd className="font-mono text-gray-900 dark:text-gray-100" data-testid="xlm-price-current-at">{price.updatedLabel}</dd>
+          </div>
+        )}
+      </dl>
 
       {network === 'TESTNET' && (
         <p className="mb-3 text-xs text-gray-600 dark:text-gray-300" data-testid="xlm-price-testnet">
@@ -110,7 +126,8 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
         <h3 className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="xlm-chart-title">
           {t('wallet:assetDetail.market.chart.title', { base: 'XLM', unit: pair.key, defaultValue: 'Kursverlauf ({{unit}} je 1 {{base}})' })}
         </h3>
-        <div className="inline-flex rounded-sm border border-gray-300 p-0.5 text-xs dark:border-gray-600" role="group" aria-label={t('wallet:assetDetail.market.range.label', 'Zeitraum')}>
+        {/* Umbrechen statt ueber den Rand ragen (schmale Bildschirme, Review XD-31) */}
+        <div className="flex max-w-full flex-wrap rounded-sm border border-gray-300 p-0.5 text-xs dark:border-gray-600" role="group" aria-label={t('wallet:assetDetail.market.range.label', 'Zeitraum')}>
           {ranges.map(([key, label]) => (
             <button
               key={key}
@@ -125,7 +142,16 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
         </div>
       </div>
 
-      <LoadingStatus loading={busy} message={status} testId="xlm-price-status" />
+      {/* Aktualisieren betrifft nur den Verlauf und steht deshalb bei ihm (Review XD-30). aria-disabled statt disabled:
+          der fokussierte Knopf behaelt beim Laden den Fokus (wie KT-12). */}
+      <div className="mb-2 flex justify-end">
+        <button type="button" className={btnCls} onClick={() => { if (!busy) history.reload(); }} aria-disabled={busy ? 'true' : undefined} data-testid="xlm-price-reload">
+          {busy ? t('wallet:assetDetail.market.loading', 'Lädt …') : t('wallet:assetDetail.xlm.price.reloadHistory', 'Verlauf aktualisieren')}
+        </button>
+      </div>
+      {/* Sichtbarer Ladetext nur ohne Kurve: beim Aktualisieren bleibt die Kurve ruhig stehen, der Knopf sagt Laedt
+          (Review XD-33); die Region sagt es in beiden Faellen an */}
+      <LoadingStatus loading={busy} visible={!history.series} message={status} testId="xlm-price-status" />
       {history.error ? (
         <div className="space-y-1" data-testid="xlm-chart-error">
           <p className="text-sm text-gray-600 dark:text-gray-300">{unavailableText}</p>
@@ -146,9 +172,10 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
           dateTimeFormat={dateTimeFormat}
           showVolume={false}
           labels={chartLabels}
+          describedBy={history.daily ? dailyHintId : undefined}
         />
         {history.daily && (
-          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="xlm-chart-daily-hint">
+          <p id={dailyHintId} className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="xlm-chart-daily-hint">
             {t('wallet:assetDetail.xlm.price.dailyHint', 'Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der aktuelle Kurs, ebenfalls in UTC.')}
           </p>
         )}
@@ -157,7 +184,7 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
 
       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
         {t('wallet:assetDetail.xlm.price.disclaimer', 'Kurse von CoinGecko (Durchschnitt über viele Handelsplätze), keine Bewertung.')}
-        {history.loadedAt && <> {t('wallet:assetDetail.market.updated', { time: fmt.date(history.loadedAt), defaultValue: 'Stand {{time}}.' })}</>}
+        {history.loadedAt && <> <span data-testid="xlm-price-stand">{t('wallet:assetDetail.xlm.price.historyUpdated', { time: standFormat(history.loadedAt), defaultValue: 'Verlauf Stand {{time}}.' })}</span></>}
       </p>
     </section>
   );

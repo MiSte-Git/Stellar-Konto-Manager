@@ -56,10 +56,20 @@
         "title": "Direkte Abfragen aus Ihrem Browser",
         "body": [
           "Für einige Funktionen ruft Ihr Browser Dienste Dritter direkt ab. Diese Dienste erhalten dabei technisch bedingt Ihre IP-Adresse, Angaben zu Ihrem Browser und die Adresse dieser Anwendung als Herkunft der Anfrage.",
-          "Stellar Horizon (horizon.stellar.org im Mainnet, horizon-testnet.stellar.org im Testnet): Abfrage von Konten, Salden, Kursen und Verlauf sowie das Senden signierter Transaktionen. Übermittelt werden dabei die abgefragten Kontoadressen und die gesendeten Transaktionen. Transaktionen sind auf der Stellar-Blockchain ohnehin öffentlich.",
+          "Stellar Horizon (horizon.stellar.org im Mainnet, horizon-testnet.stellar.org im Testnet): Abfrage von Konten, Salden, Orderbüchern, Kursen, Liquidity Pools und Verlauf sowie das Senden signierter Transaktionen. Übermittelt werden dabei die abgefragten Kontoadressen, Asset-Codes und Issuer, Pool-IDs, Transaktions-Hashes und die gesendeten Transaktionen. Das sind öffentliche Daten der Stellar-Blockchain.",
           "Friendbot (friendbot.stellar.org): nur im Testnet, zum Aktivieren von Testkonten. Übermittelt wird die zu aktivierende Kontoadresse.",
-          "CoinGecko (api.coingecko.com): Kurs von XLM (und zum Vergleich XRP) in der Kopfzeile und Kursverlauf auf der XLM-Detailseite. Übermittelt werden die Währungen, in denen Kurse angezeigt werden können, beim Kursverlauf die gewählte Währung und der Zeitraum, keine Kontodaten.",
-          "Einige Angaben holt der Server dieser Anwendung ab, Ihre IP-Adresse wird dabei nicht weitergegeben: Für Angaben zu Token fragt er Horizon, die Domain des Issuers (z. B. Logo und stellar.toml) und StellarExpert (api.stellar.expert) mit der Issuer-Adresse ab. Bei „Börsen-Tags prüfen“ in den Groupfund-Eingängen gehen auf Ihren Wunsch auch die Adressen der Absender an StellarExpert. Bei Federation-Adressen (name*domain) geht die eingegebene Adresse an deren Domain. Bei Eingabe einer Kontoadresse als Empfänger fragt der Server zudem Horizon und die Domain, die das Empfängerkonto selbst angibt, nach dem Namen des Kontos; dabei geht die Kontoadresse an diese Domain.",
+          "CoinGecko (api.coingecko.com): Kurs von XLM (und zum Vergleich XRP) in der Kopfzeile. Diesen fragt die Anwendung bei jedem Aufruf und danach jede Minute ab, solange die Seite sichtbar ist, auch im Testnet und ohne eigenes Zutun. Dazu der Kursverlauf auf der XLM-Detailseite. Übermittelt werden die Währungen, in denen Kurse angezeigt werden können, beim Kursverlauf die gewählte Währung und der Zeitraum, keine Kontodaten. Die Abfrage bei CoinGecko dient dazu, Ihnen den aktuellen Kurs von XLM anzuzeigen. Rechtsgrundlage ist unser berechtigtes Interesse an einer funktionierenden Kursanzeige (Art. 6 Abs. 1 lit. f DSGVO, soweit die DSGVO anwendbar ist). CoinGecko wird von der Gecko Labs Pte. Ltd. mit Sitz in Singapur betrieben. Ihre IP-Adresse kann dabei nach Singapur übermittelt werden, ein Land, für das weder die Schweiz noch die EU ein angemessenes Datenschutzniveau festgestellt hat.",
+          "Ob und wie lange diese Dienste Daten speichern, richtet sich nach deren eigenen Datenschutzbestimmungen."
+        ]
+      },
+      {
+        "title": "Abfragen durch den Server dieser Anwendung",
+        "body": [
+          "Einige Angaben holt der Server dieser Anwendung bei Diensten Dritter ab. Ihre IP-Adresse wird dabei nicht weitergegeben.",
+          "Angaben zu Token: Der Server fragt Horizon, die stellar.toml auf der Domain des Issuers, den Server, auf dem das dort genannte Logo liegt (das kann ein anderer Anbieter sein), und StellarExpert (api.stellar.expert) mit der Issuer-Adresse ab.",
+          "Domain-Suche im Trading: Geben Sie eine Domain ein, fragt der Server deren stellar.toml ab.",
+          "„Börsen-Tags prüfen“ in den Groupfund-Eingängen: Auf Ihren Wunsch gehen die Adressen der Absender an StellarExpert.",
+          "Federation: Bei einer Federation-Adresse (name*domain) fragt der Server die stellar.toml dieser Domain ab und schickt die eingegebene Adresse an den Federation-Server, den die Domain dort nennt; das kann ein anderer Anbieter sein. Bei Eingabe einer Kontoadresse als Empfänger fragt der Server Horizon nach der Domain, die das Empfängerkonto selbst angibt, und deren Federation-Server nach dem Namen des Kontos; dabei geht die Kontoadresse an diesen Federation-Server.",
           "Ob und wie lange diese Dienste Daten speichern, richtet sich nach deren eigenen Datenschutzbestimmungen."
         ]
       },

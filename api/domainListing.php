@@ -1,4 +1,6 @@
 <?php
+// Datenschutz: Wer hier Empfaenger oder uebermittelte Daten aendert, prueft die Abschnitte Direkte Abfragen aus
+// Ihrem Browser und Abfragen durch den Server dieser Anwendung in frontend/src/locales/de/legal.json (Review XD-29).
 // GET /api/trade/domain: was eine Domain in ihrer stellar.toml ueber sich sagt (Token in [[CURRENCIES]], Konten in
 // ACCOUNTS, NETWORK_PASSPHRASE). Gegenstueck zu services/domainListing.js, gemeinsame Faelle in
 // test/assets/domain-listing.json. Die Route steht in api/trade.php (domain_listing_route).

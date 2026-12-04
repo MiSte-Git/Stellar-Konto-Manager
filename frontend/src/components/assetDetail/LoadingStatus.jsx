@@ -7,12 +7,13 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 
-export default function LoadingStatus({ loading, message = '', testId, announce = true }) {
+// visible=false: nur die Ansage, ohne sichtbaren Ladetext (Kurve bleibt beim Aktualisieren ruhig stehen, Review XD-33).
+export default function LoadingStatus({ loading, message = '', testId, announce = true, visible = true }) {
   const { t } = useTranslation(['wallet']);
   const text = t('wallet:assetDetail.market.loading', 'Lädt …');
   return (
     <>
-      {loading && <p className="text-sm text-gray-600 dark:text-gray-300" aria-hidden="true">{text}</p>}
+      {loading && visible && <p className="text-sm text-gray-600 dark:text-gray-300" aria-hidden="true">{text}</p>}
       {announce && <span role="status" className="sr-only" data-testid={testId}>{loading ? text : message}</span>}
     </>
   );

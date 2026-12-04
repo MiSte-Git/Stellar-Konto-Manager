@@ -29,8 +29,9 @@ const BASE_CONNECT_SRC = Object.freeze([
   'https://friendbot.stellar.org', // testnet activation (story, scam simulator, multisig create)
   'https://api.coingecko.com', // XLM price display (useXlmPrice.js) and XLM price history (xlmPriceHistory.js)
 ]);
-// Wer hier einen Host ergaenzt oder Server-Abrufe an neue Dienste einfuehrt, prueft den Datenschutz-Abschnitt
-// Direkte Abfragen aus Ihrem Browser (frontend/src/locales/de/legal.json, Review XD-18).
+// Wer hier einen Host ergaenzt oder Server-Abrufe an neue Dienste einfuehrt, prueft die Datenschutz-Abschnitte
+// Direkte Abfragen aus Ihrem Browser und Abfragen durch den Server dieser Anwendung
+// (frontend/src/locales/de/legal.json, Review XD-18, XD-29).
 
 // Backlog P2.1 (QR scan): camera=(self), only SKM's own origin may use the camera
 // (no third-party frames). Microphone and geolocation stay disabled.
