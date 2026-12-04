@@ -31,7 +31,9 @@ function useWidth(ref) {
  */
 // base: was 1 Einheit ist, unit: worin der Preis steht (normal base = Token, unit = XLM; umgekehrt XLM und Token).
 // showVolume=false: ohne Volumen (XLM-Kurs in einer Waehrung von CoinGecko, dort gibt es kein Volumen in XLM).
-export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base, unit = 'XLM', dateTimeFormat, showVolume = true }) {
+// labels: eigene Texte fuer die Preisspalte und den Fall mit nur einem Wert (CoinGecko kennt keine Schlusskurse je
+// Handelszeitraum, Review XD-19); ohne labels die Texte des Token-Verlaufs.
+export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base, unit = 'XLM', dateTimeFormat, showVolume = true, labels = null }) {
   const { t } = useTranslation(['wallet']);
   const [active, setActive] = useState(null);
   const boxRef = useRef(null);
@@ -65,7 +67,7 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
           <thead>
             <tr className="text-gray-500 dark:text-gray-400">
               <th className="py-1 font-medium">{t('wallet:assetDetail.market.chart.time', 'Zeit')}</th>
-              <th className="py-1 text-right font-medium">{t('wallet:assetDetail.market.chart.close', { unit, defaultValue: 'Schlusskurs ({{unit}})' })}</th>
+              <th className="py-1 text-right font-medium">{labels?.priceCol ? labels.priceCol(unit) : t('wallet:assetDetail.market.chart.close', { unit, defaultValue: 'Schlusskurs ({{unit}})' })}</th>
               {showVolume && <th className="py-1 text-right font-medium">{t('wallet:assetDetail.market.chart.volumeCol', 'Volumen (XLM)')}</th>}
             </tr>
           </thead>
@@ -94,7 +96,9 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
     return (
       <div className="space-y-2" data-testid="asset-chart-single">
         <p className="text-sm text-gray-600 dark:text-gray-300">
-          {t('wallet:assetDetail.market.chart.single', { time: dateTimeFormat(points[0].t), price: fmtPrice(points[0].price), unit, defaultValue: 'Nur ein Handelszeitraum: {{time}}, Schlusskurs {{price}} {{unit}}.' })}
+          {labels?.single
+            ? labels.single(dateTimeFormat(points[0].t), fmtPrice(points[0].price), unit)
+            : t('wallet:assetDetail.market.chart.single', { time: dateTimeFormat(points[0].t), price: fmtPrice(points[0].price), unit, defaultValue: 'Nur ein Handelszeitraum: {{time}}, Schlusskurs {{price}} {{unit}}.' })}
         </p>
         {table}
       </div>

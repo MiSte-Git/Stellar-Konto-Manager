@@ -3,7 +3,9 @@ import {
   clearXlmHistoryCache, historyCurrency, isXlmHistoryRange, loadXlmPriceHistory, parseMarketChart, xlmMarketChartUrl,
   XLM_HISTORY_CACHE_MS, XLM_HISTORY_TIMEOUT_MS,
 } from '../xlmPriceHistory.js';
-import { PRICE_CACHE_KEY, readPriceCache } from '../useXlmPrice.js';
+import {
+  MAX_BACKOFF_MS, notePriceFailure, PRICE_CACHE_KEY, priceBackoffActive, priceFetchDecision, readPriceCache, REFRESH_MS,
+} from '../useXlmPrice.js';
 
 const DAY = 24 * 3600 * 1000;
 const NOW = Date.UTC(2026, 11, 4, 12);
@@ -178,5 +180,69 @@ describe('loadXlmPriceHistory', () => {
     const fetchImpl = vi.fn();
     await expect(loadXlmPriceHistory({ currency: 'JPY', range: '7d', fetchImpl })).rejects.toThrow();
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('XD-13: ein Fehler waehrend der laufenden Anfrage bleibt bestehen, auch wenn die Antwort danach 200 ist', async () => {
+    let open;
+    const gate = new Promise((r) => { open = r; });
+    const fetchImpl = vi.fn(async () => { await gate; return okRes({ prices: [[NOW, 0.25]] }); });
+    const p = loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl });
+    await Promise.resolve();
+    // Die Kopfzeile scheitert zweimal, waehrend der Verlauf noch laedt
+    notePriceFailure(Date.now() + 1);
+    notePriceFailure(Date.now() + 2);
+    open();
+    await p;
+    expect(readPriceCache().failCount).toBe(2);
+    expect(priceBackoffActive()).toBe(true);
+  });
+
+  it('XD-13 Gegenprobe: ein Fehler vor dem Start wird durch den Erfolg aufgehoben', async () => {
+    notePriceFailure(Date.now() - 10 * 60000);
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ ...readPriceCache(), retryAt: 1 }));
+    const fetchImpl = vi.fn(async () => okRes({ prices: [[NOW, 0.25]] }));
+    await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl });
+    expect(readPriceCache().failCount).toBe(0);
+  });
+
+  it('XD-14: Aktualisieren im Backoff liefert vorhandene Daten mit Hinweis statt eines Fehlers, ohne Abfrage', async () => {
+    const t0 = Date.now();
+    const fetchImpl = vi.fn(async () => okRes({ prices: [[t0 - 3600000, 0.24], [t0, 0.25]] }));
+    const first = await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: t0, fetchImpl });
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 1, retryAt: t0 + 5 * 60000 }));
+    const again = await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: t0 + 120000, fetchImpl, force: true });
+    expect(again).toEqual({ ...first, backoff: true });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('XD-15: eine Sperre weiter in der Zukunft als der laengste Backoff gilt nicht; ein Stand in der Zukunft ist nicht frisch', async () => {
+    const now = Date.now();
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 3, retryAt: now + 365 * DAY }));
+    expect(priceBackoffActive(now)).toBe(false);
+    expect(priceFetchDecision({ retryAt: now + 365 * DAY }, now)).toBe('fetch');
+    expect(priceFetchDecision({ retryAt: now + 60000 }, now)).toBe('wait');
+    expect(priceFetchDecision({ retryAt: now + MAX_BACKOFF_MS, data: {} }, now)).toBe('cache');
+    expect(priceFetchDecision({ at: now + 365 * DAY, data: {} }, now)).toBe('fetch');
+    expect(priceFetchDecision({ at: now - REFRESH_MS / 2, data: {} }, now)).toBe('cache');
+    const fetchImpl = vi.fn(async () => okRes({ prices: [[NOW, 0.25]] }));
+    await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl })).resolves.toMatchObject({ at: NOW });
+  });
+
+  it('XD-20: zwei Aufrufer einer geteilten Anfrage enden beide am Zeitlimit, der Fehler zaehlt einmal', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchImpl = vi.fn((url, opts) => new Promise((_, reject) => {
+        opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      }));
+      const a = loadXlmPriceHistory({ currency: 'EUR', range: '30d', now: NOW, fetchImpl }).catch((e) => e);
+      const b = loadXlmPriceHistory({ currency: 'EUR', range: '365d', now: NOW, fetchImpl }).catch((e) => e);
+      await vi.advanceTimersByTimeAsync(XLM_HISTORY_TIMEOUT_MS);
+      expect(await a).toMatchObject({ timeout: true });
+      expect(await b).toMatchObject({ timeout: true });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(readPriceCache().failCount).toBe(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

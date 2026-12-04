@@ -151,15 +151,19 @@ describe('WalletHome', () => {
       balances: [
         { asset_type: 'native', balance: '10' },
         { asset_type: 'credit_alphanum4', asset_code: 'XLM', asset_issuer: PK, balance: '5' },
+        { asset_type: 'credit_alphanum12', asset_code: 'LUMENS', asset_issuer: PK, balance: '5' },
       ],
     });
     window.localStorage.setItem('skm.wallet.assetsOpen', '1');
     const onOpenRoute = vi.fn();
     renderHome({ publicKey: PK, onOpenRoute });
     const native = await screen.findByTestId('wallet-home-xlm-details');
-    const token = screen.getByTestId('wallet-home-asset-details');
+    const [lumens, token] = screen.getAllByTestId('wallet-home-asset-details');
+    const short = `${PK.slice(0, 8)}…${PK.slice(-8)}`;
     expect(native).toHaveAccessibleName('Details zu XLM (Stellar Lumens)');
-    expect(token).toHaveAccessibleName(`Details zu XLM (Token, Herausgeber ${PK.slice(0, 8)}…${PK.slice(-8)})`);
+    // Begriff Issuer wie in der UI (Review XD-16), auch fuer andere Codes wie XLM
+    expect(token).toHaveAccessibleName(`Details zu XLM (Token, Issuer ${short})`);
+    expect(lumens).toHaveAccessibleName(`Details zu LUMENS (Token, Issuer ${short})`);
     fireEvent.click(native);
     expect(onOpenRoute).toHaveBeenLastCalledWith('assets/XLM');
     fireEvent.click(token);

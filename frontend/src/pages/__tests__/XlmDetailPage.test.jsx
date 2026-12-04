@@ -9,6 +9,7 @@ import { XlmPriceContext } from '../../utils/xlmPriceContext.js';
 import { clearXlmHistoryCache } from '../../utils/xlmPriceHistory.js';
 import { PRICE_CACHE_KEY, readPriceCache } from '../../utils/useXlmPrice.js';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { numberLocale } from '../../utils/amountFormat.js';
 
 const PK = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';
 const ISSUER = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
@@ -263,14 +264,49 @@ describe('XLM-Detailseite', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Kontodaten konnten nicht geladen werden');
   });
 
-  it('XD-10: Kurse mit 6 signifikanten Stellen, auch ab 1 (RUB)', async () => {
+  it('XD-10/XD-17: Kurse im Format der Kopfzeile, Aktuell und der letzte Punkt sehen gleich aus', async () => {
     const now = Date.now();
-    coingecko = async () => ok({ prices: [[now - 7200000, 11.234567891], [now - 3600000, 11.3]] });
+    coingecko = async () => ok({ prices: [[now - 7200000, 11.1], [now - 60000, 11.2345678]] });
     stubFetch();
-    renderXlm({ ctx: priceCtx({ selectedPair: 'RUB', symbol: '₽' }) });
+    // Kopfzeile mit demselben Wert, formatiert wie in useXlmPrice (4 bis 6 Nachkommastellen)
+    const head = new Intl.NumberFormat(numberLocale(i18n), { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+    renderXlm({ ctx: priceCtx({ selectedPair: 'RUB', symbol: '₽', value: 11.2345678, priceDisplay: `₽${head.format(11.2345678)}` }) });
     await screen.findByTestId('asset-chart');
-    fireEvent.keyDown(screen.getByTestId('asset-chart'), { key: 'Home' });
-    expect(screen.getByTestId('asset-chart-tooltip')).toHaveTextContent('11,2346 RUB');
+    fireEvent.keyDown(screen.getByTestId('asset-chart'), { key: 'End' });
+    const shown = screen.getByTestId('asset-chart-tooltip').children[1].textContent.replace(' RUB', '');
+    expect(shown).toBe(head.format(11.2345678));
+    expect(screen.getByTestId('xlm-price-current')).toHaveTextContent(`₽${shown}`);
+  });
+
+  it('XD-14: Aktualisieren im Backoff laesst die Kurve stehen, mit Hinweis, ohne Abfrage', async () => {
+    const fetchFn = stubFetch();
+    renderXlm();
+    await screen.findByTestId('asset-chart');
+    const standBefore = screen.getByTestId('xlm-price').textContent.match(/Stand [^.]*\./)[0];
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 1, retryAt: Date.now() + 5 * 60000 }));
+    fireEvent.click(screen.getByTestId('xlm-price-reload'));
+    expect(await screen.findByTestId('xlm-price-backoff')).toHaveTextContent('fragt deshalb erst in einigen Minuten wieder');
+    expect(screen.getByTestId('asset-chart')).toBeInTheDocument();
+    expect(screen.queryByTestId('xlm-chart-error')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('xlm-price-status')).toHaveTextContent('fragt deshalb erst'));
+    expect(screen.getByTestId('xlm-price').textContent).toContain(standBefore);
+    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('coingecko'))).toHaveLength(1);
+  });
+
+  it('XD-19: Begriffe passend zu CoinGecko: Kurs statt Schlusskurs, ein Wert statt Handelszeitraum', async () => {
+    const now = Date.now();
+    coingecko = async () => ok({ prices: [[now - 3600000, 0.24], [now, 0.25]] });
+    stubFetch();
+    const view = renderXlm();
+    await screen.findByTestId('asset-chart');
+    const head = [...document.querySelectorAll('[data-testid="xlm-price"] thead th')].map((th) => th.textContent);
+    expect(head).toEqual(['Zeit', 'Kurs (EUR)']);
+    expect(screen.getByTestId('xlm-price').textContent).not.toMatch(/Schlusskurs|Handelszeitraum/);
+    view.unmount();
+    clearXlmHistoryCache();
+    coingecko = async () => ok({ prices: [[now, 0.25]] });
+    renderXlm();
+    expect(await screen.findByTestId('asset-chart-single')).toHaveTextContent(/^Nur ein Wert: .*, Kurs 0[.,]2500 EUR\./);
   });
 
   it('XD-12: Sponsoring in Reserve und Verfuegbar; Konto nicht gefunden ohne Wertzeile', async () => {

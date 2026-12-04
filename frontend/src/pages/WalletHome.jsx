@@ -645,9 +645,9 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                     type="button"
                     onClick={() => onOpenRoute(assetDetailSubpath(asset.code, asset.issuer))}
                     data-testid="wallet-home-asset-details"
-                    // Token mit einem Code wie XLM: Herausgeber im Namen, damit er nicht wie das native XLM heisst (Review XD-7)
+                    // Token mit einem Code wie XLM: Issuer im Namen (Begriff wie ueberall in der UI, XD-16), damit er nicht wie das native XLM heisst (Review XD-7)
                     aria-label={looksLikeNativeCode({ code: asset.code, isNative: false })
-                      ? t('wallet:home.assetDetailsAriaToken', { code: asset.code, issuer: shortenAddress(asset.issuer, ADDRESS_COMPARE_CHARS, ADDRESS_COMPARE_CHARS), defaultValue: 'Details zu {{code}} (Token, Herausgeber {{issuer}})' })
+                      ? t('wallet:home.assetDetailsAriaToken', { code: asset.code, issuer: shortenAddress(asset.issuer, ADDRESS_COMPARE_CHARS, ADDRESS_COMPARE_CHARS), defaultValue: 'Details zu {{code}} (Token, Issuer {{issuer}})' })
                       : t('wallet:home.assetDetailsAria', { code: asset.code, defaultValue: 'Details zu {{code}}' })}
                     className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
                   >

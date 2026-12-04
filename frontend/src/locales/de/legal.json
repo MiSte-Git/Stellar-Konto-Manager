@@ -58,8 +58,8 @@
           "Für einige Funktionen ruft Ihr Browser Dienste Dritter direkt ab. Diese Dienste erhalten dabei technisch bedingt Ihre IP-Adresse, Angaben zu Ihrem Browser und die Adresse dieser Anwendung als Herkunft der Anfrage.",
           "Stellar Horizon (horizon.stellar.org im Mainnet, horizon-testnet.stellar.org im Testnet): Abfrage von Konten, Salden, Kursen und Verlauf sowie das Senden signierter Transaktionen. Übermittelt werden dabei die abgefragten Kontoadressen und die gesendeten Transaktionen. Transaktionen sind auf der Stellar-Blockchain ohnehin öffentlich.",
           "Friendbot (friendbot.stellar.org): nur im Testnet, zum Aktivieren von Testkonten. Übermittelt wird die zu aktivierende Kontoadresse.",
-          "CoinGecko (api.coingecko.com): Kurs von XLM in der Kopfzeile und Kursverlauf auf der XLM-Detailseite. Übermittelt werden nur die gewählte Währung und der Zeitraum, keine Kontodaten.",
-          "Für Angaben zu Token (z. B. Logo und stellar.toml des Herausgebers) und für Federation-Adressen (name*domain) ruft der Server dieser Anwendung die betreffende Domain ab. Dabei geht die eingegebene Federation-Adresse an diese Domain, Ihre IP-Adresse wird nicht weitergegeben.",
+          "CoinGecko (api.coingecko.com): Kurs von XLM in der Kopfzeile und Kursverlauf auf der XLM-Detailseite. Übermittelt werden die Währungen, in denen Kurse angezeigt werden können, beim Kursverlauf die gewählte Währung und der Zeitraum, keine Kontodaten.",
+          "Einige Angaben holt der Server dieser Anwendung ab, Ihre IP-Adresse wird dabei nicht weitergegeben: Für Angaben zu Token fragt er Horizon, die Domain des Issuers (z. B. Logo und stellar.toml) und StellarExpert (api.stellar.expert, mit der Issuer-Adresse) ab. Bei Federation-Adressen (name*domain) geht die eingegebene Adresse an deren Domain. Beim Senden an eine Kontoadresse fragt der Server zudem den Federation-Server der Domain, die das Empfängerkonto selbst angibt, nach dessen Namen; dabei geht die Kontoadresse an diese Domain.",
           "Ob und wie lange diese Dienste Daten speichern, richtet sich nach deren eigenen Datenschutzbestimmungen."
         ]
       },

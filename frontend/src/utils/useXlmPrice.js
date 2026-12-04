@@ -55,36 +55,56 @@ export function backoffMs(failCount) {
 }
 
 /**
+ * Gueltige Sperre bis retryAt oder 0. Eine Sperre weiter in der Zukunft als der laengste Backoff ist ungueltig (Uhr
+ * des Geraets war vorgestellt oder fremder Eintrag) und gilt nicht, sonst wuerde nie wieder gefragt (Review XD-15).
+ */
+export function activeRetryAt(cache, now) {
+  const retryAt = Number(cache?.retryAt) || 0;
+  if (!retryAt || now >= retryAt) return 0;
+  return retryAt - now <= MAX_BACKOFF_MS ? retryAt : 0;
+}
+
+/**
  * Entscheidet, ob jetzt abgerufen wird. Liefert 'cache', 'wait' oder 'fetch'.
  * @param {{ at?: number, data?: object, retryAt?: number }} cache
  * @param {number} now
  */
 export function priceFetchDecision(cache, now) {
-  if (cache?.retryAt && now < cache.retryAt) return cache?.data ? 'cache' : 'wait';
-  if (cache?.data && cache?.at && now - cache.at < REFRESH_MS - 1000) return 'cache';
+  if (activeRetryAt(cache, now)) return cache?.data ? 'cache' : 'wait';
+  // Ein Stand in der Zukunft (Uhr war vorgestellt) gilt nicht als frisch (XD-15)
+  const at = Number(cache?.at) || 0;
+  if (cache?.data && at && at <= now && now - at < REFRESH_MS - 1000) return 'cache';
   return 'fetch';
 }
 
 /**
  * Fehler eines CoinGecko-Abrufs fuer alle Tabs und Anzeigen vermerken: Kopfzeile und XLM-Verlauf teilen sich den
- * Backoff (Review XD-1), denn die Begrenzung gilt je IP.
+ * Backoff (Review XD-1), denn die Begrenzung gilt je IP. failAt haelt fest, wann der Fehler kam (XD-13).
  */
 export function notePriceFailure(now = Date.now()) {
   const prev = readPriceCache();
   const failCount = (Number(prev.failCount) || 0) + 1;
-  writePriceCache({ ...prev, failCount, retryAt: now + backoffMs(failCount) });
+  writePriceCache({ ...prev, failCount, retryAt: now + backoffMs(failCount), failAt: now });
 }
 
-/** Erfolg eines anderen CoinGecko-Abrufs (XLM-Verlauf): Backoff aufheben, die Kursdaten der Kopfzeile bleiben. */
-export function notePriceSuccess() {
+/**
+ * Erfolg eines CoinGecko-Abrufs, der um startedAt begann: hebt den Backoff nur auf, wenn kein Fehler nach diesem
+ * Start vermerkt wurde. Sonst wuerde eine Antwort, die schon unterwegs war, die Sperre eines spaeteren 429 (in diesem
+ * oder einem anderen Tab) loeschen und die Verdoppelung immer wieder zuruecksetzen (Review XD-13). extra: weitere
+ * Felder, die mit geschrieben werden (Kursdaten der Kopfzeile).
+ */
+export function notePriceSuccess(startedAt, extra = null) {
   const prev = readPriceCache();
-  if (prev.failCount || prev.retryAt) writePriceCache({ ...prev, failCount: 0, retryAt: 0 });
+  const failAt = Number(prev.failAt) || 0;
+  const clear = !failAt || failAt <= startedAt;
+  const next = clear ? { ...prev, failCount: 0, retryAt: 0, failAt: 0 } : { ...prev };
+  if (extra) Object.assign(next, extra);
+  if (extra || (clear && (prev.failCount || prev.retryAt || prev.failAt))) writePriceCache(next);
 }
 
 /** Steht CoinGecko gerade im gemeinsamen Backoff? */
 export function priceBackoffActive(now = Date.now()) {
-  const cache = readPriceCache();
-  return !!cache.retryAt && now < cache.retryAt;
+  return activeRetryAt(readPriceCache(), now) > 0;
 }
 
 function isDocumentHidden() {
@@ -99,11 +119,16 @@ function readStoredPair() {
   return XLM_PRICE_PAIRS[0].key;
 }
 
+/** Zahlenformat fuer XLM-Kurse in einer Waehrung (4 bis 6 Nachkommastellen); Kopfzeile und XLM-Verlauf (XD-17). */
+export function xlmFiatPriceFormat(locale) {
+  return new Intl.NumberFormat(locale, { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+}
+
 /** Formatiert Kurs, 24h-Veraenderung und Trend fuer eine Waehrung. */
 function buildQuote(rawValue, rawChange, pair, locale) {
   const value = rawValue == null || Number.isNaN(Number(rawValue)) ? null : Number(rawValue);
   const change = rawChange == null || Number.isNaN(Number(rawChange)) ? null : Number(rawChange);
-  const priceFmt = new Intl.NumberFormat(locale, { minimumFractionDigits: 4, maximumFractionDigits: 6 });
+  const priceFmt = xlmFiatPriceFormat(locale);
   const changeFmt = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   let trend = null;
   if (change != null) trend = change > 0.05 ? 'up' : change < -0.05 ? 'down' : 'flat';
@@ -168,6 +193,7 @@ export function useXlmPrice() {
         return;
       }
       inFlight = true;
+      const startedAt = now;
       if (!loadedRef.current) {
         setLoading(true);
         setError('');
@@ -182,7 +208,8 @@ export function useXlmPrice() {
         const data = await res.json();
         if (!isActive) return;
         const at = Date.now();
-        writePriceCache({ at, data, failCount: 0, retryAt: 0 });
+        // Kursdaten immer speichern, den Backoff nur aufheben, wenn kein spaeterer Fehler vermerkt ist (XD-13)
+        notePriceSuccess(startedAt, { at, data });
         applyData(data, at);
       } catch (err) {
         if (err?.name === 'AbortError' || !isActive) return;

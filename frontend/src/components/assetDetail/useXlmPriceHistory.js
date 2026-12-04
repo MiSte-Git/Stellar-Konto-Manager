@@ -24,10 +24,11 @@ export default function useXlmPriceHistory({ currency, enabled = true }) {
       ? { ...prev, loading: true, error: false, status: null, backoff: false }
       : { ...IDLE, key, loading: true }));
     try {
-      const { series, at } = await loadXlmPriceHistory({ currency: c, range: r, now: Date.now(), force });
+      const { series, at, backoff } = await loadXlmPriceHistory({ currency: c, range: r, now: Date.now(), force });
       if (id !== requestRef.current) return;
-      // Stand ist der Zeitpunkt des Abrufs, auch aus dem Cache (Review XD-4)
-      setState({ key, loading: false, series, error: false, status: null, backoff: false, loadedAt: at });
+      // Stand ist der Zeitpunkt des Abrufs, auch aus dem Cache (Review XD-4). backoff: Aktualisieren war gesperrt, die
+      // Daten sind die vorhandenen (XD-14)
+      setState({ key, loading: false, series, error: false, status: null, backoff: !!backoff, loadedAt: at });
     } catch (err) {
       if (id !== requestRef.current) return;
       setState({ ...IDLE, key, error: true, status: err?.status ?? null, backoff: !!err?.backoff });
@@ -57,8 +58,8 @@ export default function useXlmPriceHistory({ currency, enabled = true }) {
     error: current && state.error,
     // 429 kommt meist ohne CORS-Header als Netzfehler (status null); nur ein lesbares 429 ist sicher eine Begrenzung
     rateLimited: current && state.error && state.status === 429,
-    // Gemeinsamer Backoff mit der Kopfzeile: nicht gefragt (Review XD-1)
-    backoff: current && state.error && state.backoff,
+    // Gemeinsamer Backoff mit der Kopfzeile: nicht gefragt (Review XD-1), mit oder ohne vorhandene Daten (XD-14)
+    backoff: current && state.backoff,
     loadedAt: current ? state.loadedAt : null,
     daily: isXlmHistoryRange(range) && XLM_HISTORY_RANGES[range].daily,
   };

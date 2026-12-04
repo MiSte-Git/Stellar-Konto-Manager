@@ -8,7 +8,7 @@ import LoadingStatus from './LoadingStatus.jsx';
 import { useMarketFormat } from './marketFormat.js';
 import useXlmPriceHistory from './useXlmPriceHistory.js';
 import { useXlmPriceData } from '../../utils/xlmPriceContext.js';
-import { XLM_PRICE_PAIRS } from '../../utils/useXlmPrice.js';
+import { XLM_PRICE_PAIRS, xlmFiatPriceFormat } from '../../utils/useXlmPrice.js';
 import { DAY_MS } from '../../utils/xlmPriceHistory.js';
 
 const cardCls = 'rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800';
@@ -40,12 +40,22 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
   } else {
     reasonText = t('wallet:assetDetail.xlm.price.failed', 'CoinGecko hat nicht geantwortet, oft wegen der Begrenzung der freien Abfragen. Bitte in einigen Minuten aktualisieren.');
   }
-  const status = history.error ? `${unavailableText} ${reasonText}` : '';
+  // Fehler: nicht verfuegbar mit Grund. Aktualisieren im Backoff mit vorhandenen Daten: nur der Hinweis, die Kurve
+  // bleibt (XD-14)
+  let status = '';
+  if (history.error) status = `${unavailableText} ${reasonText}`;
+  else if (history.backoff && history.series) status = reasonText;
+  // Begriffe passend zu CoinGecko: Kurse sind Durchschnitte, keine Schlusskurse einzelner Handelszeitraeume (XD-19)
+  const chartLabels = useMemo(() => ({
+    priceCol: (unit) => t('wallet:assetDetail.xlm.price.priceCol', { unit, defaultValue: 'Kurs ({{unit}})' }),
+    single: (time, price, unit) => t('wallet:assetDetail.xlm.price.single', { time, price, unit, defaultValue: 'Nur ein Wert: {{time}}, Kurs {{price}} {{unit}}.' }),
+  }), [t]);
   const busy = history.loading;
   const chartSeries = useMemo(() => history.series || [], [history.series]);
-  // Kurse mit 6 signifikanten Stellen wie in der Kopfzeile, auch ab 1 (RUB), Review XD-10
+  // Kurse im selben Format wie die Kopfzeile (4 bis 6 Nachkommastellen), damit Aktuell und der letzte Punkt gleich
+  // aussehen (Review XD-10, XD-17)
   const fmtPrice = useMemo(() => {
-    const nf = new Intl.NumberFormat(fmt.locale, { maximumSignificantDigits: 6 });
+    const nf = xlmFiatPriceFormat(fmt.locale);
     return (v) => (Number.isFinite(v) ? nf.format(v) : '–');
   }, [fmt.locale]);
   // Tageswerte von CoinGecko stehen auf 00:00 UTC und sind der Kurs zu Tagesbeginn, also der Schluss des Vortags; der
@@ -115,6 +125,10 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
           <p className="text-xs text-amber-800 dark:text-amber-200">{reasonText}</p>
         </div>
       ) : history.series ? (
+        <>
+        {history.backoff && (
+          <p className="mb-2 text-xs text-amber-800 dark:text-amber-200" data-testid="xlm-price-backoff">{reasonText}</p>
+        )}
         <PriceChart
           series={chartSeries}
           fmtPrice={fmtPrice}
@@ -124,7 +138,9 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
           unit={pair.key}
           dateTimeFormat={dateTimeFormat}
           showVolume={false}
+          labels={chartLabels}
         />
+        </>
       ) : null}
 
       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">

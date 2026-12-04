@@ -117,7 +117,8 @@ async function fetchSource(url, now, spanMs, doFetch) {
 
 /**
  * Laedt den Verlauf eines Zeitraums. Liefert { series, at } (at: Zeitpunkt des Abrufs, auch aus dem Cache, Review
- * XD-4). force: Cache uebergehen (Aktualisieren), der gemeinsame Backoff gilt trotzdem. Wirft bei Backoff
+ * XD-4). force: Cache uebergehen (Aktualisieren), der gemeinsame Backoff gilt trotzdem; dann kommen vorhandene Daten
+ * mit backoff: true zurueck (XD-14). Wirft bei Backoff ohne Daten
  * (err.backoff), Netzfehler, Zeitlimit (err.timeout), HTTP-Fehler (err.status) oder unlesbarer bzw. leerer Antwort.
  */
 export async function loadXlmPriceHistory({ currency, range, now = Date.now(), force = false, fetchImpl } = {}) {
@@ -131,15 +132,20 @@ export async function loadXlmPriceHistory({ currency, range, now = Date.now(), f
     if (hit.promise) return cut(await hit.promise);
     if (now - hit.at < XLM_HISTORY_CACHE_MS) return cut(hit);
   }
-  if (priceBackoffActive(now)) throw Object.assign(new Error('xlmHistory.backoff'), { backoff: true });
+  if (priceBackoffActive(now)) {
+    // Aktualisieren im Backoff: vorhandene Daten bleiben sichtbar, mit Hinweis, statt die Kurve zu loeschen (XD-14)
+    if (hit && !hit.promise) return { ...cut(hit), backoff: true };
+    throw Object.assign(new Error('xlmHistory.backoff'), { backoff: true });
+  }
   const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch : null);
   if (!doFetch) throw new Error('xlmHistory.noFetch');
+  const startedAt = Date.now();
   const promise = fetchSource(url, now, SOURCES[source].spanMs, doFetch).then((series) => ({ series, at: now }));
   cache.set(key, { promise });
   try {
     const entry = await promise;
     cache.set(key, entry);
-    notePriceSuccess();
+    notePriceSuccess(startedAt);
     return cut(entry);
   } catch (err) {
     if (cache.get(key)?.promise === promise) cache.delete(key);

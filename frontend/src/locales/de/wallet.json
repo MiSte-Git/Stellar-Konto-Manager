@@ -56,7 +56,7 @@
     "assetsBase": "Assets des Basiskontos",
     "assetDetails": "Details",
     "assetDetailsAria": "Details zu {{code}}",
-    "assetDetailsAriaToken": "Details zu {{code}} (Token, Herausgeber {{issuer}})",
+    "assetDetailsAriaToken": "Details zu {{code}} (Token, Issuer {{issuer}})",
     "xlmDetailsAria": "Details zu XLM (Stellar Lumens)",
     "poolPair": "Pool {{pair}}",
     "poolValue": "Gegenwert ≈ {{a}} + {{b}}",
@@ -457,7 +457,9 @@
         "rateLimited": "CoinGecko begrenzt gerade die Anfragen von deiner Verbindung. Bitte in einigen Minuten aktualisieren.",
         "failed": "CoinGecko hat nicht geantwortet, oft wegen der Begrenzung der freien Abfragen. Bitte in einigen Minuten aktualisieren.",
         "backoff": "CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst in einigen Minuten wieder. Bitte dann aktualisieren.",
-        "disclaimer": "Kurse von CoinGecko (Durchschnitt über viele Handelsplätze), keine Bewertung."
+        "disclaimer": "Kurse von CoinGecko (Durchschnitt über viele Handelsplätze), keine Bewertung.",
+        "priceCol": "Kurs ({{unit}})",
+        "single": "Nur ein Wert: {{time}}, Kurs {{price}} {{unit}}."
       }
     }
   }
