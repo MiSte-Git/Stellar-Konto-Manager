@@ -132,21 +132,34 @@ test('Schmaler Bildschirm: Zeitraum-Knoepfe passen auf XLM- und Token-Seite', as
   await openApp(page);
   await loadAccount(page, fx.main.public);
 
-  const noOverflow = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  // Die Karte ragt nicht ueber ihren Rand, und die Zeitraum-Knoepfe liegen ganz in der Karte
+  const fitsCard = (card, group) => page.evaluate(([c, g]) => {
+    const cr = c.getBoundingClientRect();
+    const gr = g.getBoundingClientRect();
+    return c.scrollWidth <= c.clientWidth && gr.left >= cr.left - 0.5 && gr.right <= cr.right + 0.5;
+  }, [card, group]);
+  const pageFits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+
   await page.goto('/assets/XLM');
-  await expect(page.getByTestId('xlm-price')).toBeVisible({ timeout: 30000 });
-  const yearXlm = page.getByTestId('xlm-price').getByRole('button', { name: '1 Jahr' });
+  const xlmCard = page.getByTestId('xlm-price');
+  await expect(xlmCard).toBeVisible({ timeout: 30000 });
+  const yearXlm = xlmCard.getByRole('button', { name: '1 Jahr' });
+  await yearXlm.scrollIntoViewIfNeeded();
   await expect(yearXlm).toBeInViewport();
-  expect(await noOverflow()).toBe(true);
+  expect(await fitsCard(await xlmCard.elementHandle(), await xlmCard.getByRole('group', { name: 'Zeitraum' }).elementHandle())).toBe(true);
   await yearXlm.click();
   await expect(yearXlm).toHaveAttribute('aria-pressed', 'true');
+  // Ganze Seite ohne waagerechtes Scrollen (weich: meldet auch ein Problem ausserhalb der Karte, z. B. der Kopfzeile)
+  expect.soft(await pageFits(), 'XLM-Seite scrollt waagerecht').toBe(true);
 
   await page.goto(`/assets/SKMA-${fx.issuer.public}`);
   await expect(page.getByTestId('asset-detail-code')).toHaveText('SKMA', { timeout: 30000 });
-  const yearToken = page.getByTestId('asset-market').getByRole('button', { name: '1 Jahr' });
+  const tokenCard = page.getByTestId('asset-market');
+  const yearToken = tokenCard.getByRole('button', { name: '1 Jahr' });
   await expect(yearToken).toBeVisible({ timeout: 30000 });
   await yearToken.scrollIntoViewIfNeeded();
   await expect(yearToken).toBeInViewport();
-  expect(await noOverflow()).toBe(true);
+  expect(await fitsCard(await tokenCard.elementHandle(), await tokenCard.getByRole('group', { name: 'Zeitraum' }).elementHandle())).toBe(true);
+  expect.soft(await pageFits(), 'Token-Seite scrollt waagerecht').toBe(true);
   await expectNoCrash(page);
 });
