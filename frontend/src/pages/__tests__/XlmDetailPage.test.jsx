@@ -366,4 +366,42 @@ describe('XLM-Detailseite', () => {
     await screen.findByTestId('asset-chart');
     expect(document.activeElement).toBe(range);
   });
+
+  for (const tz of ['Asia/Tokyo', 'America/Los_Angeles', 'Europe/Berlin']) {
+    it(`XD-21: Tageswerte durchgehend in UTC, kein Tag fehlt oder steht doppelt (${tz})`, async () => {
+      const oldTz = globalThis.process.env.TZ;
+      globalThis.process.env.TZ = tz;
+      // 03.12. 23:30 UTC: in Tokio schon der 04.12., in Los Angeles noch der 03.12. 15:30
+      const now = Date.UTC(2026, 11, 3, 23, 30);
+      const spy = vi.spyOn(Date, 'now').mockReturnValue(now);
+      try {
+        const midnight = Date.UTC(2026, 11, 3);
+        const rows = [];
+        for (let i = 40; i >= 0; i -= 1) rows.push([midnight - i * DAY, 0.2 + i / 1000]);
+        rows.push([now, 0.25]);
+        coingecko = async () => ok({ prices: rows });
+        stubFetch();
+        renderXlm();
+        await screen.findByTestId('asset-chart');
+        fireEvent.click(screen.getByRole('button', { name: '30 Tage' }));
+        await waitFor(() => expect(screen.getByRole('button', { name: '30 Tage' })).toHaveAttribute('aria-pressed', 'true'));
+        await screen.findByTestId('asset-chart');
+        const cells = [...document.querySelectorAll('[data-testid="xlm-price"] tbody tr')].map((tr) => tr.cells[0].textContent);
+        const last = cells[cells.length - 1];
+        expect(last).toMatch(/UTC$/);
+        const dayFmt = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeZone: 'UTC' });
+        // Letzter Tagesschluss ist der 02.12. (Kurs um 00:00 UTC am 03.12.), danach der aktuelle Kurs vom 03.12.
+        expect(cells[cells.length - 2]).toBe(dayFmt.format(new Date(Date.UTC(2026, 11, 2))));
+        expect(last.startsWith(dayFmt.format(new Date(now)))).toBe(true);
+        // Datumsteile lueckenlos und ohne Doppel
+        const dates = cells.map((c) => c.split(',')[0]);
+        expect(dates.slice(-3)).toEqual([1, 2, 3].map((d) => dayFmt.format(new Date(Date.UTC(2026, 11, d)))));
+        expect(new Set(dates).size).toBe(dates.length);
+        expect(screen.getByTestId('xlm-chart-daily-hint')).toHaveTextContent('00:00 UTC');
+      } finally {
+        spy.mockRestore();
+        globalThis.process.env.TZ = oldTz;
+      }
+    });
+  }
 });

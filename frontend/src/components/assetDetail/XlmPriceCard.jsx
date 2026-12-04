@@ -15,7 +15,7 @@ const cardCls = 'rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:b
 const btnCls = 'rounded-md border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700';
 
 export default function XlmPriceCard({ network = 'PUBLIC' }) {
-  const { t } = useTranslation(['wallet']);
+  const { t, i18n } = useTranslation(['wallet']);
   const price = useXlmPriceData();
   const pair = XLM_PRICE_PAIRS.find((p) => p.key === price?.selectedPair) || XLM_PRICE_PAIRS[0];
   const history = useXlmPriceHistory({ currency: pair.key });
@@ -60,10 +60,17 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
   }, [fmt.locale]);
   // Tageswerte von CoinGecko stehen auf 00:00 UTC und sind der Kurs zu Tagesbeginn, also der Schluss des Vortags; der
   // letzte Punkt ist der aktuelle Kurs. Beschriftung daher: Mitternacht als Datum des Vortags (wie die Tageswerte von
-  // Horizon im Token-Verlauf), sonst Datum mit Uhrzeit (Review XD-3).
-  const dateTimeFormat = useMemo(() => (history.daily
-    ? (v) => (v % DAY_MS === 0 ? fmt.day(v - 1) : fmt.date(v))
-    : fmt.date), [history.daily, fmt]);
+  // Horizon im Token-Verlauf, Review XD-3). Alle Punkte in UTC, auch der letzte mit Uhrzeit und Kennzeichen UTC: sonst
+  // fehlt oestlich von UTC scheinbar ein Tag, westlich steht einer doppelt (Review XD-21).
+  const dateTimeFormat = useMemo(() => {
+    if (!history.daily) return fmt.date;
+    const utc = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' });
+    return (v) => {
+      if (v % DAY_MS === 0) return fmt.day(v - 1);
+      const d = new Date(v);
+      return Number.isNaN(d.getTime()) ? '–' : `${utc.format(d)} UTC`;
+    };
+  }, [history.daily, fmt, i18n.language]);
 
   return (
     <section className={cardCls} data-testid="xlm-price">
@@ -140,6 +147,11 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
           showVolume={false}
           labels={chartLabels}
         />
+        {history.daily && (
+          <p className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="xlm-chart-daily-hint">
+            {t('wallet:assetDetail.xlm.price.dailyHint', 'Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der aktuelle Kurs, ebenfalls in UTC.')}
+          </p>
+        )}
         </>
       ) : null}
 

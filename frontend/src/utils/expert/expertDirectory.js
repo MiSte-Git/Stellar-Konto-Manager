@@ -30,6 +30,8 @@ export function clearDirectoryCache() {
 }
 
 // Fehler werden nicht gecacht, damit ein spaeterer Versuch die Luecke schliesst.
+// Datenschutz: die Adresse geht ueber den Server an StellarExpert. Wer hier weitere Adressen oder Daten mitschickt,
+// prueft den Abschnitt Direkte Abfragen aus Ihrem Browser in frontend/src/locales/de/legal.json (Review XD-22).
 async function fetchEntry(account, network, signal) {
   const params = new URLSearchParams({ issuer: account, network });
   try {

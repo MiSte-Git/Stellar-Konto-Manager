@@ -28,24 +28,40 @@ const PAIR_STORAGE_KEY = 'SKM_XLM_PRICE_PAIR';
 export const PRICE_CACHE_KEY = 'SKM_XLM_PRICE_CACHE';
 export const REFRESH_MS = 60000;
 export const MAX_BACKOFF_MS = 15 * 60000;
+// Zeitlimit je Abruf bei CoinGecko, Kopfzeile und XLM-Verlauf gleich (Review XD-2, XD-24)
+export const PRICE_FETCH_TIMEOUT_MS = 15 * 1000;
+
+// Spiegel im Speicher des Moduls (Review XD-25): ist localStorage gesperrt (Websitedaten blockiert, manche
+// Privat-Modi), haelt der Backoff wenigstens innerhalb des Tabs, denn Kopfzeile und Verlauf teilen dieses Modul.
+let memoryCache = {};
+let storageBroken = false;
 
 /**
- * Liest den geteilten Kurs-Cache: { at, data, failCount, retryAt }.
+ * Liest den geteilten Kurs-Cache: { at, data, failCount, retryAt, failAt }.
  * Nur oeffentliche Kursdaten, keine Kontodaten.
  */
 export function readPriceCache() {
+  if (storageBroken) return { ...memoryCache };
   try {
     const raw = window.localStorage?.getItem(PRICE_CACHE_KEY);
     if (!raw) return {};
     const v = JSON.parse(raw);
-    return v && typeof v === 'object' ? v : {};
-  } catch {
-    return {};
+    return v && typeof v === 'object' && !Array.isArray(v) ? v : {};
+  } catch (err) {
+    // Unlesbarer Inhalt: leer; gesperrter Speicher: Spiegel
+    if (err instanceof SyntaxError) return {};
+    return { ...memoryCache };
   }
 }
 
 function writePriceCache(next) {
-  try { window.localStorage?.setItem(PRICE_CACHE_KEY, JSON.stringify(next)); } catch { /* noop */ }
+  memoryCache = { ...next };
+  try {
+    window.localStorage?.setItem(PRICE_CACHE_KEY, JSON.stringify(next));
+    storageBroken = false;
+  } catch {
+    storageBroken = true;
+  }
 }
 
 /** Wartezeit nach n Fehlern in Folge: 2, 4, 8 ... Minuten, hoechstens 15. */
@@ -96,7 +112,8 @@ export function notePriceFailure(now = Date.now()) {
 export function notePriceSuccess(startedAt, extra = null) {
   const prev = readPriceCache();
   const failAt = Number(prev.failAt) || 0;
-  const clear = !failAt || failAt <= startedAt;
+  // Ein Fehlerzeitpunkt in der Zukunft stammt von einer vorgestellten Uhr und zaehlt nicht (Review XD-23)
+  const clear = !failAt || failAt <= startedAt || failAt > Date.now();
   const next = clear ? { ...prev, failCount: 0, retryAt: 0, failAt: 0 } : { ...prev };
   if (extra) Object.assign(next, extra);
   if (extra || (clear && (prev.failCount || prev.retryAt || prev.failAt))) writePriceCache(next);
@@ -194,15 +211,24 @@ export function useXlmPrice() {
       }
       inFlight = true;
       const startedAt = now;
+      let reqController = null;
+      let timer = null;
+      let timedOut = false;
+      const abortRequest = () => reqController?.abort();
       if (!loadedRef.current) {
         setLoading(true);
         setError('');
       }
       try {
         const currencies = XLM_PRICE_PAIRS.map((pair) => pair.currency).join(',');
+        // Zeitlimit wie im XLM-Verlauf (Review XD-24): eine haengende Anfrage gibt inFlight sonst nie frei. Ein
+        // Zeitlimit zaehlt als Fehler, das Aushaengen nicht.
+        reqController = new AbortController();
+        controller.signal.addEventListener('abort', abortRequest, { once: true });
+        timer = setTimeout(() => { timedOut = true; reqController.abort(); }, PRICE_FETCH_TIMEOUT_MS);
         const res = await fetch(
           `https://api.coingecko.com/api/v3/simple/price?ids=${Object.values(COIN_IDS).join(',')}&vs_currencies=${currencies}&include_24hr_change=true`,
-          { signal: controller.signal }
+          { signal: reqController.signal }
         );
         if (!res.ok) throw new Error('price.fetchFailed');
         const data = await res.json();
@@ -212,11 +238,13 @@ export function useXlmPrice() {
         notePriceSuccess(startedAt, { at, data });
         applyData(data, at);
       } catch (err) {
-        if (err?.name === 'AbortError' || !isActive) return;
+        if (!isActive || (err?.name === 'AbortError' && !timedOut)) return;
         // Fehler (meist 429 ohne CORS-Header) fuer alle Tabs vermerken.
         notePriceFailure();
         if (!loadedRef.current) setError(String(err?.message || 'price.fetchFailed'));
       } finally {
+        clearTimeout(timer);
+        controller.signal.removeEventListener('abort', abortRequest);
         inFlight = false;
         if (isActive) setLoading(false);
       }

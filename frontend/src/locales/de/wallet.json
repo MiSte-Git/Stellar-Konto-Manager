@@ -459,7 +459,8 @@
         "backoff": "CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst in einigen Minuten wieder. Bitte dann aktualisieren.",
         "disclaimer": "Kurse von CoinGecko (Durchschnitt über viele Handelsplätze), keine Bewertung.",
         "priceCol": "Kurs ({{unit}})",
-        "single": "Nur ein Wert: {{time}}, Kurs {{price}} {{unit}}."
+        "single": "Nur ein Wert: {{time}}, Kurs {{price}} {{unit}}.",
+        "dailyHint": "Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der aktuelle Kurs, ebenfalls in UTC."
       }
     }
   }

@@ -9,10 +9,10 @@
 // - gemeinsamer Backoff mit der Kopfzeile (SKM_XLM_PRICE_CACHE): steht er, wird nicht abgefragt; ein Fehler hier
 //   verlaengert ihn, ein Erfolg hebt ihn auf,
 // - Zeitlimit 15 s je Abfrage, Fehler werden nicht gespeichert (Aktualisieren fragt neu).
-import { notePriceFailure, notePriceSuccess, priceBackoffActive, XLM_PRICE_PAIRS } from './useXlmPrice.js';
+import { notePriceFailure, notePriceSuccess, PRICE_FETCH_TIMEOUT_MS, priceBackoffActive, XLM_PRICE_PAIRS } from './useXlmPrice.js';
 
 export const XLM_HISTORY_CACHE_MS = 5 * 60 * 1000;
-export const XLM_HISTORY_TIMEOUT_MS = 15 * 1000;
+export const XLM_HISTORY_TIMEOUT_MS = PRICE_FETCH_TIMEOUT_MS;
 const HOUR_MS = 3600 * 1000;
 export const DAY_MS = 24 * HOUR_MS;
 
@@ -130,7 +130,8 @@ export async function loadXlmPriceHistory({ currency, range, now = Date.now(), f
   const hit = cache.get(key);
   if (!force && hit) {
     if (hit.promise) return cut(await hit.promise);
-    if (now - hit.at < XLM_HISTORY_CACHE_MS) return cut(hit);
+    // Ein Stand in der Zukunft (vorgestellte Uhr) gilt als abgelaufen (Review XD-23)
+    if (hit.at <= now && now - hit.at < XLM_HISTORY_CACHE_MS) return cut(hit);
   }
   if (priceBackoffActive(now)) {
     // Aktualisieren im Backoff: vorhandene Daten bleiben sichtbar, mit Hinweis, statt die Kurve zu loeschen (XD-14)

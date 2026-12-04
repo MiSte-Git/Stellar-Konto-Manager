@@ -187,10 +187,12 @@ describe('loadXlmPriceHistory', () => {
     const gate = new Promise((r) => { open = r; });
     const fetchImpl = vi.fn(async () => { await gate; return okRes({ prices: [[NOW, 0.25]] }); });
     const p = loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl });
-    await Promise.resolve();
-    // Die Kopfzeile scheitert zweimal, waehrend der Verlauf noch laedt
-    notePriceFailure(Date.now() + 1);
-    notePriceFailure(Date.now() + 2);
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    await tick();
+    // Die Kopfzeile scheitert zweimal, waehrend der Verlauf noch laedt (nach dessen Start, nicht in der Zukunft)
+    notePriceFailure(Date.now());
+    notePriceFailure(Date.now());
+    await tick();
     open();
     await p;
     expect(readPriceCache().failCount).toBe(2);
@@ -243,6 +245,40 @@ describe('loadXlmPriceHistory', () => {
       expect(readPriceCache().failCount).toBe(1);
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it('XD-23: ein Fehlerzeitpunkt in der Zukunft (vorgestellte Uhr) verhindert das Aufheben nicht', async () => {
+    const now = Date.now();
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 3, failAt: now + 3600000, retryAt: now + 3600000 + 8 * 60000 }));
+    expect(priceBackoffActive(now)).toBe(false);
+    const fetchImpl = vi.fn(async () => okRes({ prices: [[NOW, 0.25]] }));
+    await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl });
+    expect(readPriceCache().failCount).toBe(0);
+  });
+
+  it('XD-23: ein Cache-Stand in der Zukunft gilt als abgelaufen', async () => {
+    const fetchImpl = vi.fn(async () => okRes({ prices: [[NOW, 0.25]] }));
+    await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW + 3600000, fetchImpl });
+    await loadXlmPriceHistory({ currency: 'EUR', range: '7d', now: NOW, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it('XD-25: gesperrter localStorage: der Backoff haelt im Speicher des Tabs', async () => {
+    const get = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new DOMException('blocked', 'SecurityError'); });
+    const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new DOMException('blocked', 'SecurityError'); });
+    try {
+      const fetchImpl = vi.fn(async () => ({ ok: false, status: 429, json: async () => ({}) }));
+      await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', fetchImpl, force: true })).rejects.toMatchObject({ status: 429 });
+      await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', fetchImpl, force: true })).rejects.toMatchObject({ backoff: true });
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(priceBackoffActive()).toBe(true);
+    } finally {
+      get.mockRestore();
+      set.mockRestore();
+      // Speicher wieder frei: der naechste Schreibvorgang setzt den Spiegel zurueck
+      notePriceFailure(0);
+      window.localStorage.clear();
     }
   });
 });
