@@ -38,6 +38,8 @@ describe('SigningStatus', () => {
     act(() => publishActiveAccount(ACCOUNT));
     expect(screen.getByTestId('signing-status-chip')).toHaveAttribute('data-state', 'viewOnly');
     expect(screen.getByText('Nur ansehen')).toBeInTheDocument();
+    // Unter sm nur das Symbol, der Text bleibt fuer Screenreader (Kopfzeile passt auf 360 px, 04.12.)
+    expect(screen.getByText('Nur ansehen').className).toMatch(/\bsr-only\b.*\bsm:not-sr-only\b/);
     expect(screen.queryByTestId('signing-status-lock')).toBeNull();
   });
 

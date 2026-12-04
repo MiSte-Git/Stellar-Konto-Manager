@@ -48,6 +48,19 @@ describe('AppLayout / Sidebar', () => {
     expect(screen.getByText('Inhalt')).toBeInTheDocument();
   });
 
+  it('Kopfzeile auf schmalen Bildschirmen kompakt: Logo erst ab 420 px, Sprache nur als Flagge, enge Abstaende (04.12.)', () => {
+    renderLayout();
+    const banner = screen.getByRole('banner');
+    const logo = banner.querySelector('img').closest('button');
+    expect(logo.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(logo.className).toMatch(/min-\[420px\]:flex/);
+    const lang = screen.getByRole('button', { name: /^Sprache/ });
+    const code = [...lang.querySelectorAll('span')].find((el) => /^[a-z]{2}$/i.test(el.textContent));
+    expect(code.className).toMatch(/(^|\s)hidden(\s|$)/);
+    expect(code.className).toMatch(/sm:inline/);
+    expect(banner.firstElementChild.className).toMatch(/(^|\s)gap-1\.5(\s|$)/);
+  });
+
   it('blendet Spenden aus, solange SHOW_DONATE_BUTTON aus ist', () => {
     renderLayout();
     expect(desktopNav().queryByRole('button', { name: 'Spenden' })).toBeNull();

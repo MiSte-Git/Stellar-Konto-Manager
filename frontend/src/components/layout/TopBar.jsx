@@ -45,7 +45,9 @@ export default function TopBar({ onOpenMenu, menuOpen, menuButtonRef, price }) {
 
   return (
     <header className="sticky top-0 z-40 h-14 border-b border-gray-200 bg-white/95 backdrop-blur-sm dark:border-gray-800 dark:bg-gray-950/95">
-      <div className="flex h-full items-center gap-2 px-3 sm:gap-3 sm:px-4">
+      {/* Unter sm enger (gap-1.5): auf 360 px Breite war die Leiste rund 430 px breit, die Seite scrollte waagerecht
+          (E2E Schmaler Bildschirm, 04.12.) */}
+      <div className="flex h-full items-center gap-1.5 px-3 sm:gap-3 sm:px-4">
         <button
           ref={menuButtonRef}
           type="button"
@@ -61,7 +63,8 @@ export default function TopBar({ onOpenMenu, menuOpen, menuButtonRef, price }) {
         <button
           type="button"
           onClick={() => openMainView('home')}
-          className="flex min-w-0 items-center gap-2 rounded-lg border-0 bg-transparent p-1 text-gray-900 hover:bg-transparent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-white"
+          // Logo erst ab 420 px: darunter reicht der Platz nicht, zur Startseite fuehrt auch die Navigation
+          className="hidden min-w-0 items-center gap-2 rounded-lg border-0 bg-transparent p-1 text-gray-900 hover:bg-transparent focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 min-[420px]:flex dark:text-white"
           title={t('common:main.title')}
         >
           <img src={logoSrc} alt="" className="h-7 w-7 shrink-0 rounded-md" />
@@ -73,7 +76,7 @@ export default function TopBar({ onOpenMenu, menuOpen, menuButtonRef, price }) {
 
         <NetworkBadge />
 
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex items-center gap-1.5 sm:gap-2">
           <SigningStatus />
           {/* Eigener Wrapper fuer die Sichtbarkeit: XlmPriceTicker setzt selbst inline-flex, und
               inline-flex gewinnt in Tailwind v4 gegen hidden. Unter lg stehen die Kurse in der

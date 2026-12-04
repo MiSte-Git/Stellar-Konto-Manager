@@ -53,10 +53,11 @@ export default function LanguageMenu() {
         aria-expanded={open}
         aria-label={`${label}: ${current.name}`}
         title={label}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2.5 text-sm font-medium text-gray-700 hover:border-gray-300 hover:bg-gray-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-gray-600 dark:hover:bg-gray-800"
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-gray-200 bg-white px-2 text-sm font-medium sm:px-2.5 text-gray-700 hover:border-gray-300 hover:bg-gray-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200 dark:hover:border-gray-600 dark:hover:bg-gray-800"
       >
         <span className={`fi fi-${current.flag} rounded-xs`} aria-hidden="true" />
-        <span className="uppercase text-xs">{current.code}</span>
+        {/* Unter sm nur die Flagge (Name steht im aria-label), damit die Kopfzeile auf 360 px passt */}
+        <span className="hidden uppercase text-xs sm:inline">{current.code}</span>
         <NavIcon name="chevronDown" className="w-3.5 h-3.5 text-gray-400" />
       </button>
       {open && (

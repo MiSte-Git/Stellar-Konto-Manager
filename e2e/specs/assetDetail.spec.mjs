@@ -116,7 +116,7 @@ test('Kaputter Asset-Link zeigt einen Hinweis', async ({ page }) => {
 });
 
 // Review XD-31: Auf schmalen Bildschirmen (360 px) brechen die Zeitraum-Knoepfe um, statt ueber die Karte zu ragen.
-// XLM-Seite und Token-Seite. CoinGecko ist nachgebildet, Horizon kommt echt vom Testnet.
+// XLM-Seite und Token-Seite; dazu die ganze Seite ohne waagerechtes Scrollen (Kopfzeile kompakt, 04.12.). CoinGecko ist nachgebildet, Horizon kommt echt vom Testnet.
 test('Schmaler Bildschirm: Zeitraum-Knoepfe passen auf XLM- und Token-Seite', async ({ page }) => {
   const fx = readFixtures();
   await page.setViewportSize({ width: 360, height: 740 });
@@ -138,7 +138,17 @@ test('Schmaler Bildschirm: Zeitraum-Knoepfe passen auf XLM- und Token-Seite', as
     const gr = g.getBoundingClientRect();
     return c.scrollWidth <= c.clientWidth && gr.left >= cr.left - 0.5 && gr.right <= cr.right + 0.5;
   }, [card, group]);
-  const pageFits = () => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth);
+  // Ganze Seite ohne waagerechtes Scrollen; sonst die zu breiten Elemente als Diagnose (Testid, Tag, Text, rechter Rand)
+  const pageOverflow = () => page.evaluate(() => {
+    const w = document.documentElement.clientWidth;
+    if (document.documentElement.scrollWidth <= w) return '';
+    const wide = [...document.querySelectorAll('body *')]
+      .filter((el) => el.getBoundingClientRect().right > w + 0.5 && el.getBoundingClientRect().width > 0)
+      .filter((el) => ![...el.children].some((c) => c.getBoundingClientRect().right > w + 0.5))
+      .slice(0, 5)
+      .map((el) => `${el.dataset.testid || el.tagName.toLowerCase()} "${(el.textContent || '').trim().slice(0, 30)}" bis ${Math.round(el.getBoundingClientRect().right)} px`);
+    return `scrollWidth ${document.documentElement.scrollWidth} > ${w}: ${wide.join('; ')}`;
+  });
 
   await page.goto('/assets/XLM');
   const xlmCard = page.getByTestId('xlm-price');
@@ -150,7 +160,7 @@ test('Schmaler Bildschirm: Zeitraum-Knoepfe passen auf XLM- und Token-Seite', as
   await yearXlm.click();
   await expect(yearXlm).toHaveAttribute('aria-pressed', 'true');
   // Ganze Seite ohne waagerechtes Scrollen (weich: meldet auch ein Problem ausserhalb der Karte, z. B. der Kopfzeile)
-  expect.soft(await pageFits(), 'XLM-Seite scrollt waagerecht').toBe(true);
+  expect.soft(await pageOverflow(), 'XLM-Seite scrollt waagerecht').toBe('');
 
   await page.goto(`/assets/SKMA-${fx.issuer.public}`);
   await expect(page.getByTestId('asset-detail-code')).toHaveText('SKMA', { timeout: 30000 });
@@ -160,6 +170,6 @@ test('Schmaler Bildschirm: Zeitraum-Knoepfe passen auf XLM- und Token-Seite', as
   await yearToken.scrollIntoViewIfNeeded();
   await expect(yearToken).toBeInViewport();
   expect(await fitsCard(await tokenCard.elementHandle(), await tokenCard.getByRole('group', { name: 'Zeitraum' }).elementHandle())).toBe(true);
-  expect.soft(await pageFits(), 'Token-Seite scrollt waagerecht').toBe(true);
+  expect.soft(await pageOverflow(), 'Token-Seite scrollt waagerecht').toBe('');
   await expectNoCrash(page);
 });

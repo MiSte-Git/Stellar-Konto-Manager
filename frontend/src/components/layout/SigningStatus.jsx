@@ -102,22 +102,24 @@ export default function SigningStatus() {
         title={hint}
         data-testid="signing-status-chip"
         data-state={canSign ? 'canSign' : 'viewOnly'}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold ${
+        className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap ${
           canSign
             ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200'
             : 'border-gray-200 bg-white text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'
         }`}
       >
         <NavIcon name={canSign ? 'lockOpen' : 'eye'} className="h-4 w-4" />
+        {/* Unter sm nur das Symbol, der Text bleibt fuer Screenreader (sr-only) und steht im title: die Kopfzeile passt
+            sonst auf 360 px nicht (E2E Schmaler Bildschirm, 04.12.) */}
         {justLocked ? (
-          t('secretKey:status.locked', 'Gesperrt')
+          <span className="sr-only sm:not-sr-only">{t('secretKey:status.locked', 'Gesperrt')}</span>
         ) : canSign ? (
           <>
             <span className="hidden md:inline">{label}</span>
-            <span className="md:hidden">{t('secretKey:status.canSignShort', 'Signieren')}</span>
+            <span className="sr-only sm:not-sr-only md:hidden">{t('secretKey:status.canSignShort', 'Signieren')}</span>
           </>
         ) : (
-          label
+          <span className="sr-only sm:not-sr-only">{label}</span>
         )}
         {canSign && status.activeCount > 1 && (
           <span className="rounded-full bg-amber-200/70 px-1.5 text-[10px] tabular-nums dark:bg-amber-400/20">{status.activeCount}</span>
