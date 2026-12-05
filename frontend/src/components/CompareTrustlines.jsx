@@ -9,6 +9,8 @@ import { trustlineAssetKey } from '../utils/stellar/poolTrustlineUsage.js';
 import usePoolTrustlineUsage from './liquidity/hooks/usePoolTrustlineUsage.js';
 import { commonTrustlines, compareStatus } from './compareTrustlinesStatus.js';
 import { btnClass } from './ui/buttonStyles.js';
+import { isNativeLookalike } from '../utils/stellar/nativeLookalike.js';
+import { FakeNativeBadge } from './wallet/ActivityWarnings.jsx';
 
 // Trustlines vergleichen (TO-8): zeigt die Trustlines, die das geladene Konto und ein Zielkonto beide haben.
 // Geloescht wird hier nichts. "In Meine Trustlines oeffnen" gibt die Schluessel (CODE:ISSUER) der loeschbaren weiter
@@ -206,7 +208,7 @@ function CompareTrustlines({
               <tbody>
                 {rows.map(({ tl, status }) => (
                   <tr key={`${tl.assetCode}:${tl.assetIssuer}`} className="border-b border-gray-200 dark:border-gray-700" data-status={status}>
-                    <th scope="row" className="py-1 pe-3 text-left font-semibold">{tl.assetCode}</th>
+                    <th scope="row" className="py-1 pe-3 text-left font-semibold">{tl.assetCode}{isNativeLookalike(tl) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}</th>
                     <td className="py-1 pe-3 font-mono text-xs break-all">{tl.assetIssuer}</td>
                     <td className="py-1 pe-3 text-right font-mono">{tl.assetBalance}</td>
                     <td className={`py-1 ${STATUS_CLASS[status]}`}>{t(`trustline:compareView.status.${status}`)}</td>

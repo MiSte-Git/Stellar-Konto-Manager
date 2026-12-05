@@ -361,3 +361,14 @@ describe('Ladefortschritt (T2)', () => {
     expect(seen.map((p) => p.progress)).toEqual([...seen.map((p) => p.progress)].sort((x, y) => x - y));
   });
 });
+
+// XLM-Lookalikes (05.12.): Ein Token namens XLM traegt im Ergebnis den Herausgeber.
+describe('assetLabel mit XLM-Lookalike', () => {
+  it('Token namens XLM mit Herausgeber, natives XLM und andere Tokens nur mit Code', async () => {
+    const { assetLabel } = await import('../transactionSearch.js');
+    const issuer = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
+    expect(assetLabel(`XLM:${issuer}`)).toBe(`XLM:${issuer.slice(0, 8)}...${issuer.slice(-8)}`);
+    expect(assetLabel('native')).toBe('XLM');
+    expect(assetLabel(`USDC:${issuer}`)).toBe('USDC');
+  });
+});

@@ -5,6 +5,7 @@
 import { StrKey } from '@stellar/stellar-sdk';
 import { ADDRESS_KINDS, classifyStellarAddress } from './addressType.js';
 import { cleanMemo, withRetry } from './queryUtils.js';
+import { isNativeLookalike } from './nativeLookalike.js';
 
 export const SEARCH_ABORT_MESSAGE = 'submitTransaction.failed:cache.backfill.aborted';
 export const MAX_FILTER_ENTRIES = 100;
@@ -41,9 +42,12 @@ export function formatStroops(stroops) {
   return `${neg ? '-' : ''}${whole}.${frac}`;
 }
 
+// Ein Token mit einem Code wie XLM traegt den Herausgeber, damit es nicht wie natives XLM aussieht (XLM-Lookalikes 05.12.)
 export function assetLabel(assetKey) {
   if (!assetKey || assetKey === 'native') return 'XLM';
-  return assetKey.split(':')[0];
+  const [code, issuer = ''] = assetKey.split(':');
+  if (isNativeLookalike({ code, issuer })) return `${code}:${issuer.slice(0, 8)}...${issuer.slice(-8)}`;
+  return code;
 }
 
 // Eingaben erscheinen in Fehlermeldungen. Ein versehentlich eingefuegter Secret Key (S...)

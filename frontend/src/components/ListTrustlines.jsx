@@ -48,6 +48,8 @@ import { attachSignatures } from '../utils/signers/signTransaction.js';
 import { collectEffectiveSigners } from '../utils/multisig/jobRevocation.js';
 import useOperationGuard from '../utils/useOperationGuard.js';
 import { nativeXlmText } from '../utils/stellar/nativeLookalike.js';
+import { isNativeLookalike } from '../utils/stellar/nativeLookalike.js';
+import { FakeNativeBadge } from './wallet/ActivityWarnings.jsx';
 // import { refreshSinceCursor } from '../utils/stellar/syncUtils';
 
 // Auswahl fuer Multisig: alle Signaturen lokal sammeln und senden oder nur einen Job anlegen.
@@ -908,6 +910,8 @@ function ListTrustlines({
               </td>
               <td className="px-4 py-2">
                 {tl.assetCode}
+                {/* Code wie XLM: Abzeichen, Herausgeber in der eigenen Spalte (XLM-Lookalikes 05.12.) */}
+                {isNativeLookalike(tl) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}
                 {boundPools && (
                   <div className="mt-1 text-xs text-gray-600 dark:text-gray-300" data-testid="trustline-bound-hint">
                     {t('trustline:pool.boundTo')}{' '}
@@ -992,7 +996,7 @@ function ListTrustlines({
               <tbody>
                 {sortedOverview.map((tl, idx) => (
                   <tr key={idx}>
-                    <td className="px-2 py-1">{tl.assetCode}</td>
+                    <td className="px-2 py-1">{tl.assetCode}{isNativeLookalike(tl) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}</td>
                     <td className="px-2 py-1">{balanceFmt.format(Number(tl.assetBalance || 0))}</td>
                     <td className="px-2 py-1 font-mono text-xs break-all">{tl.assetIssuer}</td>
                     <td className="px-2 py-1">

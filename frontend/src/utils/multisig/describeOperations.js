@@ -11,6 +11,7 @@
 import { StrKey, extractBaseAddress } from '@stellar/stellar-sdk';
 import { formatAmountWithUnit, formatPriceDecimal } from '../../components/liquidity/formatPoolAmount.js';
 import { toStroops } from '../stellar/liquidityPools.js';
+import { isNativeLookalike } from '../stellar/nativeLookalike.js';
 
 // Groesster Trustline-Wert (int64 in Stroops): wer "kein Limit" angibt, setzt genau diesen.
 export const TRUSTLINE_LIMIT_MAX_STROOPS = 2n ** 63n - 1n;
@@ -195,6 +196,8 @@ export function describeOperations(operations, t, sourceAccountId = '', options 
         : label('issuer', 'Issuer {{code}}', { code }),
       value: issuer,
       wrap: true,
+      // Token mit einem Code wie XLM: Hinweis im Block, damit Signer es nicht fuer natives XLM halten (XLM-Lookalikes 05.12.)
+      ...(isNativeLookalike({ code, issuer }) ? { lookalike: true } : {}),
     }));
   };
 
@@ -434,6 +437,15 @@ export function describeOperations(operations, t, sourceAccountId = '', options 
   return (Array.isArray(operations) ? operations : []).map((op) => {
     const { title: blockTitle, rows, warnings = [] } = describe(op);
     const block = { type: op?.type || '?', title: blockTitle, rows, warnings: [...warnings] };
+    // Je Token mit einem Code wie XLM ein Satz mit der Tatsache (Herausgeber steht in der Issuer-Zeile), keine Wertung
+    rows.filter((row) => row.lookalike).forEach((row) => {
+      const code = String(row.key).replace(/^issuer:/, '').split(':')[0];
+      block.warnings.push(t('wallet:activity.lookalikeNotice', {
+        code,
+        issuer: shortKey(row.value),
+        defaultValue: '{{code}} ist hier ein Token des Herausgebers {{issuer}}, nicht das native XLM. Natives XLM von Stellar hat keinen Herausgeber.',
+      }));
+    });
     if (isForeignOpSource(op, sourceAccountId)) {
       block.source = op.source;
       block.rows = [...addressRows('source', label('source', 'Quellkonto'), op.source, { emphasis: true }), ...rows];
