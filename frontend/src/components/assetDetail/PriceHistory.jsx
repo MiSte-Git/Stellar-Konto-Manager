@@ -10,7 +10,8 @@ import LoadingStatus from './LoadingStatus.jsx';
 import { chartRateLimitedText } from './priceHistoryStatus.js';
 import { invertSeries } from '../../utils/stellar/assetMarket.js';
 
-export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
+// counterCode: Gegenwert der Abfrage (XLM, beim Pool-Paar ohne XLM das zweite Asset, LP-Graph 05.12.).
+export default function PriceHistory({ market, code, counterCode = 'XLM', fmt, pairTitle = false }) {
   const { t } = useTranslation(['wallet']);
   const [inverted, setInverted] = useState(false);
   const chartSeries = useMemo(() => (inverted ? invertSeries(market.series) : market.series), [inverted, market.series]);
@@ -23,8 +24,8 @@ export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
     ['365d', t('wallet:assetDetail.market.range.365d', '1 Jahr')],
   ];
   // Umkehren (nur der Verlauf): XLM je 1 Token oder Token je 1 XLM, z. B. bei USDC der Kurs von XLM in USDC.
-  const base = inverted ? 'XLM' : code;
-  const unit = inverted ? code : 'XLM';
+  const base = inverted ? counterCode : code;
+  const unit = inverted ? code : counterCode;
   const rangeLabel = ranges.find(([k]) => k === market.range)?.[1] || '';
 
   return (
@@ -69,10 +70,12 @@ export default function PriceHistory({ market, code, fmt, pairTitle = false }) {
           )}
         </div>
       ) : (
-        <PriceChart series={chartSeries} fmtPrice={fmt.price} fmtXlm={fmt.amount} rangeLabel={rangeLabel} base={base} unit={unit} dateTimeFormat={market.daily ? fmt.day : fmt.date} />
+        <PriceChart series={chartSeries} fmtPrice={fmt.price} fmtXlm={fmt.amount} rangeLabel={rangeLabel} base={base} unit={unit} volumeUnit={counterCode} dateTimeFormat={market.daily ? fmt.day : fmt.date} />
       )}
       {inverted && (
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="asset-chart-volume-note">{t('wallet:assetDetail.market.chart.volumeStaysXlm', 'Das Volumen bleibt in XLM.')}</p>
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="asset-chart-volume-note">{counterCode === 'XLM'
+          ? t('wallet:assetDetail.market.chart.volumeStaysXlm', 'Das Volumen bleibt in XLM.')
+          : t('wallet:assetDetail.market.chart.volumeStaysUnit', { unit: counterCode, defaultValue: 'Das Volumen bleibt in {{unit}}.' })}</p>
       )}
     </div>
   );

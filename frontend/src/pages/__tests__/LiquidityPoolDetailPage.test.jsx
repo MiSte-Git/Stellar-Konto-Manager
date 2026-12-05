@@ -9,6 +9,7 @@ import { resetServerNetworkCalls, serverNetworkCalls } from '../../test/horizonM
 import { hasNavigationGuard } from '../../utils/navigationGuard.js';
 import { poolIdFor } from '../../utils/stellar/liquidityPools.js';
 import { Asset } from '@stellar/stellar-sdk';
+import { clearAggregationCache } from '../../utils/stellar/assetMarket.js';
 
 const hoisted = vi.hoisted(() => ({
   accountCall: vi.fn(),
@@ -16,6 +17,7 @@ const hoisted = vi.hoisted(() => ({
   assetsCall: vi.fn(),
   tradesCall: vi.fn(),
   rootCall: vi.fn(),
+  aggCall: vi.fn(),
   tradeQueries: [],
 }));
 
@@ -28,6 +30,11 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await 
     accounts: () => ({ accountId: (id) => ({ call: () => hoisted.accountCall(id) }) }),
     assets: () => ({ forCode: (code) => ({ forIssuer: (issuer) => ({ call: () => hoisted.assetsCall(code, issuer) }) }) }),
     liquidityPools: () => ({ liquidityPoolId: (id) => ({ call: () => hoisted.poolByIdCall(id) }) }),
+    // Kursverlauf des Paars (LP-Graph 05.12.)
+    tradeAggregation: (base, counter, start, end, resolution) => {
+      const b = { limit: () => b, order: () => b, call: () => hoisted.aggCall({ base, counter, start, end, resolution }) };
+      return b;
+    },
     trades: () => {
       const q = { url };
       const b = {
@@ -114,6 +121,12 @@ describe('LiquidityPoolDetailPage', () => {
     clearPoolStatsCache();
     resetServerNetworkCalls();
     hoisted.tradeQueries.length = 0;
+    clearAggregationCache();
+    hoisted.aggCall.mockReset();
+    hoisted.aggCall.mockImplementation(async ({ end }) => ({ records: [
+      { timestamp: String(end - 2 * 3600000), close: '0.20', counter_volume: '10', base_volume: '50' },
+      { timestamp: String(end - 3600000), close: '0.21', counter_volume: '12', base_volume: '57' },
+    ] }));
     hoisted.accountCall.mockReset();
     hoisted.poolByIdCall.mockReset();
     hoisted.tradesCall.mockReset();
@@ -383,5 +396,23 @@ describe('LiquidityPoolDetailPage', () => {
     expect(back).toHaveAttribute('href', '/trading/pools');
     fireEvent.click(back);
     expect(window.location.pathname).toBe('/trading/pools');
+  });
+
+  it('LP-Graph: Kursverlauf des Paars eingeklappt, laedt erst beim Aufklappen, USDC gegen XLM', async () => {
+    renderAt(`/trading/pools/${POOL_ID}`, { publicKey: '' });
+    const toggle = await screen.findByRole('button', { name: /Kursverlauf des Paars/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle.textContent).toMatch(/XLM je 1 USDC/);
+    expect(hoisted.aggCall).not.toHaveBeenCalled();
+    fireEvent.click(toggle);
+    await waitFor(() => expect(hoisted.aggCall).toHaveBeenCalledTimes(1));
+    const { base, counter, resolution } = hoisted.aggCall.mock.calls[0][0];
+    expect(base.getCode()).toBe('USDC');
+    expect(base.getIssuer()).toBe(USDC_ISSUER);
+    expect(counter.isNative()).toBe(true);
+    expect(resolution).toBe(3600000);
+    expect(await screen.findByTestId('asset-chart')).toBeInTheDocument();
+    expect(screen.getByTestId('asset-chart-title')).toHaveTextContent('XLM je 1 USDC');
+    expect(screen.getByTestId('pool-price-history-note')).toHaveTextContent('nicht nur aus diesem Pool');
   });
 });

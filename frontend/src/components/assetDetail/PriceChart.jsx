@@ -32,10 +32,11 @@ function useWidth(ref) {
  */
 // base: was 1 Einheit ist, unit: worin der Preis steht (normal base = Token, unit = XLM; umgekehrt XLM und Token).
 // showVolume=false: ohne Volumen (XLM-Kurs in einer Waehrung von CoinGecko, dort gibt es kein Volumen in XLM).
+// volumeUnit: Einheit des Volumens (Gegenwert der Abfrage); XLM ausser beim Pool-Paar ohne XLM (LP-Graph 05.12.).
 // labels: eigene Texte fuer die Preisspalte und den Fall mit nur einem Wert (CoinGecko kennt keine Schlusskurse je
 // Handelszeitraum, Review XD-19), timeCol fuer die Zeitspalte; ohne labels die Texte des Token-Verlaufs.
 // describedBy: id eines Hinweises zur Grafik (z. B. Tageswerte in UTC, Review XD-32).
-export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base, unit = 'XLM', dateTimeFormat, showVolume = true, labels = null, describedBy }) {
+export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base, unit = 'XLM', volumeUnit = 'XLM', dateTimeFormat, showVolume = true, labels = null, describedBy }) {
   const { t } = useTranslation(['wallet']);
   const [active, setActive] = useState(null);
   const boxRef = useRef(null);
@@ -70,7 +71,9 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
             <tr className="text-gray-500 dark:text-gray-400">
               <th className="py-1 font-medium">{labels?.timeCol || t('wallet:assetDetail.market.chart.time', 'Zeit')}</th>
               <th className="py-1 text-right font-medium">{labels?.priceCol ? labels.priceCol(unit) : t('wallet:assetDetail.market.chart.close', { unit, defaultValue: 'Schlusskurs ({{unit}})' })}</th>
-              {showVolume && <th className="py-1 text-right font-medium">{t('wallet:assetDetail.market.chart.volumeCol', 'Volumen (XLM)')}</th>}
+              {showVolume && <th className="py-1 text-right font-medium">{volumeUnit === 'XLM'
+                ? t('wallet:assetDetail.market.chart.volumeCol', 'Volumen (XLM)')
+                : t('wallet:assetDetail.market.chart.volumeColUnit', { unit: volumeUnit, defaultValue: 'Volumen ({{unit}})' })}</th>}
             </tr>
           </thead>
           <tbody className="font-mono">
@@ -176,7 +179,9 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
           >
             <div className="text-gray-500 dark:text-gray-400">{dateTimeFormat(point.t)}</div>
             <div className="font-mono text-gray-900 dark:text-gray-100">{fmtPrice(point.price)} {unit}</div>
-            {showVolume && <div className="text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.market.chart.volume', { value: fmtXlm(point.xlm), defaultValue: 'Volumen {{value}} XLM' })}</div>}
+            {showVolume && <div className="text-gray-500 dark:text-gray-400">{volumeUnit === 'XLM'
+              ? t('wallet:assetDetail.market.chart.volume', { value: fmtXlm(point.xlm), defaultValue: 'Volumen {{value}} XLM' })
+              : t('wallet:assetDetail.market.chart.volumeUnit', { value: fmtXlm(point.xlm), unit: volumeUnit, defaultValue: 'Volumen {{value}} {{unit}}' })}</div>}
           </div>
         )}
       </div>

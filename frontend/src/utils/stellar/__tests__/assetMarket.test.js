@@ -4,6 +4,7 @@ import {
   summarizeAggregations, summarizeOrderbook,
 } from '../assetMarket.js';
 import fixture from './fixtures/horizon-usdc-xlm.json';
+import { Asset } from '@stellar/stellar-sdk';
 
 beforeEach(() => clearAggregationCache());
 
@@ -237,6 +238,30 @@ describe('loadAssetMarket', () => {
     expect(page1.next).not.toHaveBeenCalled();
     expect(series).toHaveLength(365);
     expect(CHART_RANGES['90d'].spanMs).toBe(90 * DAY_MS);
+  });
+  it('LP-Graph: der Gegenwert gehoert zum Cache-Schluessel, USDC/XLM und USDC/EURC teilen keinen Eintrag', async () => {
+    clearAggregationCache();
+    const now = Date.UTC(2026, 11, 5, 12);
+    const usdc = new Asset('USDC', ISSUER);
+    const eurc = new Asset('EURC', ISSUER);
+    const calls = [];
+    const server = {
+      serverURL: { toString: () => 'https://horizon.example' },
+      tradeAggregation: (...a) => {
+        calls.push(a);
+        const close = a[1].isNative() ? '0.5' : '0.9';
+        return chain(async () => ({ records: [{ timestamp: String(now - HOUR_MS), close, counter_volume: '1' }] }));
+      },
+    };
+    const xlm = await loadPriceSeries({ server, tokenAsset: usdc, nativeAsset: Asset.native(), range: '7d', now });
+    const eur = await loadPriceSeries({ server, tokenAsset: usdc, nativeAsset: eurc, range: '7d', now });
+    expect(calls).toHaveLength(2);
+    expect(calls[1][1].getCode()).toBe('EURC');
+    expect(xlm[0].price).toBe(0.5);
+    expect(eur[0].price).toBe(0.9);
+    // Gegenprobe: dasselbe Paar noch einmal kommt aus dem Cache
+    await loadPriceSeries({ server, tokenAsset: usdc, nativeAsset: eurc, range: '7d', now });
+    expect(calls).toHaveLength(2);
   });
   it('alle Zeitraeume mit Tageswerten teilen eine Jahresabfrage (KV-3), zugeschnitten', async () => {
     clearAggregationCache();

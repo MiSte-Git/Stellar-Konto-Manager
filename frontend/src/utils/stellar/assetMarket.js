@@ -86,11 +86,18 @@ export function clearAggregationCache() {
   aggCache.clear();
 }
 
-function aggCacheKey(server, tokenAsset, range, extraMs) {
+function assetCacheId(asset) {
+  if (!asset || asset.isNative?.()) return 'native';
+  const code = asset.getCode?.() || asset.code || '';
+  const issuer = asset.getIssuer?.() || asset.issuer || '';
+  return `${code}:${issuer}`;
+}
+
+// Mit Gegenwert im Schluessel: Der Pool-Verlauf fragt auch Paare ohne XLM ab (LP-Graph 05.12.), sonst teilten sich
+// USDC/XLM und USDC/EURC einen Eintrag.
+function aggCacheKey(server, tokenAsset, nativeAsset, range, extraMs) {
   const base = server?.serverURL?.toString?.() || '';
-  const code = tokenAsset?.getCode?.() || tokenAsset?.code || '';
-  const issuer = tokenAsset?.getIssuer?.() || tokenAsset?.issuer || '';
-  return `${base}|${code}|${issuer}|${range}|${extraMs}`;
+  return `${base}|${assetCacheId(tokenAsset)}|${assetCacheId(nativeAsset)}|${range}|${extraMs}`;
 }
 
 /** Orderbuch Token/XLM: beste Preise, Mitte, Spread, je Seite bis zu depth Stufen mit Menge (Token) und Summe (XLM). */
@@ -228,7 +235,7 @@ export function bestSendResult(pathsResponse) {
 }
 
 async function loadAggregations(server, tokenAsset, nativeAsset, range, now, extraMs = 0) {
-  const key = aggCacheKey(server, tokenAsset, range, extraMs);
+  const key = aggCacheKey(server, tokenAsset, nativeAsset, range, extraMs);
   const hit = aggCache.get(key);
   if (hit && (hit.promise || now - hit.at < AGG_CACHE_MS)) return hit.promise || hit.records;
   const promise = fetchAggregations(server, tokenAsset, nativeAsset, range, now, extraMs);

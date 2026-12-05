@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { numberLocale } from '../utils/amountFormat.js';
 import PoolFacts from '../components/liquidity/PoolFacts.jsx';
 import PoolFeeStats from '../components/liquidity/PoolFeeStats.jsx';
+import PoolPriceHistory from '../components/liquidity/PoolPriceHistory.jsx';
 import PoolExplainer from '../components/liquidity/PoolExplainer.jsx';
 import { FactRow, NOTE_ERROR, NOTE_NEUTRAL } from '../components/liquidity/LiquidityDialogShell.jsx';
 import usePoolLookup from '../components/liquidity/hooks/usePoolLookup.js';
@@ -215,6 +216,7 @@ export default function LiquidityPoolDetailPage({ publicKey = '', notFound = fal
           />
           <PoolFacts pool={pool} firstAsset={null} network={network} hasAccount={hasAccount} onDeposit={(p) => host.openDeposit(p.poolId, null)} />
           <PoolFeeStats stats={feeStats} pool={pool} onRetry={() => setReloadToken((v) => v + 1)} />
+          <PoolPriceHistory pool={pool} network={network} />
         </>
       )}
       {host.dialogs}

@@ -6,9 +6,14 @@ import { DAY_MS, isRateLimited, LONG_RANGES, loadAssetMarket, loadAssetSeries, l
 const EMPTY = { loading: false, data: null, error: false };
 const EMPTY_SERIES = { key: '', loading: false, data: null, error: false };
 
-function assetsFor(code, issuer) {
+// counter: Gegenwert { code, issuer } fuer Paare ohne XLM (Pool-Verlauf, LP-Graph 05.12.), sonst XLM. Der Name
+// nativeAsset bleibt, weil assetMarket.js ihn als Gegenwert der Abfrage nutzt.
+function assetsFor(code, issuer, counter) {
   try {
-    return { tokenAsset: new Asset(code, issuer), nativeAsset: Asset.native() };
+    return {
+      tokenAsset: new Asset(code, issuer),
+      nativeAsset: counter ? new Asset(counter.code, counter.issuer) : Asset.native(),
+    };
   } catch {
     return null;
   }
@@ -20,9 +25,12 @@ function assetsFor(code, issuer) {
  * Asset oder Netz werden verworfen; bei einem Wechsel verschwinden die alten Daten sofort (Review AM-1), nur ein
  * Reload desselben Assets laesst sie bis zur neuen Antwort stehen.
  * seriesOnly (Token-Ansicht im Trading, Review KT-3): nur der Kursverlauf, ohne Orderbuch, letzten Trade und Pfadsuche.
+ * counter ({ code, issuer }, nur mit seriesOnly): Gegenwert statt XLM, fuer den Kurs eines Pool-Paars ohne XLM.
  */
-export default function useAssetMarket({ code, issuer, network, enabled, seriesOnly = false }) {
+export default function useAssetMarket({ code, issuer, network, enabled, seriesOnly = false, counter = null }) {
   const [state, setState] = useState(EMPTY);
+  // Stabiler Schluessel fuer den Gegenwert, damit ein neues Objekt mit gleichem Inhalt nicht neu laedt
+  const counterKey = counter ? `${counter.code}:${counter.issuer}` : 'native';
   const [range, setRange] = useState('7d');
   // Tageswerte (30 Tage bis 1 Jahr) je Zeitraum, nur der zuletzt gewaehlte
   const [seriesLong, setSeriesLong] = useState(EMPTY_SERIES);
@@ -31,10 +39,11 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
 
   const load = useCallback(async () => {
     const id = ++requestRef.current;
-    const key = `${network}|${code}|${issuer}`;
+    const key = `${network}|${code}|${issuer}|${counterKey}`;
     const sameAsset = assetKeyRef.current === key;
     assetKeyRef.current = key;
-    const assets = enabled ? assetsFor(code, issuer) : null;
+    // Gegenwert nur mit seriesOnly: Orderbuch, letzter Trade und Pfadsuche rechnen fest in XLM
+    const assets = enabled && (!counter || seriesOnly) ? assetsFor(code, issuer, counter) : null;
     if (!assets) {
       setState(EMPTY);
       return;
@@ -55,7 +64,7 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
       if (id !== requestRef.current) return;
       setState({ loading: false, data: null, error: true });
     }
-  }, [code, issuer, network, enabled, seriesOnly]);
+  }, [code, issuer, network, enabled, seriesOnly, counterKey]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     void load();
@@ -68,11 +77,11 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
   // Schluessel aus Netz, Asset, Zeitraum und Stand (Review KV-2): nach Aktualisieren (neues loadedAt) wird die Reihe
   // mit dem neuen Stand geholt, Kennzahlen und Verlauf bleiben gleich alt.
   const isLong = LONG_RANGES.includes(range);
-  const longKey = isLong && loadedAt ? `${network}|${code}|${issuer}|${range}|${loadedAt}` : '';
+  const longKey = isLong && loadedAt ? `${network}|${code}|${issuer}|${counterKey}|${range}|${loadedAt}` : '';
   const longCurrent = !!longKey && seriesLong.key === longKey;
   useEffect(() => {
     if (!longKey || longCurrent) return;
-    const assets = enabled ? assetsFor(code, issuer) : null;
+    const assets = enabled ? assetsFor(code, issuer, counter) : null;
     if (!assets) return;
     const wanted = longKey;
     setSeriesLong({ key: wanted, loading: true, data: null, error: false });
@@ -82,7 +91,7 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
       .catch((err) => setSeriesLong((prev) => (prev.key === wanted
         ? { key: wanted, loading: false, data: null, error: true, rateLimited: isRateLimited(err) }
         : prev)));
-  }, [longKey, longCurrent, range, code, issuer, network, enabled, loadedAt]);
+  }, [longKey, longCurrent, range, code, issuer, network, enabled, loadedAt]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Zeitraum waehlen; ein Fehler wird bei der naechsten Auswahl erneut versucht, auch fuer denselben Zeitraum
   // (Review KV-6).

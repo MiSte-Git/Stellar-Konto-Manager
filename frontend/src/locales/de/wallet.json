@@ -360,14 +360,17 @@
         "aria": "Kursverlauf {{code}} in {{unit}}, {{range}}",
         "tooFew": "Zu wenig Handel in diesem Zeitraum für einen Verlauf.",
         "volume": "Volumen {{value}} XLM",
+        "volumeUnit": "Volumen {{value}} {{unit}}",
         "table": "Werte als Tabelle",
         "time": "Zeit",
         "close": "Schlusskurs ({{unit}})",
         "volumeCol": "Volumen (XLM)",
+        "volumeColUnit": "Volumen ({{unit}})",
         "keyboardHint": "Pfeiltasten, Pos1 und Ende wählen einen Punkt. Die Werte gibt es auch als Tabelle unter der Grafik.",
         "single": "Nur ein Handelszeitraum: {{time}}, Schlusskurs {{price}} {{unit}}.",
         "showIn": "In {{unit}} anzeigen",
-        "volumeStaysXlm": "Das Volumen bleibt in XLM."
+        "volumeStaysXlm": "Das Volumen bleibt in XLM.",
+        "volumeStaysUnit": "Das Volumen bleibt in {{unit}}."
       },
       "book": {
         "title": "Orderbuch",

@@ -38,7 +38,8 @@ describe('TokenPriceHistory', () => {
     expect(hoisted.useMarket).not.toHaveBeenCalled();
     fireEvent.click(toggle);
     // Nur die Reihe, ohne Orderbuch und Pfadsuche (Review KT-3)
-    expect(hoisted.useMarket).toHaveBeenCalledWith({ code: 'USDC', issuer: ISSUER, network: 'PUBLIC', enabled: true, seriesOnly: true });
+    // Gegenwert XLM (counter null), seit der Pool-Verlauf denselben Baustein nutzt (LP-Graph 05.12.)
+    expect(hoisted.useMarket).toHaveBeenCalledWith({ code: 'USDC', issuer: ISSUER, network: 'PUBLIC', enabled: true, seriesOnly: true, counter: null });
     // Kopf neutral, unter der Kopfzeile nur das Paar, keine zweite Ueberschrift Kursverlauf (Review KT-5, KT-6)
     expect(toggle.textContent).toMatch(/gegen XLM/);
     expect(toggle.textContent).not.toMatch(/in XLM/);
