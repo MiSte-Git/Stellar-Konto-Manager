@@ -2,11 +2,14 @@ import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { numberLocale } from '../../utils/amountFormat.js';
 import AccountGate from '../AccountGate.jsx';
-import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
+import { formatAssetLabelWithIssuer } from '../trading/assetSearchUtils.js';
 import { shortKey } from '../../utils/multisig/describeOperations.js';
 import usePoolPositions from './hooks/usePoolPositions.js';
-import { formatAmountWithUnit, formatSharePercent } from './formatPoolAmount.js';
+import { formatAmountWithUnit, formatSharePercent, poolPairLabel } from './formatPoolAmount.js';
 import { FactRow } from './LiquidityDialogShell.jsx';
+import { isNativeLookalike, nativeXlmText } from '../../utils/stellar/nativeLookalike.js';
+import { FakeNativeBadge } from '../wallet/ActivityWarnings.jsx';
+import { poolAssetLabels } from './poolAssetLabels.js';
 
 const NOTICE = 'rounded-sm border px-3 py-2 text-xs';
 
@@ -24,11 +27,15 @@ function PositionRow({ entry, locale, onShowDetails, onWithdraw, onRemoveTrust }
   }
   const labelA = formatAssetLabelWithIssuer(pool.assetA);
   const labelB = formatAssetLabelWithIssuer(pool.assetB);
+  // Namen wie in der Pool-Ansicht: XLM (nativ) neben einem Lookalike, Token mit Herausgeber (XLM-Lookalikes 05.12.)
+  const names = poolAssetLabels(pool.assetA, pool.assetB, { nativeLabel: nativeXlmText(t) });
+  const lookalike = isNativeLookalike(pool.assetA) || isNativeLookalike(pool.assetB);
   return (
     <li className="rounded-sm border border-gray-200 p-3 text-xs dark:border-gray-700" data-testid="pool-position">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <span className="text-sm font-semibold">{labelA} / {labelB}</span>
+          <span className="text-sm font-semibold">{poolPairLabel(pool, { nativeLabel: nativeXlmText(t) })}</span>
+          {lookalike && <span className="ml-2 inline-block align-middle"><FakeNativeBadge /></span>}
           <span className="ml-2 rounded-sm bg-gray-100 px-2 py-0.5 dark:bg-gray-800">{t('liquidity:source.native')}</span>
           {position.shares === 0n && (
             <span className="ml-2 rounded-sm border border-gray-300 px-2 py-0.5 dark:border-gray-600">{t('liquidity:positions.zeroShares')}</span>
@@ -61,8 +68,8 @@ function PositionRow({ entry, locale, onShowDetails, onWithdraw, onRemoveTrust }
       <dl className="grid gap-x-6 sm:grid-cols-2">
         <FactRow label={t('liquidity:positions.shares')} glossaryTerm="poolShares" value={formatAmountWithUnit(position.shares, t('liquidity:units.shares'), locale)} />
         <FactRow label={t('liquidity:positions.sharePercent')} value={t('liquidity:positions.sharePercentValue', { percent: formatSharePercent(position.sharePercent, locale) })} />
-        <FactRow label={t('liquidity:positions.value', { asset: getAssetCode(pool.assetA) })} value={formatAmountWithUnit(position.amountA, labelA, locale)} />
-        <FactRow label={t('liquidity:positions.value', { asset: getAssetCode(pool.assetB) })} value={formatAmountWithUnit(position.amountB, labelB, locale)} />
+        <FactRow label={t('liquidity:positions.value', { asset: names.labelA })} value={formatAmountWithUnit(position.amountA, labelA, locale)} />
+        <FactRow label={t('liquidity:positions.value', { asset: names.labelB })} value={formatAmountWithUnit(position.amountB, labelB, locale)} />
       </dl>
     </li>
   );

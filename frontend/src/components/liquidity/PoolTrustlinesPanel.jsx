@@ -6,6 +6,7 @@ import PoolLink from './PoolLink.jsx';
 import useLiquidityDialogHost from './useLiquidityDialogHost.jsx';
 import { NOTE_ERROR, NOTE_NEUTRAL } from './LiquidityDialogShell.jsx';
 import { btnClass } from '../ui/buttonStyles.js';
+import { nativeXlmText } from '../../utils/stellar/nativeLookalike.js';
 
 /**
  * Pool-Trustlines in "Meine Trustlines" (LP Stufe 3, Entscheidung Michael 24.11.): je Pool-Share-
@@ -42,7 +43,7 @@ export default function PoolTrustlinesPanel({ publicKey, network, usage, onChang
         {usage.pools.map((entry) => (
           <li key={entry.poolId} className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-gray-200 p-2 text-xs dark:border-gray-700" data-testid="pool-trustline-row">
             <div>
-              <div className="font-semibold">{t('trustline:pool.pair', { pair: poolPairLabel(entry.pool) })}</div>
+              <div className="font-semibold">{t('trustline:pool.pair', { pair: poolPairLabel(entry.pool, { nativeLabel: nativeXlmText(t) }) })}</div>
               <div>{formatAmountWithUnit(entry.shares, t('liquidity:units.shares'), locale)}</div>
             </div>
             <div className="flex flex-wrap items-center gap-3">

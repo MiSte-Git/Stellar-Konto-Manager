@@ -2,6 +2,8 @@ import React, { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { shortenKey, assetResultKey } from './assetSearchUtils.js';
 import { groupAssetCodes } from './assetCodeGroups.js';
+import { isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
+import { FakeNativeBadge } from '../wallet/ActivityWarnings.jsx';
 
 // Loading/present/absent checkmark badge for the domain/TOML columns. Only
 // ever used in this table - kept private (was the container's own
@@ -106,6 +108,8 @@ export default function AssetResultsTable({
                     <tr key={`${r.assetCode}-${r.assetIssuer}-${idx}`} className="border-t border-gray-200 dark:border-gray-700">
                       <td className="py-2 pl-3 pr-3">
                         <span className="font-mono font-semibold">{r.assetCode}</span>
+                        {/* Code wie XLM: Abzeichen, Herausgeber steht in der eigenen Spalte (XLM-Lookalikes 05.12.) */}
+                        {isNativeLookalike(r) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}
                         {isDuplicateCode && (
                           <span
                             className="ml-1 inline-flex items-center rounded-sm bg-amber-100 px-1 text-[10px] font-semibold text-amber-800 dark:bg-amber-900 dark:text-amber-100"

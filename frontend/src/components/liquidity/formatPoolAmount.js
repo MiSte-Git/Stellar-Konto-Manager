@@ -1,5 +1,6 @@
 import { fromStroops, toStroops } from '../../utils/stellar/liquidityPools.js';
 import { formatAssetLabelWithIssuer } from '../trading/assetSearchUtils.js';
+import { isNativeAsset, isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
 
 /**
  * Stroops (BigInt) -> lokalisierte Anzeige ohne Float-Umweg: Tausender-
@@ -91,6 +92,9 @@ export function parseAmountInput(value) {
 }
 
 /** Paar eines Pools in kanonischer Reihenfolge, Assets mit Issuer (gekuerzt). */
-export function poolPairLabel(pool) {
-  return `${formatAssetLabelWithIssuer(pool.assetA)} / ${formatAssetLabelWithIssuer(pool.assetB)}`;
+// nativeLabel: Name fuer natives XLM, wenn die andere Seite ein Token mit einem Code wie XLM ist (XLM (nativ), Text aus
+// i18n; XLM-Lookalikes 05.12.). Tokens tragen hier immer den Herausgeber.
+export function poolPairLabel(pool, { nativeLabel = 'XLM' } = {}) {
+  const name = (asset, other) => (isNativeAsset(asset) && isNativeLookalike(other) ? nativeLabel : formatAssetLabelWithIssuer(asset));
+  return `${name(pool.assetA, pool.assetB)} / ${name(pool.assetB, pool.assetA)}`;
 }

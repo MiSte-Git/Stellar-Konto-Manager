@@ -3,6 +3,8 @@ import { useTranslation } from 'react-i18next';
 import ClearInputButton from '../ClearInputButton.jsx';
 import { groupAssetCodes } from './assetCodeGroups.js';
 import { getAssetTrustlineCount, parseHorizonNumber, shortenKey } from './assetSearchUtils.js';
+import { isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
+import { FakeNativeBadge } from '../wallet/ActivityWarnings.jsx';
 
 // Home-Domain nur, wenn die Suchdaten sie mitliefern (derzeit liefern die
 // Backends sie nicht; dann wird nichts angezeigt).
@@ -107,7 +109,7 @@ export default function AssetPickerField({
       {selected && (
         <div className="mt-2 rounded-sm border border-green-200 bg-green-50 px-3 py-2 text-xs text-green-900 dark:border-green-900 dark:bg-green-950 dark:text-green-100" data-testid="asset-picker-selected">
           <div className="font-semibold">{selectedLabel}</div>
-          <div className="font-mono">{selected.assetCode}</div>
+          <div className="font-mono">{selected.assetCode}{isNativeLookalike(selected) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}</div>
           <div className="break-all font-mono">{selected.assetIssuer}</div>
           {selectedHomeDomain && (
             <div>{t('trading:assetPicker.homeDomain')}: <span className="font-mono">{selectedHomeDomain}</span></div>
@@ -154,6 +156,7 @@ export default function AssetPickerField({
                   <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="font-mono font-semibold">
                       {item.assetCode}
+                      {isNativeLookalike(item) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}
                       {isSelected && <span className="sr-only"> ({t('trading:assetPicker.selectedMark')})</span>}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2">

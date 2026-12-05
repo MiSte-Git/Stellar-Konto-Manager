@@ -47,6 +47,7 @@ import { needsMultipleSignatures } from '../utils/stellar/isMultisigAccount.js';
 import { attachSignatures } from '../utils/signers/signTransaction.js';
 import { collectEffectiveSigners } from '../utils/multisig/jobRevocation.js';
 import useOperationGuard from '../utils/useOperationGuard.js';
+import { nativeXlmText } from '../utils/stellar/nativeLookalike.js';
 // import { refreshSinceCursor } from '../utils/stellar/syncUtils';
 
 // Auswahl fuer Multisig: alle Signaturen lokal sammeln und senden oder nur einen Job anlegen.
@@ -913,7 +914,7 @@ function ListTrustlines({
                     {boundPools.map((entry, i) => (
                       <React.Fragment key={entry.poolId}>
                         {i > 0 && ', '}
-                        <PoolLink poolId={entry.poolId}>{t('trustline:pool.pair', { pair: poolPairLabel(entry.pool) })}</PoolLink>
+                        <PoolLink poolId={entry.poolId}>{t('trustline:pool.pair', { pair: poolPairLabel(entry.pool, { nativeLabel: nativeXlmText(t) }) })}</PoolLink>
                       </React.Fragment>
                     ))}
                   </div>
