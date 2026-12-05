@@ -634,6 +634,15 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                   <button
                     type="button"
                     onClick={() => onOpenRoute(liquidityPoolDetailSubpath(asset.issuer))}
+                    // Eigener Name je Pool wie bei Token und XLM, sonst hoeren Screenreader mehrmals nur Details (Review
+                    // XD-49). Paar, sobald geladen, sonst die gekuerzte Pool-ID wie in der Zeile; ein Paar gibt es je Pool
+                    // nur einmal.
+                    aria-label={t('wallet:home.poolDetailsAria', {
+                      pool: poolValues[asset.issuer]?.status === 'loaded'
+                        ? `${getAssetCode(poolValues[asset.issuer].pool.assetA)} / ${getAssetCode(poolValues[asset.issuer].pool.assetB)}`
+                        : shortenAddress(asset.issuer, 6, 6),
+                      defaultValue: 'Details zu Pool {{pool}}',
+                    })}
                     data-testid="wallet-home-pool-details"
                     className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
                   >

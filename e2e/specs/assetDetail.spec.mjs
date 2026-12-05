@@ -194,6 +194,16 @@ test('Schmaler Bildschirm: Zeitraum-Knoepfe, Tooltip und Signierstatus passen au
   expect(await pageOverflow(), 'Seite scrollt mit offenem Hinweisfeld waagerecht').toBe('');
   await page.keyboard.press('Escape');
   await expect(hint).toBeHidden();
+  // Tastatur: Tab aus der Titelleiste schliesst das Feld, damit es keinen Fokus verdeckt (Review XD-44)
+  await chip.click();
+  await expect(hint).toBeVisible();
+  let leftStatus = false;
+  for (let i = 0; i < 10 && !leftStatus; i += 1) {
+    await page.keyboard.press('Tab');
+    leftStatus = await page.evaluate(() => !document.activeElement?.closest('[data-testid="signing-status"]'));
+  }
+  expect(leftStatus, 'Fokus verlaesst den Signierstatus nicht').toBe(true);
+  await expect(hint).toBeHidden();
 
   await page.goto(`/assets/SKMA-${fx.issuer.public}`);
   await expect(page.getByTestId('asset-detail-code')).toHaveText('SKMA', { timeout: 30000 });

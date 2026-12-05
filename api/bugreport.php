@@ -319,6 +319,8 @@ try {
 
         $ts = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d H:i:s');
 
+        // Datenschutz: Gespeicherte Felder stehen im Abschnitt Auf dem Server dieser Anwendung gespeicherte Daten
+        // (Fehlermeldungen) in frontend/src/locales/de/legal.json (Review XD-45). Wer hier Felder ergaenzt, passt den Text an.
         $sql = "INSERT INTO `{$table}` (ts, url, userAgent, language, contactEmail, title, description, rejectionReason, comment, status, priority, category, page, appVersion)
                 VALUES (:ts, :url, :userAgent, :language, :contactEmail, :title, :description, NULL, NULL, :status, :priority, :category, :page, :appVersion)";
         $stmt = $pdo->prepare($sql);

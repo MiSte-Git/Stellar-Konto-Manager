@@ -84,7 +84,7 @@ export async function quoteItem(server, item, target, slippage) {
       const issuer = await server.loadAccount(item.asset.issuer);
       if (issuer?.flags?.auth_required) return { ...base, status: 'authRequired' };
     }
-    // Datenschutz: Der eingegebene Betrag geht vor dem Senden an Horizon (Abschnitt Direkte Abfragen aus Ihrem Browser in
+    // Datenschutz: Der Betrag der Claimable Balance (aus Horizon, schon oeffentlich) geht vor dem Senden an Horizon (Abschnitt Direkte Abfragen aus Ihrem Browser in
     // frontend/src/locales/de/legal.json, Review XD-41). Wer hier weitere Daten mitschickt, prueft diesen Abschnitt.
     const res = await server.strictSendPaths(toSdkAsset(item.asset), item.amount, [toSdkAsset(target)]).call();
     const records = Array.isArray(res?.records) ? res.records : [];

@@ -7,7 +7,7 @@ import i18n from '../../i18n.js';
 import AssetDetailPage from '../AssetDetailPage.jsx';
 import { XlmPriceContext } from '../../utils/xlmPriceContext.js';
 import { clearXlmHistoryCache } from '../../utils/xlmPriceHistory.js';
-import { PRICE_CACHE_KEY, readPriceCache, useXlmPrice } from '../../utils/useXlmPrice.js';
+import { notePriceFailure, PRICE_CACHE_KEY, readPriceCache, useXlmPrice } from '../../utils/useXlmPrice.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { numberLocale } from '../../utils/amountFormat.js';
 import { tooltipPosition } from '../../components/assetDetail/chartTooltip.js';
@@ -589,5 +589,58 @@ describe('XLM-Detailseite', () => {
     const cgCalls = fetchFn.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('coingecko'));
     expect(cgCalls.filter((u) => u.includes('/simple/price'))).toHaveLength(1);
     expect(cgCalls.filter((u) => u.includes('market_chart'))).toHaveLength(1);
+  });
+
+  function renderReal() {
+    window.history.replaceState({}, '', '/assets/XLM');
+    return render(
+      <I18nextProvider i18n={i18n}>
+        <RealPriceProvider>
+          <AssetDetailPage publicKey={PK} network="PUBLIC" />
+        </RealPriceProvider>
+      </I18nextProvider>
+    );
+  }
+
+  it('XD-47: Antwort ohne Wert fuer die gewaehlte Waehrung zeigt nicht verfuegbar statt dauerhaft Laedt', async () => {
+    coingecko = async (u) => (u.includes('/simple/price') ? ok({ stellar: { usd: 0.27 }, ripple: {} }) : ok(chart()));
+    const fetchFn = stubFetch();
+    renderReal();
+    await waitFor(() => expect(fetchFn.mock.calls.some((c) => String(c[0]).includes('/simple/price'))).toBe(true));
+    await waitFor(() => expect(screen.getByTestId('xlm-price-current')).toHaveTextContent('Aktuellnicht verfügbar'));
+    expect(screen.getByTestId('xlm-price-current')).not.toHaveTextContent('Lädt');
+  });
+
+  it('XD-47 Gegenprobe: solange die Kopfzeile fragt, steht Laedt', async () => {
+    coingecko = (u) => (u.includes('/simple/price') ? new Promise(() => {}) : ok(chart()));
+    stubFetch();
+    renderReal();
+    await screen.findByTestId('asset-chart');
+    expect(screen.getByTestId('xlm-price-current')).toHaveTextContent('AktuellLädt …');
+  });
+
+  it('XD-48: die Backoff-Uhrzeit folgt einer Verlaengerung im selben Tab und aus einem anderen Tab', async () => {
+    stubFetch();
+    const fmt = (ms) => new Intl.DateTimeFormat(numberLocale(i18n), { hour: '2-digit', minute: '2-digit' }).format(new Date(ms));
+    const now = Date.now();
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 1, retryAt: now + 2 * 60000, failAt: now }));
+    renderXlm({ ctx: priceCtx({ value: null, priceDisplay: 'n/a', changeDisplay: null, error: 'price.fetchFailed', loading: false }) });
+    // Im Backoff fragt der Verlauf nicht, es gibt keine Grafik
+    const current = await screen.findByTestId('xlm-price-current');
+    expect(current).toHaveTextContent(`neuer Versuch ab etwa ${fmt(now + 2 * 60000)}`);
+
+    // Kopfzeile scheitert erneut: Sperre verdoppelt, die Karte zeigt die neue Uhrzeit ohne eigenes Rendern
+    act(() => notePriceFailure(now));
+    const extended = readPriceCache().retryAt;
+    expect(extended).toBe(now + 4 * 60000);
+    expect(current).toHaveTextContent(`neuer Versuch ab etwa ${fmt(extended)}`);
+
+    // Anderer Tab verlaengert: storage-Ereignis
+    const later = now + 10 * 60000;
+    act(() => {
+      window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ ...readPriceCache(), failCount: 3, retryAt: later }));
+      window.dispatchEvent(new StorageEvent('storage', { key: PRICE_CACHE_KEY }));
+    });
+    expect(current).toHaveTextContent(`neuer Versuch ab etwa ${fmt(later)}`);
   });
 });

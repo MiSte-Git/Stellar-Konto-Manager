@@ -197,6 +197,8 @@ describe('WalletHome', () => {
     expect(within(card).getByText(/Gegenwert ≈ 50 XLM/)).toBeInTheDocument();
     expect(poolCall).toHaveBeenCalledTimes(1);
     expect(poolCall).toHaveBeenCalledWith(poolId);
+    // XD-49: eigener Name je Pool, nicht nur Details
+    expect(screen.getByTestId('wallet-home-pool-details')).toHaveAccessibleName('Details zu Pool XLM / LDEX');
     fireEvent.click(screen.getByTestId('wallet-home-pool-details'));
     expect(onOpenRoute).toHaveBeenCalledWith(`trading/pools/${poolId}`);
   });

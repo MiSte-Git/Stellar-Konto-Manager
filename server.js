@@ -364,6 +364,8 @@ function requireAdminSession(req, res) {
 }
 
 app.post('/api/bugreport', async (req, res) => {
+  // Datenschutz: Gespeicherte Felder stehen im Abschnitt Auf dem Server dieser Anwendung gespeicherte Daten
+  // (Fehlermeldungen) in frontend/src/locales/de/legal.json (Review XD-45). Wer hier Felder ergaenzt, passt den Text an.
   try {
     const { url, userAgent, language, title, subject, description, ts, appVersion, priority, category, page, reportToken, contactEmail, rejectionReason, comment } = req.body || {};
     const nowIso = new Date().toISOString();

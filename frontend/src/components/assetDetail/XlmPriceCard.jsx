@@ -1,14 +1,14 @@
 // Kurs und Kursverlauf von XLM in der Waehrung der Kopfzeile (XLM-Detailseite, 04.12.). Quelle CoinGecko wie die
 // Kopfzeile; die Waehrung folgt der Auswahl dort (XlmPriceContext). Nur Anzeige, keine Bewertung: neutrale Farben,
 // keine Kursrichtung in Rot oder Gruen. Eine dauerhafte Statusregion sagt Laden und Fehler an (wie KT-14/KT-19).
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart.jsx';
 import LoadingStatus from './LoadingStatus.jsx';
 import { useMarketFormat } from './marketFormat.js';
 import useXlmPriceHistory from './useXlmPriceHistory.js';
 import { useXlmPriceData } from '../../utils/xlmPriceContext.js';
-import { priceRetryAt, XLM_PRICE_PAIRS, xlmFiatPriceFormat } from '../../utils/useXlmPrice.js';
+import { priceRetryAt, subscribePriceCache, XLM_PRICE_PAIRS, xlmFiatPriceFormat } from '../../utils/useXlmPrice.js';
 import { DAY_MS } from '../../utils/xlmPriceHistory.js';
 
 const cardCls = 'rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:border-gray-700 dark:bg-gray-800';
@@ -23,9 +23,10 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
   // Alle Datumsformate mit derselben Region wie die Zahlen und die Kopfzeile (App-Sprache mit Browser-Region): sonst
   // steht bei en-GB 12/3/26 neben 15:05 (Review XD-36)
   const dateLocale = fmt.locale;
-  // Zeitpunkt, ab dem CoinGecko wieder gefragt wird. Nach Ablauf neu zeichnen, damit keine vergangene Uhrzeit stehen
-  // bleibt (Review XD-40)
-  const retryAt = priceRetryAt();
+  // Zeitpunkt, ab dem CoinGecko wieder gefragt wird. Als externe Quelle abonniert, damit eine Verlaengerung durch die
+  // Kopfzeile oder einen anderen Tab sofort gilt (Review XD-48). Nach Ablauf neu zeichnen, damit keine vergangene
+  // Uhrzeit stehen bleibt (Review XD-40)
+  const retryAt = useSyncExternalStore(subscribePriceCache, () => priceRetryAt(), () => 0);
   const [, setRetryTick] = useState(0);
   useEffect(() => {
     if (!retryAt) return undefined;
@@ -99,11 +100,12 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
     return (v) => `${utc.format(new Date(v))} UTC`;
   }, [history.daily, fmt, dateLocale]);
   const dailyHintId = useId();
-  // Aktuell: Kurs, solange die Kopfzeile noch fragt Laedt, erst bei einem Fehler nicht verfuegbar, im Backoff mit
-  // Uhrzeit (Review XD-37)
+  // Aktuell: Kurs, solange die Kopfzeile noch fragt Laedt, sonst ohne Wert nicht verfuegbar, im Backoff mit Uhrzeit
+  // (Review XD-37). Laden haengt an loading, nicht an fehlendem Fehler: eine Antwort ohne Wert fuer die gewaehlte
+  // Waehrung zeigte sonst dauerhaft Laedt (Review XD-47)
   let currentText;
   if (price?.value != null) currentText = price.priceDisplay;
-  else if (price && !price.error) currentText = t('wallet:assetDetail.market.loading', 'Lädt …');
+  else if (price?.loading) currentText = t('wallet:assetDetail.market.loading', 'Lädt …');
   else if (retryTime) currentText = t('wallet:assetDetail.xlm.price.currentRetryAt', { time: retryTime, defaultValue: 'nicht verfügbar, neuer Versuch ab etwa {{time}}' });
   else currentText = t('wallet:assetDetail.market.unavailable', 'nicht verfügbar');
 

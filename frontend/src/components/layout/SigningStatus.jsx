@@ -66,13 +66,33 @@ export default function SigningStatus() {
     };
   }, [open]);
 
-  // Hinweisfeld schliesst bei einem Klick oder Tippen ausserhalb (Review XD-38)
+  // Hinweisfeld schliesst bei einem Klick oder Tippen ausserhalb (Review XD-38) und bei Escape, egal wo der Fokus
+  // steht (Review XD-44, wie LanguageMenu). Lag der Fokus im Status (Chip, Feld), geht er zurueck auf den Chip.
   React.useEffect(() => {
     if (!open) return undefined;
     const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return;
+      const inside = rootRef.current?.contains(document.activeElement);
+      setOpen(false);
+      if (inside) chipRef.current?.focus();
+    };
     document.addEventListener('pointerdown', onDown);
-    return () => document.removeEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+    };
   }, [open]);
+
+  // Verlaesst der Fokus den Status (Tab weiter in die Seite), schliesst das Feld. Sonst bliebe es offen und laege fest
+  // ueber Elementen, die den Fokus bekommen (Review XD-44, WCAG 2.4.11). Fokus auf Sperren bleibt innerhalb.
+  const handleBlur = (e) => {
+    if (!open) return;
+    const next = e.relatedTarget;
+    if (next && rootRef.current?.contains(next)) return;
+    setOpen(false);
+  };
 
   React.useEffect(() => {
     const onAccount = (e) => {
@@ -107,6 +127,8 @@ export default function SigningStatus() {
     setJustLocked(true);
     clearTimeout(lockedTimer.current);
     lockedTimer.current = setTimeout(() => setJustLocked(false), 2500);
+    // Der Sperren-Knopf verschwindet mit dem Fokus; ohne das stuende die Tastatur danach am Seitenanfang (Review XD-49)
+    chipRef.current?.focus();
   };
 
   if (!publicKey) return null;
@@ -130,21 +152,21 @@ export default function SigningStatus() {
   const stateText = justLocked ? t('secretKey:status.locked', 'Gesperrt') : label;
 
   return (
-    <div className="relative flex items-center gap-1.5" data-testid="signing-status" ref={rootRef}>
+    <div className="relative flex items-center gap-1.5" data-testid="signing-status" ref={rootRef} onBlur={handleBlur}>
       {/* Dauerhafte Statusregion mit dem vollen Zustand (Review XD-38): Screenreader hoeren Signieren moeglich, Nur
           ansehen oder Gesperrt, nie die Kurzform. Eine Instanz, damit es nur eine Ansage gibt. */}
       <span role="status" aria-live="polite" className="sr-only" data-testid="signing-status-live">{stateText}</span>
       {/* Der Chip ist ein Knopf mit Hinweisfeld (Review XD-38): Auf dem Handy steht nur das Symbol, der Text des
-          Zustands und der Hinweis gehen per Tippen oder Tastatur auf, nicht nur per title. */}
+          Zustands und der Hinweis gehen per Tippen oder Tastatur auf. Kein title (doppelter Text mit der Maus), der
+          Hinweis haengt bei offenem Feld per aria-describedby am Chip (Review XD-44). */}
       <button
         type="button"
         ref={chipRef}
         onClick={() => setOpen((v) => !v)}
-        onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}
         aria-expanded={open}
         aria-controls={popId}
+        aria-describedby={open ? popId : undefined}
         aria-label={stateText}
-        title={hint}
         data-testid="signing-status-chip"
         data-state={canSign ? 'canSign' : 'viewOnly'}
         className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${
@@ -171,9 +193,10 @@ export default function SigningStatus() {
       {open && (
         <div
           id={popId}
+          tabIndex={-1}
           data-testid="signing-status-hint"
           style={popPos || { visibility: 'hidden' }}
-          className="fixed z-50 rounded-lg border border-gray-200 bg-white p-3 text-left text-xs text-gray-700 shadow-lg dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+          className="fixed z-50 rounded-lg border focus:outline-hidden border-gray-200 bg-white p-3 text-left text-xs text-gray-700 shadow-lg dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
         >
           <p className="font-semibold text-gray-900 dark:text-white">{stateText}</p>
           <p className="mt-1">{hint}</p>

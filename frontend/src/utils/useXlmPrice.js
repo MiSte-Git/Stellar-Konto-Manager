@@ -71,16 +71,48 @@ function storage() {
   }
 }
 
+// Ereignis im selben Tab nach jedem Schreiben des Caches; andere Tabs melden sich ueber storage (Review XD-48)
+export const PRICE_CACHE_EVENT = 'skm-xlm-price-cache';
+
 function writePriceCache(next) {
   memoryCache = { ...next };
   const store = storage();
-  if (!store) { storageBroken = true; return; }
-  try {
-    store.setItem(PRICE_CACHE_KEY, JSON.stringify(next));
-    storageBroken = false;
-  } catch {
+  if (!store) {
     storageBroken = true;
+  } else {
+    try {
+      store.setItem(PRICE_CACHE_KEY, JSON.stringify(next));
+      storageBroken = false;
+    } catch {
+      storageBroken = true;
+    }
   }
+  try { window.dispatchEvent(new Event(PRICE_CACHE_EVENT)); } catch { /* noop */ }
+}
+
+/**
+ * Abo auf Aenderungen des Kurs-Caches (dieser Tab und andere Tabs), fuer useSyncExternalStore: Anzeigen wie die
+ * Backoff-Uhrzeit folgen so einer Verlaengerung durch die Kopfzeile oder einen anderen Tab (Review XD-48).
+ */
+export function subscribePriceCache(onChange) {
+  if (typeof window === 'undefined') return () => {};
+  const onStorage = (e) => { if (!e || e.key === PRICE_CACHE_KEY || e.key === null) onChange(); };
+  window.addEventListener(PRICE_CACHE_EVENT, onChange);
+  window.addEventListener('storage', onStorage);
+  return () => {
+    window.removeEventListener(PRICE_CACHE_EVENT, onChange);
+    window.removeEventListener('storage', onStorage);
+  };
+}
+
+/** Hat die Antwort fuer XLM in mindestens einer Waehrung der Kopfzeile eine Zahl? Sonst gilt sie als Fehler (XD-47). */
+export function priceDataUsable(data) {
+  const raw = data?.[COIN_IDS.xlm];
+  if (!raw || typeof raw !== 'object') return false;
+  return XLM_PRICE_PAIRS.some((pair) => {
+    const v = raw[pair.currency];
+    return typeof v === 'number' && Number.isFinite(v);
+  });
 }
 
 /** Wartezeit nach n Fehlern in Folge: 2, 4, 8 ... Minuten, hoechstens 15. */
@@ -200,7 +232,9 @@ export function useXlmPrice() {
   // { xlm: { eur: 0.25, ... }, xrp: { ... } }
   const [priceMap, setPriceMap] = useState({});
   const [changeMap, setChangeMap] = useState({});
-  const [loading, setLoading] = useState(false);
+  // Anfangs laedt die Kopfzeile, bis der Effekt Cache, Sperre oder Abruf entschieden hat: sonst stuende vor dem ersten
+  // Effekt weder Laden noch Fehler da (Review XD-47)
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState(null);
   const loadedRef = useRef(false);
@@ -247,15 +281,16 @@ export function useXlmPrice() {
     };
     // Kein Abruf moeglich (Backoff oder Fehler): Ist der gezeigte Stand zu alt, wird er nicht weiter als Kurs gezeigt,
     // sondern als nicht verfuegbar (Review XD-34). Sonst bleibt er mit seiner Uhrzeit stehen.
+    const clearShown = () => {
+      setPriceMap({});
+      setChangeMap({});
+      setUpdatedAt(null);
+      loadedRef.current = false;
+      shownAtRef.current = 0;
+    };
     const noteUnavailable = (message, now) => {
       if (loadedRef.current && priceStandUsable(shownAtRef.current, now)) return;
-      if (loadedRef.current) {
-        setPriceMap({});
-        setChangeMap({});
-        setUpdatedAt(null);
-        loadedRef.current = false;
-        shownAtRef.current = 0;
-      }
+      if (loadedRef.current) clearShown();
       setError(message);
     };
 
@@ -267,12 +302,17 @@ export function useXlmPrice() {
       const decision = priceFetchDecision(cache, now);
       if (decision === 'cache') {
         if (cache.data) applyData(cache.data, cache.at || now);
+        setLoading(false);
         return;
       }
       if (decision === 'wait') {
         noteUnavailable('price.fetchFailed', now);
+        setLoading(false);
         return;
       }
+      // Zurueck aus einem versteckten Tab oder dem Ruhezustand: Ein zu alter Stand wird schon waehrend des Abrufs nicht
+      // mehr als Kurs gezeigt, sondern als Laden (Review XD-46). Sonst stuende er bis zum Zeitlimit von 15 s da.
+      if (loadedRef.current && !priceStandUsable(shownAtRef.current, now)) clearShown();
       inFlight = true;
       const startedAt = now;
       let reqController = null;
@@ -297,6 +337,8 @@ export function useXlmPrice() {
         if (!res.ok) throw new Error('price.fetchFailed');
         const data = await res.json();
         if (!isActive) return;
+        // Antwort ohne Zahl fuer XLM (leer, Teilantwort, Proxy): Fehler mit Backoff statt dauerhaft Laedt (XD-47)
+        if (!priceDataUsable(data)) throw new Error('price.fetchFailed');
         const at = Date.now();
         // Kursdaten immer speichern, den Backoff nur aufheben, wenn kein spaeterer Fehler vermerkt ist (XD-13)
         notePriceSuccess(startedAt, { at, fetchedAt: startedAt, data });

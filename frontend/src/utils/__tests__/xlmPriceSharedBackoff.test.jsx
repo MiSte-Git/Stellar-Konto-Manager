@@ -194,3 +194,90 @@ describe('gemeinsamer Backoff', () => {
     expect(result.current.selectedPair).toBe('CHF');
   });
 });
+
+describe('Review XD-46, XD-47: Stand beim Zurueckkehren, unvollstaendige Antwort', () => {
+  const advance = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  let hidden = false;
+  beforeEach(() => {
+    hidden = false;
+    Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (hidden ? 'hidden' : 'visible') });
+  });
+  afterEach(() => {
+    delete document.visibilityState;
+  });
+  const setHidden = (v) => act(() => {
+    hidden = v;
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+
+  async function hiddenFor(ms) {
+    let first = true;
+    const tickerFetch = vi.fn((url, opts) => {
+      if (first) {
+        first = false;
+        return Promise.resolve({ ok: true, json: async () => ({ stellar: { eur: 0.25 } }) });
+      }
+      // Zweiter Abruf haengt, bis das Zeitlimit greift
+      return new Promise((_, reject) => {
+        opts.signal.addEventListener('abort', () => reject(Object.assign(new Error('aborted'), { name: 'AbortError' })));
+      });
+    });
+    vi.stubGlobal('fetch', tickerFetch);
+    const hook = renderHook(() => useXlmPrice(), { wrapper });
+    await advance(0);
+    expect(hook.result.current.value).toBe(0.25);
+    await setHidden(true);
+    await advance(ms);
+    await setHidden(false);
+    await advance(0);
+    expect(tickerFetch).toHaveBeenCalledTimes(2);
+    return hook;
+  }
+
+  it('XD-46: nach 30 Minuten versteckt zeigt der Tab waehrend des Abrufs keinen alten Kurs, sondern Laden', async () => {
+    vi.useFakeTimers();
+    try {
+      const hook = await hiddenFor(30 * 60000);
+      expect(hook.result.current.value).toBeNull();
+      expect(hook.result.current.loading).toBe(true);
+      expect(hook.result.current.error).toBe('');
+      expect(hook.result.current.updatedLabel).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('XD-46 Gegenprobe: nach 5 Minuten versteckt bleibt der Kurs mit seiner Uhrzeit stehen', async () => {
+    vi.useFakeTimers();
+    try {
+      const hook = await hiddenFor(5 * 60000);
+      expect(hook.result.current.value).toBe(0.25);
+      expect(hook.result.current.loading).toBe(false);
+      expect(hook.result.current.updatedLabel).not.toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('XD-47: eine Antwort ohne Zahl fuer XLM zaehlt als Fehler mit Backoff', async () => {
+    const tickerFetch = vi.fn(async () => ({ ok: true, json: async () => ({ stellar: {}, ripple: {} }) }));
+    vi.stubGlobal('fetch', tickerFetch);
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await waitFor(() => expect(result.current.error).toBe('price.fetchFailed'));
+    expect(result.current.loading).toBe(false);
+    expect(readPriceCache().failCount).toBe(1);
+    expect(readPriceCache().data).toBeUndefined();
+  });
+
+  it('XD-47 Gegenprobe: Wert nur in einer anderen Waehrung ist kein Fehler, Laden endet ohne Wert', async () => {
+    const tickerFetch = vi.fn(async () => ({ ok: true, json: async () => ({ stellar: { usd: 0.27 }, ripple: {} }) }));
+    vi.stubGlobal('fetch', tickerFetch);
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    // Vor dem ersten Ergebnis gilt Laden (Anfangswert)
+    expect(result.current.loading).toBe(true);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.error).toBe('');
+    expect(result.current.value).toBeNull();
+    expect(readPriceCache().failCount || 0).toBe(0);
+  });
+});
