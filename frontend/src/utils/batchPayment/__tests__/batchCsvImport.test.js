@@ -144,8 +144,11 @@ describe('parseBatchCsv', () => {
     expect(parseBatchCsv(enc('')).error.code).toBe('importEmpty');
   });
 
-  it('fake XLM mit Issuer wird abgelehnt', () => {
+  // Review NL-2 (Entscheidung 05.12.): ein Token mit einem Code wie XLM wird nicht mehr abgelehnt, sondern in der
+  // Sammelzahlung markiert; der Schluessel bleibt CODE:ISSUER, also nie natives XLM.
+  it('Token namens XLM mit Issuer wird uebernommen, als Token und nicht als natives XLM', () => {
     const r = parseBatchCsv(enc(`Sender,Empfänger,Asset,Betrag\n${A},${B},XLM:${ISSUER},1\n`));
-    expect(r.errors).toEqual([{ line: 2, code: 'assetFakeXlm' }]);
+    expect(r.errors).toEqual([]);
+    expect(r.rows[0].row.assetKey).toBe(`XLM:${ISSUER}`);
   });
 });

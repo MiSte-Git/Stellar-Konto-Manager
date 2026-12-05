@@ -2314,6 +2314,48 @@ describe('XLM-Lookalike in Zahlung senden', () => {
     expect(screen.getAllByTestId('native-lookalike-notice').length).toBeGreaterThan(0);
   });
 
+  it('NL-8: der Hinweis ist mit der Auswahl verbunden (aria-describedby)', async () => {
+    renderPage();
+    await waitFor(() => expect(Array.from(assetSelect().options).map((o) => o.value)).toContain(FAKE_KEY));
+    expect(assetSelect()).not.toHaveAttribute('aria-describedby');
+    fireEvent.change(assetSelect(), { target: { value: FAKE_KEY } });
+    const notice = screen.getByTestId('native-lookalike-notice');
+    expect(assetSelect().getAttribute('aria-describedby')).toBe(notice.id);
+  });
+
+  it('NL-1: Multisig-Konto, die Auswahl Job/lokal/XDR zeigt das Token mit Herausgeber, Abzeichen und Hinweis', async () => {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      if (pk === SENDER.publicKey) return makeTwoOfTwo(makeFundedAccount(pk, { extraBalances: [SENDER_FOO_BALANCE, FAKE_BALANCE] }));
+      return makeFundedAccount(pk);
+    });
+    renderPage();
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    await waitFor(() => expect(Array.from(assetSelect().options).map((o) => o.value)).toContain(FAKE_KEY));
+    fireEvent.change(assetSelect(), { target: { value: FAKE_KEY } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('Alle Signaturen lokal eingeben');
+    expect(document.body.textContent).toContain(`10 ${fakeLabel}`);
+    // Unter der Auswahl und im Dialog je ein Hinweis
+    expect(screen.getAllByTestId('native-lookalike-notice').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByTestId('activity-fake-native').length).toBeGreaterThan(0);
+  });
+
+  it('NL-1 Gegenprobe: Multisig-Konto mit nativem XLM ohne Hinweis', async () => {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      if (pk === SENDER.publicKey) return makeTwoOfTwo(makeFundedAccount(pk, { extraBalances: [SENDER_FOO_BALANCE, FAKE_BALANCE] }));
+      return makeFundedAccount(pk);
+    });
+    renderPage();
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    await waitFor(() => expect(Array.from(assetSelect().options).map((o) => o.value)).toContain(FAKE_KEY));
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('Alle Signaturen lokal eingeben');
+    expect(screen.queryByTestId('native-lookalike-notice')).toBeNull();
+    expect(document.body.textContent).toContain('10 XLM');
+  });
+
   it('Gegenprobe: ohne Lookalike heisst natives XLM schlicht XLM, kein Hinweis', async () => {
     hoisted.loadAccountMock.mockImplementation(async (pk) => (
       pk === SENDER.publicKey ? makeFundedAccount(pk, { extraBalances: [SENDER_FOO_BALANCE] }) : makeFundedAccount(pk)

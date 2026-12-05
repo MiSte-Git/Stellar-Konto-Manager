@@ -8,6 +8,8 @@ import { buildDefaultFilename } from '../utils/filename';
 import { csvLine } from '../utils/csvEscape.js';
 import { getHorizonServerForNetwork } from '../utils/stellar/stellarUtils';
 import { useTrustedWallets } from '../utils/useTrustedWallets.js';
+import { isNativeLookalike } from '../utils/stellar/nativeLookalike.js';
+import { FakeNativeBadge } from './wallet/ActivityWarnings.jsx';
 
 /**
  * Zeigt zwei Sichten:
@@ -433,7 +435,11 @@ export default function InvestedTokensPanel({ publicKey, network = 'PUBLIC' }) {
                 <tbody>
                   {sorted.map((r, idx) => (
                     <tr key={r.token + r.issuer + idx} className={idx % 2 ? 'bg-gray-50 dark:bg-gray-800/40' : ''}>
-                      <td className="px-2 py-1 break-all">{r.token}</td>
+                      <td className="px-2 py-1 break-all">
+                        {r.token}
+                        {/* Token mit einem Code wie XLM erscheint seit Review NL-7 mit Abzeichen statt gar nicht */}
+                        {isNativeLookalike({ code: r.token, issuer: r.issuer }) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}
+                      </td>
                       <td className="px-2 py-1">{tokenAmountFmt.format(r.amount)}</td>
                       <td className="px-2 py-1 font-mono break-all">{r.issuer}</td>
                     </tr>

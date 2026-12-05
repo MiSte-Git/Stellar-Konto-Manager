@@ -152,7 +152,7 @@ function shortKey(pk) {
  *   poolInfo: bekannte Pool-Assets je Pool-ID (kanonisch A/B). Ist poolInfo gesetzt, fehlt
  *   aber ein Pool, wird der Block mit Asset A/B und einem Hinweis beschrieben; ohne poolInfo
  *   (z. B. waehrend des Ladens) ohne Hinweis.
- * @returns {Array<{ type: string, title: string, rows: Array<{ key: string, label: string, value: string, emphasis?: boolean, wrap?: boolean }>, source?: string, warnings: string[] }>}
+ * @returns {Array<{ type: string, title: string, rows: Array<{ key: string, label: string, value: string, emphasis?: boolean, wrap?: boolean, lookalike?: boolean }>, source?: string, warnings: string[], notes?: string[] }>}
  *   ein Block je Operation. wrap: lange Adresse oder ID, darf ueberall umbrechen.
  */
 export function describeOperations(operations, t, sourceAccountId = '', options = {}) {
@@ -437,15 +437,20 @@ export function describeOperations(operations, t, sourceAccountId = '', options 
   return (Array.isArray(operations) ? operations : []).map((op) => {
     const { title: blockTitle, rows, warnings = [] } = describe(op);
     const block = { type: op?.type || '?', title: blockTitle, rows, warnings: [...warnings] };
-    // Je Token mit einem Code wie XLM ein Satz mit der Tatsache (Herausgeber steht in der Issuer-Zeile), keine Wertung
+    // Je Token mit einem Code wie XLM ein Satz mit der Tatsache (Herausgeber steht in der Issuer-Zeile), keine Wertung.
+    // Eigenes Feld notes statt warnings: neutral angezeigt, der Block wird nicht gelb wie bei einer Warnung (Review NL-3,
+    // Regel 4). Herausgeber in der Schreibweise der uebrigen Anzeigen (8...8, Review NL-8).
+    const notes = [];
     rows.filter((row) => row.lookalike).forEach((row) => {
       const code = String(row.key).replace(/^issuer:/, '').split(':')[0];
-      block.warnings.push(t('wallet:activity.lookalikeNotice', {
+      const issuer = String(row.value || '');
+      notes.push(t('wallet:activity.lookalikeNotice', {
         code,
-        issuer: shortKey(row.value),
+        issuer: issuer.length > 16 ? `${issuer.slice(0, 8)}...${issuer.slice(-8)}` : issuer,
         defaultValue: '{{code}} ist hier ein Token des Herausgebers {{issuer}}, nicht das native XLM. Natives XLM von Stellar hat keinen Herausgeber.',
       }));
     });
+    if (notes.length) block.notes = notes;
     if (isForeignOpSource(op, sourceAccountId)) {
       block.source = op.source;
       block.rows = [...addressRows('source', label('source', 'Quellkonto'), op.source, { emphasis: true }), ...rows];

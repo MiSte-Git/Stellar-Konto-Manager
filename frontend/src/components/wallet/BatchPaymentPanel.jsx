@@ -1307,10 +1307,11 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
                     <div className="md:col-span-2">
                       <label className="block text-xs mb-0.5">{t('batchPayment:fields.asset')}</label>
                       <select className={inputCls} value={row.assetKey} disabled={locked} aria-label={t('batchPayment:fields.asset')}
+                        aria-describedby={isNativeLookalike(lookalikeAsset(row.assetKey)) ? `batch-lookalike-${row.id}` : undefined}
                         onChange={(e) => updateRow(row.id, { assetKey: e.target.value })}>
                         {assetOptionsFor(row).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
                       </select>
-                      {isNativeLookalike(lookalikeAsset(row.assetKey)) && <NativeLookalikeNotice assets={[lookalikeAsset(row.assetKey)]} className="mt-1" />}
+                      {isNativeLookalike(lookalikeAsset(row.assetKey)) && <NativeLookalikeNotice assets={[lookalikeAsset(row.assetKey)]} className="mt-1" id={`batch-lookalike-${row.id}`} />}
                     </div>
                     <div className="md:col-span-3">
                       <label className="block text-xs mb-0.5">{t('batchPayment:fields.amount')}</label>
@@ -1453,6 +1454,8 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
 
             {phase === 'review' && (
               <div className="space-y-1 text-sm">
+                {/* Letzte Bestaetigung: je Token mit einem Code wie XLM die Tatsache mit Herausgeber (Review NL-2) */}
+                <NativeLookalikeNotice assets={includedItems.map((i) => lookalikeAsset(i.row.assetKey)).filter(Boolean)} className="mb-2" />
                 <div className="font-semibold">{t('batchPayment:review.totalsTitle')}</div>
                 {totals.size === 0 && <div className="text-gray-500">{t('batchPayment:review.nothingSelected')}</div>}
                 {[...totals.entries()].map(([source, tot]) => (

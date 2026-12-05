@@ -169,6 +169,36 @@ describe('WalletHome', () => {
     fireEvent.click(token);
     expect(onOpenRoute).toHaveBeenLastCalledWith(`assets/XLM-${PK}`);
   });
+  it('NL-6: neben einem Token namens XLM heissen XLM-Zeile und Pool-Paar ausdruecklich nativ, das Token mit Herausgeber', async () => {
+    const xlm = parseHorizonPoolAsset('native');
+    const fake = parseHorizonPoolAsset(`XLM:${PK}`);
+    const poolId = poolIdFor(xlm, fake);
+    poolCall.mockResolvedValue({
+      id: poolId, fee_bp: 30, total_shares: '1000.0000000', total_trustlines: '5',
+      reserves: [{ asset: 'native', amount: '200.0000000' }, { asset: `XLM:${PK}`, amount: '200.0000000' }],
+    });
+    loadAccount.mockResolvedValue({
+      subentry_count: 2,
+      balances: [
+        { asset_type: 'native', balance: '10' },
+        { asset_type: 'credit_alphanum4', asset_code: 'XLM', asset_issuer: PK, balance: '5' },
+        { asset_type: 'liquidity_pool_shares', liquidity_pool_id: poolId, balance: '250.0000000' },
+      ],
+    });
+    window.localStorage.setItem('skm.wallet.assetsOpen', '1');
+    renderHome({ publicKey: PK, onOpenRoute: vi.fn() });
+    expect(await screen.findByTestId('wallet-home-xlm-name')).toHaveTextContent('XLM (nativ)');
+    const fakeLabel = `XLM:${PK.slice(0, 8)}...${PK.slice(-8)}`;
+    await waitFor(() => expect(screen.getByTestId('wallet-home-pools')).toHaveTextContent(`Pool XLM (nativ) / ${fakeLabel}`));
+  });
+
+  it('NL-6 Gegenprobe: ohne Lookalike heisst die XLM-Zeile schlicht XLM', async () => {
+    loadAccount.mockResolvedValue({ subentry_count: 1, balances: [{ asset_type: 'native', balance: '10' }, { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: PK, balance: '5' }] });
+    window.localStorage.setItem('skm.wallet.assetsOpen', '1');
+    renderHome({ publicKey: PK, onOpenRoute: vi.fn() });
+    expect(await screen.findByTestId('wallet-home-xlm-name')).toHaveTextContent(/^XLM$/);
+  });
+
   it('Pool-Anteile zeigen Paar, Shares und Gegenwert beider Assets, Details fuehrt zur Pool-Ansicht', async () => {
     const xlm = parseHorizonPoolAsset('native');
     const ldex = parseHorizonPoolAsset(`LDEX:${PK}`);

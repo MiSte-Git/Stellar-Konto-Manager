@@ -9,8 +9,7 @@ import { btnClass } from '../ui/buttonStyles.js';
 import RatePair from './RatePair.jsx';
 import { ratesFromOffer } from './rateFormat.js';
 import { normalizeAmount } from './assetSearchUtils.js';
-import { isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
-import { FakeNativeBadge } from '../wallet/ActivityWarnings.jsx';
+import AssetName from '../ui/AssetName.jsx';
 
 /**
  * Limit-order (manageSellOffer) section: create form + list of the selected
@@ -152,8 +151,8 @@ export default function LimitOrdersSection({
                   const buying = assetFromOfferSide(offer, 'buying');
                   return (
                     <tr key={offer.id} className="border-t border-gray-200 dark:border-gray-700">
-                      <td className="py-2 pr-3 font-mono">{formatAssetLabelWithIssuer(selling)}{isNativeLookalike(selling) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}</td>
-                      <td className="py-2 pr-3 font-mono">{formatAssetLabelWithIssuer(buying)}{isNativeLookalike(buying) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}</td>
+                      <td className="py-2 pr-3 font-mono"><AssetName asset={selling} label={formatAssetLabelWithIssuer(selling)} /></td>
+                      <td className="py-2 pr-3 font-mono"><AssetName asset={buying} label={formatAssetLabelWithIssuer(buying)} /></td>
                       <td className="py-2 pr-3 font-mono">{formatAmount(offer.amount, rateLocale)}</td>
                       <td className="py-2 pr-3 font-mono">
                         <RatePair base={formatAssetLabel(selling)} quote={formatAssetLabel(buying)} {...ratesFromOffer(offer)} locale={rateLocale} secondClassName="text-gray-600 dark:text-gray-300" />

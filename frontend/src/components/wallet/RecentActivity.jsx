@@ -20,6 +20,7 @@ import { ActivityNotices, DustBadge, FakeNativeBadge, LookalikeBadge, UrlBadge }
 import AddressKindTag from '../AddressKindTag.jsx';
 import { useSettings } from '../../utils/useSettings.js';
 import { loadClaimableActivity, mergeActivityRecords } from '../../utils/stellar/claimableActivity.js';
+import { activityPoolPair } from './activityPoolPair.js';
 
 const FETCH_LIMIT = 30;
 const SHOW_LIMIT = 8;
@@ -218,7 +219,7 @@ export default function RecentActivity({ publicKey, muxedAddress, network, reloa
                   )}
                   {item.poolAmounts && (
                     <div className="truncate text-xs text-gray-500 dark:text-gray-400" title={item.poolId} data-testid="activity-pool-label">
-                      {t('wallet:activity.poolLabel', { pair: item.poolAmounts.map((p) => p.asset.code).join(' / '), defaultValue: 'Pool {{pair}}' })}
+                      {t('wallet:activity.poolLabel', { pair: activityPoolPair(item.poolAmounts, t), defaultValue: 'Pool {{pair}}' })}
                     </div>
                   )}
                   <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-gray-500 dark:text-gray-400">

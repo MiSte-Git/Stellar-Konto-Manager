@@ -146,3 +146,26 @@ describe('fetchAccountCreatedAt', () => {
     await expect(run(null)).resolves.toBe('');
   });
 });
+
+// Review NL-7 (05.12.): natives XLM nur an der Identitaet (kein Issuer). Ein gekauftes Token namens XLM erscheint,
+// statt still zu fehlen; natives XLM erscheint nicht.
+describe('fetchInvestedPerToken: Token namens XLM', () => {
+  it('zaehlt ein gekauftes Token XLM mit Issuer, natives XLM nicht', async () => {
+    const { fetchInvestedPerToken } = await import('../investmentUtils.js');
+    const trade = (id, extra) => ({
+      id, paging_token: id, base_account: ME, base_is_seller: false, counter_account: OTHER,
+      base_amount: '5.0000000', counter_amount: '1.0000000', counter_asset_type: 'native', ...extra,
+    });
+    mockHorizon([
+      [/\/trades/, () => json(halPage([
+        trade('1', { base_asset_type: 'credit_alphanum4', base_asset_code: 'XLM', base_asset_issuer: OTHER }),
+        trade('2', { base_asset_type: 'native' }),
+      ]))],
+      [/\/payments/, () => json(halPage([]))],
+      [/\/end/, () => json(halPage([]))],
+    ]);
+    const res = await fetchInvestedPerToken({ publicKey: ME, network: 'PUBLIC', limitPages: 1 });
+    expect(res.items.map((i) => i.group)).toEqual([`XLM:${OTHER}`]);
+    expect(res.items[0].totalAmount).toBe(5);
+  });
+});

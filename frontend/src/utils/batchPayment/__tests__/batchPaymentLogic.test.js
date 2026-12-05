@@ -230,9 +230,12 @@ describe('assets', () => {
     expect(assetDisplay('XLM')).toBe('XLM');
     expect(assetDisplay(`USDC:${ISSUER}`)).toBe(`USDC (${ISSUER.slice(0, 8)}…${ISSUER.slice(-8)})`);
   });
-  it('blocks an issued asset with the code XLM', () => {
-    expect(validateRowInput(row({ assetKey: `XLM:${ISSUER}` }))).toBe('assetFakeXlm');
-    expect(validateRowInput(row({ assetKey: `xlm:${ISSUER}` }))).toBe('assetFakeXlm');
+  // Review NL-2 (Entscheidung 05.12.): Tokens mit einem Code wie XLM werden markiert, nicht gesperrt; alle vier Codes
+  // gleich, wie in Zahlung senden.
+  it('does not block issued assets with a code like XLM, all four codes alike', () => {
+    for (const code of ['XLM', 'xlm', 'LUMEN', 'LUMENS', 'STELLAR']) {
+      expect(validateRowInput(row({ assetKey: `${code}:${ISSUER}` }))).toBeNull();
+    }
   });
 });
 

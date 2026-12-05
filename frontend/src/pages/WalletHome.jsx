@@ -21,6 +21,15 @@ import HomeDomainFilterNote from '../components/HomeDomainFilterNote.jsx';
 import ClearInputButton from '../components/ClearInputButton.jsx';
 import { fromStroops } from '../utils/stellar/liquidityPools.js';
 import { getAssetCode } from '../components/trading/assetSearchUtils.js';
+import { FakeNativeBadge } from '../components/wallet/ActivityWarnings.jsx';
+import { poolAssetLabels } from '../components/liquidity/poolAssetLabels.js';
+import { hasNativeLookalike, nativeXlmText } from '../utils/stellar/nativeLookalike.js';
+
+// Paar eines Pools mit eindeutigen Namen wie in der Pool-Ansicht (Review NL-6)
+function poolPairNames(a, b, t) {
+  const { labelA, labelB } = poolAssetLabels(a, b, { nativeLabel: nativeXlmText(t) });
+  return `${labelA} / ${labelB}`;
+}
 
 
 function readNetwork() {
@@ -216,6 +225,11 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
   // Filter auch nach Home-Domain des Issuers (Entscheidung Michael 29.11.: bei jedem Text ausser CODE:ISSUER)
   const tokenIssuers = React.useMemo(() => (summary?.assets || []).filter((a) => !a.isPool).map((a) => a.issuer), [summary]);
   const homeDomains = useIssuerHomeDomains(tokenIssuers, network, queryUsesHomeDomain(assetQuery));
+  const xlmRowName = React.useMemo(() => (
+    hasNativeLookalike((summary?.assets || []).filter((a) => !a.isPool).map((a) => ({ code: a.code, issuer: a.issuer })))
+      ? nativeXlmText(t)
+      : 'XLM'
+  ), [summary, t]);
   const filterAssets = React.useMemo(() => (summary?.assets || []).map((asset) => ({
     ...asset,
     homeDomain: asset.isPool ? '' : (homeDomains.domains[asset.issuer] || ''),
@@ -443,14 +457,11 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                     <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-gray-900 dark:text-white">
                       <span>
                         {loaded
-                          ? t('wallet:home.poolPair', { pair: sides.map(getAssetCode).join(' / '), defaultValue: 'Pool {{pair}}' })
+                          // Namen wie in der Pool-Ansicht: XLM (nativ) neben einem Lookalike, Token mit Herausgeber (Review NL-6)
+                          ? t('wallet:home.poolPair', { pair: poolPairNames(sides[0], sides[1], t), defaultValue: 'Pool {{pair}}' })
                           : t('wallet:home.poolShares', 'Liquiditätspool-Anteile')}
                       </span>
-                      {fake && (
-                        <span className="rounded-sm bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-400/15 dark:text-amber-200">
-                          {t('wallet:activity.fakeNative', 'Token, kein natives XLM')}
-                        </span>
-                      )}
+                      {fake && <FakeNativeBadge />}
                     </div>
                     <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300">
                       {loaded
@@ -550,7 +561,8 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
             <li className="flex items-center gap-3 px-5 py-3">
               <AssetAvatar label="XLM" native />
               <div className="min-w-0 flex-1">
-                <div className="text-sm font-semibold text-gray-900 dark:text-white">XLM</div>
+                {/* XLM (nativ), sobald in der Liste ein Token mit einem Code wie XLM steht (Entscheidung 05.12., Review NL-6) */}
+                <div className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="wallet-home-xlm-name">{xlmRowName}</div>
                 <div className="text-xs text-gray-500 dark:text-gray-400">Stellar Lumens</div>
               </div>
               <div className="text-right">
@@ -582,7 +594,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                       {asset.isPool
                         ? (poolValues[asset.issuer]?.status === 'loaded'
                           ? t('wallet:home.poolPair', {
-                            pair: `${getAssetCode(poolValues[asset.issuer].pool.assetA)} / ${getAssetCode(poolValues[asset.issuer].pool.assetB)}`,
+                            pair: poolPairNames(poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB, t),
                             defaultValue: 'Pool {{pair}}',
                           })
                           : t('wallet:home.poolShares', 'Liquiditätspool-Anteile'))
@@ -592,12 +604,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                       ? poolValues[asset.issuer]?.status === 'loaded' && [poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB]
                         .some((a) => looksLikeNativeCode({ code: getAssetCode(a), isNative: a.isNative() }))
                       : looksLikeNativeCode({ code: asset.code, isNative: false })) && (
-                      <span
-                        className="rounded-sm bg-amber-100 px-1.5 py-0.5 text-[10px] font-semibold text-amber-900 dark:bg-amber-400/15 dark:text-amber-200"
-                        title={t('wallet:activity.fakeNativeHint', 'Das ist ein Token eines Herausgebers, nicht das native XLM des Netzwerks.')}
-                      >
-                        {t('wallet:activity.fakeNative', 'Token, kein natives XLM')}
-                      </span>
+                      <FakeNativeBadge />
                     )}
                   </div>
                   <div className="truncate font-mono text-xs text-gray-500 dark:text-gray-400" title={asset.issuer}>

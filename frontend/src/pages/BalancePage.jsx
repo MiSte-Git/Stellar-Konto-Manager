@@ -19,6 +19,7 @@ import AddressKindTag from '../components/AddressKindTag.jsx';
 import { loadClaimableActivity, mergeActivityRecords } from '../utils/stellar/claimableActivity.js';
 import ClearInputButton from '../components/ClearInputButton.jsx';
 import { joinedMemo, joinedMemoType, joinedTransaction } from '../utils/stellar/joinedTransaction.js';
+import { activityPoolPair } from '../components/wallet/activityPoolPair.js';
 
 
 export default function BalancePage({ publicKey, muxedAddress }) {
@@ -629,7 +630,7 @@ const muxedId = useMemo(() => {
                         {dust && <div><DustBadge /></div>}
                       </td>
                       <td className="py-1 pr-2 break-all">
-                        {poolAmounts ? t('wallet:activity.poolLabel', { pair: poolAmounts.map((p) => p.asset.code).join(' / '), defaultValue: 'Pool {{pair}}' }) : counterparty}
+                        {poolAmounts ? t('wallet:activity.poolLabel', { pair: activityPoolPair(poolAmounts, t), defaultValue: 'Pool {{pair}}' }) : counterparty}
                         {!poolAmounts && counterparty && <AddressKindTag address={counterparty} className="ml-1.5" />}
                         {suspicious && <div><LookalikeBadge /></div>}
                       </td>

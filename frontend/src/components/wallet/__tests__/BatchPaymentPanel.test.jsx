@@ -380,7 +380,7 @@ describe('BatchPaymentPanel', () => {
     await waitFor(() => expect(screen.getByText(/Gesperrt: Der Status/)).toBeInTheDocument());
   });
 
-  it('shows issuers, keeps equal codes apart and blocks a fake XLM', async () => {
+  it('shows issuers, keeps equal codes apart and marks a token named XLM instead of blocking it (NL-2)', async () => {
     const issuer1 = Keypair.random().publicKey();
     const issuer2 = Keypair.random().publicKey();
     hoisted.loadAccountMock.mockImplementation(async (id) => Object.assign(account(id), {
@@ -388,6 +388,7 @@ describe('BatchPaymentPanel', () => {
         { asset_type: 'native', balance: '1000' },
         { asset_code: 'USDC', asset_issuer: issuer1, balance: '100', is_authorized: true },
         { asset_code: 'USDC', asset_issuer: issuer2, balance: '100', is_authorized: true },
+        { asset_code: 'XLM', asset_issuer: issuer1, balance: '100', is_authorized: true },
       ],
     }));
     saveBatchRows('PUBLIC', [
@@ -396,9 +397,12 @@ describe('BatchPaymentPanel', () => {
       rowA({ dest: DEST_B, memoVal: 'z', assetKey: `XLM:${issuer1}` }),
     ]);
     renderDialog();
-    fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
-    // Sperrmeldung der Pruefung; seit 05.12. steht zusaetzlich der Hinweis unter der Asset-Auswahl (XLM-Lookalikes)
-    expect(await screen.findByText(/Es wird nicht gesendet\./)).toBeInTheDocument();
+    // Entscheidung 05.12. (Review NL-2): keine Sperre, alle drei Zeilen kommen in die Pruefung, das Token namens XLM
+    // mit Herausgeber und Abzeichen
+    await checkAndWait(3);
+    expect(screen.getByTestId('batch-total').textContent).toContain(`XLM (${issuer1.slice(0, 8)}…${issuer1.slice(-8)})`);
+    expect(screen.queryByText(/Es wird nicht gesendet\./)).toBeNull();
+    expect(screen.getAllByTestId('activity-fake-native').length).toBeGreaterThan(0);
     expect(screen.getAllByTestId('native-lookalike-notice').length).toBeGreaterThan(0);
   });
 

@@ -1,8 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { sortTrustlines, paginateTrustlines } from '../utils/stellar/stellarUtils';
-import { isNativeLookalike } from '../utils/stellar/nativeLookalike.js';
-import { FakeNativeBadge } from './wallet/ActivityWarnings.jsx';
+import AssetName from './ui/AssetName.jsx';
 
 function ResultDisplay({
   results,
@@ -61,7 +60,7 @@ function ResultDisplay({
         <tbody>
           {paged.map((item, index) => (
             <tr key={index}>
-              <td className="border px-2 py-1">{item.assetCode}{isNativeLookalike(item) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}</td>
+              <td className="border px-2 py-1"><AssetName asset={item} label={item.assetCode} /></td>
               <td className="border px-2 py-1">{item.assetIssuer}</td>
               <td className="border px-2 py-1">{item.createdAt || t('errors:asset.creationDateUnknown', 'Unknown creation date')}</td>
             </tr>

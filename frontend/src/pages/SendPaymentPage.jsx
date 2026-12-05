@@ -1195,14 +1195,15 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     const balance = (account.balances || []).find(
       (b) => b.asset_code === assetCode && b.asset_issuer === assetIssuer
     );
-    if (!balance) return { status: 'no_trustline', assetLabel: assetCode };
+    // Name mit Herausgeber bei einem Token wie XLM: sonst hiesse es keine Trustline fuer XLM (Review NL-8)
+    if (!balance) return { status: 'no_trustline', assetLabel: sendAssetLabel(`${assetCode}:${assetIssuer}`) };
 
     // stellar-core checks only the trustline's own authorized flag at payment time - an
     // issuer that later drops AUTH_REQUIRED does not retroactively authorize existing
     // trustlines, so gating on the issuer's current flag would let a still-unauthorized
     // trustline through. is_authorized === false is sufficient on its own.
     if (balance.is_authorized === false) {
-      return { status: 'not_authorized', assetLabel: assetCode };
+      return { status: 'not_authorized', assetLabel: sendAssetLabel(`${assetCode}:${assetIssuer}`) };
     }
     return { status: 'ok' };
   }, [assetKey, dest, server]);
@@ -2296,6 +2297,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     }
     return opts;
   }, [trustlines, t]);
+  const lookalikeNoticeId = React.useId();
   const selectedLookalike = useMemo(() => {
     if (assetKey === 'XLM') return null;
     const [code, issuer] = String(assetKey || '').split(':');
@@ -2364,7 +2366,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       } else {
         const key = `${parsed.asset.code}:${parsed.asset.issuer}`;
         if (assetOptions.some((o) => o.key === key)) setAssetKey(key);
-        else assetMissing = parsed.asset.code;
+        else assetMissing = sendAssetLabel(key);
       }
       if (parsed.memo) {
         markMemoManuallyEdited();
@@ -2643,10 +2645,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           </div>
           <div className="flex flex-col min-w-0">
           <label className="text-sm">{t('common:payment.send.asset')}</label>
-          <select className="border rounded-sm w-full px-2 py-1 text-base md:text-sm" value={assetKey} onChange={(e)=>{ clearSuccess(); setAssetKey(e.target.value); }}>
+          <select className="border rounded-sm w-full px-2 py-1 text-base md:text-sm" value={assetKey} onChange={(e)=>{ clearSuccess(); setAssetKey(e.target.value); }} aria-describedby={selectedLookalike ? lookalikeNoticeId : undefined}>
           {assetOptions.map(o => <option key={o.key} value={o.key} title={o.title || o.key}>{o.label}</option>)}
           </select>
-          {selectedLookalike && <NativeLookalikeNotice assets={[selectedLookalike]} className="mt-1" />}
+          {selectedLookalike && <NativeLookalikeNotice assets={[selectedLookalike]} className="mt-1" id={lookalikeNoticeId} />}
           </div>
           </div>
           <div className="mt-1 flex items-center justify-between">
@@ -2759,7 +2761,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           <div className="flex items-start justify-between gap-2">
             <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.amount')}:</span>
             <span className="text-right">
-              {sendAmountFmt.format(amount)} {(assetKey==='XLM'?'XLM':assetKey.split(':')[0])}
+              {/* Letzte Bestaetigung vor Job und XDR: Name mit Herausgeber und Abzeichen wie im Pruefdialog (Review NL-1) */}
+              {sendAmountFmt.format(amount)} {sendAssetLabel(assetKey)}
+              {selectedLookalike && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}
               {preflight.activationRequired && assetKey==='XLM' && preflight.willBump && !preflight.loading && !preflight.err && (
                 <span className="ml-2 text-amber-600 dark:text-amber-400">→ {sendAmountFmt.format(preflight.adjusted)} XLM</span>
               )}
@@ -2786,6 +2790,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             </div>
           )}
         </div>
+        {selectedLookalike && <NativeLookalikeNotice assets={[selectedLookalike]} className="mb-2" />}
 
         {preflight.loading && (
           <div className="text-xs text-gray-600 dark:text-gray-400 mb-2">{t('common:common.loading')}</div>

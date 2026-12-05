@@ -37,6 +37,8 @@ import {
 import { txHashHex } from '../../utils/stellar/txHash.js';
 import { attachSignatures } from '../../utils/signers/signTransaction.js';
 import useOperationGuard from '../../utils/useOperationGuard.js';
+import { isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
+import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
 
 const BASE_RESERVE_XLM = 0.5;
 const STROOPS_PER_XLM = 10000000;
@@ -219,7 +221,8 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
   // Lokal signieren und alle Transaktionen nacheinander senden. Bricht beim ersten Fehler ab:
   // jede Transaktion ist fuer sich atomar, bereits gesendete bleiben gueltig.
   const targetText = quotedTarget ? assetLabel(quotedTarget, shortenAddress) : '';
-  const targetLooksNative = !!quotedTarget && !quotedTarget.isNative && quotedTarget.code.toUpperCase() === 'XLM';
+  // Gleiche Erkennung wie ueberall (alle Codes wie XLM, Review NL-7)
+  const targetLooksNative = !!quotedTarget && isNativeLookalike(quotedTarget);
 
   // Vor dem Signieren gegen den aktuellen Stand pruefen: Konto, Ziel-Trustline und die
   // ausgewaehlten Claimable Balances muessen noch genau so sein wie in der Vorschau. Sonst
@@ -617,9 +620,8 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
               <dd className="text-right tabular-nums">{f(feeTotalXlm)} XLM</dd>
             </dl>
             {targetLooksNative && (
-              <p role="alert" className="text-xs font-semibold text-amber-900 dark:text-amber-200">
-                {t('wallet:activity.fakeNative', 'Token, kein natives XLM')}: {t('wallet:activity.fakeNativeHint', 'Das ist ein Token eines Herausgebers, nicht das native XLM des Netzwerks.')}
-              </p>
+              // Neutral wie ueberall, eine Tatsache, keine Warnung (Review NL-3)
+              <NativeLookalikeNotice assets={[quotedTarget]} />
             )}
             {needTargetTrustline && <p className="text-xs text-gray-600 dark:text-gray-300">{t('wallet:batchConvert.targetTrustlineNote', { code: targetText })}</p>}
             {anyTempTrustline && <p className="text-xs text-gray-600 dark:text-gray-300">{t('wallet:batchConvert.tempTrustlineNote')}</p>}

@@ -116,7 +116,6 @@
     "storageUnavailable": "Der Browser-Speicher ist nicht beschreibbar. Ohne ihn fehlt der Schutz gegen Doppelzahlung, deshalb wird nichts gesendet.",
     "aborted": "Dialog wurde geschlossen",
     "unexpected": "Unerwarteter Fehler",
-    "assetFakeXlm": "Dieses Asset heisst XLM, ist aber nicht das native XLM, sondern von einem Aussteller herausgegeben. Es wird nicht gesendet.",
     "concurrentRun": "eine andere Sammelzahlung sendet diese Zahlung gerade",
     "logNotUpdated": "Protokoll konnte nicht aktualisiert werden, beim nächsten Prüfen wird der Status über Horizon geklärt",
     "lockCancelled": "Warten auf andere Sammelzahlung abgebrochen",

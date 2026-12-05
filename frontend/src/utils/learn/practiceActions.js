@@ -153,7 +153,8 @@ export async function validatePaymentSent({ sourceId, destinationId, assetCode =
         }
         const from = op.from || op.source_account;
         const to = op.to || op.to_muxed || op.destination;
-        const isNative = (assetCode === 'XLM');
+        // Natives XLM nur ohne Issuer gewuenscht; geprueft wird am asset_type, nie am Code (Review NL-7)
+        const isNative = (assetCode === 'XLM' && !assetIssuer);
         const opAssetCode = op.asset_code || op.asset || op.asset_code_sold || op.asset_code_bought;
         const opIssuer = op.asset_issuer || op.asset_issuer_sold || op.asset_issuer_bought;
         const amount = num(op.amount || op.amount_sent || op.amount_received || op.source_amount || op.dest_amount);
@@ -190,9 +191,10 @@ export async function validateSimpleTrade({ accountId, baseAsset, counterAsset, 
     let page = await fetchTradesForAccount(server, accountId, { limit: 100 });
     let found = null;
 
-    const isNative = (a) => !a || a.code === 'XLM' || a.asset_type === 'native';
+    // Natives XLM an der Identitaet: im Trade ohne Issuer. Ein Token namens XLM zaehlt nicht als natives XLM (Review NL-7)
+    const isNative = (a) => !a || a.asset_type === 'native' || (a.code === 'XLM' && !a.issuer);
     const matchAsset = (gotCode, gotIssuer, want) => {
-      if (isNative(want)) return (gotCode == null && gotIssuer == null) || gotCode === 'XLM';
+      if (isNative(want)) return gotIssuer == null;
       return gotCode === want.code && gotIssuer === want.issuer;
     };
 

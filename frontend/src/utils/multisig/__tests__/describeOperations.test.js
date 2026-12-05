@@ -618,15 +618,15 @@ describe('XLM-Lookalike im Job-Detail', () => {
     buildTx([Operation.payment({ destination: dest, asset, amount: '1' })]).operations, fakeT, SOURCE,
   )[0];
 
-  it('Token namens XLM: Hinweis mit Herausgeber, Betrag mit Herausgeber', () => {
+  it('Token namens XLM: Satz mit Herausgeber als neutrale Notiz, keine Warnung (NL-3)', () => {
     const block = blockFor(new Asset('XLM', issuer));
-    expect(block.warnings.some((w) => w.includes(`XLM ist hier ein Token des Herausgebers ${issuer.slice(0, 8)}`))).toBe(true);
-    expect(block.warnings.some((w) => w.includes('Natives XLM von Stellar hat keinen Herausgeber.'))).toBe(true);
+    expect(block.warnings).toEqual([]);
+    expect(block.notes).toEqual([`XLM ist hier ein Token des Herausgebers ${issuer.slice(0, 8)}...${issuer.slice(-8)}, nicht das native XLM. Natives XLM von Stellar hat keinen Herausgeber.`]);
     expect(formatAsset(new Asset('XLM', issuer))).toContain(shortKey(issuer));
   });
 
-  it('Gegenprobe: natives XLM und ein anderes Token ohne Hinweis', () => {
-    expect(blockFor(Asset.native()).warnings).toEqual([]);
-    expect(blockFor(new Asset('USDC', issuer)).warnings).toEqual([]);
+  it('Gegenprobe: natives XLM und ein anderes Token ohne Notiz', () => {
+    expect(blockFor(Asset.native()).notes).toBeUndefined();
+    expect(blockFor(new Asset('USDC', issuer)).notes).toBeUndefined();
   });
 });

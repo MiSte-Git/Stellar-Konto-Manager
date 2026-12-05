@@ -40,7 +40,9 @@ export function isNativeLookalikeCode(code) {
 export function isNativeLookalike(asset) {
   if (!asset || isNativeAsset(asset)) return false;
   if (!isNativeLookalikeCode(assetCodeOf(asset))) return false;
-  return !!assetIssuerOf(asset) || asset.isNative === false;
+  // Ausdruecklich nicht nativ: Herausgeber, isNative false oder ein Credit-Typ (Horizon asset_type credit_..., Review NL-5)
+  const type = String(asset.asset_type || asset.assetType || '');
+  return !!assetIssuerOf(asset) || asset.isNative === false || type.startsWith('credit_');
 }
 
 /** Kommt unter den Assets ein Lookalike vor? Dann heisst natives XLM daneben ausdruecklich nativ. */

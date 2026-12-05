@@ -491,8 +491,17 @@ describe('BatchConvertDialog', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Anderes Asset (CODE:Herausgeber)' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Anderes Asset (CODE:Herausgeber)' }), { target: { value: `XLM:${ISSUER}` } });
     await loadPreview();
-    expect(screen.getByText(/Token, kein natives XLM/)).toBeInTheDocument();
+    // Neutraler Hinweis mit der Tatsache statt gelber Warnung (Review NL-3)
+    expect(screen.getByTestId('native-lookalike-notice')).toHaveTextContent('Natives XLM von Stellar hat keinen Herausgeber.');
     expect(screen.getAllByText(new RegExp(`XLM \\(${ISSUER.slice(0, 6)}`)).length).toBeGreaterThan(0);
+  });
+
+  it('NL-7: auch ein Ziel mit Code LUMEN gilt als Token wie XLM', async () => {
+    renderDialog();
+    fireEvent.click(screen.getByRole('radio', { name: 'Anderes Asset (CODE:Herausgeber)' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Anderes Asset (CODE:Herausgeber)' }), { target: { value: `LUMEN:${ISSUER}` } });
+    await loadPreview();
+    expect(screen.getByTestId('native-lookalike-notice')).toHaveTextContent('LUMEN ist hier ein Token');
   });
 
   it('legt bei Multisig keinen zweiten Job an', async () => {

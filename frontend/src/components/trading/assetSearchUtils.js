@@ -126,7 +126,9 @@ export function normalizeTrustlineLimit(value) {
  * traegt immer den Herausgeber, damit es nirgends wie natives XLM aussieht (Bestandsaufnahme 05.12.).
  */
 export function formatAssetLabel(asset) {
-  if (!asset || asset.isNative?.() || asset.asset_type === 'native') return 'XLM';
+  // Fehlendes Asset heisst nicht XLM: fail-closed, natives XLM nur an der Identitaet (Review NL-5)
+  if (!asset) return '–';
+  if (asset.isNative?.() || asset.asset_type === 'native') return 'XLM';
   if (isNativeLookalike(asset)) return formatAssetLabelWithIssuer(asset);
   return asset.assetCode || asset.code || asset.asset_code || 'Asset';
 }
@@ -142,7 +144,8 @@ export function getAssetCode(asset) {
 }
 
 export function formatAssetLabelWithIssuer(asset) {
-  if (!asset || asset.isNative?.() || asset.asset_type === 'native') return 'XLM';
+  if (!asset) return '–';
+  if (asset.isNative?.() || asset.asset_type === 'native') return 'XLM';
   const code = getAssetCode(asset) || 'Asset';
   const issuer = getAssetIssuer(asset);
   return issuer ? `${code}:${shortenKey(issuer)}` : code;
@@ -151,10 +154,9 @@ export function formatAssetLabelWithIssuer(asset) {
 export function formatAssetPath(path = [], sourceAsset = Asset.native(), destinationAsset = Asset.native()) {
   const sourceLabel = formatAssetLabel(sourceAsset);
   const destinationLabel = formatAssetLabel(destinationAsset);
-  const intermediate = Array.isArray(path) ? path.map((asset) => {
-    if (!asset || asset.asset_type === 'native') return 'XLM';
-    return asset.asset_code || 'Asset';
-  }) : [];
+  // Zwischenstationen wie Anfang und Ende ueber formatAssetLabel: ein Token mit einem Code wie XLM mit Herausgeber,
+  // ein fehlender Eintrag nicht als XLM (Review NL-4, NL-5)
+  const intermediate = Array.isArray(path) ? path.map((asset) => formatAssetLabel(asset)) : [];
   return [sourceLabel, ...intermediate, destinationLabel].join(' -> ');
 }
 
@@ -190,9 +192,11 @@ export function assetsEqual(left, right) {
 }
 
 export function formatReserveAsset(value = '') {
-  if (!value || value === 'native') return 'XLM';
-  const [code] = String(value).split(':');
-  return code || value;
+  if (value === 'native') return 'XLM';
+  if (!value) return '–';
+  const [code, issuer = ''] = String(value).split(':');
+  // Reserven im Swap: ein Token mit einem Code wie XLM mit Herausgeber (Review NL-4)
+  return code ? formatAssetLabel({ code, issuer }) : value;
 }
 
 export function parseHorizonNumber(value) {

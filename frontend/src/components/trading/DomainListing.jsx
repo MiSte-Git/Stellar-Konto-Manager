@@ -11,8 +11,7 @@ import { useTranslation } from 'react-i18next';
 import useIssuerHomeDomains from '../../utils/useIssuerHomeDomains.js';
 import { cachedIssuerHomeDomain } from '../../utils/stellar/issuerHomeDomains.js';
 import { formatAssetLabel, shortenKey } from './assetSearchUtils.js';
-import { isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
-import { FakeNativeBadge } from '../wallet/ActivityWarnings.jsx';
+import AssetName from '../ui/AssetName.jsx';
 
 function HomeDomainCell({ account, domain, network, domains, t }) {
   // Stand aus dem Cache (vom Hook geladen); domains ist der Stand des Hooks fuer diese Liste
@@ -106,7 +105,7 @@ export default function DomainListing({ listing, network, onSelectAsset }) {
               <tbody>
                 {currencies.map((c) => (
                   <tr key={`${c.assetCode}:${c.assetIssuer}`} className="border-b border-gray-100 dark:border-gray-800" data-testid="domain-listing-currency">
-                    <th scope="row" className="py-1 pr-3 font-semibold">{c.assetCode}{isNativeLookalike(c) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}</th>
+                    <th scope="row" className="py-1 pr-3 font-semibold"><AssetName asset={c} label={c.assetCode} /></th>
                     <td className="py-1 pr-3 font-mono" title={c.assetIssuer}>{shortenKey(c.assetIssuer)}</td>
                     <td className="py-1 pr-3"><HomeDomainCell account={c.assetIssuer} domain={domain} network={network} domains={homeDomains.domains} t={t} /></td>
                     <td className="py-1">

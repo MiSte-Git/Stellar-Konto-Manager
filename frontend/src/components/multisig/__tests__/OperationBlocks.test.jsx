@@ -82,4 +82,20 @@ describe('OperationBlocks', () => {
     expect(screen.getByTestId('operation-block')).toBe(before);
     expect(before).toHaveTextContent('Zahlung neu');
   });
+
+  it('NL-3: Notizen stehen neutral unter der Tabelle, der Block bleibt ohne Warnfarbe', () => {
+    renderBlocks([block({ notes: ['XLM ist hier ein Token des Herausgebers GABC...WXYZ, nicht das native XLM.'] })]);
+    const li = screen.getByTestId('operation-block');
+    expect(within(li).getByTestId('operation-block-notes')).toHaveTextContent('nicht das native XLM');
+    expect(li.className).not.toMatch(/amber/);
+    expect(within(li).queryByTestId('operation-block-warnings')).toBeNull();
+  });
+
+  it('NL-3 Gegenprobe: mit showNotes false keine Notiz (Liquidity zeigt den Satz oben), Warnung bleibt gelb', () => {
+    render(<I18nextProvider i18n={i18n}><OperationBlocks blocks={[block({ notes: ['Satz'], warnings: ['Achtung'] })]} showNotes={false} /></I18nextProvider>);
+    const li = screen.getByTestId('operation-block');
+    expect(within(li).queryByTestId('operation-block-notes')).toBeNull();
+    expect(li.className).toMatch(/amber/);
+  });
 });
+

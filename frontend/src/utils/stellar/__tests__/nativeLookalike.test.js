@@ -59,3 +59,27 @@ describe('formatAssetLabel', () => {
     expect(formatAssetLabel(new Asset('USDC', ISSUER))).toBe('USDC');
   });
 });
+
+describe('Review NL-4, NL-5', () => {
+  it('NL-4: Route und Reserven nennen ein Token namens XLM mit Herausgeber', async () => {
+    const { formatAssetPath, formatReserveAsset } = await import('../../../components/trading/assetSearchUtils.js');
+    const path = [{ asset_type: 'credit_alphanum4', asset_code: 'XLM', asset_issuer: ISSUER }];
+    expect(formatAssetPath(path, new Asset('USDC', ISSUER), new Asset('BTC', ISSUER))).toBe(`USDC -> XLM:${short} -> BTC`);
+    expect(formatReserveAsset(`XLM:${ISSUER}`)).toBe(`XLM:${short}`);
+    // Gegenprobe: natives XLM und andere Tokens unveraendert
+    expect(formatAssetPath([{ asset_type: 'native' }], new Asset('USDC', ISSUER), Asset.native())).toBe('USDC -> XLM -> XLM');
+    expect(formatReserveAsset('native')).toBe('XLM');
+    expect(formatReserveAsset(`USDC:${ISSUER}`)).toBe('USDC');
+  });
+
+  it('NL-5: fehlendes Asset heisst nicht XLM; Horizon-Credit ohne Issuer ist ein Lookalike', async () => {
+    const { formatAssetPath, formatAssetLabelWithIssuer } = await import('../../../components/trading/assetSearchUtils.js');
+    const { poolAssetLabels } = await import('../../../components/liquidity/poolAssetLabels.js');
+    expect(formatAssetLabel(undefined)).toBe('–');
+    expect(formatAssetLabelWithIssuer(null)).toBe('–');
+    expect(formatAssetPath([null], Asset.native(), Asset.native())).toBe('XLM -> – -> XLM');
+    expect(isNativeLookalike({ asset_type: 'credit_alphanum4', asset_code: 'XLM' })).toBe(true);
+    expect(looksLikeNativeCode({ asset_type: 'credit_alphanum4', asset_code: 'XLM' })).toBe(true);
+    expect(poolAssetLabels(undefined, new Asset('XLM', ISSUER), { nativeLabel: 'XLM (nativ)' }).labelA).toBe('–');
+  });
+});

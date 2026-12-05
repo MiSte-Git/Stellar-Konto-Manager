@@ -189,7 +189,8 @@ export default function TransactionSearchSection({ rows, incomplete, memoIncompl
   const amountLabel = amount
     ? t('xlmByMemo:search.chips.amount', {
       from: amount.min ? amountText(amount.min) : '…', to: amount.max ? amountText(amount.max) : '…',
-      asset: amount.asset === 'custom' ? amount.code : 'XLM',
+      // Eigenes Asset mit Herausgeber, wenn es wie XLM heisst (Review NL-8)
+      asset: amount.asset === 'custom' ? assetLabel(`${amount.code}:${amount.issuer || ''}`) : 'XLM',
     })
     : '';
   const inputCls = 'border rounded-sm p-2 text-sm';

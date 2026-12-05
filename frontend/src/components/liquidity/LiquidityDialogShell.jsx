@@ -76,7 +76,7 @@ export function OperationsPreview({ blocks, legend }) {
   return (
     <div className={NOTE_NEUTRAL} data-testid="liquidity-ops">
       <div className="mb-1 font-semibold">{t('liquidity:dialog.operations')}</div>
-      <OperationBlocks blocks={blocks} />
+      <OperationBlocks blocks={blocks} showNotes={false} />
       {legend && <div className="mt-1">{legend}</div>}
     </div>
   );

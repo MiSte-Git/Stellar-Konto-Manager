@@ -47,9 +47,9 @@ import { needsMultipleSignatures } from '../utils/stellar/isMultisigAccount.js';
 import { attachSignatures } from '../utils/signers/signTransaction.js';
 import { collectEffectiveSigners } from '../utils/multisig/jobRevocation.js';
 import useOperationGuard from '../utils/useOperationGuard.js';
-import { nativeXlmText } from '../utils/stellar/nativeLookalike.js';
-import { isNativeLookalike } from '../utils/stellar/nativeLookalike.js';
+import { isNativeLookalike, nativeXlmText } from '../utils/stellar/nativeLookalike.js';
 import { FakeNativeBadge } from './wallet/ActivityWarnings.jsx';
+import AssetName from './ui/AssetName.jsx';
 // import { refreshSinceCursor } from '../utils/stellar/syncUtils';
 
 // Auswahl fuer Multisig: alle Signaturen lokal sammeln und senden oder nur einen Job anlegen.
@@ -996,7 +996,7 @@ function ListTrustlines({
               <tbody>
                 {sortedOverview.map((tl, idx) => (
                   <tr key={idx}>
-                    <td className="px-2 py-1">{tl.assetCode}{isNativeLookalike(tl) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}</td>
+                    <td className="px-2 py-1"><AssetName asset={tl} label={tl.assetCode} /></td>
                     <td className="px-2 py-1">{balanceFmt.format(Number(tl.assetBalance || 0))}</td>
                     <td className="px-2 py-1 font-mono text-xs break-all">{tl.assetIssuer}</td>
                     <td className="px-2 py-1">

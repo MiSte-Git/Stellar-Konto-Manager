@@ -44,11 +44,13 @@ export function UrlBadge() {
   );
 }
 
+// Neutral wie der Hinweis NativeLookalikeNotice: eine Tatsache, keine Warnung (Entscheidung Michael 05.12., Review NL-3,
+// Regel 4 gilt auch fuer Farben).
 export function FakeNativeBadge() {
   const { t } = useTranslation(['wallet']);
   return (
     <span
-      className={warnCls}
+      className={neutralCls}
       title={t('wallet:activity.fakeNativeHint', 'Das ist ein Token eines Herausgebers, nicht das native XLM des Netzwerks.')}
       data-testid="activity-fake-native"
     >

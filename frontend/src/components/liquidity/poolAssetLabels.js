@@ -3,30 +3,31 @@
 // mit gleichem Code (ebenso) tragen den Issuer in der Schreibweise der Reserven (formatAssetLabelWithIssuer,
 // CODE:GABCDEFG...STUVWXYZ, 8+8 Zeichen). Sind die beiden Namen dann noch gleich (absichtlich aehnliche Issuer), steht
 // der volle Issuer da. Keine Bewertung, nur eindeutige Namen.
-import { formatAssetLabelWithIssuer, getAssetCode, getAssetIssuer } from '../trading/assetSearchUtils.js';
-import { isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
+// Nimmt alle Asset-Formen (SDK, Horizon, eigene Objekte mit isNative als Wert, z. B. aus dem Verlauf; Review NL-6).
+import { shortenKey } from '../trading/assetSearchUtils.js';
+import { assetCodeOf, assetIssuerOf, isNativeAsset, isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
 
-function isNative(asset) {
-  return !asset || asset.isNative?.() || asset.asset_type === 'native';
-}
+const withIssuer = (code, issuer) => (issuer ? `${code}:${shortenKey(issuer)}` : code);
 
 /**
  * { labelA, labelB } fuer zwei Assets (SDK oder Horizon-Form); symmetrisch. nativeLabel: Name fuer natives XLM, wenn
  * die andere Seite ein Lookalike ist (XLM (nativ), Text aus i18n); sonst heisst natives XLM schlicht XLM.
  */
 export function poolAssetLabels(assetA, assetB, { nativeLabel = 'XLM' } = {}) {
-  const codeA = isNative(assetA) ? '' : getAssetCode(assetA);
-  const codeB = isNative(assetB) ? '' : getAssetCode(assetB);
+  const codeA = !assetA || isNativeAsset(assetA) ? '' : assetCodeOf(assetA);
+  const codeB = !assetB || isNativeAsset(assetB) ? '' : assetCodeOf(assetB);
   const sameCode = !!codeA && !!codeB && codeA.toUpperCase() === codeB.toUpperCase();
   const label = (asset, code, other) => {
+    // Fehlendes Asset heisst nicht XLM (Review NL-5)
+    if (!asset) return '–';
     if (!code) return isNativeLookalike(other) ? nativeLabel : 'XLM';
-    return sameCode || isNativeLookalike(asset) ? formatAssetLabelWithIssuer(asset) : code;
+    return sameCode || isNativeLookalike(asset) ? withIssuer(code, assetIssuerOf(asset)) : code;
   };
   let labelA = label(assetA, codeA, assetB);
   let labelB = label(assetB, codeB, assetA);
   if (labelA === labelB && codeA && codeB) {
-    labelA = `${codeA}:${getAssetIssuer(assetA)}`;
-    labelB = `${codeB}:${getAssetIssuer(assetB)}`;
+    labelA = `${codeA}:${assetIssuerOf(assetA)}`;
+    labelB = `${codeB}:${assetIssuerOf(assetB)}`;
   }
   return { labelA, labelB };
 }

@@ -18,7 +18,9 @@ function blockStyle(block) {
  * was sie signieren: Werte werden nie gekuerzt, die feste Tabellenbreite bricht
  * lange Werte um, statt die Seite breiter zu machen.
  */
-export default function OperationBlocks({ blocks }) {
+// showNotes: neutrale Saetze zur Tatsache (z. B. Token mit einem Code wie XLM, Review NL-3) unter der Tabelle. Die
+// Liquidity-Dialoge zeigen denselben Satz schon oben und blenden ihn hier aus (kein doppelter Satz).
+export default function OperationBlocks({ blocks, showNotes = true }) {
   return (
     <ol className="space-y-2 text-xs" data-testid="operation-blocks">
       {blocks.map((block, index) => (
@@ -37,6 +39,11 @@ export default function OperationBlocks({ blocks }) {
               ))}
             </tbody>
           </table>
+          {showNotes && block.notes?.length > 0 && (
+            <ul className="mt-1 space-y-0.5 text-gray-700 dark:text-gray-300" data-testid="operation-block-notes">
+              {block.notes.map((note, noteIndex) => <li key={`${noteIndex}-${note}`}>{note}</li>)}
+            </ul>
+          )}
           {block.warnings.length > 0 && (
             <ul className="mt-1 space-y-0.5 font-medium" data-testid="operation-block-warnings">
               {block.warnings.map((warning, warningIndex) => <li key={`${warningIndex}-${warning}`}>{warning}</li>)}

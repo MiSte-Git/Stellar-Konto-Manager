@@ -101,8 +101,8 @@ export function validateRowInput(row) {
   if (!String(row.dest || '').trim()) return 'destMissing';
   const asset = parseAssetKey(row.assetKey);
   if (!asset) return 'assetInvalid';
-  // Nachgemachtes XLM (Code XLM mit Aussteller) sieht aus wie das native Asset.
-  if (!asset.native && asset.code.toUpperCase() === 'XLM') return 'assetFakeXlm';
+  // Ein Token mit einem Code wie XLM wird nicht gesperrt, sondern in Auswahl und Pruefung markiert, wie in Zahlung
+  // senden (Entscheidung Michael 05.12., Review NL-2; SKM bewertet keine Tokens, Regel 4).
   if (!normalizeAmount(row.amount)) return 'amountInvalid';
   try {
     buildMemo(row.memoType, row.memoVal);

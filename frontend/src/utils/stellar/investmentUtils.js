@@ -420,7 +420,8 @@ export async function fetchInvestedPerToken({
           boughtAmount = parseFloat(tr.counter_amount || '0');
         }
 
-        if (!boughtCode || boughtCode === 'XLM' || !boughtIssuer) continue;
+        // Natives XLM nur an der Identitaet (kein Issuer); ein Token namens XLM erscheint mit Markierung (Review NL-7)
+        if (!boughtCode || !boughtIssuer) continue;
 
         const key = `${boughtCode}:${boughtIssuer}`;
         totals.set(key, (totals.get(key) || 0) + boughtAmount);

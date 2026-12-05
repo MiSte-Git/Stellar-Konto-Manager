@@ -10,7 +10,8 @@ import { assetCodeOf, assetIssuerOf, isNativeAsset, isNativeLookalike, nativeXlm
 
 export default function AssetName({ asset, label, nativeMark = false, badge = true, className = '' }) {
   const { t } = useTranslation(['wallet']);
-  const native = !asset || isNativeAsset(asset);
+  // Fehlendes Asset ist nicht nativ (Review NL-5); formatAssetLabel zeigt dann einen Strich
+  const native = !!asset && isNativeAsset(asset);
   const lookalike = !native && isNativeLookalike(asset);
   let text = label || formatAssetLabel(asset);
   if (native && nativeMark) text = nativeXlmText(t);
@@ -27,7 +28,8 @@ export default function AssetName({ asset, label, nativeMark = false, badge = tr
 /**
  * Hinweis mit der Tatsache, sichtbar dort, wo man handelt: je Lookalike ein Satz mit Herausgeber. Ohne Lookalike nichts.
  */
-export function NativeLookalikeNotice({ assets, className = '' }) {
+// id: fuer aria-describedby an einem Auswahlfeld, solange der Hinweis steht (Review NL-8)
+export function NativeLookalikeNotice({ assets, className = '', id }) {
   const { t } = useTranslation(['wallet']);
   const seen = new Set();
   const items = (Array.isArray(assets) ? assets : []).filter((a) => {
@@ -42,6 +44,7 @@ export function NativeLookalikeNotice({ assets, className = '' }) {
     <div
       className={`rounded-sm border border-gray-300 bg-gray-50 p-2 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 ${className}`}
       data-testid="native-lookalike-notice"
+      id={id}
     >
       {items.map((a) => (
         <p key={`${assetCodeOf(a)}:${assetIssuerOf(a)}`}>
