@@ -26,25 +26,38 @@ beforeAll(async () => { await i18n.changeLanguage('de'); });
 beforeEach(() => { hoisted.useMarket.mockReset().mockImplementation(() => market()); });
 
 describe('poolPricePair', () => {
+  const short = (g) => `${g.slice(0, 4)}…${g.slice(-4)}`;
   it('XLM-Pool: Token als Basis, XLM als Gegenwert, wie auf der Token-Seite', () => {
     const p = poolPricePair({ assetA: Asset.native(), assetB: new Asset('USDC', ISSUER) });
-    expect(p).toEqual({ base: { code: 'USDC', issuer: ISSUER }, counter: null, baseLabel: 'USDC', counterLabel: 'XLM' });
+    expect(p).toEqual({ base: { code: 'USDC', issuer: ISSUER }, counter: null, baseLabel: 'USDC', counterLabel: 'XLM', labelA: 'XLM', labelB: 'USDC' });
   });
   it('Paar ohne XLM: B je 1 A in der Reihenfolge des Pools', () => {
     const p = poolPricePair({ assetA: new Asset('EURC', ISSUER2), assetB: new Asset('USDC', ISSUER) });
     expect(p.base).toEqual({ code: 'EURC', issuer: ISSUER2 });
     expect(p.counter).toEqual({ code: 'USDC', issuer: ISSUER });
-    expect([p.baseLabel, p.counterLabel]).toEqual(['EURC', 'USDC']);
+    expect([p.baseLabel, p.counterLabel, p.labelA, p.labelB]).toEqual(['EURC', 'USDC', 'EURC', 'USDC']);
   });
-  it('gleiche Codes: mit gekuerztem Issuer, ein Token namens XLM neben nativem XLM eindeutig', () => {
+  it('gleiche Codes: beide mit gekuerztem Issuer, ohne Klammern', () => {
     const same = poolPricePair({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('USDC', ISSUER2) });
-    expect(same.baseLabel).not.toBe(same.counterLabel);
-    expect(same.baseLabel).toMatch(new RegExp(`^USDC \\(${ISSUER.slice(0, 4)}`));
-    const fake = poolPricePair({ assetA: Asset.native(), assetB: new Asset('XLM', ISSUER) }, 'XLM (nativ)');
+    expect(same.baseLabel).toBe(`USDC-${short(ISSUER)}`);
+    expect(same.counterLabel).toBe(`USDC-${short(ISSUER2)}`);
+  });
+  it('LG-1: ein Token namens XLM traegt immer den Issuer, auch gegen ein anderes Token und kleingeschrieben', () => {
+    const asCounter = poolPricePair({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('XLM', ISSUER2) });
+    expect(asCounter.counter).toEqual({ code: 'XLM', issuer: ISSUER2 });
+    expect(asCounter.counterLabel).toBe(`XLM-${short(ISSUER2)}`);
+    expect(asCounter.baseLabel).toBe('USDC');
+    const asBase = poolPricePair({ assetA: new Asset('XLM', ISSUER), assetB: new Asset('ZAR', ISSUER2) });
+    expect(asBase.baseLabel).toBe(`XLM-${short(ISSUER)}`);
+    expect(asBase.counterLabel).toBe('ZAR');
+    expect(poolPricePair({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('xlm', ISSUER2) }).counterLabel).toBe(`xlm-${short(ISSUER2)}`);
+  });
+  it('LG-3: natives XLM neben einem Token namens XLM heisst einfach XLM, das Token traegt den Issuer', () => {
+    const fake = poolPricePair({ assetA: Asset.native(), assetB: new Asset('XLM', ISSUER) });
     expect(fake.base).toEqual({ code: 'XLM', issuer: ISSUER });
     expect(fake.counter).toBeNull();
-    expect(fake.counterLabel).toBe('XLM (nativ)');
-    expect(fake.baseLabel).toMatch(/^XLM \(/);
+    expect(fake.counterLabel).toBe('XLM');
+    expect(fake.baseLabel).toBe(`XLM-${short(ISSUER)}`);
   });
   it('fehlende Seite: null', () => {
     expect(poolPricePair(null)).toBeNull();
@@ -57,7 +70,7 @@ describe('PoolPriceHistory', () => {
     renderIt({ assetA: Asset.native(), assetB: new Asset('USDC', ISSUER) });
     const toggle = screen.getByRole('button', { name: /Kursverlauf des Paars/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle.textContent).toMatch(/XLM je 1 USDC/);
+    expect(toggle.textContent).toMatch(/XLM \/ USDC/);
     expect(hoisted.useMarket).not.toHaveBeenCalled();
     // Statusregion steht schon zugeklappt im DOM (wie Trading, KT-15)
     expect(screen.getByTestId('pool-price-history-status')).toBeInTheDocument();
@@ -78,6 +91,49 @@ describe('PoolPriceHistory', () => {
     fireEvent.click(screen.getByTestId('asset-chart-invert'));
     expect(screen.getByTestId('asset-chart-title').textContent).toMatch(/EURC je 1 USDC/);
     expect(screen.getByTestId('asset-chart-volume-note')).toHaveTextContent('Das Volumen bleibt in USDC.');
+    // LG-2: Kopfzeile ohne Richtung, sie widerspricht dem Titel nach dem Umkehren nicht
+    const head = screen.getByRole('button', { name: /Kursverlauf des Paars/ });
+    expect(head.textContent).toMatch(/EURC \/ USDC/);
+    expect(head.textContent).not.toMatch(/je 1/);
+  });
+
+  it('LG-1: Token namens XLM als Gegenwert ist nicht natives XLM, Texte mit Issuer', () => {
+    const fakeLabel = `XLM-${ISSUER2.slice(0, 4)}…${ISSUER2.slice(-4)}`;
+    renderIt({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('XLM', ISSUER2) });
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf des Paars/ }));
+    expect(hoisted.useMarket).toHaveBeenCalledWith(expect.objectContaining({ code: 'USDC', counter: { code: 'XLM', issuer: ISSUER2 } }));
+    expect(screen.getByTestId('asset-chart-title')).toHaveTextContent(`${fakeLabel} je 1 USDC`);
+    expect(screen.getByRole('columnheader', { name: `Volumen (${fakeLabel})` })).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Volumen (XLM)' })).toBeNull();
+    fireEvent.click(screen.getByTestId('asset-chart-invert'));
+    expect(screen.getByTestId('asset-chart-volume-note')).toHaveTextContent(`Das Volumen bleibt in ${fakeLabel}.`);
+  });
+
+  it('LG-1 Gegenprobe: natives XLM behaelt die XLM-Texte und das XLM-Format', () => {
+    hoisted.useMarket.mockImplementation(() => market({ series: [{ t: Date.now(), price: 0.1, xlm: 0.004 }] }));
+    renderIt({ assetA: Asset.native(), assetB: new Asset('USDC', ISSUER) });
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf des Paars/ }));
+    expect(screen.getByRole('columnheader', { name: 'Volumen (XLM)' })).toBeInTheDocument();
+    expect(screen.getByRole('table')).toHaveTextContent(/< 0[.,]01/);
+  });
+
+  it('LG-3: natives XLM gegen ein Token namens XLM ohne geschachtelte Klammern', () => {
+    renderIt({ assetA: Asset.native(), assetB: new Asset('XLM', ISSUER) });
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf des Paars/ }));
+    const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
+    expect(headers).toContain('Volumen (XLM)');
+    headers.forEach((h) => expect(h).not.toMatch(/\([^)]*\(/));
+    expect(screen.getByTestId('asset-chart-title').textContent).toMatch(new RegExp(`XLM je 1 XLM-${ISSUER.slice(0, 4)}`));
+  });
+
+  it('LG-4: Volumen unter 0,01 in einem anderen Gegenwert mit signifikanten Stellen', () => {
+    hoisted.useMarket.mockImplementation(() => market({ series: [{ t: Date.now() - 3600000, price: 15, xlm: 0.004 }, { t: Date.now(), price: 15.2, xlm: 0.0031 }] }));
+    renderIt({ assetA: new Asset('BTC', ISSUER2), assetB: new Asset('ETH', ISSUER) });
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf des Paars/ }));
+    const table = screen.getByRole('table');
+    expect(table).toHaveTextContent(/0[.,]004/);
+    expect(table).toHaveTextContent(/0[.,]0031/);
+    expect(table).not.toHaveTextContent('<');
   });
 
   it('Fehler beim Laden: Meldung, Aktualisieren und Ansage in der Statusregion', () => {

@@ -24,7 +24,7 @@ function useWidth(ref) {
 }
 
 /**
- * Kursverlauf als Linie (Schlusskurs je Stunde bzw. Tag, XLM je Token). Eine Reihe, daher ohne Legende; die
+ * Kursverlauf als Linie (Schlusskurs je Stunde bzw. Tag, Gegenwert je Basis, meist XLM je Token). Eine Reihe, daher ohne Legende; die
  * Ueberschrift nennt sie. Zeitachse nach echter Zeit (Luecken ohne Handel bleiben sichtbar, bei wenigen Punkten mit
  * Markern). Die Zeichnung nutzt die echte Breite (Schrift in echten px, Hover passt auf jeder Breite, AM-6). Maus,
  * Tippen und Pfeiltasten (Pos1, Ende, Esc) zeigen Zeit, Kurs und Volumen in einer festen Live-Region; die Werte gibt
@@ -32,11 +32,12 @@ function useWidth(ref) {
  */
 // base: was 1 Einheit ist, unit: worin der Preis steht (normal base = Token, unit = XLM; umgekehrt XLM und Token).
 // showVolume=false: ohne Volumen (XLM-Kurs in einer Waehrung von CoinGecko, dort gibt es kein Volumen in XLM).
-// volumeUnit: Einheit des Volumens (Gegenwert der Abfrage); XLM ausser beim Pool-Paar ohne XLM (LP-Graph 05.12.).
+// volumeUnit: Name der Einheit des Volumens (Gegenwert der Abfrage), volumeNative: ob sie natives XLM ist (dann die
+// XLM-Texte; entschieden an der Identitaet, nicht am Namen, Review LG-1). fmtVolume formatiert das Volumen.
 // labels: eigene Texte fuer die Preisspalte und den Fall mit nur einem Wert (CoinGecko kennt keine Schlusskurse je
 // Handelszeitraum, Review XD-19), timeCol fuer die Zeitspalte; ohne labels die Texte des Token-Verlaufs.
 // describedBy: id eines Hinweises zur Grafik (z. B. Tageswerte in UTC, Review XD-32).
-export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base, unit = 'XLM', volumeUnit = 'XLM', dateTimeFormat, showVolume = true, labels = null, describedBy }) {
+export default function PriceChart({ series, fmtPrice, fmtVolume, rangeLabel, base, unit = 'XLM', volumeUnit = 'XLM', volumeNative = true, dateTimeFormat, showVolume = true, labels = null, describedBy }) {
   const { t } = useTranslation(['wallet']);
   const [active, setActive] = useState(null);
   const boxRef = useRef(null);
@@ -71,7 +72,7 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
             <tr className="text-gray-500 dark:text-gray-400">
               <th className="py-1 font-medium">{labels?.timeCol || t('wallet:assetDetail.market.chart.time', 'Zeit')}</th>
               <th className="py-1 text-right font-medium">{labels?.priceCol ? labels.priceCol(unit) : t('wallet:assetDetail.market.chart.close', { unit, defaultValue: 'Schlusskurs ({{unit}})' })}</th>
-              {showVolume && <th className="py-1 text-right font-medium">{volumeUnit === 'XLM'
+              {showVolume && <th className="py-1 text-right font-medium">{volumeNative
                 ? t('wallet:assetDetail.market.chart.volumeCol', 'Volumen (XLM)')
                 : t('wallet:assetDetail.market.chart.volumeColUnit', { unit: volumeUnit, defaultValue: 'Volumen ({{unit}})' })}</th>}
             </tr>
@@ -81,7 +82,7 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
               <tr key={p.t}>
                 <td className="py-0.5">{dateTimeFormat(p.t)}</td>
                 <td className="py-0.5 text-right">{fmtPrice(p.price)}</td>
-                {showVolume && <td className="py-0.5 text-right">{fmtXlm(p.xlm)}</td>}
+                {showVolume && <td className="py-0.5 text-right">{fmtVolume(p.xlm)}</td>}
               </tr>
             ))}
           </tbody>
@@ -179,9 +180,9 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
           >
             <div className="text-gray-500 dark:text-gray-400">{dateTimeFormat(point.t)}</div>
             <div className="font-mono text-gray-900 dark:text-gray-100">{fmtPrice(point.price)} {unit}</div>
-            {showVolume && <div className="text-gray-500 dark:text-gray-400">{volumeUnit === 'XLM'
-              ? t('wallet:assetDetail.market.chart.volume', { value: fmtXlm(point.xlm), defaultValue: 'Volumen {{value}} XLM' })
-              : t('wallet:assetDetail.market.chart.volumeUnit', { value: fmtXlm(point.xlm), unit: volumeUnit, defaultValue: 'Volumen {{value}} {{unit}}' })}</div>}
+            {showVolume && <div className="text-gray-500 dark:text-gray-400">{volumeNative
+              ? t('wallet:assetDetail.market.chart.volume', { value: fmtVolume(point.xlm), defaultValue: 'Volumen {{value}} XLM' })
+              : t('wallet:assetDetail.market.chart.volumeUnit', { value: fmtVolume(point.xlm), unit: volumeUnit, defaultValue: 'Volumen {{value}} {{unit}}' })}</div>}
           </div>
         )}
       </div>

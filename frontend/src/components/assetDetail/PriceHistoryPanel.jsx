@@ -90,7 +90,7 @@ export default function PriceHistoryPanel({ code, issuer, network, counter = nul
         </button>
       )}
       <LoadingStatus loading={!market.data && market.loading} announce={false} />
-      {market.data && <PriceHistory market={market} code={codeLabel || code} counterCode={counterCode} fmt={fmt} pairTitle />}
+      {market.data && <PriceHistory market={market} code={codeLabel || code} counterCode={counterCode} counterNative={!counter} fmt={fmt} pairTitle />}
       {children}
     </div>
   );

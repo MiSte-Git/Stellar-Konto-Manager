@@ -6,13 +6,13 @@ import { DAY_MS, isRateLimited, LONG_RANGES, loadAssetMarket, loadAssetSeries, l
 const EMPTY = { loading: false, data: null, error: false };
 const EMPTY_SERIES = { key: '', loading: false, data: null, error: false };
 
-// counter: Gegenwert { code, issuer } fuer Paare ohne XLM (Pool-Verlauf, LP-Graph 05.12.), sonst XLM. Der Name
+// counterCode/counterIssuer: Gegenwert fuer Paare ohne XLM (Pool-Verlauf, LP-Graph 05.12.), leer fuer XLM. Der Name
 // nativeAsset bleibt, weil assetMarket.js ihn als Gegenwert der Abfrage nutzt.
-function assetsFor(code, issuer, counter) {
+function assetsFor(code, issuer, counterCode, counterIssuer) {
   try {
     return {
       tokenAsset: new Asset(code, issuer),
-      nativeAsset: counter ? new Asset(counter.code, counter.issuer) : Asset.native(),
+      nativeAsset: counterCode ? new Asset(counterCode, counterIssuer) : Asset.native(),
     };
   } catch {
     return null;
@@ -29,8 +29,14 @@ function assetsFor(code, issuer, counter) {
  */
 export default function useAssetMarket({ code, issuer, network, enabled, seriesOnly = false, counter = null }) {
   const [state, setState] = useState(EMPTY);
-  // Stabiler Schluessel fuer den Gegenwert, damit ein neues Objekt mit gleichem Inhalt nicht neu laedt
-  const counterKey = counter ? `${counter.code}:${counter.issuer}` : 'native';
+  // Gegenwert als einzelne Werte statt als Objekt: ein neues Objekt mit gleichem Inhalt laedt nicht neu, und die
+  // Abhaengigkeiten der Hooks bleiben vollstaendig (Review LG-6)
+  const counterCode = counter?.code || '';
+  const counterIssuer = counter?.issuer || '';
+  const counterKey = counterCode ? `${counterCode}:${counterIssuer}` : 'native';
+  // Gegenwert nur mit seriesOnly: Orderbuch, letzter Trade und Pfadsuche rechnen fest in XLM. Gleiche Bedingung fuer
+  // Abruf und Tageswerte (Review LG-6)
+  const allowed = enabled && (!counterCode || seriesOnly);
   const [range, setRange] = useState('7d');
   // Tageswerte (30 Tage bis 1 Jahr) je Zeitraum, nur der zuletzt gewaehlte
   const [seriesLong, setSeriesLong] = useState(EMPTY_SERIES);
@@ -42,10 +48,14 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
     const key = `${network}|${code}|${issuer}|${counterKey}`;
     const sameAsset = assetKeyRef.current === key;
     assetKeyRef.current = key;
-    // Gegenwert nur mit seriesOnly: Orderbuch, letzter Trade und Pfadsuche rechnen fest in XLM
-    const assets = enabled && (!counter || seriesOnly) ? assetsFor(code, issuer, counter) : null;
-    if (!assets) {
+    if (!allowed) {
       setState(EMPTY);
+      return;
+    }
+    // Ungueltiges Asset (SDK wirft): nicht verfuegbar statt still leer, fail-closed (Review LG-6)
+    const assets = assetsFor(code, issuer, counterCode, counterIssuer);
+    if (!assets) {
+      setState({ loading: false, data: null, error: true });
       return;
     }
     // Beim Neuladen auch den Rate-Limit-Hinweis des Gesamtfehlers wegnehmen, sonst steht waehrend des Ladens
@@ -64,7 +74,7 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
       if (id !== requestRef.current) return;
       setState({ loading: false, data: null, error: true });
     }
-  }, [code, issuer, network, enabled, seriesOnly, counterKey]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [code, issuer, network, allowed, seriesOnly, counterCode, counterIssuer, counterKey]);
 
   useEffect(() => {
     void load();
@@ -81,7 +91,7 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
   const longCurrent = !!longKey && seriesLong.key === longKey;
   useEffect(() => {
     if (!longKey || longCurrent) return;
-    const assets = enabled ? assetsFor(code, issuer, counter) : null;
+    const assets = allowed ? assetsFor(code, issuer, counterCode, counterIssuer) : null;
     if (!assets) return;
     const wanted = longKey;
     setSeriesLong({ key: wanted, loading: true, data: null, error: false });
@@ -91,7 +101,7 @@ export default function useAssetMarket({ code, issuer, network, enabled, seriesO
       .catch((err) => setSeriesLong((prev) => (prev.key === wanted
         ? { key: wanted, loading: false, data: null, error: true, rateLimited: isRateLimited(err) }
         : prev)));
-  }, [longKey, longCurrent, range, code, issuer, network, enabled, loadedAt]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [longKey, longCurrent, range, code, issuer, network, allowed, counterCode, counterIssuer, loadedAt]);
 
   // Zeitraum waehlen; ein Fehler wird bei der naechsten Auswahl erneut versucht, auch fuer denselben Zeitraum
   // (Review KV-6).

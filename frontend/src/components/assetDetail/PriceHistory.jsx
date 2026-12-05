@@ -1,4 +1,4 @@
-// Kursverlauf eines Tokens gegen XLM mit Zeitraum und Umkehren (aus AssetMarketCard ausgelagert, 03.12.): auf der
+// Kursverlauf eines Tokens gegen XLM (oder im Pool gegen das zweite Asset) mit Zeitraum und Umkehren (aus AssetMarketCard ausgelagert, 03.12.): auf der
 // Asset-Detailseite und eingeklappt in der Token-Ansicht im Trading. market: Ergebnis von useAssetMarket.
 // pairTitle (Trading, Review KT-5): Kopf nur mit dem Paar, weil der Knopf der Collapsible schon Kursverlauf sagt.
 // Ansagen macht der Aufrufer ueber eine Region, die schon vor den Daten steht (Trading: ausserhalb der Collapsible,
@@ -10,8 +10,9 @@ import LoadingStatus from './LoadingStatus.jsx';
 import { chartRateLimitedText } from './priceHistoryStatus.js';
 import { invertSeries } from '../../utils/stellar/assetMarket.js';
 
-// counterCode: Gegenwert der Abfrage (XLM, beim Pool-Paar ohne XLM das zweite Asset, LP-Graph 05.12.).
-export default function PriceHistory({ market, code, counterCode = 'XLM', fmt, pairTitle = false }) {
+// counterCode: Name des Gegenwerts (XLM, beim Pool-Paar ohne XLM das zweite Asset, LP-Graph 05.12.). counterNative:
+// ob der Gegenwert natives XLM ist; daran haengen die XLM-Texte und das Volumenformat, nie am Namen (Review LG-1).
+export default function PriceHistory({ market, code, counterCode = 'XLM', counterNative = true, fmt, pairTitle = false }) {
   const { t } = useTranslation(['wallet']);
   const [inverted, setInverted] = useState(false);
   const chartSeries = useMemo(() => (inverted ? invertSeries(market.series) : market.series), [inverted, market.series]);
@@ -70,10 +71,10 @@ export default function PriceHistory({ market, code, counterCode = 'XLM', fmt, p
           )}
         </div>
       ) : (
-        <PriceChart series={chartSeries} fmtPrice={fmt.price} fmtXlm={fmt.amount} rangeLabel={rangeLabel} base={base} unit={unit} volumeUnit={counterCode} dateTimeFormat={market.daily ? fmt.day : fmt.date} />
+        <PriceChart series={chartSeries} fmtPrice={fmt.price} rangeLabel={rangeLabel} base={base} unit={unit} volumeUnit={counterCode} volumeNative={counterNative} fmtVolume={counterNative ? fmt.amount : fmt.volume} dateTimeFormat={market.daily ? fmt.day : fmt.date} />
       )}
       {inverted && (
-        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="asset-chart-volume-note">{counterCode === 'XLM'
+        <p className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="asset-chart-volume-note">{counterNative
           ? t('wallet:assetDetail.market.chart.volumeStaysXlm', 'Das Volumen bleibt in XLM.')
           : t('wallet:assetDetail.market.chart.volumeStaysUnit', { unit: counterCode, defaultValue: 'Das Volumen bleibt in {{unit}}.' })}</p>
       )}

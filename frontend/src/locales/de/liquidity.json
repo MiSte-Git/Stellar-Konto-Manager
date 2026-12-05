@@ -214,9 +214,8 @@
     "refreshHint": "Die Gebühren werden höchstens einmal pro Minute neu geladen.",
     "priceHistory": {
       "title": "Kursverlauf des Paars",
-      "summary": "{{unit}} je 1 {{base}}",
-      "note": "Der Kurs stammt aus allen Trades dieses Paars auf Stellar, im Orderbuch und in Liquidity Pools zusammen, nicht nur aus diesem Pool. Ein Verlauf der Reserven oder deines Anteils ist nicht enthalten.",
-      "nativeXlm": "XLM (nativ)"
+      "summary": "{{a}} / {{b}}",
+      "note": "Der Kurs stammt aus allen Trades dieses Paars auf Stellar, im Orderbuch und in Liquidity Pools zusammen, nicht nur aus diesem Pool. Ein Verlauf der Reserven oder deines Anteils ist nicht enthalten."
     }
   },
   "feeStats": {

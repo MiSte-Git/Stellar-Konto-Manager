@@ -402,7 +402,9 @@ describe('LiquidityPoolDetailPage', () => {
     renderAt(`/trading/pools/${POOL_ID}`, { publicKey: '' });
     const toggle = await screen.findByRole('button', { name: /Kursverlauf des Paars/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    expect(toggle.textContent).toMatch(/XLM je 1 USDC/);
+    // Kopfzeile neutral mit dem Paar, die Richtung steht im Titel (Review LG-2)
+    expect(toggle.textContent).toMatch(/XLM \/ USDC/);
+    expect(toggle.textContent).not.toMatch(/je 1/);
     expect(hoisted.aggCall).not.toHaveBeenCalled();
     fireEvent.click(toggle);
     await waitFor(() => expect(hoisted.aggCall).toHaveBeenCalledTimes(1));
@@ -414,5 +416,45 @@ describe('LiquidityPoolDetailPage', () => {
     expect(await screen.findByTestId('asset-chart')).toBeInTheDocument();
     expect(screen.getByTestId('asset-chart-title')).toHaveTextContent('XLM je 1 USDC');
     expect(screen.getByTestId('pool-price-history-note')).toHaveTextContent('nicht nur aus diesem Pool');
+  });
+
+  it('LG-5: Pool ohne XLM fragt mit dem zweiten Asset als Gegenwert, auch die Tageswerte; Poolwechsel klappt zu', async () => {
+    const eurc = new Asset('EURC', USDC_ISSUER);
+    const usdc = new Asset('USDC', USDC_ISSUER);
+    const pairId = poolIdFor(eurc, usdc);
+    hoisted.poolByIdCall.mockResolvedValue(poolRecord({
+      id: pairId,
+      reserves: [{ asset: `EURC:${USDC_ISSUER}`, amount: '100.0000000' }, { asset: `USDC:${USDC_ISSUER}`, amount: '110.0000000' }],
+    }));
+    renderAt(`/trading/pools/${pairId}`, { publicKey: '' });
+    const toggle = await screen.findByRole('button', { name: /Kursverlauf des Paars/ });
+    expect(toggle.textContent).toMatch(/EURC \/ USDC/);
+    fireEvent.click(toggle);
+    await waitFor(() => expect(hoisted.aggCall).toHaveBeenCalledTimes(1));
+    let call = hoisted.aggCall.mock.calls[0][0];
+    expect([call.base.getCode(), call.counter.getCode(), call.counter.getIssuer()]).toEqual(['EURC', 'USDC', USDC_ISSUER]);
+    expect(await screen.findByTestId('asset-chart-title')).toHaveTextContent('USDC je 1 EURC');
+    expect(screen.getByRole('columnheader', { name: 'Volumen (USDC)' })).toBeInTheDocument();
+
+    // Tageswerte: eigene Jahresabfrage mit demselben Gegenwert
+    fireEvent.click(screen.getByRole('button', { name: '30 Tage' }));
+    await waitFor(() => expect(hoisted.aggCall).toHaveBeenCalledTimes(2));
+    call = hoisted.aggCall.mock.calls[1][0];
+    expect(call.resolution).toBe(DAY);
+    expect(call.counter.getCode()).toBe('USDC');
+    expect(call.base.getCode()).toBe('EURC');
+
+    // Wechsel auf einen anderen Pool: Bereich zu, keine neue Abfrage, bis man aufklappt
+    hoisted.poolByIdCall.mockResolvedValue(poolRecord());
+    act(() => {
+      window.history.pushState({}, '', `/trading/pools/${POOL_ID}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pool XLM / USDC' })).toBeInTheDocument();
+    const toggle2 = await screen.findByRole('button', { name: /Kursverlauf des Paars/ });
+    expect(toggle2).toHaveAttribute('aria-expanded', 'false');
+    expect(toggle2.textContent).toMatch(/XLM \/ USDC/);
+    expect(screen.getByTestId('pool-price-history-status').textContent).toBe('');
+    expect(hoisted.aggCall).toHaveBeenCalledTimes(2);
   });
 });

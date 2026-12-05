@@ -189,7 +189,7 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
         <PriceChart
           series={chartSeries}
           fmtPrice={fmtPrice}
-          fmtXlm={fmt.amount}
+          fmtVolume={fmt.amount}
           rangeLabel={rangeLabel}
           base="XLM"
           unit={pair.key}

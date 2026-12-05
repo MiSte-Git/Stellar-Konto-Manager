@@ -1,6 +1,8 @@
-// Marktdaten eines Tokens gegen XLM fuer die Asset-Detailseite (nur Anzeige, sendet nichts).
+// Marktdaten eines Tokens gegen XLM fuer die Asset-Detailseite (nur Anzeige, sendet nichts). Der Kursverlauf
+// (loadAssetSeries, loadPriceSeries) geht auch gegen ein anderes Asset als Gegenwert (Pool-Paar, LP-Graph 05.12.);
+// die Parameter heissen trotzdem tokenAsset und nativeAsset.
 //
-// Alle Preise sind XLM je 1 Token. Quelle ist ausschliesslich Horizon (DEX und Liquidity Pools); SKM bewertet
+// Alle Preise sind Gegenwert je 1 Basis, meist XLM je 1 Token. Quelle ist ausschliesslich Horizon (DEX und Liquidity Pools); SKM bewertet
 // damit kein Token (AGENTS.md Regel 4). Fehlen Daten, ist der Wert null (Anzeige: kein Handel / kein Angebot),
 // nie 0.
 //
@@ -33,7 +35,7 @@ export const CHART_RANGES = Object.freeze({
 export const LONG_RANGES = Object.freeze(['30d', '90d', '180d', '365d']);
 const AGG_PAGE_LIMIT = 200;
 
-/** Kehrwert einer Kursreihe: Token je 1 XLM statt XLM je 1 Token. Volumen bleibt in XLM. */
+/** Kehrwert einer Kursreihe: Basis je 1 Gegenwert (z. B. Token je 1 XLM). Das Volumen bleibt im Gegenwert. */
 export function invertSeries(series) {
   if (!Array.isArray(series)) return series;
   return series.filter((p) => p && p.price > 0).map((p) => ({ ...p, price: 1 / p.price }));
