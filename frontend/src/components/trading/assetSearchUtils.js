@@ -7,6 +7,7 @@ import { Asset } from '@stellar/stellar-sdk';
 import { readStoredNetworkId } from '../../config/networks.js';
 import { isClassicAccount } from '../../utils/stellar/addressType.js';
 import { looksLikeDomainInput, normalizeDomainInput } from '../../utils/stellar/domainInput.js';
+import { isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
 
 // Sieht aus wie eine G-Adresse (G plus 55 Base32-Zeichen). Nur, um bei falscher Pruefsumme issuerInvalid
 // statt queryInvalid zu melden; gueltig ist eine Adresse nur mit Pruefsumme (isClassicAccount).
@@ -120,8 +121,13 @@ export function normalizeTrustlineLimit(value) {
   return normalizeAmount(value);
 }
 
+/**
+ * Name eines Assets fuer die Anzeige: XLM fuer natives XLM, sonst der Code. Ein Token mit einem Code wie XLM (Lookalike)
+ * traegt immer den Herausgeber, damit es nirgends wie natives XLM aussieht (Bestandsaufnahme 05.12.).
+ */
 export function formatAssetLabel(asset) {
   if (!asset || asset.isNative?.() || asset.asset_type === 'native') return 'XLM';
+  if (isNativeLookalike(asset)) return formatAssetLabelWithIssuer(asset);
   return asset.assetCode || asset.code || asset.asset_code || 'Asset';
 }
 

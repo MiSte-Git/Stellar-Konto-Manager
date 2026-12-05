@@ -82,6 +82,12 @@ describe('poolAssetLabels (LG-9)', () => {
     expect(labelA).not.toBe(labelB);
     expect([labelA, labelB]).toEqual([`USDC:${g1}`, `USDC:${g2}`]);
   });
+  it('natives XLM neben einem Lookalike mit nativeLabel, sonst schlicht XLM', () => {
+    const fake = new Asset('LUMENS', ISSUER);
+    expect(poolAssetLabels(Asset.native(), fake, { nativeLabel: 'XLM (nativ)' }).labelA).toBe('XLM (nativ)');
+    expect(poolAssetLabels(Asset.native(), fake, { nativeLabel: 'XLM (nativ)' }).labelB).toBe(lab('LUMENS', ISSUER));
+    expect(poolAssetLabels(Asset.native(), new Asset('USDC', ISSUER), { nativeLabel: 'XLM (nativ)' }).labelA).toBe('XLM');
+  });
   it('Gegenprobe: verschiedene Codes ohne XLM bleiben kurz', () => {
     expect(poolAssetLabels(new Asset('EURC', ISSUER), new Asset('USDC', ISSUER2))).toEqual({ labelA: 'EURC', labelB: 'USDC' });
   });

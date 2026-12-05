@@ -21,6 +21,7 @@ import { CheckProblems, ResultNote } from './dialogParts.jsx';
 import { JobNotes, LiquidityResultDialog, LiquiditySigningOptions } from './jobParts.jsx';
 import AccountSendGuardNotice from '../wallet/AccountSendGuardNotice.jsx';
 import SendLockWaiting from '../wallet/SendLockWaiting.jsx';
+import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
 
 // Eine Pool-Share-Trustline zaehlt als 2 Subentries: 1 XLM Reserve wird frei.
 const FREED_RESERVE_STROOPS = 10_000_000n;
@@ -158,6 +159,7 @@ export default function RemovePoolTrustDialog({ poolId, publicKey, network, onCl
     const feeProblems = check ? check.problems.filter((p) => p.code === 'insufficientXlmFee') : [];
     body = (
       <>
+        <NativeLookalikeNotice assets={[pool.assetA, pool.assetB]} />
         {action.notice && <div className={NOTE_WARN} role="alert">{action.notice}</div>}
         <p className="text-xs">{t('liquidity:removeTrust.intro')}</p>
         <FactList rows={[

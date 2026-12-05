@@ -153,6 +153,8 @@
     "urlHint": "Das Memo enthält eine Webadresse. Für eine Zahlung ist das nicht nötig. Öffne den Link nicht.",
     "fakeNative": "Token, kein natives XLM",
     "fakeNativeHint": "Das ist ein Token eines Herausgebers, nicht das native XLM des Netzwerks.",
+    "nativeXlm": "XLM (nativ)",
+    "lookalikeNotice": "{{code}} ist hier ein Token des Herausgebers {{issuer}}, nicht das native XLM. Natives XLM von Stellar hat keinen Herausgeber.",
     "poolLabel": "Pool {{pair}}"
   },
   "claimable": {

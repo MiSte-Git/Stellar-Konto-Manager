@@ -2,6 +2,7 @@
 // Sicherheitsrelevant: Memos sind Fremdtext, Gegenparteien koennen Lookalike-Adressen
 // sein (Address Poisoning), Kleinstzahlungen werden oft fuer Spam/Phishing genutzt.
 import { classifyStellarAddress } from './addressType.js';
+import { assetCodeOf, isNativeAsset, isNativeLookalikeCode } from './nativeLookalike.js';
 
 /** Eingehende XLM-Zahlungen unter diesem Betrag gelten als Kleinstzahlung (Spam-Verdacht). */
 export const DUST_THRESHOLD_XLM = 0.01;
@@ -48,11 +49,14 @@ export function isValidTxHash(hash) {
   return /^[0-9a-f]{64}$/i.test(String(hash || ''));
 }
 
-const FAKE_NATIVE_CODES = new Set(['XLM', 'LUMEN', 'LUMENS', 'STELLAR']);
-
-/** Nicht-natives Token, dessen Code wie XLM aussieht (Verwechslungsgefahr). */
+/**
+ * Nicht-natives Token, dessen Code wie XLM aussieht (Verwechslungsgefahr). Codes aus nativeLookalike.js, damit Spam-
+ * Schutz und Anzeige dasselbe erkennen. Aufrufer hier geben { code, isNative } ohne Herausgeber; SDK-Assets
+ * (isNative als Funktion) werden seit 05.12. ebenfalls richtig erkannt.
+ */
 export function looksLikeNativeCode(asset) {
-  return !!asset && !asset.isNative && FAKE_NATIVE_CODES.has(String(asset.code || '').toUpperCase());
+  if (!asset || isNativeAsset(asset)) return false;
+  return isNativeLookalikeCode(assetCodeOf(asset));
 }
 
 function num(value) {

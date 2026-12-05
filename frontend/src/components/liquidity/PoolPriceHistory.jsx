@@ -8,12 +8,13 @@ import { useTranslation } from 'react-i18next';
 import Collapsible from '../trading/Collapsible.jsx';
 import PriceHistoryPanel from '../assetDetail/PriceHistoryPanel.jsx';
 import { pairKey, poolPricePair } from './poolPricePair.js';
+import { nativeXlmText } from '../../utils/stellar/nativeLookalike.js';
 
 export default function PoolPriceHistory({ pool, network }) {
   const { t } = useTranslation(['liquidity']);
   // Statusregion dauerhaft, auch zugeklappt: beim Aufklappen steht sie schon leer im DOM (wie Trading, Review KT-15)
   const [status, setStatus] = useState('');
-  const pair = poolPricePair(pool);
+  const pair = poolPricePair(pool, { nativeLabel: nativeXlmText(t) });
   if (!pair) return null;
   const { base, counter, baseLabel, counterLabel, labelA, labelB } = pair;
   return (

@@ -47,6 +47,16 @@ import { lookupInLedger, mayBeInLedger } from '../../utils/submitGuard/guardedSu
 import { keypairFromSecret } from '../../utils/signers/keyMaterial.js';
 import useOperationGuard from '../../utils/useOperationGuard.js';
 import { sourceBalanceInfo } from './batchSourceBalance.js';
+import { isNativeLookalike, lookalikeOptionText, nativeXlmText } from '../../utils/stellar/nativeLookalike.js';
+import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
+import { FakeNativeBadge } from './ActivityWarnings.jsx';
+
+// Asset-Objekt aus einem Schluessel CODE:ISSUER fuer die Lookalike-Pruefung; natives XLM als null
+function lookalikeAsset(assetKey) {
+  if (!assetKey || assetKey === 'XLM') return null;
+  const [code, issuer] = String(assetKey).split(':');
+  return { code, issuer };
+}
 
 const inputCls = 'border rounded-sm w-full px-2 py-1 text-base md:text-sm bg-white dark:bg-gray-900';
 const btnCls = 'px-3 py-1.5 rounded-sm border text-sm font-medium disabled:opacity-50';
@@ -116,6 +126,7 @@ function PaymentDetails({ item, t, labelOf, flagsOf }) {
       <div>
         <span className="text-gray-600 dark:text-gray-400">{t('batchPayment:fields.amount')}:</span>{' '}
         <span className="font-semibold">{formatAmount(normalizeAmount(item.row.amount), numberLocale(i18n), { fallback: item.row.amount })} {assetDisplay(item.row.assetKey)}</span>
+        {isNativeLookalike(lookalikeAsset(item.row.assetKey)) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}
         <span className="ml-3 text-gray-600 dark:text-gray-400">{t('batchPayment:fields.memo')}:</span>{' '}
         <span className="break-all">{memoDisplay(item.row, t) || '–'}</span>
       </div>
@@ -315,17 +326,22 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
     if (phase === 'edit' && sawRunRef.current) { sawRunRef.current = false; refreshSourceAccounts(); }
   }, [phase, refreshSourceAccounts]);
 
+  // Ein Token mit einem Code wie XLM mit Abzeichen-Text, natives XLM dann ausdruecklich nativ (XLM-Lookalikes 05.12.)
   const assetOptionsFor = useCallback((row) => {
-    const opts = [{ key: 'XLM', label: 'XLM' }];
     const acc = sourceAccounts[row.source.trim()];
+    const keys = [];
     for (const b of acc?.balances || []) {
       if (b.asset_type === 'native' || b.asset_type === 'liquidity_pool_shares') continue;
-      const key = `${b.asset_code}:${b.asset_issuer}`;
-      opts.push({ key, label: assetDisplay(key) });
+      keys.push(`${b.asset_code}:${b.asset_issuer}`);
     }
-    if (!opts.some((o) => o.key === row.assetKey)) opts.push({ key: row.assetKey, label: assetDisplay(row.assetKey) });
+    if (row.assetKey !== 'XLM' && !keys.includes(row.assetKey)) keys.push(row.assetKey);
+    const lookalikeKey = (key) => isNativeLookalike(lookalikeAsset(key));
+    const opts = [{ key: 'XLM', label: keys.some(lookalikeKey) ? nativeXlmText(t) : 'XLM' }];
+    for (const key of keys) {
+      opts.push({ key, label: lookalikeKey(key) ? lookalikeOptionText(t, assetDisplay(key)) : assetDisplay(key) });
+    }
     return opts;
-  }, [sourceAccounts]);
+  }, [sourceAccounts, t]);
 
   const txExplorers = useMemo(() => {
     const list = explorers || [];
@@ -1294,6 +1310,7 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
                         onChange={(e) => updateRow(row.id, { assetKey: e.target.value })}>
                         {assetOptionsFor(row).map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
                       </select>
+                      {isNativeLookalike(lookalikeAsset(row.assetKey)) && <NativeLookalikeNotice assets={[lookalikeAsset(row.assetKey)]} className="mt-1" />}
                     </div>
                     <div className="md:col-span-3">
                       <label className="block text-xs mb-0.5">{t('batchPayment:fields.amount')}</label>

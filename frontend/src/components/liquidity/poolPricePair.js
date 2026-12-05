@@ -27,7 +27,7 @@ export function pairKey(base, counter) {
  * counter: { code, issuer } oder null fuer natives XLM. labelA/labelB: Namen in der Reihenfolge des Pools (neutrale
  * Kopfzeile, Review LG-2).
  */
-export function poolPricePair(pool) {
+export function poolPricePair(pool, { nativeLabel = 'XLM' } = {}) {
   const a = pool?.assetA;
   const b = pool?.assetB;
   if (!a || !b) return null;
@@ -36,10 +36,14 @@ export function poolPricePair(pool) {
   const idB = isNative(b) ? null : identity(b);
   if ((!isNative(a) && !idA) || (!isNative(b) && !idB)) return null;
 
-  const { labelA, labelB } = poolAssetLabels(a, b);
+  // Kopfzeile mit XLM (nativ) neben einem Lookalike; als Einheit im Verlauf bleibt natives XLM schlicht XLM, die
+  // Texte dafuer haengen an counterNative (sonst geschachtelte Klammern in Spaltenkoepfen, Review LG-3)
+  const { labelA, labelB } = poolAssetLabels(a, b, { nativeLabel });
+  const plainA = idA ? labelA : 'XLM';
+  const plainB = idB ? labelB : 'XLM';
 
   // Mit XLM: Token als Basis, XLM als Gegenwert; sonst A als Basis, B als Gegenwert
-  if (!idA) return { base: idB, counter: null, baseLabel: labelB, counterLabel: labelA, labelA, labelB };
-  if (!idB) return { base: idA, counter: null, baseLabel: labelA, counterLabel: labelB, labelA, labelB };
+  if (!idA) return { base: idB, counter: null, baseLabel: labelB, counterLabel: plainA, labelA, labelB };
+  if (!idB) return { base: idA, counter: null, baseLabel: labelA, counterLabel: plainB, labelA, labelB };
   return { base: idA, counter: idB, baseLabel: labelA, counterLabel: labelB, labelA, labelB };
 }

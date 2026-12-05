@@ -14,7 +14,7 @@ import { checkWithdrawPreconditions, findPoolShareLine } from '../../utils/stell
 import AmountInput from '../AmountInput.jsx';
 import { withdrawSharePreview } from './sharePreview.js';
 import { buildLiquidityWithdrawTransaction } from '../../utils/stellar/tradingTransactions.js';
-import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
+import { formatAssetLabelWithIssuer } from '../trading/assetSearchUtils.js';
 import useLiquidityAction from './hooks/useLiquidityAction.js';
 import { assertSignerWeight, describeLiquidityError, loadFreshState, previewAccount } from './liquiditySubmit.js';
 import { formatAmountWithUnit, formatSlippage, parseAmountInput } from './formatPoolAmount.js';
@@ -24,6 +24,9 @@ import { CheckProblems, ResultNote, DetailsWithSlippage, SummaryBox } from './di
 import { JobNotes, LiquidityResultDialog, LiquiditySigningOptions } from './jobParts.jsx';
 import AccountSendGuardNotice from '../wallet/AccountSendGuardNotice.jsx';
 import SendLockWaiting from '../wallet/SendLockWaiting.jsx';
+import { nativeXlmText } from '../../utils/stellar/nativeLookalike.js';
+import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
+import { poolAssetLabels } from './poolAssetLabels.js';
 
 const PERCENT_PRESETS = ['25', '50', '75', '100'];
 
@@ -99,8 +102,10 @@ export default function WithdrawDialog({ poolId, publicKey, network, onClose, on
   };
   const labelA = pool ? formatAssetLabelWithIssuer(pool.assetA) : '';
   const labelB = pool ? formatAssetLabelWithIssuer(pool.assetB) : '';
-  const codeA = pool ? getAssetCode(pool.assetA) : '';
-  const codeB = pool ? getAssetCode(pool.assetB) : '';
+  // Namen wie in der Pool-Ansicht (XLM-Lookalikes 05.12.)
+  const names = pool ? poolAssetLabels(pool.assetA, pool.assetB, { nativeLabel: nativeXlmText(t) }) : null;
+  const codeA = names ? names.labelA : '';
+  const codeB = names ? names.labelB : '';
   const sharesWithUnit = (stroops) => formatAmountWithUnit(stroops, t('liquidity:units.shares'), locale);
   const sharesAfter = quote?.status === 'ok' ? withdrawSharePreview({ current: shareBalance, shares }) : null;
 
@@ -213,6 +218,7 @@ export default function WithdrawDialog({ poolId, publicKey, network, onClose, on
   else {
     body = (
       <>
+        <NativeLookalikeNotice assets={[pool.assetA, pool.assetB]} />
         {action.notice && <div className={NOTE_WARN} role="alert">{action.notice}</div>}
         <FactList rows={[[t('liquidity:withdraw.balance'), sharesWithUnit(shareBalance), { glossary: 'poolShares' }]]} />
         <div className="flex gap-2" role="tablist">

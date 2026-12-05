@@ -2271,3 +2271,56 @@ describe('Review AB-1: Job und XDR-Export ohne Secret sind geschuetzt', () => {
     await waitFor(() => expect(hasNavigationGuard()).toBe(false));
   });
 });
+
+// XLM-Lookalikes (05.12., lokal/analysen/xlm-lookalike-bestandsaufnahme.md): Ein Token namens XLM steht in der Auswahl
+// mit Herausgeber und Abzeichen-Text, natives XLM daneben ausdruecklich nativ; Hinweis unter der Auswahl und im
+// Pruefdialog. Natives XLM wird an der Identitaet erkannt, nie am Namen.
+describe('XLM-Lookalike in Zahlung senden', () => {
+  const FAKE_KEY = `XLM:${ISSUER_PK}`;
+  const fakeLabel = `XLM:${ISSUER_PK.slice(0, 8)}...${ISSUER_PK.slice(-8)}`;
+  const FAKE_BALANCE = { asset_type: 'credit_alphanum4', asset_code: 'XLM', asset_issuer: ISSUER_PK, balance: '50.0000000', limit: '1000.0000000', is_authorized: true };
+
+  beforeEach(() => {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => (
+      pk === SENDER.publicKey
+        ? makeFundedAccount(pk, { extraBalances: [SENDER_FOO_BALANCE, FAKE_BALANCE] })
+        : makeFundedAccount(pk)
+    ));
+  });
+
+  it('Auswahl trennt natives XLM und das Token, Hinweis erscheint nur beim Token', async () => {
+    renderPage();
+    await waitFor(() => expect(Array.from(assetSelect().options).map((o) => o.value)).toContain(FAKE_KEY));
+    const texts = Object.fromEntries(Array.from(assetSelect().options).map((o) => [o.value, o.textContent]));
+    expect(texts.XLM).toBe('XLM (nativ)');
+    expect(texts[FAKE_KEY]).toBe(`${fakeLabel} – Token, kein natives XLM`);
+    expect(texts[ASSET_KEY]).toBe(ASSET_CODE);
+    expect(screen.queryByTestId('native-lookalike-notice')).toBeNull();
+    fireEvent.change(assetSelect(), { target: { value: FAKE_KEY } });
+    expect(screen.getByTestId('native-lookalike-notice')).toHaveTextContent('Natives XLM von Stellar hat keinen Herausgeber.');
+  });
+
+  it('Pruefdialog zeigt das Token mit Herausgeber, Abzeichen und Hinweis', async () => {
+    renderPage();
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    await waitFor(() => expect(Array.from(assetSelect().options).map((o) => o.value)).toContain(FAKE_KEY));
+    fireEvent.change(assetSelect(), { target: { value: FAKE_KEY } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('Transaktion bestätigen');
+    const dialogText = document.body.textContent;
+    expect(dialogText).toContain(`10 ${fakeLabel}`);
+    expect(screen.getAllByTestId('activity-fake-native').length).toBeGreaterThan(0);
+    expect(screen.getAllByTestId('native-lookalike-notice').length).toBeGreaterThan(0);
+  });
+
+  it('Gegenprobe: ohne Lookalike heisst natives XLM schlicht XLM, kein Hinweis', async () => {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => (
+      pk === SENDER.publicKey ? makeFundedAccount(pk, { extraBalances: [SENDER_FOO_BALANCE] }) : makeFundedAccount(pk)
+    ));
+    renderPage();
+    await waitFor(() => expect(Array.from(assetSelect().options).map((o) => o.value)).toContain(ASSET_KEY));
+    expect(assetSelect().options[0].textContent).toBe('XLM');
+    expect(screen.queryByTestId('native-lookalike-notice')).toBeNull();
+  });
+});

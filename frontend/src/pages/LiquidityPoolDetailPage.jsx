@@ -19,6 +19,8 @@ import { buildPath } from '../utils/basePath.js';
 import { parseLiquidityPoolDetailPath } from '../utils/liquidityPoolRoute.js';
 import { positionFromBalance } from '../utils/stellar/liquidityPools.js';
 import { btnClass } from '../components/ui/buttonStyles.js';
+import { nativeXlmText } from '../utils/stellar/nativeLookalike.js';
+import { NativeLookalikeNotice } from '../components/ui/AssetName.jsx';
 
 /**
  * Ansicht eines einzelnen nativen Pools (/trading/pools/<Pool-ID>), verlinkbar, auch ohne Konto:
@@ -29,8 +31,8 @@ import { btnClass } from '../components/ui/buttonStyles.js';
  */
 
 // Titel mit eindeutigen Namen: ein Token namens XLM heisst nicht wie das native XLM (Review LG-10)
-function poolTitleNames(pool) {
-  const { labelA, labelB } = poolAssetLabels(pool.assetA, pool.assetB);
+function poolTitleNames(pool, t) {
+  const { labelA, labelB } = poolAssetLabels(pool.assetA, pool.assetB, { nativeLabel: nativeXlmText(t) });
   return { a: labelA, b: labelB };
 }
 
@@ -90,7 +92,7 @@ function OwnPosition({ publicKey, notFound, accountLoading, pool, position, onWi
     const labelA = formatAssetLabelWithIssuer(pool.assetA);
     const labelB = formatAssetLabelWithIssuer(pool.assetB);
     // Eindeutige Namen wie im Rest der Pool-Ansicht (Review LG-10)
-    const names = poolAssetLabels(pool.assetA, pool.assetB);
+    const names = poolAssetLabels(pool.assetA, pool.assetB, { nativeLabel: nativeXlmText(t) });
     body = (
       <>
         {pos.shares === 0n && <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">{t('liquidity:positions.zeroShares')}</p>}
@@ -180,7 +182,7 @@ export default function LiquidityPoolDetailPage({ publicKey = '', notFound = fal
       <div>
         <h1 className="text-2xl font-bold">
           {pool
-            ? t('liquidity:poolView.titlePair', poolTitleNames(pool))
+            ? t('liquidity:poolView.titlePair', poolTitleNames(pool, t))
             : t('liquidity:poolView.title')}
         </h1>
         <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">
@@ -199,6 +201,8 @@ export default function LiquidityPoolDetailPage({ publicKey = '', notFound = fal
           <span className="text-xs text-gray-600 dark:text-gray-300">{t('liquidity:poolView.refreshHint')}</span>
         </div>
       </div>
+      {/* Ein Asset des Pools heisst wie XLM: Tatsache sichtbar oben, nicht eingeklappt (XLM-Lookalikes 05.12.) */}
+      {pool && <NativeLookalikeNotice assets={[pool.assetA, pool.assetB]} />}
       <PoolExplainer feeBps={pool?.feeBps} />
       {host.notice}
       {host.background}

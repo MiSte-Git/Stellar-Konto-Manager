@@ -397,7 +397,9 @@ describe('BatchPaymentPanel', () => {
     ]);
     renderDialog();
     fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
-    expect(await screen.findByText(/nicht das native XLM/)).toBeInTheDocument();
+    // Sperrmeldung der Pruefung; seit 05.12. steht zusaetzlich der Hinweis unter der Asset-Auswahl (XLM-Lookalikes)
+    expect(await screen.findByText(/Es wird nicht gesendet\./)).toBeInTheDocument();
+    expect(screen.getAllByTestId('native-lookalike-notice').length).toBeGreaterThan(0);
   });
 
   it('shows two issuers of the same code separately in the review totals', async () => {

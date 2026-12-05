@@ -10,6 +10,7 @@ import useAssetFacts from '../trading/hooks/useAssetFacts.js';
 import { formatAmountWithUnit } from './formatPoolAmount.js';
 import { FactRow } from './LiquidityDialogShell.jsx';
 import { poolAssetLabels } from './poolAssetLabels.js';
+import { nativeXlmText } from '../../utils/stellar/nativeLookalike.js';
 
 /**
  * Fakten eines Pools: Quelle, Reserven (in Nutzerreihenfolge), Total Shares,
@@ -41,9 +42,9 @@ export default function PoolFacts({ pool, firstAsset, network, hasAccount = fals
   const sideAssets = useMemo(() => sides.map((s) => s.asset), [sides]);
   // Eindeutige Namen wie im Rest der Pool-Ansicht (Review LG-10): Token namens XLM und gleiche Codes mit Issuer
   const sideLabels = useMemo(() => {
-    const { labelA, labelB } = poolAssetLabels(sides[0].asset, sides[1].asset);
+    const { labelA, labelB } = poolAssetLabels(sides[0].asset, sides[1].asset, { nativeLabel: nativeXlmText(t) });
     return [labelA, labelB];
-  }, [sides]);
+  }, [sides, t]);
   const assetTrustlines = usePoolAssetTrustlines(sideAssets, network);
   const formatTrustlines = (entry) => {
     if (!entry || entry.status === 'loading') return t('liquidity:facts.trustlinesLoading');

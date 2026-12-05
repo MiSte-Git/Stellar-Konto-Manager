@@ -66,6 +66,19 @@ import { requestHeaderBalanceRefresh } from '../utils/balanceRefresh.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransaction.js';
 import useOperationGuard from '../utils/useOperationGuard.js';
+import { isNativeLookalike, lookalikeOptionText, nativeXlmText } from '../utils/stellar/nativeLookalike.js';
+import { shortenKey } from '../components/trading/assetSearchUtils.js';
+import { NativeLookalikeNotice } from '../components/ui/AssetName.jsx';
+import { FakeNativeBadge } from '../components/wallet/ActivityWarnings.jsx';
+
+// Name des gewaehlten Assets fuer Pruefdialog und Ergebnis: Ein Token mit einem Code wie XLM traegt den Herausgeber,
+// damit es nicht wie natives XLM aussieht (Bestandsaufnahme XLM-Lookalikes 05.12.).
+function sendAssetLabel(assetKey) {
+  if (assetKey === 'XLM') return 'XLM';
+  const [code, issuer] = String(assetKey || '').split(':');
+  if (!code) return 'XLM';
+  return isNativeLookalike({ code, issuer }) ? `${code}:${shortenKey(issuer)}` : code;
+}
 
 // Immediate local submits (single-sig send, or a multisig job collected and
 // submitted right away) expect a near-term Horizon confirmation, unlike a
@@ -991,7 +1004,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     } else {
       const [code, issuer] = assetKey.split(':');
       asset = new Asset(code, issuer);
-      assetLabel = code || 'XLM';
+      assetLabel = sendAssetLabel(assetKey);
     }
 
     const destExists = await destinationExists(server, resolvedAccountId, t('errors:submitTransaction.failed.destinationUnreachable'));
@@ -1900,7 +1913,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     if (!isCurrentEpoch(epoch)) return false;
     try {
       const { display: memoDisplay } = buildMemoObject();
-      const assetLabel = assetKey === 'XLM' ? 'XLM' : (assetKey.split(':')[0] || 'XLM');
+      const assetLabel = sendAssetLabel(assetKey);
+      const [snapCode = '', snapIssuer = ''] = assetKey === 'XLM' ? [] : assetKey.split(':');
       const desiredAmount = Number.isFinite(preflightResult?.desired)
         ? preflightResult.desired
         : Number(normalizeAmountValue());
@@ -1927,6 +1941,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           adjustedAmount: adjustedAmount != null ? sendAmountFmt.format(adjustedAmount) : null,
           memo: memoDisplay || '-',
           assetLabel,
+          // Natives XLM an der Identitaet, nie am Namen: ein Token namens XLM bekaeme sonst den Aktivierungshinweis
+          assetNative: assetKey === 'XLM',
+          assetCode: snapCode,
+          assetIssuer: snapIssuer,
           network: netLabel,
           activationNotice: !!(preflightResult?.activationRequired && assetKey === 'XLM' && preflightResult?.willBump),
           compromised: recipientCompromised,
@@ -2265,14 +2283,24 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, []);
  
   const assetOptions = useMemo(() => {
-    const opts = [{ key: 'XLM', label: 'XLM' }];
+    // Ein Token mit einem Code wie XLM steht mit Herausgeber und Abzeichen-Text in der Auswahl, natives XLM dann
+    // ausdruecklich als nativ; sonst nur der Code (Bestandsaufnahme XLM-Lookalikes 05.12.).
+    const anyLookalike = trustlines.some((b) => isNativeLookalike(b));
+    const opts = [{ key: 'XLM', label: anyLookalike ? nativeXlmText(t) : 'XLM' }];
     for (const b of trustlines) {
       const key = `${b.asset_code}:${b.asset_issuer}`;
-      // Anzeige nur der Asset-Bezeichnung (ohne Issuer)
-      opts.push({ key, label: `${b.asset_code}`, title: `${b.asset_code}:${b.asset_issuer}` });
+      const label = isNativeLookalike(b)
+        ? lookalikeOptionText(t, `${b.asset_code}:${shortenKey(b.asset_issuer)}`)
+        : `${b.asset_code}`;
+      opts.push({ key, label, title: `${b.asset_code}:${b.asset_issuer}` });
     }
     return opts;
-  }, [trustlines]);
+  }, [trustlines, t]);
+  const selectedLookalike = useMemo(() => {
+    if (assetKey === 'XLM') return null;
+    const [code, issuer] = String(assetKey || '').split(':');
+    return isNativeLookalike({ code, issuer }) ? { code, issuer } : null;
+  }, [assetKey]);
 
   // QR-Scan / eingefuegter Link (SEP-7). Fuellt nur das Formular vor; alle Pruefungen beim
   // Senden laufen danach unveraendert. Gibt einen Fehlertext zurueck, wenn nichts uebernommen wurde.
@@ -2618,6 +2646,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           <select className="border rounded-sm w-full px-2 py-1 text-base md:text-sm" value={assetKey} onChange={(e)=>{ clearSuccess(); setAssetKey(e.target.value); }}>
           {assetOptions.map(o => <option key={o.key} value={o.key} title={o.title || o.key}>{o.label}</option>)}
           </select>
+          {selectedLookalike && <NativeLookalikeNotice assets={[selectedLookalike]} className="mt-1" />}
           </div>
           </div>
           <div className="mt-1 flex items-center justify-between">
@@ -2853,6 +2882,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                 <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.amount')}:</span>
                 <span className="text-right">
                   {reviewDialog.snapshot?.amountDisplay} {reviewDialog.snapshot?.assetLabel}
+                  {!reviewDialog.snapshot?.assetNative && isNativeLookalike({ code: reviewDialog.snapshot?.assetCode, issuer: reviewDialog.snapshot?.assetIssuer }) && (
+                    <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>
+                  )}
                   {reviewDialog.snapshot?.activationNotice && reviewDialog.snapshot?.amountToSend && (
                     <span className="ml-2 text-amber-600 dark:text-amber-400">→ {reviewDialog.snapshot?.amountToSend} XLM</span>
                   )}
@@ -2881,7 +2913,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               {renderSentBefore('mt-1')}
             </div>
 
-            {reviewDialog.preflight?.activationRequired && reviewDialog.snapshot?.assetLabel === 'XLM' && reviewDialog.preflight?.desired != null && (
+            {!reviewDialog.snapshot?.assetNative && (
+              <NativeLookalikeNotice
+                assets={[{ code: reviewDialog.snapshot?.assetCode, issuer: reviewDialog.snapshot?.assetIssuer }]}
+                className="mb-3"
+              />
+            )}
+            {reviewDialog.preflight?.activationRequired && reviewDialog.snapshot?.assetNative && reviewDialog.preflight?.desired != null && (
               <div className="border rounded-sm p-2 mb-3 text-xs">
                 <div className="font-semibold mb-1">{t('common:payment.send.activateConfirm.title', 'Account activation required')}</div>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1">

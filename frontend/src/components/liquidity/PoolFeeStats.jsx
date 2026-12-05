@@ -7,6 +7,7 @@ import { NOTE_ERROR, NOTE_NEUTRAL } from './LiquidityDialogShell.jsx';
 import { poolAssetLabels } from './poolAssetLabels.js';
 import { buildPath } from '../../utils/basePath.js';
 import { navigateToPath } from '../../utils/appNavigation.js';
+import { nativeXlmText } from '../../utils/stellar/nativeLookalike.js';
 
 /** true, solange der erneute Versuch nach 429 noch warten soll; rendert neu, sobald die Zeit um ist. */
 function useWaitUntil(at) {
@@ -50,7 +51,7 @@ export default function PoolFeeStats({ stats, pool, onRetry }) {
   const labelA = formatAssetLabelWithIssuer(pool.assetA);
   const labelB = formatAssetLabelWithIssuer(pool.assetB);
   // Eindeutige Namen wie im Rest der Pool-Ansicht (Review LG-10)
-  const { labelA: codeA, labelB: codeB } = poolAssetLabels(pool.assetA, pool.assetB);
+  const { labelA: codeA, labelB: codeB } = poolAssetLabels(pool.assetA, pool.assetB, { nativeLabel: nativeXlmText(t) });
   const feePercent = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(pool.feeBps / 100);
 
   let status = null;

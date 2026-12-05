@@ -22,7 +22,7 @@ import {
 } from '../../utils/stellar/liquidityPools.js';
 import { checkDepositPreconditions, findAssetLine, isOwnIssuedAsset, sameAssetSet } from '../../utils/stellar/liquidityChecks.js';
 import { buildLiquidityDepositTransaction } from '../../utils/stellar/tradingTransactions.js';
-import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
+import { formatAssetLabelWithIssuer } from '../trading/assetSearchUtils.js';
 import useLiquidityAction from './hooks/useLiquidityAction.js';
 import { assertSignerWeight, describeLiquidityError, loadFreshState, loadIssuerFlags, previewAccount } from './liquiditySubmit.js';
 import { formatAmountWithUnit, formatPrice, formatPriceDecimal, formatSharePercentSig, formatSlippage, parseAmountInput } from './formatPoolAmount.js';
@@ -35,6 +35,9 @@ import { CheckInfos, CheckProblems, DetailsWithSlippage, ResultNote, SummaryBox 
 import { JobNotes, LiquidityResultDialog, LiquiditySigningOptions } from './jobParts.jsx';
 import AccountSendGuardNotice from '../wallet/AccountSendGuardNotice.jsx';
 import SendLockWaiting from '../wallet/SendLockWaiting.jsx';
+import { nativeXlmText } from '../../utils/stellar/nativeLookalike.js';
+import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
+import { poolAssetLabels } from './poolAssetLabels.js';
 
 function buildDepositTx({ account, pool, check, quote, feePerOp, network, timeoutSeconds }) {
   return buildLiquidityDepositTransaction({
@@ -105,6 +108,12 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
 
   const amountOf = (asset) => (asset.equals(pool.assetA) ? quote.amountA : quote.amountB);
   const labelOf = (asset) => formatAssetLabelWithIssuer(asset);
+  // Namen der Seiten wie in der Pool-Ansicht: Token mit einem Code wie XLM mit Herausgeber, natives XLM daneben als
+  // XLM (nativ) (XLM-Lookalikes 05.12.)
+  const nameOf = (asset) => {
+    const names = poolAssetLabels(pool.assetA, pool.assetB, { nativeLabel: nativeXlmText(t) });
+    return asset.equals(pool.assetA) ? names.labelA : names.labelB;
+  };
   const displayMin = (q) => formatPrice(invert ? q.maxPrice : q.minPrice, locale, invert);
   const displayMax = (q) => formatPrice(invert ? q.minPrice : q.maxPrice, locale, invert);
   // Preise als Menge der ersten Seite je Einheit der zweiten (Nutzerreihenfolge), mit Einheit.
@@ -218,7 +227,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
         { label: t('liquidity:job.network'), value: getNetworkConfig(network).label },
         { label: t('liquidity:job.pool'), value: `${pair} (${pool.poolId})`, wrap: true },
         ...sides.map((s) => ({
-          label: t('liquidity:deposit.provide', { asset: getAssetCode(s.asset) }),
+          label: t('liquidity:deposit.provide', { asset: nameOf(s.asset) }),
           hint: t('liquidity:deposit.provideHint'),
           value: formatAmountWithUnit(s.asset.equals(pool.assetA) ? c.quote.maxAmountA : c.quote.maxAmountB, labelOf(s.asset), locale),
         })),
@@ -251,7 +260,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
   const signingSummaryRows = confirmed && pool ? [
     [t('liquidity:job.pool'), sides.map((s) => labelOf(s.asset)).join(' / ')],
     ...sides.map((s) => [
-      t('liquidity:deposit.provide', { asset: getAssetCode(s.asset) }),
+      t('liquidity:deposit.provide', { asset: nameOf(s.asset) }),
       formatAmountWithUnit(s.asset.equals(pool.assetA) ? confirmed.quote.maxAmountA : confirmed.quote.maxAmountB, labelOf(s.asset), locale),
       { hint: t('liquidity:deposit.provideHint') },
     ]),
@@ -274,6 +283,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
     const statusText = quote && quote.status !== 'ok' ? t(`liquidity:deposit.status.${quote.status}`) : '';
     body = (
       <>
+        <NativeLookalikeNotice assets={[pool.assetA, pool.assetB]} />
         <div className={NOTE_WARN} data-testid="deposit-risk">{t('liquidity:deposit.riskNote')}</div>
         {action.notice && <div className={NOTE_WARN} role="alert">{action.notice}</div>}
         <fieldset className="text-xs">
@@ -282,7 +292,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
             {sides.map((s, index) => (
               <label key={labelOf(s.asset)} className="inline-flex items-center gap-1">
                 <input type="radio" name="deposit-side" checked={inputIndex === index} onChange={() => editInput(setInputIndex)(index)} />
-                {getAssetCode(s.asset)}
+                {nameOf(s.asset)}
               </label>
             ))}
           </div>
@@ -293,7 +303,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
         </label>
         {amountInput && amount === null && <div className={NOTE_ERROR}>{t('liquidity:dialog.invalidAmount')}</div>}
         <SummaryBox testId="deposit-summary" rows={[
-          ...(quote ? sides.map((s) => [t('liquidity:deposit.provide', { asset: getAssetCode(s.asset) }), formatAmountWithUnit(amountOf(s.asset), labelOf(s.asset), locale), { hint: t('liquidity:deposit.provideHint') }]) : []),
+          ...(quote ? sides.map((s) => [t('liquidity:deposit.provide', { asset: nameOf(s.asset) }), formatAmountWithUnit(amountOf(s.asset), labelOf(s.asset), locale), { hint: t('liquidity:deposit.provideHint') }]) : []),
           quote && [t('liquidity:deposit.expectedShares'), sharesWithUnit(quote.expectedShares), { hint: t('liquidity:deposit.expectedSharesHint'), glossary: 'poolShares' }],
           sharePreview && [t('liquidity:deposit.sharesAfter'), sharesWithUnit(sharePreview.after)],
           sharePreview && [t('liquidity:deposit.poolShareAfter'), `${formatSharePercentSig(sharePreview.shareAfter, locale)} %`, { hint: t('liquidity:deposit.poolShareAfterHint') }],

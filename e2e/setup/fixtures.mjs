@@ -6,7 +6,10 @@
 //   lp      Trustline SKMA und Guthaben, ohne Pool Shares (Liquidity einzahlen/abheben in der UI); Trustline SKMB
 //           ohne Bestand (Trustlines vergleichen mit main: SKMB loeschbar, TO-8)
 //   cb      Claimable Balances (XLM, SKMA, SKMB), keine Trustlines (Einloesen, Batch-Convert)
-//   issuer  gibt SKMA/SKMB aus und stellt den Markt (Offers XLM <-> SKMA/SKMB)
+//   issuer  gibt SKMA/SKMB aus und stellt den Markt (Offers XLM <-> SKMA/SKMB); gibt ausserdem ein Token mit dem
+//           Code XLM aus (XLM-Lookalike, 05.12.)
+//   look    Trustline zum Token XLM des Issuers mit Guthaben und Pool Shares im Pool natives XLM / Token XLM
+//           (Zahlung senden und Pool-Ansicht trennen beide, lokal/analysen/xlm-lookalike-bestandsaufnahme.md)
 //
 // Die Keys liegen nur in e2e/.fixtures/run.json (per .gitignore nicht versioniert, nur Testnet).
 import fs from 'node:fs';
@@ -59,7 +62,8 @@ export async function createFixtures() {
   const lp = Keypair.random();
   const cb = Keypair.random();
   const issuer = Keypair.random();
-  await Promise.all([main, lp, cb, issuer].map(fund));
+  const look = Keypair.random();
+  await Promise.all([main, lp, cb, issuer, look].map(fund));
 
   const skma = new Asset('SKMA', issuer.publicKey());
   const skmb = new Asset('SKMB', issuer.publicKey());
@@ -73,6 +77,18 @@ export async function createFixtures() {
     // Markt: der Issuer kauft SKMA/SKMB fuer XLM, damit Swap und Batch-Convert nach XLM Kurs finden.
     Operation.manageSellOffer({ selling: Asset.native(), buying: skma, amount: '2000', price: '1' }),
     Operation.manageSellOffer({ selling: Asset.native(), buying: skmb, amount: '2000', price: '1' }),
+  ]);
+
+  // XLM-Lookalike: Token mit Code XLM des Issuers, eigenes Konto, damit die Listen der anderen Konten gleich bleiben.
+  const fakeXlm = new Asset('XLM', issuer.publicKey());
+  await submit(look, [Operation.changeTrust({ asset: fakeXlm })]);
+  await submit(issuer, [Operation.payment({ destination: look.publicKey(), asset: fakeXlm, amount: '500' })]);
+  const lookPool = poolIdFor(Asset.native(), fakeXlm);
+  await submit(look, [
+    Operation.changeTrust({ asset: lookPool.asset }),
+    Operation.liquidityPoolDeposit({
+      liquidityPoolId: lookPool.id, maxAmountA: '50', maxAmountB: '50', minPrice: '0.5', maxPrice: '2',
+    }),
   ]);
 
   // Pool XLM/SKMA mit Pool Shares fuer main.
@@ -91,8 +107,10 @@ export async function createFixtures() {
     main: { public: main.publicKey(), secret: main.secret() },
     lp: { public: lp.publicKey(), secret: lp.secret() },
     cb: { public: cb.publicKey(), secret: cb.secret() },
-    assets: { skma: `SKMA:${issuer.publicKey()}`, skmb: `SKMB:${issuer.publicKey()}` },
+    look: { public: look.publicKey(), secret: look.secret() },
+    assets: { skma: `SKMA:${issuer.publicKey()}`, skmb: `SKMB:${issuer.publicKey()}`, fakeXlm: `XLM:${issuer.publicKey()}` },
     poolId: pool.id,
+    lookPoolId: lookPool.id,
   };
   fs.mkdirSync(FIXTURE_DIR, { recursive: true });
   fs.writeFileSync(FIXTURE_FILE, JSON.stringify(fixtures, null, 2), { mode: 0o600 });

@@ -12,6 +12,7 @@ function assetWithFullIssuer(asset) {
 }
 import TokenFactsSummary from './TokenFactsSummary.jsx';
 import RatePair from './RatePair.jsx';
+import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
 
 /**
  * The four "review before signing" modals (trustline, trustline+swap
@@ -276,6 +277,11 @@ export default function ConfirmActionModal({
         </>
       )}
     >
+      {/* Ein beteiligtes Token mit einem Code wie XLM: Tatsache vor dem Signieren, sichtbar (XLM-Lookalikes 05.12.) */}
+      <NativeLookalikeNotice
+        assets={[selectedAsset, swapSourceAsset, swapDestinationAsset, targetStellarAsset, pendingOfferAction?.selling, pendingOfferAction?.buying]}
+        className="mb-3"
+      />
       {body}
     </DialogShell>
   );

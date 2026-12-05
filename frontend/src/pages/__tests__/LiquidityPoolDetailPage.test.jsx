@@ -474,6 +474,8 @@ describe('LiquidityPoolDetailPage', () => {
     expect(h1.textContent).not.toBe('Pool USDC / XLM');
     expect(screen.getByTestId('pool-facts')).toHaveTextContent(`USDC / ${fakeLabel}`);
     expect(screen.getByRole('button', { name: /Kursverlauf des Paars/ })).toHaveTextContent(`USDC / ${fakeLabel}`);
+    // Hinweis mit der Tatsache oben, sichtbar (XLM-Lookalikes 05.12.)
+    expect(screen.getByTestId('native-lookalike-notice')).toHaveTextContent('Natives XLM von Stellar hat keinen Herausgeber.');
 
     // Gegenprobe: echter XLM-Pool bleibt kurz
     hoisted.poolByIdCall.mockResolvedValue(poolRecord());
@@ -482,5 +484,22 @@ describe('LiquidityPoolDetailPage', () => {
       window.dispatchEvent(new PopStateEvent('popstate'));
     });
     expect(await screen.findByRole('heading', { level: 1, name: 'Pool XLM / USDC' })).toBeInTheDocument();
+    expect(screen.queryByTestId('native-lookalike-notice')).toBeNull();
+  });
+
+  it('XLM-Lookalike neben nativem XLM: natives XLM heisst ausdruecklich nativ, das Token mit Herausgeber und Abzeichen-Hinweis', async () => {
+    const fakeIssuer = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
+    const fake = new Asset('XLM', fakeIssuer);
+    const fakeId = poolIdFor(Asset.native(), fake);
+    const fakeLabel = `XLM:${fakeIssuer.slice(0, 8)}...${fakeIssuer.slice(-8)}`;
+    hoisted.poolByIdCall.mockResolvedValue(poolRecord({
+      id: fakeId,
+      reserves: [{ asset: 'native', amount: '100.0000000' }, { asset: `XLM:${fakeIssuer}`, amount: '400.0000000' }],
+    }));
+    renderAt(`/trading/pools/${fakeId}`, { publicKey: '' });
+    const h1 = await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(h1).toHaveTextContent(`Pool XLM (nativ) / ${fakeLabel}`));
+    expect(screen.getByTestId('pool-facts')).toHaveTextContent(`XLM (nativ) / ${fakeLabel}`);
+    expect(screen.getByTestId('native-lookalike-notice')).toHaveTextContent(`XLM ist hier ein Token des Herausgebers ${fakeIssuer.slice(0, 8)}`);
   });
 });
