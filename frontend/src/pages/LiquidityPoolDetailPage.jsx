@@ -11,8 +11,9 @@ import usePoolFeeStats from '../components/liquidity/hooks/usePoolFeeStats.js';
 import usePoolPosition from '../components/liquidity/hooks/usePoolPosition.js';
 import useLiquidityDialogHost from '../components/liquidity/useLiquidityDialogHost.jsx';
 import { formatAmountWithUnit, formatSharePercent } from '../components/liquidity/formatPoolAmount.js';
-import { formatAssetLabelWithIssuer, getAssetCode } from '../components/trading/assetSearchUtils.js';
+import { formatAssetLabelWithIssuer } from '../components/trading/assetSearchUtils.js';
 import { NETWORKS } from '../config/networks.js';
+import { poolAssetLabels } from '../components/liquidity/poolAssetLabels.js';
 import { navigateToPath } from '../utils/appNavigation.js';
 import { buildPath } from '../utils/basePath.js';
 import { parseLiquidityPoolDetailPath } from '../utils/liquidityPoolRoute.js';
@@ -26,6 +27,12 @@ import { btnClass } from '../components/ui/buttonStyles.js';
  * Dialoge und denselben Sendeschutz wie die Liste (useLiquidityDialogHost); die Seite selbst sendet
  * nichts. Geladen wird beim Oeffnen und auf "Aktualisieren".
  */
+
+// Titel mit eindeutigen Namen: ein Token namens XLM heisst nicht wie das native XLM (Review LG-10)
+function poolTitleNames(pool) {
+  const { labelA, labelB } = poolAssetLabels(pool.assetA, pool.assetB);
+  return { a: labelA, b: labelB };
+}
 
 function readPoolFromUrl() {
   return parseLiquidityPoolDetailPath(typeof window !== 'undefined' ? window.location.pathname : '');
@@ -82,14 +89,16 @@ function OwnPosition({ publicKey, notFound, accountLoading, pool, position, onWi
     const pos = positionFromBalance(position.balance, pool);
     const labelA = formatAssetLabelWithIssuer(pool.assetA);
     const labelB = formatAssetLabelWithIssuer(pool.assetB);
+    // Eindeutige Namen wie im Rest der Pool-Ansicht (Review LG-10)
+    const names = poolAssetLabels(pool.assetA, pool.assetB);
     body = (
       <>
         {pos.shares === 0n && <p className="mb-2 text-xs text-gray-600 dark:text-gray-300">{t('liquidity:positions.zeroShares')}</p>}
         <dl className="grid gap-x-6 text-xs sm:grid-cols-2" data-testid="pool-view-position">
           <FactRow label={t('liquidity:positions.shares')} glossaryTerm="poolShares" value={formatAmountWithUnit(pos.shares, t('liquidity:units.shares'), locale)} />
           <FactRow label={t('liquidity:positions.sharePercent')} value={t('liquidity:positions.sharePercentValue', { percent: formatSharePercent(pos.sharePercent, locale) })} />
-          <FactRow label={t('liquidity:positions.value', { asset: getAssetCode(pool.assetA) })} value={formatAmountWithUnit(pos.amountA, labelA, locale)} />
-          <FactRow label={t('liquidity:positions.value', { asset: getAssetCode(pool.assetB) })} value={formatAmountWithUnit(pos.amountB, labelB, locale)} />
+          <FactRow label={t('liquidity:positions.value', { asset: names.labelA })} value={formatAmountWithUnit(pos.amountA, labelA, locale)} />
+          <FactRow label={t('liquidity:positions.value', { asset: names.labelB })} value={formatAmountWithUnit(pos.amountB, labelB, locale)} />
         </dl>
         {pos.shares > 0n && (
           <button type="button" onClick={onWithdraw} className={`${btnClass('secondary')} mt-3`}>
@@ -171,7 +180,7 @@ export default function LiquidityPoolDetailPage({ publicKey = '', notFound = fal
       <div>
         <h1 className="text-2xl font-bold">
           {pool
-            ? t('liquidity:poolView.titlePair', { a: getAssetCode(pool.assetA), b: getAssetCode(pool.assetB) })
+            ? t('liquidity:poolView.titlePair', poolTitleNames(pool))
             : t('liquidity:poolView.title')}
         </h1>
         <p className="mt-1 text-xs text-gray-600 dark:text-gray-300">

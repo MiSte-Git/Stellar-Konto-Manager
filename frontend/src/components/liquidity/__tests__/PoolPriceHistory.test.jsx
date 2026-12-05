@@ -7,6 +7,7 @@ import { Asset, Keypair } from '@stellar/stellar-sdk';
 import i18n from '../../../i18n.js';
 import PoolPriceHistory from '../PoolPriceHistory.jsx';
 import { poolPricePair } from '../poolPricePair.js';
+import { poolAssetLabels } from '../poolAssetLabels.js';
 
 const hoisted = vi.hoisted(() => ({ useMarket: vi.fn() }));
 vi.mock('../../assetDetail/useAssetMarket.js', () => ({ default: (args) => hoisted.useMarket(args) }));
@@ -25,8 +26,10 @@ const renderIt = (pool) => render(
 beforeAll(async () => { await i18n.changeLanguage('de'); });
 beforeEach(() => { hoisted.useMarket.mockReset().mockImplementation(() => market()); });
 
+// Schreibweise der Reserven: CODE:GABCDEFG...STUVWXYZ (Review LG-10)
+const lab = (code, g) => `${code}:${g.slice(0, 8)}...${g.slice(-8)}`;
+
 describe('poolPricePair', () => {
-  const short = (g) => `${g.slice(0, 4)}…${g.slice(-4)}`;
   it('XLM-Pool: Token als Basis, XLM als Gegenwert, wie auf der Token-Seite', () => {
     const p = poolPricePair({ assetA: Asset.native(), assetB: new Asset('USDC', ISSUER) });
     expect(p).toEqual({ base: { code: 'USDC', issuer: ISSUER }, counter: null, baseLabel: 'USDC', counterLabel: 'XLM', labelA: 'XLM', labelB: 'USDC' });
@@ -37,31 +40,50 @@ describe('poolPricePair', () => {
     expect(p.counter).toEqual({ code: 'USDC', issuer: ISSUER });
     expect([p.baseLabel, p.counterLabel, p.labelA, p.labelB]).toEqual(['EURC', 'USDC', 'EURC', 'USDC']);
   });
-  it('gleiche Codes: beide mit gekuerztem Issuer, ohne Klammern', () => {
+  it('gleiche Codes: beide mit Issuer, auch bei anderer Gross-/Kleinschreibung (LG-9)', () => {
     const same = poolPricePair({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('USDC', ISSUER2) });
-    expect(same.baseLabel).toBe(`USDC-${short(ISSUER)}`);
-    expect(same.counterLabel).toBe(`USDC-${short(ISSUER2)}`);
+    expect([same.baseLabel, same.counterLabel]).toEqual([lab('USDC', ISSUER), lab('USDC', ISSUER2)]);
+    const mixed = poolPricePair({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('usdc', ISSUER2) });
+    expect([mixed.labelA, mixed.labelB]).toEqual([lab('USDC', ISSUER), lab('usdc', ISSUER2)]);
   });
   it('LG-1: ein Token namens XLM traegt immer den Issuer, auch gegen ein anderes Token und kleingeschrieben', () => {
     const asCounter = poolPricePair({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('XLM', ISSUER2) });
     expect(asCounter.counter).toEqual({ code: 'XLM', issuer: ISSUER2 });
-    expect(asCounter.counterLabel).toBe(`XLM-${short(ISSUER2)}`);
+    expect(asCounter.counterLabel).toBe(lab('XLM', ISSUER2));
     expect(asCounter.baseLabel).toBe('USDC');
     const asBase = poolPricePair({ assetA: new Asset('XLM', ISSUER), assetB: new Asset('ZAR', ISSUER2) });
-    expect(asBase.baseLabel).toBe(`XLM-${short(ISSUER)}`);
+    expect(asBase.baseLabel).toBe(lab('XLM', ISSUER));
     expect(asBase.counterLabel).toBe('ZAR');
-    expect(poolPricePair({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('xlm', ISSUER2) }).counterLabel).toBe(`xlm-${short(ISSUER2)}`);
+    expect(poolPricePair({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('xlm', ISSUER2) }).counterLabel).toBe(lab('xlm', ISSUER2));
   });
   it('LG-3: natives XLM neben einem Token namens XLM heisst einfach XLM, das Token traegt den Issuer', () => {
     const fake = poolPricePair({ assetA: Asset.native(), assetB: new Asset('XLM', ISSUER) });
     expect(fake.base).toEqual({ code: 'XLM', issuer: ISSUER });
     expect(fake.counter).toBeNull();
     expect(fake.counterLabel).toBe('XLM');
-    expect(fake.baseLabel).toBe(`XLM-${short(ISSUER)}`);
+    expect(fake.baseLabel).toBe(lab('XLM', ISSUER));
   });
-  it('fehlende Seite: null', () => {
+  it('LG-8: Asset, das das SDK nicht annimmt, ergibt null; fehlende Seite ebenso', () => {
+    expect(poolPricePair({ assetA: Asset.native(), assetB: { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: 'kaputt' } })).toBeNull();
+    expect(poolPricePair({ assetA: Asset.native(), assetB: { asset_type: 'credit_alphanum4', asset_code: 'US-D', asset_issuer: ISSUER } })).toBeNull();
     expect(poolPricePair(null)).toBeNull();
     expect(poolPricePair({ assetA: Asset.native() })).toBeNull();
+  });
+});
+
+describe('poolAssetLabels (LG-9)', () => {
+  it('gleiche 8+8 Zeichen trotz verschiedener Issuer: voller Issuer', () => {
+    const g1 = `GABCDEFG${'A'.repeat(40)}STUVWXYZ`;
+    const g2 = `GABCDEFG${'B'.repeat(40)}STUVWXYZ`;
+    const { labelA, labelB } = poolAssetLabels(
+      { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: g1 },
+      { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: g2 },
+    );
+    expect(labelA).not.toBe(labelB);
+    expect([labelA, labelB]).toEqual([`USDC:${g1}`, `USDC:${g2}`]);
+  });
+  it('Gegenprobe: verschiedene Codes ohne XLM bleiben kurz', () => {
+    expect(poolAssetLabels(new Asset('EURC', ISSUER), new Asset('USDC', ISSUER2))).toEqual({ labelA: 'EURC', labelB: 'USDC' });
   });
 });
 
@@ -98,7 +120,7 @@ describe('PoolPriceHistory', () => {
   });
 
   it('LG-1: Token namens XLM als Gegenwert ist nicht natives XLM, Texte mit Issuer', () => {
-    const fakeLabel = `XLM-${ISSUER2.slice(0, 4)}…${ISSUER2.slice(-4)}`;
+    const fakeLabel = lab('XLM', ISSUER2);
     renderIt({ assetA: new Asset('USDC', ISSUER), assetB: new Asset('XLM', ISSUER2) });
     fireEvent.click(screen.getByRole('button', { name: /Kursverlauf des Paars/ }));
     expect(hoisted.useMarket).toHaveBeenCalledWith(expect.objectContaining({ code: 'USDC', counter: { code: 'XLM', issuer: ISSUER2 } }));
@@ -123,7 +145,7 @@ describe('PoolPriceHistory', () => {
     const headers = screen.getAllByRole('columnheader').map((h) => h.textContent);
     expect(headers).toContain('Volumen (XLM)');
     headers.forEach((h) => expect(h).not.toMatch(/\([^)]*\(/));
-    expect(screen.getByTestId('asset-chart-title').textContent).toMatch(new RegExp(`XLM je 1 XLM-${ISSUER.slice(0, 4)}`));
+    expect(screen.getByTestId('asset-chart-title')).toHaveTextContent(`XLM je 1 ${lab('XLM', ISSUER)}`);
   });
 
   it('LG-4: Volumen unter 0,01 in einem anderen Gegenwert mit signifikanten Stellen', () => {
@@ -134,6 +156,21 @@ describe('PoolPriceHistory', () => {
     expect(table).toHaveTextContent(/0[.,]004/);
     expect(table).toHaveTextContent(/0[.,]0031/);
     expect(table).not.toHaveTextContent('<');
+  });
+
+  it('LG-7: zwischen 1 und 1000 ebenso 4 signifikante Stellen, darueber 2 Nachkommastellen', () => {
+    hoisted.useMarket.mockImplementation(() => market({ series: [{ t: Date.now() - 3600000, price: 15, xlm: 1.004 }, { t: Date.now(), price: 15.2, xlm: 123456.789 }] }));
+    renderIt({ assetA: new Asset('BTC', ISSUER2), assetB: new Asset('ETH', ISSUER) });
+    fireEvent.click(screen.getByRole('button', { name: /Kursverlauf des Paars/ }));
+    const cells = [...screen.getByRole('table').querySelectorAll('tbody td:last-child')].map((td) => td.textContent);
+    expect(cells[0]).toMatch(/^1[.,]004$/);
+    expect(cells[1]).toMatch(/^123[.,'’ ]?456[.,]79$/);
+  });
+
+  it('LG-8: Pool mit ungueltigem Asset zeigt keinen Abschnitt', () => {
+    const { container } = renderIt({ assetA: Asset.native(), assetB: { asset_type: 'credit_alphanum4', asset_code: 'USDC', asset_issuer: 'kaputt' } });
+    expect(container).toBeEmptyDOMElement();
+    expect(hoisted.useMarket).not.toHaveBeenCalled();
   });
 
   it('Fehler beim Laden: Meldung, Aktualisieren und Ansage in der Statusregion', () => {

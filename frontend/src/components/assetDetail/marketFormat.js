@@ -12,8 +12,8 @@ export function useMarketFormat() {
     const price = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 7 });
     const smallPrice = new Intl.NumberFormat(numLocale, { maximumSignificantDigits: 6 });
     const amount = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 });
-    // Volumen in einem beliebigen Gegenwert (Pool-Paar, Review LG-4): unter 1 mit signifikanten Stellen, damit 0,004 BTC
-    // nicht als < 0,01 erscheint
+    // Volumen in einem beliebigen Gegenwert (Pool-Paar, Review LG-4, LG-7): unter 1000 mit 4 signifikanten Stellen,
+    // damit 0,004 BTC nicht als < 0,01 und 1,004 BTC nicht als 1 erscheint; darueber 2 Nachkommastellen
     const smallVolume = new Intl.NumberFormat(numLocale, { maximumSignificantDigits: 4 });
     const tiny = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 }).format(0.01);
     const pct = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
@@ -36,7 +36,7 @@ export function useMarketFormat() {
       },
       volume: (v) => {
         if (!Number.isFinite(v)) return '–';
-        return v > 0 && v < 1 ? smallVolume.format(v) : amount.format(v);
+        return Math.abs(v) < 1000 ? smallVolume.format(v) : amount.format(v);
       },
       pct: (v) => (Number.isFinite(v) ? `${pct.format(v)} %` : '–'),
       pctPlain: (v) => (Number.isFinite(v) ? `${pctPlain.format(v)} %` : '–'),

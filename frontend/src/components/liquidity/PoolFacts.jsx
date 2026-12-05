@@ -9,6 +9,7 @@ import usePoolAssetTrustlines from './hooks/usePoolAssetTrustlines.js';
 import useAssetFacts from '../trading/hooks/useAssetFacts.js';
 import { formatAmountWithUnit } from './formatPoolAmount.js';
 import { FactRow } from './LiquidityDialogShell.jsx';
+import { poolAssetLabels } from './poolAssetLabels.js';
 
 /**
  * Fakten eines Pools: Quelle, Reserven (in Nutzerreihenfolge), Total Shares,
@@ -38,6 +39,11 @@ export default function PoolFacts({ pool, firstAsset, network, hasAccount = fals
   });
 
   const sideAssets = useMemo(() => sides.map((s) => s.asset), [sides]);
+  // Eindeutige Namen wie im Rest der Pool-Ansicht (Review LG-10): Token namens XLM und gleiche Codes mit Issuer
+  const sideLabels = useMemo(() => {
+    const { labelA, labelB } = poolAssetLabels(sides[0].asset, sides[1].asset);
+    return [labelA, labelB];
+  }, [sides]);
   const assetTrustlines = usePoolAssetTrustlines(sideAssets, network);
   const formatTrustlines = (entry) => {
     if (!entry || entry.status === 'loading') return t('liquidity:facts.trustlinesLoading');
@@ -59,26 +65,26 @@ export default function PoolFacts({ pool, firstAsset, network, hasAccount = fals
     <div className="mt-3 space-y-3" data-testid="pool-facts">
       <div className="rounded-sm border border-gray-200 p-3 dark:border-gray-700">
         <h4 className="mb-2 text-sm font-semibold">
-          {t('liquidity:facts.title')}: {sides.map((s) => getAssetCode(s.asset)).join(' / ')}
+          {t('liquidity:facts.title')}: {sideLabels.join(' / ')}
         </h4>
         <dl className="grid gap-x-6 text-xs sm:grid-cols-2">
           <FactRow label={t('liquidity:source.label')} value={t('liquidity:source.native')} />
           <FactRow label={t('liquidity:facts.fee')} value={t('liquidity:facts.feeValue', { percent: feePercent, bps: pool.feeBps })} />
-          {sides.map((side) => (
+          {sides.map((side, i) => (
             <FactRow
               key={formatAssetLabelWithIssuer(side.asset)}
-              label={t('liquidity:facts.reserve', { asset: getAssetCode(side.asset) })}
+              label={t('liquidity:facts.reserve', { asset: sideLabels[i] })}
               value={formatAmountWithUnit(side.reserve, formatAssetLabelWithIssuer(side.asset), locale)}
             />
           ))}
           <FactRow label={t('liquidity:facts.totalShares')} glossaryTerm="poolShares" value={formatAmountWithUnit(pool.totalShares, t('liquidity:units.shares'), locale)} />
-          {sides.filter((side) => !side.asset.isNative()).map((side) => {
+          {sides.map((side, i) => ({ side, name: sideLabels[i] })).filter(({ side }) => !side.asset.isNative()).map(({ side, name }) => {
             const code = getAssetCode(side.asset);
             const entry = assetTrustlines[`${code}:${getAssetIssuer(side.asset)}`];
             return (
               <FactRow
                 key={`tl-${formatAssetLabelWithIssuer(side.asset)}`}
-                label={<HelpLabel label={t('liquidity:facts.assetTrustlines', { asset: code })} helpText={t('liquidity:facts.assetTrustlinesHelp', { asset: code })} />}
+                label={<HelpLabel label={t('liquidity:facts.assetTrustlines', { asset: name })} helpText={t('liquidity:facts.assetTrustlinesHelp', { asset: name })} />}
                 value={formatTrustlines(entry)}
               />
             );

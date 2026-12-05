@@ -457,4 +457,30 @@ describe('LiquidityPoolDetailPage', () => {
     expect(screen.getByTestId('pool-price-history-status').textContent).toBe('');
     expect(hoisted.aggCall).toHaveBeenCalledTimes(2);
   });
+
+  it('LG-10: Token namens XLM heisst in Titel, Fakten und Verlauf mit Issuer; Gegenprobe echter XLM-Pool', async () => {
+    const fakeIssuer = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
+    const fake = new Asset('XLM', fakeIssuer);
+    const usdc = new Asset('USDC', USDC_ISSUER);
+    const fakeId = poolIdFor(usdc, fake);
+    const fakeLabel = `XLM:${fakeIssuer.slice(0, 8)}...${fakeIssuer.slice(-8)}`;
+    hoisted.poolByIdCall.mockResolvedValue(poolRecord({
+      id: fakeId,
+      reserves: [{ asset: `USDC:${USDC_ISSUER}`, amount: '100.0000000' }, { asset: `XLM:${fakeIssuer}`, amount: '400.0000000' }],
+    }));
+    renderAt(`/trading/pools/${fakeId}`, { publicKey: '' });
+    const h1 = await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(h1).toHaveTextContent(`Pool USDC / ${fakeLabel}`));
+    expect(h1.textContent).not.toBe('Pool USDC / XLM');
+    expect(screen.getByTestId('pool-facts')).toHaveTextContent(`USDC / ${fakeLabel}`);
+    expect(screen.getByRole('button', { name: /Kursverlauf des Paars/ })).toHaveTextContent(`USDC / ${fakeLabel}`);
+
+    // Gegenprobe: echter XLM-Pool bleibt kurz
+    hoisted.poolByIdCall.mockResolvedValue(poolRecord());
+    act(() => {
+      window.history.pushState({}, '', `/trading/pools/${POOL_ID}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Pool XLM / USDC' })).toBeInTheDocument();
+  });
 });

@@ -1,9 +1,10 @@
 import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { numberLocale } from '../../utils/amountFormat.js';
-import { formatAssetLabelWithIssuer, getAssetCode } from '../trading/assetSearchUtils.js';
+import { formatAssetLabelWithIssuer } from '../trading/assetSearchUtils.js';
 import { formatAmountWithUnit, formatSharePercentSig } from './formatPoolAmount.js';
 import { NOTE_ERROR, NOTE_NEUTRAL } from './LiquidityDialogShell.jsx';
+import { poolAssetLabels } from './poolAssetLabels.js';
 import { buildPath } from '../../utils/basePath.js';
 import { navigateToPath } from '../../utils/appNavigation.js';
 
@@ -48,8 +49,8 @@ export default function PoolFeeStats({ stats, pool, onRetry }) {
   };
   const labelA = formatAssetLabelWithIssuer(pool.assetA);
   const labelB = formatAssetLabelWithIssuer(pool.assetB);
-  const codeA = getAssetCode(pool.assetA);
-  const codeB = getAssetCode(pool.assetB);
+  // Eindeutige Namen wie im Rest der Pool-Ansicht (Review LG-10)
+  const { labelA: codeA, labelB: codeB } = poolAssetLabels(pool.assetA, pool.assetB);
   const feePercent = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(pool.feeBps / 100);
 
   let status = null;
