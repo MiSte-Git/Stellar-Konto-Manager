@@ -6,6 +6,7 @@ import { openMultisigJob } from '../multisig/multisigNavigation.js';
 import { computeJobSigningState } from '../../utils/multisig/jobSigningState.js';
 import { getRequiredThreshold } from '../../utils/getRequiredThreshold.js';
 import { FactList, FactRow, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN } from './LiquidityDialogShell.jsx';
+import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
 
 /** Hinweise zum Multisig-Job-Weg vor dem Erstellen sowie Fehler und Status danach. */
 export function JobNotes({ hints = [], jobError, jobCreated }) {
@@ -26,7 +27,8 @@ export function JobNotes({ hints = [], jobError, jobCreated }) {
  * mit kurzer Zusammenfassung; rows wie FactList ([label, value, opts?]). notes: Hinweise
  * unter der Zusammenfassung (z. B. warum eine Option gesperrt ist). Auch im Trading genutzt.
  */
-export function LiquiditySigningOptions({ open, choice, onChoiceChange, onProceed, onCancel, rows, disabledOptions, notes = [] }) {
+// assets: beteiligte Assets fuer den Satz zu Tokens mit einem Code wie XLM, wie in Zahlung senden (Review NL-15)
+export function LiquiditySigningOptions({ open, choice, onChoiceChange, onProceed, onCancel, rows, disabledOptions, notes = [], assets = [] }) {
   return (
     <MultisigSigningOptions
       open={open}
@@ -37,6 +39,7 @@ export function LiquiditySigningOptions({ open, choice, onChoiceChange, onProcee
       disabledOptions={disabledOptions}
     >
       <div className="mb-4" data-testid="liquidity-signing-summary">
+        <NativeLookalikeNotice assets={assets} className="mb-2" />
         <FactList rows={rows} />
         {notes.filter(Boolean).map((note) => (
           <div key={note} className={`${NOTE_WARN} mt-2`} data-testid="signing-options-note">{note}</div>

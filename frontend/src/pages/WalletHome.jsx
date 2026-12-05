@@ -31,6 +31,17 @@ function poolPairNames(a, b, t) {
   return `${labelA} / ${labelB}`;
 }
 
+// Einheiten fuer den Gegenwert: Token wie XLM mit Herausgeber, natives XLM als Einheit schlicht XLM (wie LG-3), damit
+// 10 XLM + 20 XLM nicht wie 30 XLM gelesen wird (Review NL-9)
+function poolValueText(t, fmt, v) {
+  const { labelA, labelB } = poolAssetLabels(v.pool.assetA, v.pool.assetB);
+  return t('wallet:home.poolValue', {
+    a: `${fmt(Number(fromStroops(v.position.amountA)), { min: 0, max: 7 })} ${labelA}`,
+    b: `${fmt(Number(fromStroops(v.position.amountB)), { min: 0, max: 7 })} ${labelB}`,
+    defaultValue: 'Gegenwert ≈ {{a}} + {{b}}',
+  });
+}
+
 
 function readNetwork() {
   try {
@@ -465,11 +476,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                     </div>
                     <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300">
                       {loaded
-                        ? t('wallet:home.poolValue', {
-                          a: `${fmt(Number(fromStroops(v.position.amountA)), { min: 0, max: 7 })} ${getAssetCode(v.pool.assetA)}`,
-                          b: `${fmt(Number(fromStroops(v.position.amountB)), { min: 0, max: 7 })} ${getAssetCode(v.pool.assetB)}`,
-                          defaultValue: 'Gegenwert ≈ {{a}} + {{b}}',
-                        })
+                        ? poolValueText(t, fmt, v)
                         : v?.status === 'error'
                           ? t('wallet:home.poolValueUnavailable', 'Gegenwert nicht verfügbar')
                           : t('wallet:home.poolValueLoading', 'Gegenwert wird geladen …')}
@@ -620,11 +627,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                   {asset.isPool && poolValues[asset.issuer] && (
                     <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300" data-testid="wallet-home-pool-value">
                       {poolValues[asset.issuer].status === 'loaded'
-                        ? t('wallet:home.poolValue', {
-                          a: `${fmt(Number(fromStroops(poolValues[asset.issuer].position.amountA)), { min: 0, max: 7 })} ${getAssetCode(poolValues[asset.issuer].pool.assetA)}`,
-                          b: `${fmt(Number(fromStroops(poolValues[asset.issuer].position.amountB)), { min: 0, max: 7 })} ${getAssetCode(poolValues[asset.issuer].pool.assetB)}`,
-                          defaultValue: 'Gegenwert ≈ {{a}} + {{b}}',
-                        })
+                        ? poolValueText(t, fmt, poolValues[asset.issuer])
                         : poolValues[asset.issuer].status === 'loading'
                           ? t('wallet:home.poolValueLoading', 'Gegenwert wird geladen …')
                           : t('wallet:home.poolValueUnavailable', 'Gegenwert nicht verfügbar')}
@@ -642,11 +645,10 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
                     type="button"
                     onClick={() => onOpenRoute(liquidityPoolDetailSubpath(asset.issuer))}
                     // Eigener Name je Pool wie bei Token und XLM, sonst hoeren Screenreader mehrmals nur Details (Review
-                    // XD-49). Paar, sobald geladen, sonst die gekuerzte Pool-ID wie in der Zeile; ein Paar gibt es je Pool
-                    // nur einmal.
+                    // XD-49). Paar mit eindeutigen Namen wie sichtbar (Review NL-9), sonst die gekuerzte Pool-ID.
                     aria-label={t('wallet:home.poolDetailsAria', {
                       pool: poolValues[asset.issuer]?.status === 'loaded'
-                        ? `${getAssetCode(poolValues[asset.issuer].pool.assetA)} / ${getAssetCode(poolValues[asset.issuer].pool.assetB)}`
+                        ? poolPairNames(poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB, t)
                         : shortenAddress(asset.issuer, 6, 6),
                       defaultValue: 'Details zu Pool {{pool}}',
                     })}

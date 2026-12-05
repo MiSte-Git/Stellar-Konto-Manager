@@ -132,6 +132,21 @@ describe('RecentActivity', () => {
     expect(screen.getByTestId('activity-pool-label')).toHaveTextContent(`Pool XLM (nativ) / XLM:${FRIEND.slice(0, 8)}...${FRIEND.slice(-8)}`);
   });
 
+  it('NL-11: leere Reserve gilt nicht als natives XLM', async () => {
+    call.mockResolvedValue({ records: [] });
+    opsCall.mockResolvedValueOnce({ records: [{
+      id: '11', paging_token: '11', type: 'liquidity_pool_deposit', source_account: ME, created_at: '2026-11-13T08:13:57Z',
+      transaction_hash: H('a'), transaction_successful: true, liquidity_pool_id: 'ef'.repeat(32),
+      reserves_deposited: [{ asset: '', amount: '1' }, { asset: `XLM:${FRIEND}`, amount: '1' }],
+      shares_received: '1',
+    }] });
+    renderIt();
+    expect(await screen.findByText('In Pool eingezahlt')).toBeInTheDocument();
+    const label = screen.getByTestId('activity-pool-label').textContent;
+    expect(label).not.toContain('nativ');
+    expect(label).toContain(`– / XLM:${FRIEND.slice(0, 8)}`);
+  });
+
   it('zeigt eine Pool-Einzahlung mit beiden Betraegen statt einer namenlosen Aktion', async () => {
     call.mockResolvedValue({ records: [] });
     opsCall.mockResolvedValueOnce({ records: [{

@@ -351,6 +351,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
       <SendLockWaiting waiting={action.lockWaiting && !action.showSecretModal} onCancel={action.cancelWaiting} />
       {body}
       <LiquiditySigningOptions
+        assets={pool ? [pool.assetA, pool.assetB] : []}
         open={optionsOpen}
         choice={signingChoice}
         onChoiceChange={setSigningChoice}

@@ -496,6 +496,20 @@ describe('BatchConvertDialog', () => {
     expect(screen.getAllByText(new RegExp(`XLM \\(${ISSUER.slice(0, 6)}`)).length).toBeGreaterThan(0);
   });
 
+  it('NL-13: Quelle Token XLM mit Abzeichen und Herausgeber im Namen der Checkbox, Ziel heisst XLM (nativ)', async () => {
+    renderDialog({ items: [tokenItem(1, 'XLM'), tokenItem(2, 'SPAMB')] });
+    expect(screen.getByRole('radio', { name: 'XLM (nativ)' })).toBeInTheDocument();
+    await loadPreview();
+    expect(within(row(1)).getByTestId('activity-fake-native')).toBeInTheDocument();
+    expect(within(row(2)).queryByTestId('activity-fake-native')).toBeNull();
+    expect(within(row(1)).getByRole('checkbox').getAttribute('aria-label')).toContain(`XLM (${ISSUER.slice(0, 6)}`);
+  });
+
+  it('NL-13 Gegenprobe: ohne Lookalike heisst das Ziel schlicht XLM', async () => {
+    renderDialog();
+    expect(screen.getByRole('radio', { name: 'XLM' })).toBeInTheDocument();
+  });
+
   it('NL-7: auch ein Ziel mit Code LUMEN gilt als Token wie XLM', async () => {
     renderDialog();
     fireEvent.click(screen.getByRole('radio', { name: 'Anderes Asset (CODE:Herausgeber)' }));

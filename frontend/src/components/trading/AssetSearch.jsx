@@ -1902,6 +1902,8 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
         onProceed={multisig.proceed}
         onCancel={multisig.cancelOptions}
         rows={multisig.options?.rows || []}
+        // Beteiligte Assets fuer den Satz zu Tokens mit einem Code wie XLM (Review NL-15)
+        assets={[selectedStellarAsset, swapSourceAsset, swapDestinationAsset, pendingOfferAction?.selling, pendingOfferAction?.buying]}
         disabledOptions={multisig.jobDisabled ? ['job'] : []}
         // Swap als Job bewusst gesperrt, siehe docs/adr/0011-kein-swap-als-multisig-job.md.
         notes={multisig.jobDisabled ? [t('trading:assetSearch.multisig.swapJobDisabled')] : []}

@@ -400,7 +400,9 @@ describe('BatchPaymentPanel', () => {
     // Entscheidung 05.12. (Review NL-2): keine Sperre, alle drei Zeilen kommen in die Pruefung, das Token namens XLM
     // mit Herausgeber und Abzeichen
     await checkAndWait(3);
-    expect(screen.getByTestId('batch-total').textContent).toContain(`XLM (${issuer1.slice(0, 8)}…${issuer1.slice(-8)})`);
+    expect(screen.getByTestId('batch-total').textContent).toContain(`XLM:${issuer1.slice(0, 8)}...${issuer1.slice(-8)}`);
+    // NL-12: natives XLM daneben ausdruecklich nativ
+    expect(screen.getByTestId('batch-total').textContent).toContain('XLM (nativ) von');
     expect(screen.queryByText(/Es wird nicht gesendet\./)).toBeNull();
     expect(screen.getAllByTestId('activity-fake-native').length).toBeGreaterThan(0);
     expect(screen.getAllByTestId('native-lookalike-notice').length).toBeGreaterThan(0);
@@ -420,8 +422,10 @@ describe('BatchPaymentPanel', () => {
     renderDialog();
     await checkAndWait(2);
     const total = screen.getByTestId('batch-total').textContent;
-    expect(total).toContain(`USDC (${issuer1.slice(0, 8)}…${issuer1.slice(-8)})`);
-    expect(total).toContain(`USDC (${issuer2.slice(0, 8)}…${issuer2.slice(-8)})`);
+    expect(total).toContain(`USDC:${issuer1.slice(0, 8)}...${issuer1.slice(-8)}`);
+    expect(total).toContain(`USDC:${issuer2.slice(0, 8)}...${issuer2.slice(-8)}`);
+    // Gegenprobe NL-12: ohne Lookalike heisst natives XLM schlicht XLM
+    expect(total).not.toContain('nativ');
   });
 
   it('warns when the same payment was sent before via M-address instead of G plus memo id', async () => {

@@ -228,7 +228,9 @@ describe('resolveAmbiguous', () => {
 describe('assets', () => {
   it('shows the issuer so equal codes are distinguishable', () => {
     expect(assetDisplay('XLM')).toBe('XLM');
-    expect(assetDisplay(`USDC:${ISSUER}`)).toBe(`USDC (${ISSUER.slice(0, 8)}…${ISSUER.slice(-8)})`);
+    // Schreibweise wie im Rest der App (Review NL-12)
+    expect(assetDisplay(`USDC:${ISSUER}`)).toBe(`USDC:${ISSUER.slice(0, 8)}...${ISSUER.slice(-8)}`);
+    expect(assetDisplay('XLM', { nativeLabel: 'XLM (nativ)' })).toBe('XLM (nativ)');
   });
   // Review NL-2 (Entscheidung 05.12.): Tokens mit einem Code wie XLM werden markiert, nicht gesperrt; alle vier Codes
   // gleich, wie in Zahlung senden.

@@ -621,12 +621,25 @@ describe('XLM-Lookalike im Job-Detail', () => {
   it('Token namens XLM: Satz mit Herausgeber als neutrale Notiz, keine Warnung (NL-3)', () => {
     const block = blockFor(new Asset('XLM', issuer));
     expect(block.warnings).toEqual([]);
-    expect(block.notes).toEqual([`XLM ist hier ein Token des Herausgebers ${issuer.slice(0, 8)}...${issuer.slice(-8)}, nicht das native XLM. Natives XLM von Stellar hat keinen Herausgeber.`]);
+    expect(block.notes).toEqual([`XLM ist hier ein Token des Herausgebers ${shortKey(issuer)}, nicht das native XLM. Natives XLM von Stellar hat keinen Herausgeber.`]);
+    // NL-10: gleiche Schreibweise wie die Zeile Betrag im selben Block
+    const amount = block.rows.find((r) => r.key === 'amount').value;
+    expect(amount).toContain(shortKey(issuer));
+    expect(block.notes[0]).toContain(shortKey(issuer));
     expect(formatAsset(new Asset('XLM', issuer))).toContain(shortKey(issuer));
   });
 
   it('Gegenprobe: natives XLM und ein anderes Token ohne Notiz', () => {
     expect(blockFor(Asset.native()).notes).toBeUndefined();
     expect(blockFor(new Asset('USDC', issuer)).notes).toBeUndefined();
+  });
+});
+
+// Review NL-11: fehlendes oder unlesbares Asset heisst im Job-Detail nicht XLM
+describe('formatAsset fail-closed', () => {
+  it('kein Asset oder kein Code: Strich, natives XLM weiter XLM', () => {
+    expect(formatAsset(undefined)).toBe('–');
+    expect(formatAsset({ code: '' })).toBe('–');
+    expect(formatAsset(Asset.native())).toBe('XLM');
   });
 });

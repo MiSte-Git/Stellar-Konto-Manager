@@ -7,7 +7,7 @@ import { Asset } from '@stellar/stellar-sdk';
 import { readStoredNetworkId } from '../../config/networks.js';
 import { isClassicAccount } from '../../utils/stellar/addressType.js';
 import { looksLikeDomainInput, normalizeDomainInput } from '../../utils/stellar/domainInput.js';
-import { isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
+import { assetCodeOf, assetIssuerOf, isNativeAsset, isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
 
 // Sieht aus wie eine G-Adresse (G plus 55 Base32-Zeichen). Nur, um bei falscher Pruefsumme issuerInvalid
 // statt queryInvalid zu melden; gueltig ist eine Adresse nur mit Pruefsumme (isClassicAccount).
@@ -128,24 +128,25 @@ export function normalizeTrustlineLimit(value) {
 export function formatAssetLabel(asset) {
   // Fehlendes Asset heisst nicht XLM: fail-closed, natives XLM nur an der Identitaet (Review NL-5)
   if (!asset) return '–';
-  if (asset.isNative?.() || asset.asset_type === 'native') return 'XLM';
+  if (isNativeAsset(asset)) return 'XLM';
   if (isNativeLookalike(asset)) return formatAssetLabelWithIssuer(asset);
-  return asset.assetCode || asset.code || asset.asset_code || 'Asset';
+  return assetCodeOf(asset) || 'Asset';
 }
 
+// Alle Formen ueber nativeLookalike.js: isNative als Funktion (SDK) oder als Wert (Verlauf) wirft nicht (Review NL-15)
 export function getAssetIssuer(asset) {
-  if (!asset || asset.isNative?.() || asset.asset_type === 'native') return '';
-  return asset.assetIssuer || asset.issuer || asset.asset_issuer || '';
+  if (!asset || isNativeAsset(asset)) return '';
+  return assetIssuerOf(asset);
 }
 
 export function getAssetCode(asset) {
-  if (!asset || asset.isNative?.() || asset.asset_type === 'native') return 'XLM';
-  return asset.assetCode || asset.code || asset.asset_code || '';
+  if (!asset || isNativeAsset(asset)) return 'XLM';
+  return assetCodeOf(asset);
 }
 
 export function formatAssetLabelWithIssuer(asset) {
   if (!asset) return '–';
-  if (asset.isNative?.() || asset.asset_type === 'native') return 'XLM';
+  if (isNativeAsset(asset)) return 'XLM';
   const code = getAssetCode(asset) || 'Asset';
   const issuer = getAssetIssuer(asset);
   return issuer ? `${code}:${shortenKey(issuer)}` : code;

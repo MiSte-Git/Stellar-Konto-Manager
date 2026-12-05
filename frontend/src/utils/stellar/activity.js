@@ -188,7 +188,9 @@ function normalizeActivityRecord(record, publicKey) {
 function horizonAssetFields(value) {
   const v = String(value || '');
   const idx = v.indexOf(':');
-  if (!v || v === 'native' || idx <= 0) return { asset_type: 'native' };
+  if (v === 'native') return { asset_type: 'native' };
+  // Leer oder ohne Doppelpunkt: unlesbar, nicht nativ (sonst hiesse es neben einem Lookalike XLM (nativ), Review NL-11)
+  if (!v || idx <= 0) return { asset_type: 'unknown', asset_code: '', asset_issuer: '' };
   return { asset_type: 'credit', asset_code: v.slice(0, idx), asset_issuer: v.slice(idx + 1) };
 }
 

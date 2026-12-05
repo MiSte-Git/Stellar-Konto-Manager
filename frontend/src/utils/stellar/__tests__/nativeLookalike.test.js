@@ -83,3 +83,27 @@ describe('Review NL-4, NL-5', () => {
     expect(poolAssetLabels(undefined, new Asset('XLM', ISSUER), { nativeLabel: 'XLM (nativ)' }).labelA).toBe('–');
   });
 });
+
+describe('Review NL-11, NL-15', () => {
+  it('NL-11: poolAssetLabels nennt ein Asset ohne Code nicht XLM; Gegenprobe natives XLM', async () => {
+    const { poolAssetLabels } = await import('../../../components/liquidity/poolAssetLabels.js');
+    expect(poolAssetLabels({ asset_type: 'credit_alphanum4', asset_issuer: ISSUER }, Asset.native())).toEqual({ labelA: '–', labelB: 'XLM' });
+    expect(poolAssetLabels('native', 'XLM:X').labelA).toBe('–');
+  });
+  it('NL-11: batchConvert.assetLabel ohne Asset ist kein XLM', async () => {
+    const { assetLabel } = await import('../batchConvert.js');
+    expect(assetLabel(undefined)).toBe('–');
+    expect(assetLabel({ isNative: true })).toBe('XLM');
+  });
+  it('NL-15: Formatierer werfen nicht bei isNative als Wert (Verlaufsobjekte)', async () => {
+    const { getAssetCode, getAssetIssuer, formatAssetLabelWithIssuer } = await import('../../../components/trading/assetSearchUtils.js');
+    expect(formatAssetLabel({ code: 'XLM', issuer: ISSUER, isNative: false })).toBe(`XLM:${short}`);
+    expect(getAssetCode({ isNative: true })).toBe('XLM');
+    expect(getAssetIssuer({ code: 'USDC', issuer: ISSUER, isNative: false })).toBe(ISSUER);
+    expect(formatAssetLabelWithIssuer({ code: 'USDC', issuer: ISSUER, isNative: false })).toBe(`USDC:${short}`);
+  });
+  it('NL-15: type native zaehlt nur ohne Herausgeber', () => {
+    expect(isNativeAsset({ type: 'native', code: 'USDC', issuer: ISSUER })).toBe(false);
+    expect(isNativeAsset({ type: 'native' })).toBe(true);
+  });
+});

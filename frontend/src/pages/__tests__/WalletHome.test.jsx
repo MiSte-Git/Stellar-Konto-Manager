@@ -190,6 +190,10 @@ describe('WalletHome', () => {
     expect(await screen.findByTestId('wallet-home-xlm-name')).toHaveTextContent('XLM (nativ)');
     const fakeLabel = `XLM:${PK.slice(0, 8)}...${PK.slice(-8)}`;
     await waitFor(() => expect(screen.getByTestId('wallet-home-pools')).toHaveTextContent(`Pool XLM (nativ) / ${fakeLabel}`));
+    // NL-9: Gegenwert mit Herausgeber beim Token, natives XLM als Einheit schlicht XLM; Name des Knopfs eindeutig
+    await waitFor(() => expect(screen.getByTestId('wallet-home-pool-value')).toHaveTextContent(fakeLabel));
+    expect(screen.getByTestId('wallet-home-pool-value').textContent).toMatch(/XLM \+ .*XLM:/);
+    expect(screen.getByTestId('wallet-home-pool-details')).toHaveAccessibleName(`Details zu Pool XLM (nativ) / ${fakeLabel}`);
   });
 
   it('NL-6 Gegenprobe: ohne Lookalike heisst die XLM-Zeile schlicht XLM', async () => {

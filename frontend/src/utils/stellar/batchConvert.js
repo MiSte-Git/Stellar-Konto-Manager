@@ -44,7 +44,9 @@ export function computeDestMin(destinationAmount, slippagePercent) {
 
 // Ziel- oder Quell-Asset mit Herausgeber, damit ein Token mit Code XLM nicht wie natives XLM aussieht.
 export function assetLabel(asset, shorten = (v) => v) {
-  if (!asset || asset.isNative) return 'XLM';
+  // Fehlendes Asset heisst nicht XLM (Review NL-11)
+  if (!asset) return '–';
+  if (asset.isNative) return 'XLM';
   return `${asset.code} (${shorten(asset.issuer)})`;
 }
 

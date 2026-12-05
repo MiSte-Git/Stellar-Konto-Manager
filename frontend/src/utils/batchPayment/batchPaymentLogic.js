@@ -39,11 +39,13 @@ function fromStroops(stroops) {
 }
 
 // Anzeige eines Assets mit gekuerztem Aussteller, damit gleiche Codes unterscheidbar sind.
-export function assetDisplay(assetKey) {
+// Schreibweise wie im Rest der App, CODE:GABCDEFG...STUVWXYZ (Review NL-12). nativeLabel: Name fuer natives XLM, wenn im
+// selben Zusammenhang ein Token mit einem Code wie XLM steht (XLM (nativ)).
+export function assetDisplay(assetKey, { nativeLabel = 'XLM' } = {}) {
   const a = parseAssetKey(assetKey);
   if (!a) return String(assetKey || '');
-  if (a.native) return 'XLM';
-  return `${a.code} (${a.issuer.slice(0, 8)}…${a.issuer.slice(-8)})`;
+  if (a.native) return nativeLabel;
+  return `${a.code}:${a.issuer.slice(0, 8)}...${a.issuer.slice(-8)}`;
 }
 
 export function parseAssetKey(assetKey) {
@@ -160,8 +162,9 @@ export async function checkRowOnNetwork({ server, row }) {
     const line = (destAccount.balances || []).find(
       (b) => b.asset_code === asset.code && b.asset_issuer === asset.issuer
     );
-    if (!line) return { code: 'noTrustline', params: { asset: asset.code } };
-    if (line.is_authorized === false) return { code: 'notAuthorized', params: { asset: asset.code } };
+    // Name mit Herausgeber, sonst hiesse es keine Trustline fuer XLM beim Token XLM (Review NL-8, NL-12)
+    if (!line) return { code: 'noTrustline', params: { asset: assetDisplay(row.assetKey) } };
+    if (line.is_authorized === false) return { code: 'notAuthorized', params: { asset: assetDisplay(row.assetKey) } };
   }
 
   if (!resolved.muxedAddress && !buildMemo(row.memoType, row.memoVal) && accountRequiresMemo(destAccount)) {

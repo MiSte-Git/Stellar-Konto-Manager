@@ -76,7 +76,8 @@ import { FakeNativeBadge } from '../components/wallet/ActivityWarnings.jsx';
 function sendAssetLabel(assetKey) {
   if (assetKey === 'XLM') return 'XLM';
   const [code, issuer] = String(assetKey || '').split(':');
-  if (!code) return 'XLM';
+  // Schluessel ohne Code ist kein natives XLM (das hat den Schluessel XLM), sondern unlesbar (Review NL-11)
+  if (!code) return '–';
   return isNativeLookalike({ code, issuer }) ? `${code}:${shortenKey(issuer)}` : code;
 }
 

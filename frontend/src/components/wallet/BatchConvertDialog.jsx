@@ -38,7 +38,8 @@ import { txHashHex } from '../../utils/stellar/txHash.js';
 import { attachSignatures } from '../../utils/signers/signTransaction.js';
 import useOperationGuard from '../../utils/useOperationGuard.js';
 import { isNativeLookalike } from '../../utils/stellar/nativeLookalike.js';
-import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
+import AssetName, { NativeLookalikeNotice } from '../ui/AssetName.jsx';
+import { nativeXlmText } from '../../utils/stellar/nativeLookalike.js';
 
 const BASE_RESERVE_XLM = 0.5;
 const STROOPS_PER_XLM = 10000000;
@@ -77,6 +78,11 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
   const [slippage, setSlippage] = React.useState(DEFAULT_BATCH_SLIPPAGE);
   const [phase, setPhase] = React.useState('setup'); // setup | quoting | preview | running | done
   const [quotes, setQuotes] = React.useState([]);
+  // Steht unter Quellen oder Trustlines ein Token mit einem Code wie XLM, heisst das native Ziel XLM (nativ) (Review NL-13)
+  const anyLookalike = React.useMemo(
+    () => (items || []).some((it) => isNativeLookalike(it?.asset)) || trustlineTargets.some((a) => isNativeLookalike(a)),
+    [items, trustlineTargets],
+  );
   const [selected, setSelected] = React.useState(() => new Set());
   const [quotedTarget, setQuotedTarget] = React.useState(null);
   const [fee, setFee] = React.useState('100');
@@ -488,7 +494,8 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
               <div className="mt-1 space-y-1 text-sm">
                 <label className="flex items-center gap-2">
                   <input type="radio" name="batch-target-mode" checked={targetMode === 'xlm'} onChange={() => setTargetMode('xlm')} />
-                  XLM
+                  {/* XLM (nativ), sobald Quellen oder Trustlines ein Token wie XLM enthalten (Review NL-13) */}
+                  {anyLookalike ? nativeXlmText(t) : 'XLM'}
                 </label>
                 <label className="flex items-center gap-2">
                   <input
@@ -527,7 +534,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
                           onClick={() => setTrustlineKey(a.key)}
                           className={`flex w-full items-center justify-between gap-2 border-0 px-2 py-1.5 text-left text-sm ${trustlineKey === a.key ? 'bg-blue-50 font-semibold text-blue-800 dark:bg-blue-900/40 dark:text-blue-100' : 'bg-transparent hover:bg-gray-50 dark:hover:bg-gray-800'}`}
                         >
-                          <span>{a.code}</span>
+                          <AssetName asset={a} label={a.code} />
                           <span className="font-mono text-xs text-gray-500" title={a.issuer}>{shortenAddress(a.issuer)}</span>
                         </button>
                       </li>
@@ -596,11 +603,12 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
                     checked={q.status === 'ok' && selected.has(q.item.id)}
                     disabled={q.status !== 'ok'}
                     onChange={() => toggle(q.item.id)}
-                    aria-label={`${q.item.amount} ${q.item.asset.code}`}
+                    // Name mit Herausgeber fuer Tokens, damit Screenreader nicht nur 1000 XLM hoeren (Review NL-13)
+                    aria-label={`${q.item.amount} ${assetLabel(q.item.asset, shortenAddress)}`}
                   />
                   <div className="min-w-0 flex-1">
                     <div className="font-semibold text-gray-900 dark:text-white">
-                      {f(q.item.amount)} {q.item.asset.code}
+                      {f(q.item.amount)} <AssetName asset={q.item.asset} label={q.item.asset.code} />
                       {q.item.hidden && <span className="ml-2 rounded-sm bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600 dark:bg-gray-700 dark:text-gray-300">{t('wallet:batchConvert.hiddenTag')}</span>}
                     </div>
                     {!q.item.asset.isNative && <div className="truncate font-mono text-xs text-gray-500" title={q.item.asset.issuer}>{shortenAddress(q.item.asset.issuer)}</div>}

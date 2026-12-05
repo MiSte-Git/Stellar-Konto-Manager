@@ -53,7 +53,7 @@
     "recentSent": "Mit gleichen Daten bereits gesendet ({{time}}). Nur bei Absicht erneut auswählen.",
     "recentAmbiguous": "Gesperrt: Der Status des letzten Versands dieser Zahlung ist unklar. Bitte im Explorer prüfen. Die Transaktion war 3 Minuten gültig. Eindeutig wird der Status, wenn das Netz danach eine weitere Minute (Sicherheitsabstand) Ledger geschlossen hat oder die Transaktion im Ledger steht.",
     "totalsTitle": "Summe pro Sender (inkl. Gebühren)",
-    "xlmTotal": "{{needed}} XLM von {{available}} XLM verfügbar",
+    "xlmTotal": "{{needed}} {{xlm}} von {{available}} {{xlm}} verfügbar",
     "assetTotal": "{{needed}} {{code}} von {{available}} {{code}}",
     "insufficient": "nicht genug Guthaben",
     "nothingSelected": "Keine Zahlung ausgewählt.",

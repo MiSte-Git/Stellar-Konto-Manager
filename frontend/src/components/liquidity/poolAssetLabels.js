@@ -14,13 +14,15 @@ const withIssuer = (code, issuer) => (issuer ? `${code}:${shortenKey(issuer)}` :
  * die andere Seite ein Lookalike ist (XLM (nativ), Text aus i18n); sonst heisst natives XLM schlicht XLM.
  */
 export function poolAssetLabels(assetA, assetB, { nativeLabel = 'XLM' } = {}) {
-  const codeA = !assetA || isNativeAsset(assetA) ? '' : assetCodeOf(assetA);
-  const codeB = !assetB || isNativeAsset(assetB) ? '' : assetCodeOf(assetB);
+  const native = (a) => !!a && typeof a === 'object' && isNativeAsset(a);
+  const codeA = !assetA || native(assetA) ? '' : assetCodeOf(assetA);
+  const codeB = !assetB || native(assetB) ? '' : assetCodeOf(assetB);
   const sameCode = !!codeA && !!codeB && codeA.toUpperCase() === codeB.toUpperCase();
   const label = (asset, code, other) => {
-    // Fehlendes Asset heisst nicht XLM (Review NL-5)
+    // Fehlendes oder unlesbares Asset heisst nicht XLM; natives XLM nur an der Identitaet (Review NL-5, NL-11)
     if (!asset) return '–';
-    if (!code) return isNativeLookalike(other) ? nativeLabel : 'XLM';
+    if (native(asset)) return isNativeLookalike(other) ? nativeLabel : 'XLM';
+    if (!code) return '–';
     return sameCode || isNativeLookalike(asset) ? withIssuer(code, assetIssuerOf(asset)) : code;
   };
   let labelA = label(assetA, codeA, assetB);

@@ -31,10 +31,11 @@ const ACCOUNT_FLAGS = [
 // Pool-Share-Assets (LiquidityPoolAsset) haben keinen code und wuerden sonst
 // unten als XLM erscheinen; sie werden als "Pool A/B" mit beiden Assets angezeigt.
 function formatAsset(asset) {
-  if (!asset) return 'XLM';
+  // Fehlendes oder unlesbares Asset heisst nicht XLM: natives XLM nur ueber isNative() bzw. code native (Review NL-11)
+  if (!asset) return '–';
   if (isPoolShareAsset(asset)) return `Pool ${formatAsset(asset.assetA)}/${formatAsset(asset.assetB)}`;
   if (typeof asset.isNative === 'function' ? asset.isNative() : asset.code === 'native') return 'XLM';
-  if (!asset.code) return 'XLM';
+  if (!asset.code) return '–';
   return asset.issuer ? `${asset.code} (${shortKey(asset.issuer)})` : asset.code;
 }
 
@@ -439,14 +440,14 @@ export function describeOperations(operations, t, sourceAccountId = '', options 
     const block = { type: op?.type || '?', title: blockTitle, rows, warnings: [...warnings] };
     // Je Token mit einem Code wie XLM ein Satz mit der Tatsache (Herausgeber steht in der Issuer-Zeile), keine Wertung.
     // Eigenes Feld notes statt warnings: neutral angezeigt, der Block wird nicht gelb wie bei einer Warnung (Review NL-3,
-    // Regel 4). Herausgeber in der Schreibweise der uebrigen Anzeigen (8...8, Review NL-8).
+    // Regel 4). Herausgeber in derselben Schreibweise wie Betrag und Pfad im Block (shortKey), damit Signer den Satz
+    // mit der Zeile vergleichen koennen (Review NL-10).
     const notes = [];
     rows.filter((row) => row.lookalike).forEach((row) => {
       const code = String(row.key).replace(/^issuer:/, '').split(':')[0];
-      const issuer = String(row.value || '');
       notes.push(t('wallet:activity.lookalikeNotice', {
         code,
-        issuer: issuer.length > 16 ? `${issuer.slice(0, 8)}...${issuer.slice(-8)}` : issuer,
+        issuer: shortKey(row.value),
         defaultValue: '{{code}} ist hier ein Token des Herausgebers {{issuer}}, nicht das native XLM. Natives XLM von Stellar hat keinen Herausgeber.',
       }));
     });

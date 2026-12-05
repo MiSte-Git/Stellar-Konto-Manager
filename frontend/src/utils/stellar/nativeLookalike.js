@@ -14,7 +14,9 @@ export function isNativeAsset(asset) {
   if (!asset || typeof asset !== 'object') return false;
   if (typeof asset.isNative === 'function') return !!asset.isNative();
   if (asset.isNative === true) return true;
-  return asset.asset_type === 'native' || asset.assetType === 'native' || asset.type === 'native';
+  if (asset.asset_type === 'native' || asset.assetType === 'native') return true;
+  // type nur ohne Herausgeber: ein Token-Objekt mit Feld type native waere sonst nativ (Review NL-15)
+  return asset.type === 'native' && !assetIssuerOf(asset);
 }
 
 export function assetCodeOf(asset) {

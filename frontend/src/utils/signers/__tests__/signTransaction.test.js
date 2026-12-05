@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { Account, Keypair, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Account, Keypair, Networks, Operation, TimeoutInfinite, TransactionBuilder } from '@stellar/stellar-sdk';
 import { NO_KEYS_ERROR, SIGNING_FAILED_ERROR, attachSignatures, toCollectedSigner } from '../signTransaction.js';
 import { SIGNER_TYPES } from '../signerRules.js';
 
@@ -10,7 +10,9 @@ const b = Keypair.random();
 function buildTx() {
   return new TransactionBuilder(new Account(a.publicKey(), '100'), { fee: '100', networkPassphrase: Networks.TESTNET })
     .addOperation(Operation.bumpSequence({ bumpTo: '0' }))
-    .setTimeout(60)
+    // Feste Zeitgrenze: mit setTimeout(60) hing maxTime an der aktuellen Sekunde, unter Last bekamen tx und ref
+    // verschiedene Zeitgrenzen und damit verschiedene Signaturen (Wackler im Suite-Lauf 05.12.)
+    .setTimeout(TimeoutInfinite)
     .build();
 }
 const collected = (kp, extra = {}) => ({ publicKey: kp.publicKey(), weight: 1, keypair: kp, ...extra });

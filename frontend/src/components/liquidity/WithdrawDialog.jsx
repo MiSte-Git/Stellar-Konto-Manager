@@ -306,6 +306,7 @@ export default function WithdrawDialog({ poolId, publicKey, network, onClose, on
       <SendLockWaiting waiting={action.lockWaiting && !action.showSecretModal} onCancel={action.cancelWaiting} />
       {body}
       <LiquiditySigningOptions
+        assets={pool ? [pool.assetA, pool.assetB] : []}
         open={optionsOpen}
         choice={signingChoice}
         onChoiceChange={setSigningChoice}

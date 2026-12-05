@@ -105,7 +105,8 @@ function FlagWarnings({ flags, t, role = 'dest' }) {
   );
 }
 
-function PaymentDetails({ item, t, labelOf, flagsOf }) {
+// nativeLabel: XLM (nativ), wenn in der Pruefung ein Token mit einem Code wie XLM steht (Review NL-12)
+function PaymentDetails({ item, t, labelOf, flagsOf, nativeLabel = 'XLM' }) {
   const sourceFlags = flagsOf ? flagsOf(item.row.source) : null;
   const { i18n } = useTranslation();
   return (
@@ -125,7 +126,7 @@ function PaymentDetails({ item, t, labelOf, flagsOf }) {
       </div>
       <div>
         <span className="text-gray-600 dark:text-gray-400">{t('batchPayment:fields.amount')}:</span>{' '}
-        <span className="font-semibold">{formatAmount(normalizeAmount(item.row.amount), numberLocale(i18n), { fallback: item.row.amount })} {assetDisplay(item.row.assetKey)}</span>
+        <span className="font-semibold">{formatAmount(normalizeAmount(item.row.amount), numberLocale(i18n), { fallback: item.row.amount })} {assetDisplay(item.row.assetKey, { nativeLabel })}</span>
         {isNativeLookalike(lookalikeAsset(item.row.assetKey)) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}
         <span className="ml-3 text-gray-600 dark:text-gray-400">{t('batchPayment:fields.memo')}:</span>{' '}
         <span className="break-all">{memoDisplay(item.row, t) || '–'}</span>
@@ -652,6 +653,10 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
 
   const isBlocked = (i) => !!i.code || i.recent?.status === 'ambiguous' || i.similar?.status === 'ambiguous';
   const includedItems = useMemo(() => (review?.items || []).filter((i) => i.include && !i.code), [review]);
+  // Natives XLM ausdruecklich nativ, sobald in Pruefung oder Ergebnis ein Token mit einem Code wie XLM steht (Review NL-12)
+  const batchNativeLabel = useMemo(() => (
+    (review?.items || []).some((i) => isNativeLookalike(lookalikeAsset(i.row.assetKey))) ? nativeXlmText(t) : 'XLM'
+  ), [review, t]);
   const totals = useMemo(() => {
     if (!review) return new Map();
     return computeSourceTotals({
@@ -1207,7 +1212,7 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
       `${t('batchPayment:fields.dest')}: ${i.destination}${i.federation ? ` (${i.federation})` : ''}`,
       i.flags?.compromised ? t('batchPayment:flags.compromised') : '',
       i.flags?.deactivated ? t('batchPayment:flags.deactivated') : '',
-      `${t('batchPayment:fields.amount')}: ${normalizeAmount(i.row.amount)} ${i.row.assetKey === 'XLM' ? 'XLM' : i.row.assetKey}`,
+      `${t('batchPayment:fields.amount')}: ${normalizeAmount(i.row.amount)} ${i.row.assetKey === 'XLM' ? batchNativeLabel : i.row.assetKey}`,
       `${t('batchPayment:fields.memo')}: ${memoDisplay(i.row, t) || '-'}`,
       // Meldung mit derselben Bereinigung wie die Diagnose (keine Secrets, keine langen
       // Base64-Folgen wie XDR).
@@ -1400,7 +1405,7 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
                         aria-label={t('batchPayment:review.include')} />
                     )}
                     <div className="flex-1 min-w-0">
-                      <PaymentDetails item={item} t={t} labelOf={labelOf} flagsOf={editFlagsOf} />
+                      <PaymentDetails item={item} t={t} labelOf={labelOf} flagsOf={editFlagsOf} nativeLabel={batchNativeLabel} />
                       <div className="text-xs mt-1">
                         {phase === 'review' && item.code && <span className="text-red-600">{errorText(item.code, item.params)}</span>}
                         {phase === 'review' && !item.code && item.recent?.status === 'ambiguous' && (
@@ -1462,7 +1467,7 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
                   <div key={source} className={tot.ok ? '' : 'text-red-600'} data-testid="batch-total">
                     {labelOf(source) ? <span className="font-medium">{labelOf(source)} </span> : null}
                     <AddressCompare address={source} />:{' '}
-                    {t('batchPayment:review.xlmTotal', { needed: amountText(tot.xlmNeeded), available: amountText(tot.xlmAvailable) })}
+                    {t('batchPayment:review.xlmTotal', { needed: amountText(tot.xlmNeeded), available: amountText(tot.xlmAvailable), xlm: batchNativeLabel })}
                     {tot.assets.map((a) => (
                       <span key={a.key}>, {a.available === null
                         ? t('batchPayment:review.assetTotalIssuer', { code: assetDisplay(a.key), needed: amountText(a.needed) })
@@ -1518,7 +1523,7 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
               {[...sentTotals.entries()].map(([source, assetMap]) => (
                 <div key={source}>
                   {labelOf(source) || `${source.slice(0, 8)}…${source.slice(-8)}`}:{' '}
-                  {[...assetMap.entries()].map(([key, v]) => `${amountText(formatStroops(v))} ${assetDisplay(key)}`).join(', ')}
+                  {[...assetMap.entries()].map(([key, v]) => `${amountText(formatStroops(v))} ${assetDisplay(key, { nativeLabel: batchNativeLabel })}`).join(', ')}
                 </div>
               ))}
               {doneItems.some((i) => results[i.row.id]?.status === 'ambiguous') && (
@@ -1549,7 +1554,7 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
                 return (
                   <div key={item.row.id} className="border rounded-sm p-3" data-testid="batch-done-row">
                     <div className={`text-sm font-semibold mb-1 ${statusCls(res)}`}>{statusText(res)}</div>
-                    <PaymentDetails item={item} t={t} labelOf={labelOf} flagsOf={editFlagsOf} />
+                    <PaymentDetails item={item} t={t} labelOf={labelOf} flagsOf={editFlagsOf} nativeLabel={batchNativeLabel} />
                     {(res?.status === 'ambiguous' || res?.status === 'maybeSent') && (
                       <AmbiguousStatus entry={res} check={ambiguousChecks[item.row.id]} onCheck={() => recheckAmbiguous(item.row.id)} t={t} />
                     )}
