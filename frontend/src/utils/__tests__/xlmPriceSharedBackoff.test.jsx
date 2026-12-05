@@ -1,10 +1,12 @@
 // Gemeinsamer Backoff von Kopfzeile (useXlmPrice) und XLM-Verlauf (xlmPriceHistory), Review XD-1, XD-20: ein Fehler
 // des Verlaufs laesst die Kopfzeile warten, ohne eigenen Abruf.
 import React from 'react';
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n.js';
-import { PRICE_CACHE_KEY, PRICE_FETCH_TIMEOUT_MS, readPriceCache, useXlmPrice } from '../useXlmPrice.js';
+import {
+  PRICE_CACHE_KEY, PRICE_FETCH_TIMEOUT_MS, PRICE_STALE_MS, readPriceCache, useXlmPrice,
+} from '../useXlmPrice.js';
 import { clearXlmHistoryCache, loadXlmPriceHistory } from '../xlmPriceHistory.js';
 
 const wrapper = ({ children }) => <I18nextProvider i18n={i18n}>{children}</I18nextProvider>;
@@ -102,5 +104,93 @@ describe('gemeinsamer Backoff', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  // Review XD-34: Der offene Tab behaelt einen Kurs bei andauernden Fehlern nicht unbegrenzt
+  const advance = (ms) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  async function openTabThenFailures() {
+    let ok = true;
+    const tickerFetch = vi.fn(async () => {
+      if (!ok) throw new TypeError('Failed to fetch');
+      ok = false;
+      return { ok: true, json: async () => ({ stellar: { eur: 0.25 } }) };
+    });
+    vi.stubGlobal('fetch', tickerFetch);
+    const hook = renderHook(() => useXlmPrice(), { wrapper });
+    await advance(0);
+    expect(hook.result.current.value).toBe(0.25);
+    return { hook, tickerFetch };
+  }
+
+  it('XD-34: nach 20 Minuten nur Fehlern zeigt der offene Tab keinen Kurs mehr', async () => {
+    vi.useFakeTimers();
+    try {
+      const { hook, tickerFetch } = await openTabThenFailures();
+      await advance(20 * 60000);
+      expect(tickerFetch.mock.calls.length).toBeGreaterThan(2);
+      expect(hook.result.current.value).toBeNull();
+      expect(hook.result.current.error).toBe('price.fetchFailed');
+      expect(hook.result.current.updatedLabel).toBe('');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('XD-34 Gegenprobe: nach 10 Minuten steht der Kurs noch, mit seiner Uhrzeit', async () => {
+    vi.useFakeTimers();
+    try {
+      const { hook } = await openTabThenFailures();
+      const label = hook.result.current.updatedLabel;
+      await advance(10 * 60000);
+      expect(hook.result.current.value).toBe(0.25);
+      expect(hook.result.current.error).toBe('');
+      expect(hook.result.current.updatedLabel).toBe(label);
+      expect(PRICE_STALE_MS).toBe(16 * 60000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('XD-35: bei einer Antwortzeit von 1,5 s wird trotzdem jede Minute gefragt', async () => {
+    vi.useFakeTimers();
+    try {
+      const tickerFetch = vi.fn(() => new Promise((resolve) => {
+        setTimeout(() => resolve({ ok: true, json: async () => ({ stellar: { eur: 0.25 } }) }), 1500);
+      }));
+      vi.stubGlobal('fetch', tickerFetch);
+      renderHook(() => useXlmPrice(), { wrapper });
+      await advance(10 * 60000);
+      expect(tickerFetch).toHaveBeenCalledTimes(11);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('XD-35 Gegenprobe: ein frischer Eintrag eines anderen Tabs fuehrt zu keinem Abruf', async () => {
+    const now = Date.now();
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      at: now - 18000, fetchedAt: now - 20000, data: { stellar: { eur: 0.3 } },
+    }));
+    const tickerFetch = vi.fn();
+    vi.stubGlobal('fetch', tickerFetch);
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await waitFor(() => expect(result.current.value).toBe(0.3));
+    expect(tickerFetch).not.toHaveBeenCalled();
+  });
+
+  it('XD-40: die Waehrungswahl eines anderen Tabs gilt sofort', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ stellar: { eur: 0.25, chf: 0.23 } }) })));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await waitFor(() => expect(result.current.value).toBe(0.25));
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_XLM_PRICE_PAIR', newValue: 'CHF' }));
+    });
+    expect(result.current.selectedPair).toBe('CHF');
+    expect(result.current.value).toBe(0.23);
+    // Unbekannter Wert wird ignoriert
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_XLM_PRICE_PAIR', newValue: 'XYZ' }));
+    });
+    expect(result.current.selectedPair).toBe('CHF');
   });
 });

@@ -56,8 +56,9 @@
         "title": "Direkte Abfragen aus Ihrem Browser",
         "body": [
           "Für einige Funktionen ruft Ihr Browser Dienste Dritter direkt ab. Diese Dienste erhalten dabei technisch bedingt Ihre IP-Adresse, Angaben zu Ihrem Browser und die Adresse dieser Anwendung als Herkunft der Anfrage.",
-          "Stellar Horizon (horizon.stellar.org im Mainnet, horizon-testnet.stellar.org im Testnet): Abfrage von Konten, Salden, Orderbüchern, Kursen, Liquidity Pools und Verlauf sowie das Senden signierter Transaktionen. Übermittelt werden dabei die abgefragten Kontoadressen, Asset-Codes und Issuer, Pool-IDs, Transaktions-Hashes und die gesendeten Transaktionen. Das sind öffentliche Daten der Stellar-Blockchain.",
+          "Stellar Horizon (horizon.stellar.org im Mainnet, horizon-testnet.stellar.org im Testnet): Abfrage von Konten, Salden, Orderbüchern, Kursen, Liquidity Pools und Verlauf sowie das Senden signierter Transaktionen. Übermittelt werden dabei die abgefragten Kontoadressen, Asset-Codes und Issuer, Pool-IDs, Transaktions-Hashes, Beträge, für die Sie einen Kurs oder einen Tauschweg abfragen, und die gesendeten Transaktionen. Kontoadressen, Assets, Pools und gesendete Transaktionen sind öffentliche Daten der Stellar-Blockchain; ein abgefragter Betrag wird erst öffentlich, wenn Sie ihn tatsächlich senden.",
           "Friendbot (friendbot.stellar.org): nur im Testnet, zum Aktivieren von Testkonten. Übermittelt wird die zu aktivierende Kontoadresse.",
+          "Horizon und Friendbot werden von der Stellar Development Foundation mit Sitz in den USA betrieben. Ihre IP-Adresse wird dabei in die USA übermittelt. Die Abfragen sind nötig, damit die Anwendung Ihr Konto anzeigen und Transaktionen senden kann. Rechtsgrundlage ist unser berechtigtes Interesse an einer funktionierenden Anwendung (Art. 6 Abs. 1 lit. f DSGVO, soweit die DSGVO anwendbar ist). Für die USA besteht ein angemessenes Datenschutzniveau nur bei Unternehmen, die nach dem Data Privacy Framework zertifiziert sind; eine solche Zertifizierung der Stellar Development Foundation ist uns nicht bekannt.",
           "CoinGecko (api.coingecko.com): Kurs von XLM (und zum Vergleich XRP) in der Kopfzeile. Diesen fragt die Anwendung bei jedem Aufruf und danach jede Minute ab, solange die Seite sichtbar ist, auch im Testnet und ohne eigenes Zutun. Dazu der Kursverlauf auf der XLM-Detailseite. Übermittelt werden die Währungen, in denen Kurse angezeigt werden können, beim Kursverlauf die gewählte Währung und der Zeitraum, keine Kontodaten. Die Abfrage bei CoinGecko dient dazu, Ihnen den aktuellen Kurs von XLM anzuzeigen. Rechtsgrundlage ist unser berechtigtes Interesse an einer funktionierenden Kursanzeige (Art. 6 Abs. 1 lit. f DSGVO, soweit die DSGVO anwendbar ist). CoinGecko wird von der Gecko Labs Pte. Ltd. mit Sitz in Singapur betrieben. Ihre IP-Adresse kann dabei nach Singapur übermittelt werden, ein Land, für das weder die Schweiz noch die EU ein angemessenes Datenschutzniveau festgestellt hat.",
           "Ob und wie lange diese Dienste Daten speichern, richtet sich nach deren eigenen Datenschutzbestimmungen."
         ]
@@ -71,6 +72,13 @@
           "„Börsen-Tags prüfen“ in den Groupfund-Eingängen: Auf Ihren Wunsch gehen die Adressen der Absender an StellarExpert.",
           "Federation: Bei einer Federation-Adresse (name*domain) fragt der Server die stellar.toml dieser Domain ab und schickt die eingegebene Adresse an den Federation-Server, den die Domain dort nennt; das kann ein anderer Anbieter sein. Bei Eingabe einer Kontoadresse als Empfänger fragt der Server Horizon nach der Domain, die das Empfängerkonto selbst angibt, und deren Federation-Server nach dem Namen des Kontos; dabei geht die Kontoadresse an diesen Federation-Server.",
           "Ob und wie lange diese Dienste Daten speichern, richtet sich nach deren eigenen Datenschutzbestimmungen."
+        ]
+      },
+      {
+        "title": "Auf dem Server dieser Anwendung gespeicherte Daten",
+        "body": [
+          "Multisig-Jobs: Legen Sie eine Transaktion an, die mehrere Signer gemeinsam signieren, speichert der Server den Job: Netz, Kontoadresse, die Transaktion (mit Beträgen und Empfängern), die Signer mit ihren Gewichten, die gesammelten Signaturen sowie Status und Zeitpunkte. Ihre IP-Adresse wird dabei nicht gespeichert. Ein offener Job endet mit seiner Zeitgrenze, ohne Zeitgrenze nach 7 Tagen. Abgeschlossene Jobs löscht der Server 30 Tage nach dem Anlegen; ein Signer kann einen Job vorher löschen. Ein Job, dessen Ergebnis beim Senden unklar blieb, bleibt bis zur Klärung gespeichert.",
+          "Begrenzung von Anfragen: Um Missbrauch zu verhindern, zählt der Server Anfragen je IP-Adresse (bei IPv6 je /64-Netz) mit dem Beginn des Zeitfensters. Gebraucht werden diese Einträge nur für das jeweilige Zeitfenster von 1 bis 15 Minuten. Abgelaufene Einträge entfernt der Server bei der nächsten Anfrage an dieselbe Funktion."
         ]
       },
       {

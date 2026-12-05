@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { tooltipPosition } from './chartTooltip.js';
 
 const H = 200;
 const DEFAULT_W = 640;
@@ -169,8 +170,8 @@ export default function PriceChart({ series, fmtPrice, fmtXlm, rangeLabel, base,
         </svg>
         {point && (
           <div
-            className="pointer-events-none absolute top-1 rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm dark:border-gray-700 dark:bg-gray-900"
-            style={{ left: `${Math.min(65, Math.max(0, (point.x / W) * 100 - 15))}%` }}
+            className="pointer-events-none absolute top-1 max-w-full rounded-md border border-gray-200 bg-white px-2 py-1 text-xs shadow-sm dark:border-gray-700 dark:bg-gray-900"
+            style={tooltipPosition((point.x / W) * 100)}
             data-testid="asset-chart-tooltip"
           >
             <div className="text-gray-500 dark:text-gray-400">{dateTimeFormat(point.t)}</div>

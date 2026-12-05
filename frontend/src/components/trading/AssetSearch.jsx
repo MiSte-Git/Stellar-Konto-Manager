@@ -613,6 +613,8 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
           return;
         }
       }
+      // Datenschutz: Der eingegebene Betrag geht vor dem Senden an Horizon (Abschnitt Direkte Abfragen aus Ihrem Browser in
+      // frontend/src/locales/de/legal.json, Review XD-41). Wer hier weitere Daten mitschickt, prueft diesen Abschnitt.
       const response = await server
         .strictSendPaths(swapSourceAsset, sourceAmount, [swapDestinationAsset])
         .call();

@@ -7,9 +7,10 @@ import i18n from '../../i18n.js';
 import AssetDetailPage from '../AssetDetailPage.jsx';
 import { XlmPriceContext } from '../../utils/xlmPriceContext.js';
 import { clearXlmHistoryCache } from '../../utils/xlmPriceHistory.js';
-import { PRICE_CACHE_KEY, readPriceCache } from '../../utils/useXlmPrice.js';
+import { PRICE_CACHE_KEY, readPriceCache, useXlmPrice } from '../../utils/useXlmPrice.js';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { numberLocale } from '../../utils/amountFormat.js';
+import { tooltipPosition } from '../../components/assetDetail/chartTooltip.js';
 
 const PK = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';
 const ISSUER = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
@@ -429,7 +430,7 @@ describe('XLM-Detailseite', () => {
     await screen.findByTestId('asset-chart');
     expect(screen.getByTestId('xlm-price-current-at')).toHaveTextContent('15:21');
     expect(screen.getByTestId('xlm-price-reload')).toHaveTextContent('Verlauf aktualisieren');
-    view.rerenderWith(priceCtx({ value: null, priceDisplay: 'n/a', changeDisplay: null }));
+    view.rerenderWith(priceCtx({ value: null, priceDisplay: 'n/a', changeDisplay: null, error: 'price.fetchFailed' }));
     expect(screen.getByTestId('xlm-price-current')).toHaveTextContent('Aktuellnicht verfügbar');
     expect(screen.queryByTestId('xlm-price-current-at')).toBeNull();
   });
@@ -449,7 +450,7 @@ describe('XLM-Detailseite', () => {
     hoisted.loadAccount.mockResolvedValue({ ...account(), balances: [{ asset_type: 'native', balance: '100.0000000', selling_liabilities: '10.0000000', buying_liabilities: '4.5000000' }] });
     renderXlm();
     expect(await screen.findByTestId('xlm-detail-buying')).toHaveTextContent(/4[.,]5 XLM/);
-    expect(screen.getByText('Ungefährer Wert (zum Kurs der Kopfzeile)')).toBeInTheDocument();
+    expect(screen.getByText('Ungefährer Wert (zum Kurs oben)')).toBeInTheDocument();
     await screen.findByTestId('asset-chart');
     coingecko = () => new Promise((resolve) => { release = () => resolve(ok(chart())); });
     fireEvent.click(screen.getByTestId('xlm-price-reload'));
@@ -457,5 +458,136 @@ describe('XLM-Detailseite', () => {
     // Sichtbar nur der Knopf mit Laedt, kein zusaetzlicher Text ueber der Kurve
     expect(screen.getAllByText('Lädt …').filter((el) => el.getAttribute('aria-hidden') === 'true')).toHaveLength(0);
     await act(async () => { release(); });
+  });
+
+  describe('Datumsformate mit Browser-Region (Review XD-36)', () => {
+    const origEnv = globalThis.__SKM_NUMBER_LOCALE_ENV__;
+    afterEach(async () => {
+      globalThis.__SKM_NUMBER_LOCALE_ENV__ = origEnv;
+      await i18n.changeLanguage('de');
+    });
+    async function dailyCells(languages) {
+      globalThis.__SKM_NUMBER_LOCALE_ENV__ = { languages, timeZone: '' };
+      await i18n.changeLanguage('en');
+      const now = Date.now();
+      const midnight = Math.floor(now / DAY) * DAY;
+      const rows = [];
+      for (let i = 40; i >= 0; i -= 1) rows.push([midnight - i * DAY, 0.2 + i / 1000]);
+      rows.push([now - 60000, 0.25]);
+      coingecko = async () => ok({ prices: rows });
+      stubFetch();
+      renderXlm();
+      await screen.findByTestId('asset-chart');
+      fireEvent.click(screen.getByTestId('xlm-price').querySelector('[aria-pressed="false"]:nth-child(3)'));
+      await waitFor(() => expect(document.querySelectorAll('[data-testid="xlm-price"] tbody tr').length).toBeGreaterThan(20));
+      const cells = [...document.querySelectorAll('[data-testid="xlm-price"] tbody tr')].map((tr) => tr.cells[0].textContent);
+      return { cells, midnight };
+    }
+
+    it('en-GB: Tageswerte als TT/MM/JJJJ, der letzte Punkt in 24 Stunden', async () => {
+      const { cells, midnight } = await dailyCells(['en-GB']);
+      const expected = new Intl.DateTimeFormat('en-GB', { dateStyle: 'short', timeZone: 'UTC' }).format(new Date(midnight - 1));
+      expect(expected).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+      expect(cells[cells.length - 2]).toBe(expected);
+      expect(cells[cells.length - 1]).not.toMatch(/[AP]M/);
+    });
+
+    it('Gegenprobe en-US: Tageswerte als M/T/JJ', async () => {
+      const { cells, midnight } = await dailyCells(['en-US']);
+      const expected = new Intl.DateTimeFormat('en-US', { dateStyle: 'short', timeZone: 'UTC' }).format(new Date(midnight - 1));
+      expect(expected).toMatch(/^\d{1,2}\/\d{1,2}\/\d{2}$/);
+      expect(cells[cells.length - 2]).toBe(expected);
+      expect(cells[cells.length - 1]).toMatch(/[AP]M/);
+    });
+  });
+
+  it('XD-37: Aktuell sagt Laedt, solange die Kopfzeile fragt; erst bei einem Fehler nicht verfuegbar, im Backoff mit Uhrzeit', async () => {
+    stubFetch();
+    const view = renderXlm({ ctx: priceCtx({ value: null, priceDisplay: '…', changeDisplay: null, loading: true, error: '' }) });
+    await screen.findByTestId('asset-chart');
+    expect(screen.getByTestId('xlm-price-current')).toHaveTextContent('AktuellLädt …');
+    view.rerenderWith(priceCtx({ value: null, priceDisplay: 'n/a', changeDisplay: null, error: 'price.fetchFailed' }));
+    expect(screen.getByTestId('xlm-price-current')).toHaveTextContent('Aktuellnicht verfügbar');
+    expect(screen.getByTestId('xlm-price-current')).not.toHaveTextContent('neuer Versuch');
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 1, retryAt: Date.now() + 4 * 60000 }));
+    view.rerenderWith(priceCtx({ value: null, priceDisplay: 'n/a', changeDisplay: null, error: 'price.fetchFailed', loading: false }));
+    expect(screen.getByTestId('xlm-price-current')).toHaveTextContent(/nicht verfügbar, neuer Versuch ab etwa \d{1,2}:\d{2}/);
+  });
+
+  it('XD-40: nach Ablauf der Wartezeit nennt der Hinweis keine vergangene Uhrzeit mehr', async () => {
+    const fetchFn = stubFetch();
+    renderXlm();
+    await screen.findByTestId('asset-chart');
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 1, retryAt: Date.now() + 1200 }));
+    fireEvent.click(screen.getByTestId('xlm-price-reload'));
+    expect(await screen.findByTestId('xlm-price-backoff')).toHaveTextContent(/erst ab etwa \d{1,2}:\d{2}/);
+    await waitFor(() => expect(screen.getByTestId('xlm-price-backoff')).toHaveTextContent('Du kannst den Verlauf jetzt aktualisieren.'), { timeout: 4000 });
+    expect(screen.getByTestId('xlm-price-backoff')).not.toHaveTextContent(/\d{1,2}:\d{2}/);
+    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('coingecko'))).toHaveLength(1);
+  });
+
+  it('XD-40: Kontozeilen in derselben Reihenfolge wie auf der Token-Seite (Saldo, Verfuegbar, dann die Posten)', async () => {
+    stubFetch();
+    renderXlm();
+    await screen.findByTestId('xlm-detail-balance-value');
+    const ids = [...screen.getByTestId('xlm-detail-balance').querySelectorAll('[data-testid]')].map((el) => el.getAttribute('data-testid'));
+    expect(ids.indexOf('xlm-detail-available')).toBeLessThan(ids.indexOf('xlm-detail-reserve'));
+    expect(ids.indexOf('xlm-detail-balance-value')).toBeLessThan(ids.indexOf('xlm-detail-available'));
+  });
+
+  it('XD-39: Tooltip am rechten Rand ist rechts ausgerichtet, am linken links', async () => {
+    stubFetch();
+    renderXlm();
+    const chartEl = await screen.findByTestId('asset-chart');
+    fireEvent.keyDown(chartEl, { key: 'End' });
+    let tip = screen.getByTestId('asset-chart-tooltip');
+    expect(tip.style.right).toBe('0%');
+    expect(tip.style.left).toBe('');
+    expect(tip.className).toMatch(/\bmax-w-full\b/);
+    fireEvent.keyDown(chartEl, { key: 'Home' });
+    tip = screen.getByTestId('asset-chart-tooltip');
+    expect(tip.style.left).toBe('0%');
+    expect(tip.style.right).toBe('');
+    expect(tooltipPosition(60)).toEqual({ right: '25%' });
+    expect(tooltipPosition(40)).toEqual({ left: '25%' });
+  });
+
+  // Review XD-43: Zusammenspiel mit dem echten useXlmPrice statt eines festen Kontexts
+  function RealPriceProvider({ children }) {
+    const price = useXlmPrice();
+    return <XlmPriceContext.Provider value={price}>{children}</XlmPriceContext.Provider>;
+  }
+
+  it('XD-43: echte Kopfzeile: erst Laedt, dann der Kurs mit Stand; ein 429 des Verlaufs laesst den Kurs stehen', async () => {
+    let releasePrice;
+    const priceGate = new Promise((r) => { releasePrice = r; });
+    coingecko = async (u) => {
+      if (u.includes('/simple/price')) {
+        await priceGate;
+        return ok({ stellar: { eur: 0.25, eur_24h_change: 1.2 }, ripple: { eur: 2 } });
+      }
+      return { ok: false, status: 429, json: async () => ({}) };
+    };
+    const fetchFn = stubFetch();
+    window.history.replaceState({}, '', '/assets/XLM');
+    render(
+      <I18nextProvider i18n={i18n}>
+        <RealPriceProvider>
+          <AssetDetailPage publicKey={PK} network="PUBLIC" />
+        </RealPriceProvider>
+      </I18nextProvider>
+    );
+    expect(screen.getByTestId('xlm-price-current')).toHaveTextContent('AktuellLädt …');
+    expect(await screen.findByTestId('xlm-chart-error')).toHaveTextContent('begrenzt gerade die Anfragen');
+    expect(readPriceCache().failCount).toBe(1);
+    // Die Antwort der Kopfzeile war schon unterwegs: Sie zeigt den Kurs, hebt den Backoff aber nicht auf (XD-13)
+    releasePrice();
+    await waitFor(() => expect(screen.getByTestId('xlm-price-current')).toHaveTextContent('€0,2500'));
+    expect(screen.getByTestId('xlm-price-current-at')).toHaveTextContent(/\d{1,2}:\d{2}/);
+    expect(screen.getByTestId('xlm-detail-value')).toHaveTextContent(/€25[.,]00/);
+    expect(readPriceCache().failCount).toBe(1);
+    const cgCalls = fetchFn.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('coingecko'));
+    expect(cgCalls.filter((u) => u.includes('/simple/price'))).toHaveLength(1);
+    expect(cgCalls.filter((u) => u.includes('market_chart'))).toHaveLength(1);
   });
 });

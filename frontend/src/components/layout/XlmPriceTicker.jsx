@@ -23,7 +23,9 @@ function Quote({ label, loading, quote, compact }) {
   return (
     <>
       <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{label}</span>
-      <span className="whitespace-nowrap font-semibold tabular-nums text-gray-900 dark:text-white" aria-live="polite">
+      {/* Ohne aria-live: Jede Kursaenderung wuerde sonst auf jeder Seite angesagt, mitten in Eingaben (Review XD-42).
+          Der Kurs ist lesbar, wenn man hinnavigiert; ruhig steht er auf der XLM-Seite unter Aktuell. */}
+      <span className="whitespace-nowrap font-semibold tabular-nums text-gray-900 dark:text-white">
         {loading ? '…' : quote.priceDisplay}
       </span>
       {quote.changeDisplay && (

@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../../i18n.js';
 import SigningStatus from '../SigningStatus.jsx';
+import { hintPosition } from '../signingHintPosition.js';
 import { publishActiveAccount } from '../../../utils/appNavigation.js';
 import { hasSessionSecrets, setSessionSecrets } from '../../../utils/sessionSecrets.js';
 
@@ -37,9 +38,11 @@ describe('SigningStatus', () => {
     renderIt();
     act(() => publishActiveAccount(ACCOUNT));
     expect(screen.getByTestId('signing-status-chip')).toHaveAttribute('data-state', 'viewOnly');
-    expect(screen.getByText('Nur ansehen')).toBeInTheDocument();
-    // Unter sm nur das Symbol, der Text bleibt fuer Screenreader (Kopfzeile passt auf 360 px, 04.12.)
-    expect(screen.getByText('Nur ansehen').className).toMatch(/\bsr-only\b.*\bsm:not-sr-only\b/);
+    expect(screen.getByTestId('signing-status-live')).toHaveTextContent('Nur ansehen');
+    // Unter sm nur das Symbol (Kopfzeile passt auf 360 px, 04.12.); vorgelesen wird der Name des Knopfs (XD-38)
+    const visible = screen.getByTestId('signing-status-chip').querySelector('span.hidden.sm\\:inline');
+    expect(visible).toHaveTextContent('Nur ansehen');
+    expect(visible).toHaveAttribute('aria-hidden', 'true');
     expect(screen.queryByTestId('signing-status-lock')).toBeNull();
   });
 
@@ -82,7 +85,8 @@ describe('SigningStatus', () => {
     expect(hasSessionSecrets(ACCOUNT)).toBe(false);
     expect(hasSessionSecrets(OTHER)).toBe(false);
     expect(screen.getByTestId('signing-status-chip')).toHaveAttribute('data-state', 'viewOnly');
-    expect(screen.getByText('Gesperrt')).toBeInTheDocument();
+    expect(screen.getByTestId('signing-status-live')).toHaveTextContent('Gesperrt');
+    expect(screen.getByRole('button', { name: 'Gesperrt' })).toBe(screen.getByTestId('signing-status-chip'));
     expect(screen.queryByTestId('signing-status-lock')).toBeNull();
   });
 
@@ -108,5 +112,69 @@ describe('SigningStatus', () => {
     act(() => publishActiveAccount(ACCOUNT));
     expect(screen.getByTestId('signing-status-chip')).toHaveAttribute('data-state', 'viewOnly');
     expect(screen.getByTestId('signing-status-lock')).toBeInTheDocument();
+  });
+
+  it('XD-38: Screenreader hoeren den vollen Zustand, nicht die Kurzform', async () => {
+    renderIt();
+    act(() => publishActiveAccount(ACCOUNT));
+    expect(screen.getByRole('button', { name: 'Nur ansehen' })).toBe(screen.getByTestId('signing-status-chip'));
+    await act(async () => { await setSessionSecrets(ACCOUNT, { [ACCOUNT]: SECRET }); });
+    const chip = screen.getByRole('button', { name: 'Signieren möglich' });
+    expect(chip).toBe(screen.getByTestId('signing-status-chip'));
+    expect(screen.getByRole('status')).toHaveTextContent(/^Signieren möglich$/);
+    // Die Kurzform ist nur sichtbar, nicht vorgelesen
+    expect(chip.querySelector('span.hidden.sm\\:inline')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('XD-38: der Chip oeffnet per Tippen ein Hinweisfeld; Escape und Tippen daneben schliessen es', async () => {
+    renderIt();
+    act(() => publishActiveAccount(ACCOUNT));
+    await act(async () => { await setSessionSecrets(ACCOUNT, { [ACCOUNT]: SECRET }); });
+    const chip = screen.getByTestId('signing-status-chip');
+    expect(chip).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByTestId('signing-status-hint')).toBeNull();
+    fireEvent.click(chip);
+    expect(chip).toHaveAttribute('aria-expanded', 'true');
+    const hint = screen.getByTestId('signing-status-hint');
+    expect(chip).toHaveAttribute('aria-controls', hint.id);
+    expect(hint).toHaveTextContent('Signieren möglich');
+    expect(hint).toHaveTextContent('nach 15 Minuten ohne Aktivität');
+    expect(hint.textContent).not.toContain(SECRET);
+    fireEvent.keyDown(chip, { key: 'Escape' });
+    expect(screen.queryByTestId('signing-status-hint')).toBeNull();
+    fireEvent.click(chip);
+    expect(screen.getByTestId('signing-status-hint')).toBeInTheDocument();
+    // Tippen in das Feld laesst es offen, daneben schliesst es
+    fireEvent.pointerDown(screen.getByTestId('signing-status-hint'));
+    expect(screen.getByTestId('signing-status-hint')).toBeInTheDocument();
+    fireEvent.pointerDown(document.body);
+    expect(screen.queryByTestId('signing-status-hint')).toBeNull();
+  });
+
+  it('XD-38: Hinweisfeld bleibt im Fenster, auch wenn der Chip links steht (E2E 360 px)', () => {
+    renderIt();
+    act(() => publishActiveAccount(ACCOUNT));
+    const chip = screen.getByTestId('signing-status-chip');
+    chip.getBoundingClientRect = () => ({ left: 52, right: 92, top: 10, bottom: 46, width: 40, height: 36 });
+    const vw = document.documentElement.clientWidth;
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: 360 });
+    try {
+      fireEvent.click(chip);
+      const hint = screen.getByTestId('signing-status-hint');
+      const left = parseFloat(hint.style.left);
+      const width = parseFloat(hint.style.width);
+      expect(left).toBeGreaterThanOrEqual(8);
+      expect(left + width).toBeLessThanOrEqual(352);
+      expect(hint.style.top).toBe('50px');
+    } finally {
+      Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: vw });
+    }
+  });
+
+  it('hintPosition: rechtsbuendig zum Chip, begrenzt aufs Fenster', () => {
+    expect(hintPosition({ left: 52, right: 92, bottom: 46 }, 360)).toEqual({ top: '50px', left: '8px', width: '256px' });
+    expect(hintPosition({ left: 300, right: 340, bottom: 46 }, 360)).toEqual({ top: '50px', left: '84px', width: '256px' });
+    expect(hintPosition({ left: 900, right: 1000, bottom: 46 }, 1280)).toEqual({ top: '50px', left: '744px', width: '256px' });
+    expect(hintPosition({ left: 10, right: 50, bottom: 46 }, 200)).toEqual({ top: '50px', left: '8px', width: '184px' });
   });
 });

@@ -444,28 +444,29 @@
     "xlm": {
       "native": "Stellar Lumens, das native Asset des Stellar-Netzes, ohne Issuer und ohne Trustline.",
       "account": {
-        "value": "Ungefährer Wert (zum Kurs der Kopfzeile)",
+        "value": "Ungefährer Wert (zum Kurs oben)",
         "minReserve": "Mindestreserve",
         "available": "Verfügbar (Saldo minus Reserve und Verkaufsaufträge)"
       },
       "price": {
         "title": "Kurs XLM in {{currency}}",
-        "currencyHint": "Die Währung wählst du oben in der Kopfzeile.",
+        "currencyHint": "Die Währung wählst du oben bei den Kursen.",
         "current": "Aktuell",
         "change24h": "Änderung 24 h",
         "testnet": "Kurs von XLM im Mainnet. XLM im Testnet hat keinen Wert.",
         "rateLimited": "CoinGecko begrenzt gerade die Anfragen von deiner Verbindung. Bitte in einigen Minuten aktualisieren.",
         "failed": "CoinGecko hat nicht geantwortet, oft wegen der Begrenzung der freien Abfragen. Bitte in einigen Minuten aktualisieren.",
-        "backoff": "CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst in einigen Minuten wieder. Bitte dann aktualisieren.",
         "disclaimer": "Kurse von CoinGecko (Durchschnitt über viele Handelsplätze), keine Bewertung.",
         "priceCol": "Kurs ({{unit}})",
         "single": "Nur ein Wert: {{time}}, Kurs {{price}} {{unit}}.",
         "dailyHint": "Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der aktuelle Kurs, ebenfalls in UTC.",
         "backoffAt": "CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst ab etwa {{time}} wieder. Bitte dann aktualisieren.",
         "dayColUtc": "Tag (UTC)",
-        "currentAt": "Stand der Kopfzeile",
+        "currentAt": "Stand des Kurses oben",
         "reloadHistory": "Verlauf aktualisieren",
-        "historyUpdated": "Verlauf Stand {{time}}."
+        "historyUpdated": "Verlauf Stand {{time}}.",
+        "backoffOver": "CoinGecko hat zuletzt nicht geantwortet. Du kannst den Verlauf jetzt aktualisieren.",
+        "currentRetryAt": "nicht verfügbar, neuer Versuch ab etwa {{time}}"
       }
     }
   }

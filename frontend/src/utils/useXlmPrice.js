@@ -30,6 +30,9 @@ export const REFRESH_MS = 60000;
 export const MAX_BACKOFF_MS = 15 * 60000;
 // Zeitlimit je Abruf bei CoinGecko, Kopfzeile und XLM-Verlauf gleich (Review XD-2, XD-24)
 export const PRICE_FETCH_TIMEOUT_MS = 15 * 1000;
+// Aeltester Stand, der noch als Kurs gezeigt wird: laengster Backoff plus ein Takt. Gilt fuer Daten aus dem Speicher
+// (XD-27) und fuer den Stand, den ein offener Tab schon zeigt (Review XD-34).
+export const PRICE_STALE_MS = MAX_BACKOFF_MS + REFRESH_MS;
 
 // Spiegel im Speicher des Moduls (Review XD-25): ist localStorage gesperrt (Websitedaten blockiert, manche
 // Privat-Modi), haelt der Backoff wenigstens innerhalb des Tabs, denn Kopfzeile und Verlauf teilen dieses Modul.
@@ -37,7 +40,8 @@ let memoryCache = {};
 let storageBroken = false;
 
 /**
- * Liest den geteilten Kurs-Cache: { at, data, failCount, retryAt, failAt }.
+ * Liest den geteilten Kurs-Cache: { at, fetchedAt, data, failCount, retryAt, failAt }. at ist der Stand der Daten
+ * (Antwort), fetchedAt der Start des Abrufs, nach dem sich der Takt richtet (Review XD-35).
  * Nur oeffentliche Kursdaten, keine Kontodaten.
  */
 export function readPriceCache() {
@@ -103,14 +107,22 @@ export function activeRetryAt(cache, now) {
 export function priceFetchDecision(cache, now) {
   const at = Number(cache?.at) || 0;
   if (activeRetryAt(cache, now)) {
-    // Im Backoff nur Daten zeigen, die hoechstens so alt sind wie der laengste Backoff plus ein Takt; ein Kurs von
-    // gestern wuerde sonst als aktuell erscheinen (Review XD-27)
-    const usable = cache?.data && at && at <= now && now - at <= MAX_BACKOFF_MS + REFRESH_MS;
-    return usable ? 'cache' : 'wait';
+    // Im Backoff nur Daten zeigen, die hoechstens PRICE_STALE_MS alt sind; ein Kurs von gestern wuerde sonst als
+    // aktuell erscheinen (Review XD-27)
+    return priceStandUsable(at, now) && cache?.data ? 'cache' : 'wait';
   }
-  // Ein Stand in der Zukunft (Uhr war vorgestellt) gilt nicht als frisch (XD-15)
-  if (cache?.data && at && at <= now && now - at < REFRESH_MS - 1000) return 'cache';
+  // Frische ab dem Start des Abrufs, nicht ab der Antwort: sonst faellt bei einer Antwortzeit ueber 1 s jeder zweite
+  // Takt aus (Review XD-35). Aeltere Eintraege ohne fetchedAt nutzen at. Ein Zeitpunkt in der Zukunft (Uhr war
+  // vorgestellt) gilt nicht als frisch (XD-15).
+  const fetchedAt = Number(cache?.fetchedAt) || at;
+  if (cache?.data && at && fetchedAt && fetchedAt <= now && now - fetchedAt < REFRESH_MS - 1000) return 'cache';
   return 'fetch';
+}
+
+/** Darf ein Stand von `at` noch als Kurs gezeigt werden? Nicht aelter als PRICE_STALE_MS, nicht in der Zukunft. */
+export function priceStandUsable(at, now) {
+  const t = Number(at) || 0;
+  return t > 0 && t <= now && now - t <= PRICE_STALE_MS;
 }
 
 /**
@@ -192,6 +204,19 @@ export function useXlmPrice() {
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState(null);
   const loadedRef = useRef(false);
+  // Stand des angezeigten Kurses als Ref, denn fetchPrices liest ihn im Intervall (Review XD-34)
+  const shownAtRef = useRef(0);
+
+  // Waehrungswahl aus einem anderen Tab uebernehmen (Review XD-40)
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+    const onStorage = (e) => {
+      if (e.key !== PAIR_STORAGE_KEY) return;
+      if (e.newValue && XLM_PRICE_PAIRS.some((p) => p.key === e.newValue)) setSelectedPairState(e.newValue);
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const setSelectedPair = useCallback((key) => {
     setSelectedPairState(key);
@@ -216,8 +241,22 @@ export function useXlmPrice() {
       setPriceMap(nextPrice);
       setChangeMap(nextChange);
       loadedRef.current = true;
+      shownAtRef.current = at;
       setError('');
       setUpdatedAt(new Date(at));
+    };
+    // Kein Abruf moeglich (Backoff oder Fehler): Ist der gezeigte Stand zu alt, wird er nicht weiter als Kurs gezeigt,
+    // sondern als nicht verfuegbar (Review XD-34). Sonst bleibt er mit seiner Uhrzeit stehen.
+    const noteUnavailable = (message, now) => {
+      if (loadedRef.current && priceStandUsable(shownAtRef.current, now)) return;
+      if (loadedRef.current) {
+        setPriceMap({});
+        setChangeMap({});
+        setUpdatedAt(null);
+        loadedRef.current = false;
+        shownAtRef.current = 0;
+      }
+      setError(message);
     };
 
     let inFlight = false;
@@ -231,7 +270,7 @@ export function useXlmPrice() {
         return;
       }
       if (decision === 'wait') {
-        if (!loadedRef.current) setError('price.fetchFailed');
+        noteUnavailable('price.fetchFailed', now);
         return;
       }
       inFlight = true;
@@ -260,13 +299,13 @@ export function useXlmPrice() {
         if (!isActive) return;
         const at = Date.now();
         // Kursdaten immer speichern, den Backoff nur aufheben, wenn kein spaeterer Fehler vermerkt ist (XD-13)
-        notePriceSuccess(startedAt, { at, data });
+        notePriceSuccess(startedAt, { at, fetchedAt: startedAt, data });
         applyData(data, at);
       } catch (err) {
         if (!isActive || (err?.name === 'AbortError' && !timedOut)) return;
         // Fehler (meist 429 ohne CORS-Header) fuer alle Tabs vermerken.
         notePriceFailure();
-        if (!loadedRef.current) setError(String(err?.message || 'price.fetchFailed'));
+        noteUnavailable(String(err?.message || 'price.fetchFailed'), Date.now());
       } finally {
         clearTimeout(timer);
         controller.signal.removeEventListener('abort', abortRequest);

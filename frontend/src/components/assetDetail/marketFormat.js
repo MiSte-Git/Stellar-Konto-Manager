@@ -16,9 +16,10 @@ export function useMarketFormat() {
     const pct = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
     const pctPlain = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 });
     const bigPrice = new Intl.NumberFormat(numLocale, { maximumFractionDigits: 2 });
-    const date = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short' });
+    // Datum mit derselben Region wie die Zahlen und die Kopfzeile (Review XD-36)
+    const date = new Intl.DateTimeFormat(numLocale, { dateStyle: 'short', timeStyle: 'short' });
     // Tageswerte von Horizon beginnen um 00:00 UTC: nur das Datum in UTC, sonst zeigt UTC-5 den Vortag (Review KV-8).
-    const day = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeZone: 'UTC' });
+    const day = new Intl.DateTimeFormat(numLocale, { dateStyle: 'short', timeZone: 'UTC' });
     return {
       locale: numLocale,
       price: (v) => {
@@ -41,5 +42,5 @@ export function useMarketFormat() {
         return Number.isNaN(d.getTime()) ? '–' : day.format(d);
       },
     };
-  }, [numLocale, i18n.language]);
+  }, [numLocale]);
 }

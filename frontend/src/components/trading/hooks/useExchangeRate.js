@@ -50,6 +50,7 @@ export default function useExchangeRate({ selectedStellarAsset, network, enabled
       setExchangeRate({ ...EMPTY_EXCHANGE_RATE, loading: true });
       const server = getHorizonServerForNetwork(network);
 
+      // Datenschutz: fester Referenzbetrag, kein eingegebener Betrag (legal.json, Direkte Abfragen, Review XD-41)
       const [orderbookResult, xlmToTokenResult, tokenToXlmResult] = await Promise.allSettled([
         server.orderbook(Asset.native(), selectedStellarAsset).call(),
         server.strictSendPaths(Asset.native(), REFERENCE_AMOUNT, [selectedStellarAsset]).call(),

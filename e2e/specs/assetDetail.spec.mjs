@@ -117,7 +117,7 @@ test('Kaputter Asset-Link zeigt einen Hinweis', async ({ page }) => {
 
 // Review XD-31: Auf schmalen Bildschirmen (360 px) brechen die Zeitraum-Knoepfe um, statt ueber die Karte zu ragen.
 // XLM-Seite und Token-Seite; dazu die ganze Seite ohne waagerechtes Scrollen (Kopfzeile kompakt, 04.12.). CoinGecko ist nachgebildet, Horizon kommt echt vom Testnet.
-test('Schmaler Bildschirm: Zeitraum-Knoepfe passen auf XLM- und Token-Seite', async ({ page }) => {
+test('Schmaler Bildschirm: Zeitraum-Knoepfe, Tooltip und Signierstatus passen auf XLM- und Token-Seite', async ({ page }) => {
   const fx = readFixtures();
   await page.setViewportSize({ width: 360, height: 740 });
   await mockAssetBackend(page, fx);
@@ -159,8 +159,41 @@ test('Schmaler Bildschirm: Zeitraum-Knoepfe passen auf XLM- und Token-Seite', as
   expect(await fitsCard(await xlmCard.elementHandle(), await xlmCard.getByRole('group', { name: 'Zeitraum' }).elementHandle())).toBe(true);
   await yearXlm.click();
   await expect(yearXlm).toHaveAttribute('aria-pressed', 'true');
-  // Ganze Seite ohne waagerechtes Scrollen (weich: meldet auch ein Problem ausserhalb der Karte, z. B. der Kopfzeile)
-  expect.soft(await pageOverflow(), 'XLM-Seite scrollt waagerecht').toBe('');
+  // Ganze Seite ohne waagerechtes Scrollen (hart seit dem gruenen Lauf nach 731dd34, Review XD-43)
+  expect(await pageOverflow(), 'XLM-Seite scrollt waagerecht').toBe('');
+
+  // Tooltip am letzten Punkt bleibt in der Grafik (Review XD-39)
+  const chart = xlmCard.getByTestId('asset-chart');
+  await expect(chart).toBeVisible({ timeout: 30000 });
+  await chart.focus();
+  await page.keyboard.press('End');
+  const tip = xlmCard.getByTestId('asset-chart-tooltip');
+  await expect(tip).toBeVisible();
+  const tipInside = await page.evaluate(([c, t]) => {
+    const box = c.getBoundingClientRect();
+    const tr = t.getBoundingClientRect();
+    return tr.left >= box.left - 0.5 && tr.right <= box.right + 0.5;
+  }, [await chart.elementHandle(), await tip.elementHandle()]);
+  expect(tipInside, 'Tooltip ragt ueber die Grafik').toBe(true);
+  expect(await pageOverflow(), 'XLM-Seite scrollt mit offenem Tooltip waagerecht').toBe('');
+
+  // Signierstatus: auf dem Handy nur das Symbol, der Zustand geht per Tippen auf (Review XD-38)
+  const chip = page.getByTestId('signing-status-chip');
+  await chip.scrollIntoViewIfNeeded();
+  await expect(chip).toHaveAccessibleName(/Nur ansehen|Signieren möglich/);
+  await chip.click();
+  const hint = page.getByTestId('signing-status-hint');
+  await expect(hint).toBeVisible();
+  // Leer, wenn das Feld im Fenster liegt, sonst seine Lage als Diagnose
+  const hintOutside = await hint.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const w = document.documentElement.clientWidth;
+    return r.left >= 0 && r.right <= w + 0.5 ? '' : `links ${Math.round(r.left)} px, rechts ${Math.round(r.right)} px, Fenster ${w} px`;
+  });
+  expect(hintOutside, 'Hinweisfeld des Signierstatus ragt aus dem Fenster').toBe('');
+  expect(await pageOverflow(), 'Seite scrollt mit offenem Hinweisfeld waagerecht').toBe('');
+  await page.keyboard.press('Escape');
+  await expect(hint).toBeHidden();
 
   await page.goto(`/assets/SKMA-${fx.issuer.public}`);
   await expect(page.getByTestId('asset-detail-code')).toHaveText('SKMA', { timeout: 30000 });
@@ -170,6 +203,6 @@ test('Schmaler Bildschirm: Zeitraum-Knoepfe passen auf XLM- und Token-Seite', as
   await yearToken.scrollIntoViewIfNeeded();
   await expect(yearToken).toBeInViewport();
   expect(await fitsCard(await tokenCard.elementHandle(), await tokenCard.getByRole('group', { name: 'Zeitraum' }).elementHandle())).toBe(true);
-  expect.soft(await pageOverflow(), 'Token-Seite scrollt waagerecht').toBe('');
+  expect(await pageOverflow(), 'Token-Seite scrollt waagerecht').toBe('');
   await expectNoCrash(page);
 });

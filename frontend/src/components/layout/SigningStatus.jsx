@@ -8,6 +8,7 @@ import {
   getUsableSignerKeys,
 } from '../../utils/sessionSecrets.js';
 import NavIcon from './NavIcon.jsx';
+import { hintPosition } from './signingHintPosition.js';
 
 const SECRET_CHANGED_EVENT = 'stm-session-secret-changed';
 const NETWORK_EVENT = 'stm-network-changed';
@@ -32,7 +33,8 @@ function readStatus(publicKey) {
  * sofortige Sperren. Liest nur Existenz und Anzahl der gespeicherten S-Keys,
  * nie den Inhalt. Sperren loescht die S-Keys aller Konten dieser Session.
  * Auf schmalen Bildschirmen werden die Texte per CSS gekuerzt (eine Instanz,
- * damit es nur einen Live-Status-Bereich gibt).
+ * damit es nur einen Live-Status-Bereich gibt). Der Chip oeffnet ein Hinweisfeld
+ * mit Zustand und Erklaerung, auch per Tippen (Review XD-38).
  */
 export default function SigningStatus() {
   const { t } = useTranslation(['secretKey']);
@@ -40,6 +42,37 @@ export default function SigningStatus() {
   const [status, setStatus] = React.useState(() => readStatus(getActiveAccount()));
   const [justLocked, setJustLocked] = React.useState(false);
   const lockedTimer = React.useRef(null);
+  const [open, setOpen] = React.useState(false);
+  const rootRef = React.useRef(null);
+  const popId = React.useId();
+  const chipRef = React.useRef(null);
+  const [popPos, setPopPos] = React.useState(null);
+
+  // Hinweisfeld fest unter dem Chip, links und rechts ins Fenster begrenzt: Auf dem Handy steht der Chip links in der
+  // Leiste, rechtsbuendig ragte das Feld dort links aus dem Fenster (E2E Schmaler Bildschirm, Review XD-38)
+  React.useLayoutEffect(() => {
+    if (!open) return undefined;
+    const place = () => {
+      const rect = chipRef.current?.getBoundingClientRect();
+      if (!rect) return;
+      setPopPos(hintPosition(rect, document.documentElement.clientWidth || window.innerWidth));
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => {
+      window.removeEventListener('resize', place);
+      window.removeEventListener('scroll', place, true);
+    };
+  }, [open]);
+
+  // Hinweisfeld schliesst bei einem Klick oder Tippen ausserhalb (Review XD-38)
+  React.useEffect(() => {
+    if (!open) return undefined;
+    const onDown = (e) => { if (rootRef.current && !rootRef.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('pointerdown', onDown);
+    return () => document.removeEventListener('pointerdown', onDown);
+  }, [open]);
 
   React.useEffect(() => {
     const onAccount = (e) => {
@@ -94,37 +127,58 @@ export default function SigningStatus() {
       ? t('secretKey:status.otherAccountHint', 'Für dieses Konto ist kein Secret Key gespeichert, aber für ein anderes Konto dieser Session. Sperren löscht alle.')
       : t('secretKey:status.viewOnlyHint', 'Kein Secret Key in dieser Session. Du kannst alles ansehen, aber nichts signieren.');
 
+  const stateText = justLocked ? t('secretKey:status.locked', 'Gesperrt') : label;
+
   return (
-    <div className="flex items-center gap-1.5" data-testid="signing-status">
-      <span
-        role="status"
-        aria-live="polite"
+    <div className="relative flex items-center gap-1.5" data-testid="signing-status" ref={rootRef}>
+      {/* Dauerhafte Statusregion mit dem vollen Zustand (Review XD-38): Screenreader hoeren Signieren moeglich, Nur
+          ansehen oder Gesperrt, nie die Kurzform. Eine Instanz, damit es nur eine Ansage gibt. */}
+      <span role="status" aria-live="polite" className="sr-only" data-testid="signing-status-live">{stateText}</span>
+      {/* Der Chip ist ein Knopf mit Hinweisfeld (Review XD-38): Auf dem Handy steht nur das Symbol, der Text des
+          Zustands und der Hinweis gehen per Tippen oder Tastatur auf, nicht nur per title. */}
+      <button
+        type="button"
+        ref={chipRef}
+        onClick={() => setOpen((v) => !v)}
+        onKeyDown={(e) => { if (e.key === 'Escape' && open) { e.stopPropagation(); setOpen(false); } }}
+        aria-expanded={open}
+        aria-controls={popId}
+        aria-label={stateText}
         title={hint}
         data-testid="signing-status-chip"
         data-state={canSign ? 'canSign' : 'viewOnly'}
-        className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap ${
+        className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold whitespace-nowrap focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 ${
           canSign
             ? 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-400/40 dark:bg-amber-400/10 dark:text-amber-200'
             : 'border-gray-200 bg-white text-gray-600 dark:border-gray-700 dark:bg-gray-900 dark:text-gray-300'
         }`}
       >
         <NavIcon name={canSign ? 'lockOpen' : 'eye'} className="h-4 w-4" />
-        {/* Unter sm nur das Symbol, der Text bleibt fuer Screenreader (sr-only) und steht im title: die Kopfzeile passt
-            sonst auf 360 px nicht (E2E Schmaler Bildschirm, 04.12.) */}
-        {justLocked ? (
-          <span className="sr-only sm:not-sr-only">{t('secretKey:status.locked', 'Gesperrt')}</span>
-        ) : canSign ? (
-          <>
-            <span className="hidden md:inline">{label}</span>
-            <span className="sr-only sm:not-sr-only md:hidden">{t('secretKey:status.canSignShort', 'Signieren')}</span>
-          </>
-        ) : (
-          <span className="sr-only sm:not-sr-only">{label}</span>
-        )}
+        {/* Sichtbarer Text erst ab sm, die Kopfzeile passt sonst auf 360 px nicht (E2E Schmaler Bildschirm, 04.12.);
+            vorgelesen wird aria-label */}
+        <span aria-hidden="true" className="hidden sm:inline">
+          {justLocked ? stateText : canSign ? (
+            <>
+              <span className="hidden md:inline">{label}</span>
+              <span className="md:hidden">{t('secretKey:status.canSignShort', 'Signieren')}</span>
+            </>
+          ) : label}
+        </span>
         {canSign && status.activeCount > 1 && (
-          <span className="rounded-full bg-amber-200/70 px-1.5 text-[10px] tabular-nums dark:bg-amber-400/20">{status.activeCount}</span>
+          <span aria-hidden="true" className="rounded-full bg-amber-200/70 px-1.5 text-[10px] tabular-nums dark:bg-amber-400/20">{status.activeCount}</span>
         )}
-      </span>
+      </button>
+      {open && (
+        <div
+          id={popId}
+          data-testid="signing-status-hint"
+          style={popPos || { visibility: 'hidden' }}
+          className="fixed z-50 rounded-lg border border-gray-200 bg-white p-3 text-left text-xs text-gray-700 shadow-lg dark:border-gray-700 dark:bg-gray-900 dark:text-gray-200"
+        >
+          <p className="font-semibold text-gray-900 dark:text-white">{stateText}</p>
+          <p className="mt-1">{hint}</p>
+        </div>
+      )}
       {showLock && (
         <button
           type="button"

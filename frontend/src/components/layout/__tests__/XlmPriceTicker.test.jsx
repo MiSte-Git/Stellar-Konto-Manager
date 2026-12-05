@@ -67,6 +67,16 @@ describe('XlmPriceTicker', () => {
     expect(window.localStorage.getItem('SKM_XLM_PRICE_PAIR')).toBe('CHF');
   });
 
+  it('XD-42: der Kurs wird nicht per Live-Region angesagt', async () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <Harness />
+      </I18nextProvider>
+    );
+    expect(await screen.findByText(/▲/)).toBeInTheDocument();
+    expect(screen.getByTestId('xlm-price-ticker').querySelector('[aria-live]')).toBeNull();
+  });
+
   it('zeigt n/a, wenn der Abruf fehlschlaegt', async () => {
     globalThis.fetch = vi.fn().mockRejectedValue(new Error('offline'));
     render(

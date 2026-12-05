@@ -122,14 +122,16 @@ function XlmDetail({ publicKey, network, onBack }) {
       ? `${price.symbol}${new Intl.NumberFormat(numLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(native.balance) * price.value)}`
       : null;
     accountBody = (
+      // Reihenfolge wie auf der Token-Seite: Saldo, Verfuegbar, dann die Posten, die es mindern bzw. binden (Review
+      // XD-40). Der Wert gehoert zum Saldo und steht direkt darunter.
       <dl className="grid gap-3 sm:grid-cols-2" data-testid="xlm-detail-balance">
         <Row label={t('wallet:assetDetail.account.balance', 'Saldo')} testId="xlm-detail-balance-value">{fmt(native.balance)} XLM</Row>
-        {value && <Row label={t('wallet:assetDetail.xlm.account.value', 'Ungefährer Wert (zum Kurs der Kopfzeile)')} testId="xlm-detail-value">{value}</Row>}
+        {value && <Row label={t('wallet:assetDetail.xlm.account.value', 'Ungefährer Wert (zum Kurs oben)')} testId="xlm-detail-value">{value}</Row>}
+        <Row label={t('wallet:assetDetail.xlm.account.available', 'Verfügbar (Saldo minus Reserve und Verkaufsaufträge)')} testId="xlm-detail-available">{fmt(available)} XLM</Row>
         <Row label={t('wallet:assetDetail.xlm.account.minReserve', 'Mindestreserve')} testId="xlm-detail-reserve">{fmt(reserve)} XLM</Row>
         <Row label={t('wallet:assetDetail.account.sellingLiabilities', 'In Verkaufsaufträgen gebunden')}>{fmt(native.selling_liabilities || '0')} XLM</Row>
         {/* Wie auf der Token-Seite (Review XD-33); bei XLM mindert es das Verfuegbare nicht */}
         <Row label={t('wallet:assetDetail.account.buyingLiabilities', 'In Kaufaufträgen reserviert')} testId="xlm-detail-buying">{fmt(native.buying_liabilities || '0')} XLM</Row>
-        <Row label={t('wallet:assetDetail.xlm.account.available', 'Verfügbar (Saldo minus Reserve und Verkaufsaufträge)')} testId="xlm-detail-available">{fmt(available)} XLM</Row>
       </dl>
     );
   }
@@ -186,12 +188,13 @@ function TokenDetail({ publicKey = '', network = 'PUBLIC', onBack, onTrade, onMa
   }, [numLocale]);
 
   const fmtDate = useMemo(() => {
-    const df = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'medium', timeStyle: 'short' });
+    // Region wie Zahlen und Kopfzeile (Review XD-36)
+    const df = new Intl.DateTimeFormat(numLocale, { dateStyle: 'medium', timeStyle: 'short' });
     return (v) => {
       const d = new Date(v);
       return Number.isNaN(d.getTime()) ? '–' : df.format(d);
     };
-  }, [i18n.language]);
+  }, [numLocale]);
 
   if (!valid) {
     return (

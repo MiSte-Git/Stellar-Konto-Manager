@@ -1,7 +1,7 @@
 // Kurs und Kursverlauf von XLM in der Waehrung der Kopfzeile (XLM-Detailseite, 04.12.). Quelle CoinGecko wie die
 // Kopfzeile; die Waehrung folgt der Auswahl dort (XlmPriceContext). Nur Anzeige, keine Bewertung: neutrale Farben,
 // keine Kursrichtung in Rot oder Gruen. Eine dauerhafte Statusregion sagt Laden und Fehler an (wie KT-14/KT-19).
-import React, { useId, useMemo } from 'react';
+import React, { useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import PriceChart from './PriceChart.jsx';
 import LoadingStatus from './LoadingStatus.jsx';
@@ -15,11 +15,26 @@ const cardCls = 'rounded-xl border border-gray-200 bg-white p-4 shadow-xs dark:b
 const btnCls = 'rounded-md border border-gray-300 bg-white px-3 py-1 text-sm font-medium text-gray-800 hover:bg-gray-50 aria-disabled:cursor-not-allowed aria-disabled:opacity-50 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100 dark:hover:bg-gray-700';
 
 export default function XlmPriceCard({ network = 'PUBLIC' }) {
-  const { t, i18n } = useTranslation(['wallet']);
+  const { t } = useTranslation(['wallet']);
   const price = useXlmPriceData();
   const pair = XLM_PRICE_PAIRS.find((p) => p.key === price?.selectedPair) || XLM_PRICE_PAIRS[0];
   const history = useXlmPriceHistory({ currency: pair.key });
   const fmt = useMarketFormat();
+  // Alle Datumsformate mit derselben Region wie die Zahlen und die Kopfzeile (App-Sprache mit Browser-Region): sonst
+  // steht bei en-GB 12/3/26 neben 15:05 (Review XD-36)
+  const dateLocale = fmt.locale;
+  // Zeitpunkt, ab dem CoinGecko wieder gefragt wird. Nach Ablauf neu zeichnen, damit keine vergangene Uhrzeit stehen
+  // bleibt (Review XD-40)
+  const retryAt = priceRetryAt();
+  const [, setRetryTick] = useState(0);
+  useEffect(() => {
+    if (!retryAt) return undefined;
+    const id = setTimeout(() => setRetryTick((n) => n + 1), Math.max(0, retryAt - Date.now()) + 250);
+    return () => clearTimeout(id);
+  }, [retryAt]);
+  const retryTime = retryAt
+    ? new Intl.DateTimeFormat(dateLocale, { hour: '2-digit', minute: '2-digit' }).format(new Date(retryAt))
+    : '';
 
   const ranges = [
     ['24h', t('wallet:assetDetail.market.range.24h', '24 h')],
@@ -34,11 +49,11 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
   const unavailableText = t('wallet:assetDetail.market.chart.unavailable', 'Kursverlauf für diesen Zeitraum nicht verfügbar.');
   let reasonText;
   if (history.backoff) {
-    // Mit Uhrzeit, ab der wieder gefragt wird, statt in einigen Minuten (Review XD-33)
-    const retryAt = priceRetryAt();
+    // Mit Uhrzeit, ab der wieder gefragt wird, statt in einigen Minuten (Review XD-33); ist sie vorbei, ohne Uhrzeit
+    // (XD-40)
     reasonText = retryAt
-      ? t('wallet:assetDetail.xlm.price.backoffAt', { time: new Intl.DateTimeFormat(i18n.language, { hour: '2-digit', minute: '2-digit' }).format(new Date(retryAt)), defaultValue: 'CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst ab etwa {{time}} wieder. Bitte dann aktualisieren.' })
-      : t('wallet:assetDetail.xlm.price.backoff', 'CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst in einigen Minuten wieder. Bitte dann aktualisieren.');
+      ? t('wallet:assetDetail.xlm.price.backoffAt', { time: retryTime, defaultValue: 'CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst ab etwa {{time}} wieder. Bitte dann aktualisieren.' })
+      : t('wallet:assetDetail.xlm.price.backoffOver', 'CoinGecko hat zuletzt nicht geantwortet. Du kannst den Verlauf jetzt aktualisieren.');
   } else if (history.rateLimited) {
     reasonText = t('wallet:assetDetail.xlm.price.rateLimited', 'CoinGecko begrenzt gerade die Anfragen von deiner Verbindung. Bitte in einigen Minuten aktualisieren.');
   } else {
@@ -70,27 +85,34 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
   // fehlt oestlich von UTC scheinbar ein Tag, westlich steht einer doppelt (Review XD-21).
   const dateTimeFormat = useMemo(() => {
     if (!history.daily) return fmt.date;
-    const utc = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' });
+    const utc = new Intl.DateTimeFormat(dateLocale, { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' });
     return (v) => {
       if (v % DAY_MS === 0) return fmt.day(v - 1);
       const d = new Date(v);
       return Number.isNaN(d.getTime()) ? '–' : `${utc.format(d)} UTC`;
     };
-  }, [history.daily, fmt, i18n.language]);
+  }, [history.daily, fmt, dateLocale]);
   // Stand im Tagesmodus im selben UTC-Format wie der letzte Punkt, sonst Ortszeit wie die Punkte (Review XD-26)
   const standFormat = useMemo(() => {
     if (!history.daily) return fmt.date;
-    const utc = new Intl.DateTimeFormat(i18n.language, { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' });
+    const utc = new Intl.DateTimeFormat(dateLocale, { dateStyle: 'short', timeStyle: 'short', timeZone: 'UTC' });
     return (v) => `${utc.format(new Date(v))} UTC`;
-  }, [history.daily, fmt, i18n.language]);
+  }, [history.daily, fmt, dateLocale]);
   const dailyHintId = useId();
+  // Aktuell: Kurs, solange die Kopfzeile noch fragt Laedt, erst bei einem Fehler nicht verfuegbar, im Backoff mit
+  // Uhrzeit (Review XD-37)
+  let currentText;
+  if (price?.value != null) currentText = price.priceDisplay;
+  else if (price && !price.error) currentText = t('wallet:assetDetail.market.loading', 'Lädt …');
+  else if (retryTime) currentText = t('wallet:assetDetail.xlm.price.currentRetryAt', { time: retryTime, defaultValue: 'nicht verfügbar, neuer Versuch ab etwa {{time}}' });
+  else currentText = t('wallet:assetDetail.market.unavailable', 'nicht verfügbar');
 
   return (
     <section className={cardCls} data-testid="xlm-price">
       <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
         <div>
           <h2 className="text-sm font-semibold text-gray-900 dark:text-white">{t('wallet:assetDetail.xlm.price.title', { currency: pair.key, defaultValue: 'Kurs XLM in {{currency}}' })}</h2>
-          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.currencyHint', 'Die Währung wählst du oben in der Kopfzeile.')}</p>
+          <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.currencyHint', 'Die Währung wählst du oben bei den Kursen.')}</p>
         </div>
       </div>
 
@@ -99,7 +121,7 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
         <div>
           <dt className="text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.current', 'Aktuell')}</dt>
           <dd className="font-mono text-gray-900 dark:text-gray-100">
-            {price?.value != null ? price.priceDisplay : t('wallet:assetDetail.market.unavailable', 'nicht verfügbar')}
+            {currentText}
           </dd>
         </div>
         {price?.value != null && price.changeDisplay && (
@@ -110,7 +132,7 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
         )}
         {price?.value != null && price.updatedLabel && (
           <div>
-            <dt className="text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.currentAt', 'Stand der Kopfzeile')}</dt>
+            <dt className="text-xs text-gray-500 dark:text-gray-400">{t('wallet:assetDetail.xlm.price.currentAt', 'Stand des Kurses oben')}</dt>
             <dd className="font-mono text-gray-900 dark:text-gray-100" data-testid="xlm-price-current-at">{price.updatedLabel}</dd>
           </div>
         )}
