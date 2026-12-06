@@ -72,6 +72,11 @@ const {
 })();
 
 const app = express();
+// Der Vite-Dev-Proxy haengt die Client-Adresse als X-Forwarded-For an (xfwd: true, G2). Nur einer Gegenstelle auf
+// Loopback wird der Header geglaubt: Dann zaehlen die Rate-Limiter je echtem Client statt alle Anfragen als 127.0.0.1,
+// und express-rate-limit meldet nicht mehr ERR_ERL_UNEXPECTED_X_FORWARDED_FOR. Eine entfernte Gegenstelle kann sich so
+// keine andere Adresse geben. composeMail prueft unabhaengig davon Peer und alle Header (services/network.js).
+app.set('trust proxy', 'loopback');
 const port = parseInt(process.env.PORT, 10) || 3000;
 const HORIZON_URL = stellarNetworks.horizonUrlFor('public');
 const horizon = new StellarSdk.Horizon.Server(HORIZON_URL);

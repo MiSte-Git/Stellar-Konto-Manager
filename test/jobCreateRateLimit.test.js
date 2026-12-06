@@ -94,6 +94,13 @@ test('server.js: Anlegen ist begrenzt und gezaehlt wird vor der Pruefung, auch b
   assertLimited(await post(URL_CREATE, { body: '{kaputt' }));
 });
 
+test('server.js: X-Forwarded-For vom Vite-Proxy (Loopback) zaehlt je Client, trust proxy loopback', async () => {
+  // Das Budget der Loopback-Adresse ist erschoepft (Test davor). Ueber den Dev-Proxy kommt ein anderer Client mit
+  // eigener Adresse: eigenes Budget (400 statt 429). Ohne trust proxy zaehlte alles als 127.0.0.1.
+  assert.equal((await post(URL_CREATE, { ip: '198.51.100.20' })).status, 400);
+  assertLimited(await post(URL_CREATE));
+});
+
 test('server.js: nur das Anlegen ist begrenzt, nicht die Routen unter /api/multisig/jobs/:id', async () => {
   // Das Anlegen ist erschoepft (Test davor). Eine Aktion auf einem Job laeuft weiter (hier 404 not_found, kein 429).
   const res = await post(`${URL_CREATE}/gibt-es-nicht/challenge`, { body: JSON.stringify({ signer: 'x' }) });
