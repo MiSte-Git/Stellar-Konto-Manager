@@ -379,6 +379,67 @@ describe('MultisigJobList: Filter', () => {
         expect(hoisted.del).toHaveBeenCalledTimes(2);
       });
 
+      it('Kontowechsel mitten im Loeschen: kein Ergebnis und keine Jobs des alten Kontos beim neuen (B1-1)', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        let resolveDel;
+        hoisted.del.mockImplementationOnce(() => new Promise((resolve) => { resolveDel = resolve; }));
+        const listFor = (url) => (String(url).includes(OTHER)
+          ? [job('b-eigen', { accountId: OTHER, status: 'expired' })]
+          : String(url).includes('signer=')
+            ? [job('fremd-offen'), job('fremd-gesendet', { status: 'submitted_success' })]
+            : [job('eigen-abgelaufen', { accountId: ME, status: 'expired' }), job('eigen-abgelehnt', { accountId: ME, status: 'rejected' })]);
+        window.fetch.mockImplementation(async (url) => ({ ok: true, json: async () => listFor(url) }));
+        const ui = (pk) => (
+          <I18nextProvider i18n={i18n}>
+            <MultisigJobList publicKey={pk} onBack={() => {}} onOpenDetail={() => {}} />
+          </I18nextProvider>
+        );
+        const view = render(ui(ME));
+        await startDelete();
+        await waitFor(() => expect(hoisted.del).toHaveBeenCalledTimes(1));
+
+        view.rerender(ui(OTHER));
+        await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(1));
+        await act(async () => { resolveDel({ ok: true }); });
+        // dem alten Lauf Zeit geben, ein Ergebnis oder die alte Liste zu schreiben
+        await new Promise((r) => { setTimeout(r, 50); });
+        expect(screen.queryByTestId('job-delete-result')).toBeNull();
+        const rows = screen.getAllByTestId('job-row');
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toHaveTextContent(OTHER);
+        expect(hoisted.del).toHaveBeenCalledTimes(1);
+      });
+
+      it('Abbrechen waehrend einer laufenden Anfrage zaehlt den Job und versucht keinen weiteren', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        let resolveDel;
+        hoisted.del.mockImplementationOnce(() => new Promise((resolve) => { resolveDel = resolve; }));
+        renderList();
+        await startDelete();
+        await waitFor(() => expect(hoisted.del).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+        await act(async () => { resolveDel({ ok: true }); });
+        const result = await screen.findByTestId('job-delete-result');
+        expect(result).toHaveTextContent('1 Jobs gelöscht.');
+        expect(result).toHaveTextContent('Abgebrochen. 2 Jobs wurden nicht mehr versucht.');
+        expect(hoisted.del).toHaveBeenCalledTimes(1);
+      });
+
+      it('Abbrechen nach einem Fehler: Fehler und Abbruch stehen beide im Ergebnis', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        let rejectDel;
+        hoisted.del.mockImplementationOnce(() => new Promise((_, reject) => { rejectDel = reject; }));
+        renderList();
+        await startDelete();
+        await waitFor(() => expect(hoisted.del).toHaveBeenCalledTimes(1));
+        fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+        await act(async () => { rejectDel(Object.assign(new Error('forbidden'), { status: 403 })); });
+        const result = await screen.findByTestId('job-delete-result');
+        expect(result).toHaveTextContent('0 Jobs gelöscht.');
+        expect(result).toHaveTextContent('kein Signer');
+        expect(result).toHaveTextContent('Abgebrochen. 2 Jobs wurden nicht mehr versucht.');
+      });
+
       it('Verlassen der Seite waehrend des Wartens sendet keine weitere Anfrage', async () => {
         hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
         hoisted.del.mockImplementationOnce(async () => { throw tooMany(5); });

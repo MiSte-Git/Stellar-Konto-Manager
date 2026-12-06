@@ -1409,6 +1409,43 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
     expect(screen.queryByTestId('job-submit-low-reserve')).toBeNull();
   });
 
+  it('liest op_low_reserve auch aus der alten Node-Form (error.extras, B1-5)', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({
+      status: 'submitted_failed',
+      submittedResult: { error: { title: 'Transaction Failed', extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve'] } } } },
+    }));
+    renderPage();
+    expect(await screen.findByTestId('job-submit-low-reserve')).toHaveTextContent('beteiligtes Konto');
+  });
+
+  it('Pool-Job, bei dem zuerst ein anderer Op an der Reserve scheitert: allgemeiner Reserve-Text (B1-5)', async () => {
+    hoisted.poolMock.mockResolvedValue(poolRecord());
+    hoisted.getJobMock.mockImplementation(async () => lpJob([
+      Operation.payment({ destination: SIGNER_A.publicKey, asset: Asset.native(), amount: '1' }),
+      withdrawOp(),
+    ], {
+      status: 'submitted_failed',
+      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve', 'op_success'] } } } },
+    }));
+    renderPage();
+    expect(await screen.findByTestId('job-submit-low-reserve')).toHaveTextContent('beteiligtes Konto');
+    expect(screen.queryByTestId('job-submit-liquidity-error')).toBeNull();
+  });
+
+  it('createAccount mit op_low_reserve: Text zum Startguthaben statt Aufladen (B1-4)', async () => {
+    hoisted.poolMock.mockResolvedValue(poolRecord());
+    hoisted.getJobMock.mockImplementation(async () => lpJob([
+      Operation.createAccount({ destination: Keypair.random().publicKey(), startingBalance: '0.5' }),
+    ], {
+      status: 'submitted_failed',
+      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve'] } } } },
+    }));
+    renderPage();
+    const hint = await screen.findByTestId('job-submit-low-reserve');
+    expect(hint).toHaveTextContent('Startguthaben des neuen Kontos unter der Mindestreserve');
+    expect(hint).not.toHaveTextContent('beteiligtes Konto');
+  });
+
   it('zeigt bei op_low_reserve eines Pool-Ops nur den Pool-Text (D5-13)', async () => {
     hoisted.poolMock.mockResolvedValue(poolRecord());
     hoisted.getJobMock.mockImplementation(async () => lpJob([poolTrustOp(), depositOp()], {

@@ -65,11 +65,13 @@ export function jobSubmitResultCodes(submittedResult) {
 }
 
 /**
- * D5-13: true, wenn der erste fehlgeschlagene Op eines Job-Submits op_low_reserve ist. Gilt fuer jede Op-Art;
- * LP-Ops bekommen vorher ihren eigenen Text (liquidityErrorKeyFromResultCodes).
+ * D5-13: Position des ersten fehlgeschlagenen Ops eines Job-Submits, wenn er op_low_reserve ist, sonst -1. Gilt fuer
+ * jede Op-Art; LP-Ops bekommen vorher ihren eigenen Text (liquidityErrorKeyFromResultCodes), createAccount einen
+ * eigenen Text im Job-Detail (Startguthaben, Review B1-4).
  */
-export function isLowReserveFailure(codes) {
-  if (!codes || typeof codes !== 'object') return false;
+export function lowReserveFailureIndex(codes) {
+  if (!codes || typeof codes !== 'object') return -1;
   const ops = Array.isArray(codes.operations) ? codes.operations : [];
-  return ops.find((code) => code && code !== 'op_success') === 'op_low_reserve';
+  const index = ops.findIndex((code) => code && code !== 'op_success');
+  return index >= 0 && ops[index] === 'op_low_reserve' ? index : -1;
 }

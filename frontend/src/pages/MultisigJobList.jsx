@@ -45,7 +45,11 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   const deleteInFlightRef = useRef(false);
   // Abbruch des laufenden Loeschens (Abbrechen, Kontowechsel, Verlassen der Seite)
   const deleteAbortRef = useRef(null);
-  useEffect(() => () => { deleteAbortRef.current?.abort(); }, []);
+  // Grund des Abbruchs: 'user' (Abbrechen, Ergebnis zeigen) oder 'switch' (Kontowechsel, Netzwechsel, Verlassen der
+  // Seite: das Ergebnis gehoert nicht mehr zu dieser Ansicht, Review B1-1).
+  useEffect(() => () => { deleteAbortRef.current?.abort('switch'); }, []);
+  // Nur die Antwort des letzten loadJobs zaehlt; eine spaetere Antwort fuer ein frueheres Konto wird verworfen.
+  const loadSeqRef = useRef(0);
 
   const netLabel = (() => {
     try { return (typeof window !== 'undefined' && window.localStorage?.getItem('SKM_NETWORK') === 'TESTNET') ? 'testnet' : 'public'; } catch { return 'public'; }
@@ -59,10 +63,13 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
 
   const loadJobs = useCallback(async () => {
     if (!accountId) {
+      loadSeqRef.current += 1;
       setJobs([]);
       setError('');
       return;
     }
+    const seq = loadSeqRef.current + 1;
+    loadSeqRef.current = seq;
     setLoading(true);
     setError('');
     try {
@@ -88,11 +95,13 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
         seen.add(id);
         merged.push(j);
       });
+      if (seq !== loadSeqRef.current) return;
       setJobs(merged);
     } catch (e) {
+      if (seq !== loadSeqRef.current) return;
       setError(e?.message || 'multisig.jobs.list_failed');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [netLabel, accountId, includeSignerJobs, onlyPendingForMe]);
 
@@ -101,7 +110,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   useEffect(() => {
     setHiddenIds(readHiddenJobIds(netLabel, accountId));
     // Ein laufendes Loeschen gehoert zum vorherigen Konto oder Netz: vor dem naechsten Job beenden.
-    deleteAbortRef.current?.abort();
+    deleteAbortRef.current?.abort('switch');
     setSelected(new Set());
     setDeletePanel(null);
     setDeleteResult(null);
@@ -232,6 +241,8 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     if (deleteAbortRef.current === controller) deleteAbortRef.current = null;
     setDeleteWait(null);
     setDeleting(false);
+    // Wechsel oder Verlassen: kein Ergebnis und kein Neuladen in einer Ansicht, zu der der Lauf nicht mehr gehoert.
+    if (signal.aborted && signal.reason === 'switch') return;
     setDeleteInput('');
     setDeletePanel(null);
     setSelected(new Set());
@@ -242,7 +253,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   // Job (ein schon gesendeter Job wird noch gezaehlt).
   const cancelDelete = () => {
     if (deleting) {
-      deleteAbortRef.current?.abort();
+      deleteAbortRef.current?.abort('user');
       return;
     }
     setDeletePanel(null);

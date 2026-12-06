@@ -235,6 +235,7 @@
     "submitFailed": "Beim Senden ist ein Fehler aufgetreten: {{reason}}",
     "submitNoExtras": "Keine weiteren Fehlerdetails verfügbar.",
     "submitLowReserve": "Das Netz hat die Transaktion abgelehnt, weil ein beteiligtes Konto beim Einreichen zu wenig freie XLM für die Mindestreserve hatte (op_low_reserve). Es zählt der Kontostand beim Einreichen, nicht beim Anlegen des Jobs. Nach dem Aufladen muss der Auftrag neu angelegt werden.",
+    "submitLowReserveCreateAccount": "Das Netz hat die Transaktion abgelehnt, weil das Startguthaben des neuen Kontos unter der Mindestreserve lag (op_low_reserve). Aufladen hilft hier nicht: Der Auftrag muss mit höherem Startguthaben neu angelegt werden.",
     "submitUnclear": {
       "title": "Unklar, ob die Transaktion ausgeführt wurde",
       "body": "Beim Senden kam keine eindeutige Antwort vom Stellar-Netz. Die Transaktion kann trotzdem ausgeführt worden sein. SKM klärt das, sobald die Sequence des Kontos verbraucht oder das Zeitfenster abgelaufen ist. Bis dahin diesen Auftrag nicht neu anlegen und nicht anderswo senden. Wer sicher abbrechen will, kann den Job widerrufen.",

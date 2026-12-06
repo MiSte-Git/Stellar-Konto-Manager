@@ -88,16 +88,31 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
   onDoneRef.current = onDone;
   const onBackgroundResultRef = useRef(onBackgroundResult);
   onBackgroundResultRef.current = onBackgroundResult;
-  // AB-11: Laeuft beim Abbau noch ein Ablauf, meldet der Hook das (true) und nach dessen Ende (false), damit die Seite
-  // den Navigationswaechter haelt, bis das Ergebnis bei onBackgroundResult angekommen ist.
+  // AB-11: Sendet ein Ablauf schon (oder legt einen Job an), wenn der Dialog abgebaut wird, meldet der Hook das (true)
+  // und nach dessen Ende (false), damit die Seite den Navigationswaechter haelt, bis das Ergebnis bei
+  // onBackgroundResult angekommen ist. Ein Ablauf vor dem Senden oder ein XDR-Export meldet nichts: nach dem Abbau
+  // sendet er nicht mehr und hat kein Ergebnis (Review B1-2).
   const onDetachedChangeRef = useRef(onDetachedChange);
   onDetachedChangeRef.current = onDetachedChange;
   const detachedRef = useRef(false);
+  const sendingRef = useRef(false);
+  const detach = useCallback(() => {
+    if (detachedRef.current) return;
+    detachedRef.current = true;
+    onDetachedChangeRef.current?.(true);
+  }, []);
+  // Haengt nur an detachedRef, nicht an mountedRef: auch ein erneutes Einhaengen derselben Instanz gibt frei (B1-3).
   const releaseDetached = useCallback(() => {
-    if (mountedRef.current || !detachedRef.current) return;
+    if (!detachedRef.current) return;
     detachedRef.current = false;
     onDetachedChangeRef.current?.(false);
   }, []);
+  // Ab hier geht etwas an das Netz oder das Backend. Ist der Dialog schon abgebaut, gilt der Ablauf sofort als
+  // abgehaengt.
+  const markSending = useCallback(() => {
+    sendingRef.current = true;
+    if (!mountedRef.current) detach();
+  }, [detach]);
   const [jobError, setJobError] = useState('');
   const [preparedJob, setPreparedJob] = useState(null);
   const [jobCreated, setJobCreated] = useState(false);
@@ -117,16 +132,15 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
 
   useEffect(() => {
     mountedRef.current = true;
+    // Wieder eingehaengt (z. B. StrictMode oder Offscreen): der Dialog zeigt den Ablauf selbst wieder.
+    releaseDetached();
     return () => {
       mountedRef.current = false;
-      if (inFlightRef.current && !detachedRef.current) {
-        detachedRef.current = true;
-        onDetachedChangeRef.current?.(true);
-      }
+      if (inFlightRef.current && sendingRef.current) detach();
       // Wartet der Ablauf noch auf den Lock, ist niemand mehr da, der das Ergebnis sieht: abbrechen.
       if (lockWaitingRef.current) lockAbortRef.current?.abort();
     };
-  }, []);
+  }, [detach, releaseDetached]);
   const alive = useCallback(() => mountedRef.current, []);
 
   const reload = useCallback(async () => {
@@ -175,6 +189,7 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
       if (inFlightRef.current) return;
       const lockEpoch = getLockEpoch();
       inFlightRef.current = true;
+      sendingRef.current = false;
       setProcessing(true);
       setModalError('');
       let sent = false;
@@ -206,6 +221,7 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
             // work() hat geladen (await): gilt das Netz des Ablaufs noch?
             assertFlowNetwork(network);
             sent = true;
+            markSending();
             return { tx: attachSignatures(outcome.tx, collected) };
           },
           entryData: () => ({ origin: 'liquidity', summary: { action: actionText } }),
@@ -264,12 +280,13 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
         releaseDetached();
       }
     });
-  }, [alive, beginAction, closeModal, network, operationType, publicKey, releaseDetached, setWaiting, t]);
+  }, [alive, beginAction, closeModal, markSending, network, operationType, publicKey, releaseDetached, setWaiting, t]);
 
   // Gemeinsamer Ablauf fuer Job und XDR-Export (unsignierte Transaktion).
   const prepareUnsigned = useCallback(async (work, mode) => {
     if (inFlightRef.current || (mode === 'job' && jobCreatedRef.current)) return;
     inFlightRef.current = true;
+    sendingRef.current = false;
     setProcessing(true);
     setJobError('');
     setNotice('');
@@ -298,6 +315,7 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
         return;
       }
       // finishUnsignedTx prueft vorher das Netz des Ablaufs (kein Job aus einem verlassenen Netz).
+      if (mode === 'job') markSending();
       const done = await finishUnsignedTx({ mode, tx: outcome.tx, network, accountId: publicKey, items: outcome.items || [] });
       if (mode === 'xdr') {
         setExportedXdr(done);
@@ -325,7 +343,7 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
       if (mountedRef.current) setProcessing(false);
       releaseDetached();
     }
-  }, [alive, network, publicKey, releaseDetached, setWaiting, t]);
+  }, [alive, markSending, network, publicKey, releaseDetached, setWaiting, t]);
   const prepareJob = useCallback((work) => prepareUnsigned(work, 'job'), [prepareUnsigned]);
   const exportXdr = useCallback((work) => prepareUnsigned(work, 'xdr'), [prepareUnsigned]);
   const clearExportedXdr = useCallback(() => setExportedXdr(null), []);

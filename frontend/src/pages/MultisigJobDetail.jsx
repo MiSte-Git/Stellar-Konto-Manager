@@ -22,7 +22,7 @@ import { accountSequenceOf, assertHorizonNetwork, buildJobRevocationTx, checkRev
 import { decodeJobTransaction, jobTxXdr, verifyJobTransaction } from '../utils/multisig/verifyJobTransaction.js';
 import { txHashHex } from '../utils/stellar/txHash.js';
 import { evaluateLiquidityOperation, exactDepositPrices, hasLiquidityPoolOps, resolveLiquidityPoolInfo } from '../utils/multisig/liquidityPoolInfo.js';
-import { isLowReserveFailure, jobSubmitResultCodes, liquidityErrorKeyFromResultCodes } from '../utils/stellar/liquidityErrors.js';
+import { jobSubmitResultCodes, liquidityErrorKeyFromResultCodes, lowReserveFailureIndex } from '../utils/stellar/liquidityErrors.js';
 import { formatPoolAmount, formatPrice } from '../components/liquidity/formatPoolAmount.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransaction.js';
@@ -525,12 +525,17 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
 
   // D5-13: Erklaerung zum Fehlschlag beim spaeteren Einreichen. LP-Text hat Vorrang, sonst op_low_reserve fuer
   // jede Op-Art (die Reserve zaehlt beim Einreichen, nicht beim Anlegen).
-  const submitFailureHint = useCallback((submittedResult) => {
-    const lpText = liquiditySubmitText(submittedResult);
-    if (lpText) return lpText;
-    if (isLowReserveFailure(jobSubmitResultCodes(submittedResult))) return t('multisig:detail.submitLowReserve');
-    return '';
-  }, [liquiditySubmitText, t]);
+  // Bei createAccount heisst op_low_reserve: Startguthaben unter der Mindestreserve (Review B1-4).
+  const lowReserveText = useCallback((submittedResult) => {
+    const index = lowReserveFailureIndex(jobSubmitResultCodes(submittedResult));
+    if (index < 0) return '';
+    return decodedOps[index]?.type === 'createAccount'
+      ? t('multisig:detail.submitLowReserveCreateAccount')
+      : t('multisig:detail.submitLowReserve');
+  }, [decodedOps, t]);
+  const submitFailureHint = useCallback((submittedResult) => (
+    liquiditySubmitText(submittedResult) || lowReserveText(submittedResult)
+  ), [liquiditySubmitText, lowReserveText]);
 
   // Wechselt der Job (Neuladen, Signatur), gilt eine offene Bestaetigung nicht mehr.
   useEffect(() => {
@@ -1513,8 +1518,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
               {liquiditySubmitText(job.submittedResult) && (
                 <div data-testid="job-submit-liquidity-error">{liquiditySubmitText(job.submittedResult)}</div>
               )}
-              {!liquiditySubmitText(job.submittedResult) && isLowReserveFailure(submitResultCodes) && (
-                <div data-testid="job-submit-low-reserve">{t('multisig:detail.submitLowReserve')}</div>
+              {!liquiditySubmitText(job.submittedResult) && lowReserveText(job.submittedResult) && (
+                <div data-testid="job-submit-low-reserve">{lowReserveText(job.submittedResult)}</div>
               )}
               {submitResultCodes && (
                 <div className="font-mono break-all">

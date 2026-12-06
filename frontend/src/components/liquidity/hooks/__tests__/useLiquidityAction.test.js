@@ -4,7 +4,11 @@ import useLiquidityAction from '../useLiquidityAction.js';
 import { resetServerNetworkCalls, serverNetworkCalls } from '../../../../test/horizonMock.js';
 import { resetAccountSendGuardMemory } from '../../../../utils/submitGuard/accountSendGuard.js';
 
-const hoisted = vi.hoisted(() => ({ submit: vi.fn(), remember: vi.fn() }));
+const hoisted = vi.hoisted(() => ({ submit: vi.fn(), remember: vi.fn(), finish: null }));
+vi.mock('../../../../utils/multisig/unsignedTx.js', async (importOriginal) => {
+  const orig = await importOriginal();
+  return { ...orig, finishUnsignedTx: (...args) => (hoisted.finish ? hoisted.finish(...args) : orig.finishUnsignedTx(...args)) };
+});
 vi.mock('../../../../utils/sessionSecrets.js', async (importOriginal) => ({
   ...(await importOriginal()),
   rememberAfterSuccess: (...args) => hoisted.remember(...args),
@@ -138,7 +142,7 @@ describe('useLiquidityAction: Abbau waehrend eines Ablaufs (AB-11)', () => {
     expect(onDetachedChange).not.toHaveBeenCalled();
   });
 
-  it('gibt den Waechter auch frei, wenn der abgehaengte Ablauf vor dem Senden endet', async () => {
+  it('meldet einen Ablauf, der beim Abbau noch nicht sendet, nicht als abgehaengt (B1-2)', async () => {
     let resolveWork;
     const onDetachedChange = vi.fn();
     const { result, unmount } = renderHook(() => useLiquidityAction({ ...hookProps, onDetachedChange }));
@@ -148,10 +152,64 @@ describe('useLiquidityAction: Abbau waehrend eines Ablaufs (AB-11)', () => {
     await vi.waitFor(() => expect(resolveWork).toBeTypeOf('function'));
 
     unmount();
-    // work() merkt den Abbau (alive) und liefert null: nichts gesendet.
+    // work() merkt den Abbau (alive) und liefert null: nichts gesendet, kein Ergebnis, kein Waechter.
     await act(async () => { resolveWork(null); await confirm; });
     expect(hoisted.submit).not.toHaveBeenCalled();
+    expect(onDetachedChange).not.toHaveBeenCalled();
+  });
+
+  it('meldet auch einen Fehler beim abgehaengten Senden vor der Freigabe', async () => {
+    let rejectSubmit;
+    hoisted.submit.mockImplementation(() => new Promise((_, reject) => { rejectSubmit = reject; }));
+    const onDetachedChange = vi.fn();
+    const onBackgroundResult = vi.fn();
+    const { result, unmount } = renderHook(() => useLiquidityAction({ ...hookProps, onDetachedChange, onBackgroundResult }));
+    act(() => { result.current.begin({}, async () => ({ tx: buildTx() })); });
+    let confirm;
+    act(() => { confirm = result.current.modalProps.onConfirm([{ keypair: owner }]); });
+    await vi.waitFor(() => expect(hoisted.submit).toHaveBeenCalledTimes(1));
+    unmount();
+    await act(async () => {
+      rejectSubmit(Object.assign(new Error('rejected'), { response: { status: 400, data: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded'] } } } } }));
+      await confirm;
+    });
+    expect(onBackgroundResult).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
     expect(onDetachedChange.mock.calls).toEqual([[true], [false]]);
+    expect(onBackgroundResult.mock.invocationCallOrder[0]).toBeLessThan(onDetachedChange.mock.invocationCallOrder[1]);
+  });
+
+  describe('Job und XDR-Export', () => {
+    afterEach(() => { hoisted.finish = null; });
+
+    it('Job: Abbau waehrend des Anlegens haelt den Waechter bis jobCreated im Hintergrund', async () => {
+      let resolveFinish;
+      hoisted.finish = vi.fn(() => new Promise((resolve) => { resolveFinish = resolve; }));
+      const onDetachedChange = vi.fn();
+      const onBackgroundResult = vi.fn();
+      const { result, unmount } = renderHook(() => useLiquidityAction({ ...hookProps, onDetachedChange, onBackgroundResult }));
+      let run;
+      act(() => { run = result.current.prepareJob(async () => ({ tx: buildTx(), items: [] })); });
+      await vi.waitFor(() => expect(hoisted.finish).toHaveBeenCalledTimes(1));
+      unmount();
+      expect(onDetachedChange.mock.calls).toEqual([[true]]);
+      await act(async () => { resolveFinish({ id: 'job1', hash: 'h1' }); await run; });
+      expect(onBackgroundResult).toHaveBeenCalledWith(expect.objectContaining({ type: 'jobCreated', jobId: 'job1' }));
+      expect(onDetachedChange.mock.calls).toEqual([[true], [false]]);
+    });
+
+    it('XDR-Export: Abbau waehrend des Bauens meldet nichts, es entsteht nichts', async () => {
+      let resolveWork;
+      hoisted.finish = vi.fn(async () => ({ xdr: 'x', hash: 'h' }));
+      const onDetachedChange = vi.fn();
+      const { result, unmount } = renderHook(() => useLiquidityAction({ ...hookProps, onDetachedChange }));
+      let run;
+      act(() => { run = result.current.exportXdr(() => new Promise((resolve) => { resolveWork = resolve; })); });
+      await vi.waitFor(() => expect(resolveWork).toBeTypeOf('function'));
+      unmount();
+      await act(async () => { resolveWork({ tx: buildTx(), items: [] }); await run; });
+      expect(hoisted.finish).not.toHaveBeenCalled();
+      expect(onDetachedChange).not.toHaveBeenCalled();
+    });
   });
 });
 
