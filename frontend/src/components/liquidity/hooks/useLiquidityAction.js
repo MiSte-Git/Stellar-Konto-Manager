@@ -75,7 +75,7 @@ const CLOSE_ON = ['blocked', 'pinConsumed', 'badSeq', 'lockCancelled'];
  * sendGuard (optional): Sperre der Seite (useAccountSendBlock), geteilt mit dem Dialog; ohne sie
  * fuehrt der Hook eine eigene. guard/blocked im Ergebnis.
  */
-export default function useLiquidityAction({ publicKey, network, poolId, operationType, t, onDone, onBackgroundResult, sendGuard = null }) {
+export default function useLiquidityAction({ publicKey, network, poolId, operationType, t, onDone, onBackgroundResult, onDetachedChange, sendGuard = null }) {
   const [data, setData] = useState({ loading: true, error: '', account: null, pool: null, feePerOp: '100' });
   const [processing, setProcessing] = useState(false);
   const [modalError, setModalError] = useState('');
@@ -88,6 +88,16 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
   onDoneRef.current = onDone;
   const onBackgroundResultRef = useRef(onBackgroundResult);
   onBackgroundResultRef.current = onBackgroundResult;
+  // AB-11: Laeuft beim Abbau noch ein Ablauf, meldet der Hook das (true) und nach dessen Ende (false), damit die Seite
+  // den Navigationswaechter haelt, bis das Ergebnis bei onBackgroundResult angekommen ist.
+  const onDetachedChangeRef = useRef(onDetachedChange);
+  onDetachedChangeRef.current = onDetachedChange;
+  const detachedRef = useRef(false);
+  const releaseDetached = useCallback(() => {
+    if (mountedRef.current || !detachedRef.current) return;
+    detachedRef.current = false;
+    onDetachedChangeRef.current?.(false);
+  }, []);
   const [jobError, setJobError] = useState('');
   const [preparedJob, setPreparedJob] = useState(null);
   const [jobCreated, setJobCreated] = useState(false);
@@ -109,6 +119,10 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      if (inFlightRef.current && !detachedRef.current) {
+        detachedRef.current = true;
+        onDetachedChangeRef.current?.(true);
+      }
       // Wartet der Ablauf noch auf den Lock, ist niemand mehr da, der das Ergebnis sieht: abbrechen.
       if (lockWaitingRef.current) lockAbortRef.current?.abort();
     };
@@ -247,9 +261,10 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
         setWaiting(false);
         inFlightRef.current = false;
         if (mountedRef.current) setProcessing(false);
+        releaseDetached();
       }
     });
-  }, [alive, beginAction, closeModal, network, operationType, publicKey, setWaiting, t]);
+  }, [alive, beginAction, closeModal, network, operationType, publicKey, releaseDetached, setWaiting, t]);
 
   // Gemeinsamer Ablauf fuer Job und XDR-Export (unsignierte Transaktion).
   const prepareUnsigned = useCallback(async (work, mode) => {
@@ -308,8 +323,9 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
       setWaiting(false);
       inFlightRef.current = false;
       if (mountedRef.current) setProcessing(false);
+      releaseDetached();
     }
-  }, [alive, network, publicKey, setWaiting, t]);
+  }, [alive, network, publicKey, releaseDetached, setWaiting, t]);
   const prepareJob = useCallback((work) => prepareUnsigned(work, 'job'), [prepareUnsigned]);
   const exportXdr = useCallback((work) => prepareUnsigned(work, 'xdr'), [prepareUnsigned]);
   const clearExportedXdr = useCallback(() => setExportedXdr(null), []);

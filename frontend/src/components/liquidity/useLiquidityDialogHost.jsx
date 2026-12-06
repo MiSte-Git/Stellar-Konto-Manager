@@ -18,7 +18,8 @@ import { blockIfIdentityMode } from '../../utils/identityWriteGuard.js';
  * schliessen einen offenen Dialog (laufende Schritte verwirft der Dialog beim Unmount). Solange ein
  * Dialog signiert oder sendet (onBusyChange), fragt der Navigationswaechter vor dem Verlassen der Seite
  * (Seitenleiste, Browser-Zurueck, Konto- oder Netzwechsel), denn danach liesse sich das Ergebnis nicht
- * mehr anzeigen (AGENTS.md Regel 10, Review PV-10).
+ * mehr anzeigen (AGENTS.md Regel 10, Review PV-10). Wird ein Dialog abgebaut, waehrend sein Ablauf noch laeuft, bleibt
+ * der Waechter bis zum Ende dieses Ablaufs (onDetachedChange, Review AB-11).
  * onDone(poolId) ruft die Seite nach einem erfolgreichen Abschluss im Dialog; refreshToken zaehlt
  * bei jedem Abschluss und bei der Klaerung eines unklaren Sendestatus hoch.
  */
@@ -41,7 +42,13 @@ export default function useLiquidityDialogHost({ publicKey, network, hasAccount,
   });
 
   const [busy, setBusy] = useState(false);
-  useNavigationGuard(busy, t('liquidity:dialog.leaveGuard'));
+  // AB-11: Ablaeufe, deren Dialog beim Konto- oder Netzwechsel abgebaut wurde, die aber noch laufen. Der Waechter
+  // bleibt, bis ihr Ergebnis bei backgroundResult angekommen ist; der Wechsel setzt nur busy zurueck.
+  const [detachedRuns, setDetachedRuns] = useState(0);
+  const handleDetachedChange = useCallback((on) => {
+    setDetachedRuns((n) => Math.max(0, n + (on ? 1 : -1)));
+  }, []);
+  useNavigationGuard(busy || detachedRuns > 0, t('liquidity:dialog.leaveGuard'));
 
   useEffect(() => {
     setDialog(null);
@@ -90,6 +97,7 @@ export default function useLiquidityDialogHost({ publicKey, network, hasAccount,
           onDone={() => handleDone(dialog.poolId)}
           onBackgroundResult={handleBackgroundResult}
           onBusyChange={setBusy}
+          onDetachedChange={handleDetachedChange}
           sendGuard={sendGuard}
         />
       )}
@@ -102,6 +110,7 @@ export default function useLiquidityDialogHost({ publicKey, network, hasAccount,
           onDone={() => handleDone(dialog.poolId)}
           onBackgroundResult={handleBackgroundResult}
           onBusyChange={setBusy}
+          onDetachedChange={handleDetachedChange}
           sendGuard={sendGuard}
         />
       )}
@@ -114,6 +123,7 @@ export default function useLiquidityDialogHost({ publicKey, network, hasAccount,
           onDone={() => handleDone(dialog.poolId)}
           onBackgroundResult={handleBackgroundResult}
           onBusyChange={setBusy}
+          onDetachedChange={handleDetachedChange}
           sendGuard={sendGuard}
         />
       )}

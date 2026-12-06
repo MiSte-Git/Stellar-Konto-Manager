@@ -64,12 +64,12 @@ function buildDepositTx({ account, pool, check, quote, feePerOp, network, timeou
  * Direkt vor dem Bauen werden Konto und Pool neu geladen; liegt der Preis dann
  * ausserhalb der bestaetigten Grenzen, wird abgebrochen und neu angezeigt.
  */
-export default function DepositDialog({ poolId, firstAsset, publicKey, network, onClose, onDone, onBackgroundResult, onBusyChange, sendGuard = null }) {
+export default function DepositDialog({ poolId, firstAsset, publicKey, network, onClose, onDone, onBackgroundResult, onBusyChange, onDetachedChange, sendGuard = null }) {
   const { t, i18n } = useTranslation(['liquidity', 'errors', 'submitTransaction', 'common']);
   const { t: tOps } = useTranslation('multisig');
   const locale = numberLocale(i18n);
   const { multisigTimeoutSeconds } = useSettings();
-  const action = useLiquidityAction({ publicKey, network, poolId, operationType: 'liquidityPoolDeposit', t, onDone, onBackgroundResult, sendGuard });
+  const action = useLiquidityAction({ publicKey, network, poolId, operationType: 'liquidityPoolDeposit', t, onDone, onBackgroundResult, onDetachedChange, sendGuard });
   // Signieren oder Senden laeuft: die Seite meldet einen Navigationswaechter an (useLiquidityDialogHost).
   const onBusyChangeRef = useRef(onBusyChange);
   onBusyChangeRef.current = onBusyChange;

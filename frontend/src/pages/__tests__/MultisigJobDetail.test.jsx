@@ -1388,6 +1388,37 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
     expect(screen.queryByTestId('job-submit-liquidity-error')).toBeNull();
     expect(hoisted.poolMock).not.toHaveBeenCalled();
   });
+
+  it('erklaert op_low_reserve beim spaeteren Einreichen auch ausserhalb von Pool-Jobs (D5-13)', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({
+      status: 'submitted_failed',
+      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_success', 'op_low_reserve'] } } } },
+    }));
+    renderPage();
+    expect(await screen.findByTestId('job-submit-low-reserve')).toHaveTextContent('beim Einreichen zu wenig freie XLM für die Mindestreserve hatte (op_low_reserve)');
+    expect(screen.queryByTestId('job-submit-liquidity-error')).toBeNull();
+  });
+
+  it('zeigt den Reserve-Text nicht, wenn zuerst ein anderer Op scheitert (D5-13)', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({
+      status: 'submitted_failed',
+      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded', 'op_low_reserve'] } } } },
+    }));
+    renderPage();
+    expect(await screen.findByText(/op_underfunded/)).toBeInTheDocument();
+    expect(screen.queryByTestId('job-submit-low-reserve')).toBeNull();
+  });
+
+  it('zeigt bei op_low_reserve eines Pool-Ops nur den Pool-Text (D5-13)', async () => {
+    hoisted.poolMock.mockResolvedValue(poolRecord());
+    hoisted.getJobMock.mockImplementation(async () => lpJob([poolTrustOp(), depositOp()], {
+      status: 'submitted_failed',
+      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve'] } } } },
+    }));
+    renderPage();
+    expect(await screen.findByTestId('job-submit-liquidity-error')).toHaveTextContent('zusätzliche Mindestreserve (op_low_reserve)');
+    expect(screen.queryByTestId('job-submit-low-reserve')).toBeNull();
+  });
 });
 
 describe('Memo, Fee und Preconditions im Job-Detail (H1)', () => {

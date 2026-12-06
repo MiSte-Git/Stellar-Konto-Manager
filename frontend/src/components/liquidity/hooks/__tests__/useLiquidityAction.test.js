@@ -103,6 +103,58 @@ describe('useLiquidityAction send', () => {
   });
 });
 
+describe('useLiquidityAction: Abbau waehrend eines Ablaufs (AB-11)', () => {
+  beforeEach(() => {
+    hoisted.submit.mockReset();
+    hoisted.remember.mockReset();
+    hoisted.remember.mockResolvedValue(true);
+  });
+
+  it('meldet einen beim Abbau laufenden Submit als abgehaengt, bis das Ergebnis im Hintergrund angekommen ist', async () => {
+    let resolveSubmit;
+    hoisted.submit.mockImplementation(() => new Promise((resolve) => { resolveSubmit = resolve; }));
+    const onDetachedChange = vi.fn();
+    const onBackgroundResult = vi.fn();
+    const { result, unmount } = renderHook(() => useLiquidityAction({ ...hookProps, onDetachedChange, onBackgroundResult }));
+    act(() => { result.current.begin({}, async () => ({ tx: buildTx() })); });
+    let confirm;
+    act(() => { confirm = result.current.modalProps.onConfirm([{ keypair: owner }]); });
+    await vi.waitFor(() => expect(hoisted.submit).toHaveBeenCalledTimes(1));
+
+    unmount();
+    expect(onDetachedChange.mock.calls).toEqual([[true]]);
+
+    await act(async () => { resolveSubmit({ hash: 'late' }); await confirm; });
+    expect(onBackgroundResult).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', hash: 'late' }));
+    expect(onDetachedChange.mock.calls).toEqual([[true], [false]]);
+    // Ergebnis vor der Freigabe: der Waechter faellt erst weg, wenn die Seite das Ergebnis hat.
+    expect(onBackgroundResult.mock.invocationCallOrder[0]).toBeLessThan(onDetachedChange.mock.invocationCallOrder[1]);
+  });
+
+  it('Gegenprobe: Abbau ohne laufenden Ablauf meldet nichts', () => {
+    const onDetachedChange = vi.fn();
+    const { unmount } = renderHook(() => useLiquidityAction({ ...hookProps, onDetachedChange }));
+    unmount();
+    expect(onDetachedChange).not.toHaveBeenCalled();
+  });
+
+  it('gibt den Waechter auch frei, wenn der abgehaengte Ablauf vor dem Senden endet', async () => {
+    let resolveWork;
+    const onDetachedChange = vi.fn();
+    const { result, unmount } = renderHook(() => useLiquidityAction({ ...hookProps, onDetachedChange }));
+    act(() => { result.current.begin({}, () => new Promise((resolve) => { resolveWork = resolve; })); });
+    let confirm;
+    act(() => { confirm = result.current.modalProps.onConfirm([{ keypair: owner }]); });
+    await vi.waitFor(() => expect(resolveWork).toBeTypeOf('function'));
+
+    unmount();
+    // work() merkt den Abbau (alive) und liefert null: nichts gesendet.
+    await act(async () => { resolveWork(null); await confirm; });
+    expect(hoisted.submit).not.toHaveBeenCalled();
+    expect(onDetachedChange.mock.calls).toEqual([[true], [false]]);
+  });
+});
+
 describe('useLiquidityAction: Netz des Ablaufs', () => {
   beforeEach(() => {
     hoisted.submit.mockReset();

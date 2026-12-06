@@ -22,7 +22,7 @@ import { accountSequenceOf, assertHorizonNetwork, buildJobRevocationTx, checkRev
 import { decodeJobTransaction, jobTxXdr, verifyJobTransaction } from '../utils/multisig/verifyJobTransaction.js';
 import { txHashHex } from '../utils/stellar/txHash.js';
 import { evaluateLiquidityOperation, exactDepositPrices, hasLiquidityPoolOps, resolveLiquidityPoolInfo } from '../utils/multisig/liquidityPoolInfo.js';
-import { jobSubmitResultCodes, liquidityErrorKeyFromResultCodes } from '../utils/stellar/liquidityErrors.js';
+import { isLowReserveFailure, jobSubmitResultCodes, liquidityErrorKeyFromResultCodes } from '../utils/stellar/liquidityErrors.js';
 import { formatPoolAmount, formatPrice } from '../components/liquidity/formatPoolAmount.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransaction.js';
@@ -523,6 +523,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     return t(`errors:submitTransaction.failed.${detail}`, detail);
   }, [decodedOps, hasPoolOps, t]);
 
+  // D5-13: Erklaerung zum Fehlschlag beim spaeteren Einreichen. LP-Text hat Vorrang, sonst op_low_reserve fuer
+  // jede Op-Art (die Reserve zaehlt beim Einreichen, nicht beim Anlegen).
+  const submitFailureHint = useCallback((submittedResult) => {
+    const lpText = liquiditySubmitText(submittedResult);
+    if (lpText) return lpText;
+    if (isLowReserveFailure(jobSubmitResultCodes(submittedResult))) return t('multisig:detail.submitLowReserve');
+    return '';
+  }, [liquiditySubmitText, t]);
+
   // Wechselt der Job (Neuladen, Signatur), gilt eine offene Bestaetigung nicht mehr.
   useEffect(() => {
     if (!revokePrep) return;
@@ -747,8 +756,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       const submitErr = submitReasonText(merged?.submittedResult);
       // F-2: unklar ist kein Fehler; der Hinweiskasten im Job erklaert es.
       if (submitErr && st !== 'submit_unclear') {
-        const lpText = liquiditySubmitText(merged?.submittedResult);
-        setError(`${t('multisig:detail.submitFailed', { reason: submitErr })}${lpText ? ` ${lpText}` : ''}`);
+        const hint = submitFailureHint(merged?.submittedResult);
+        setError(`${t('multisig:detail.submitFailed', { reason: submitErr })}${hint ? ` ${hint}` : ''}`);
       } else {
         setError('');
       }
@@ -783,7 +792,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setLoading(false);
       setSigning(false);
     }
-  }, [job, jobId, canCurrentSign, signingBlocked, t, resolveToken, liquiditySubmitText, forgetUnlockedKey, currentPublicKey, jobNetwork]);
+  }, [job, jobId, canCurrentSign, signingBlocked, t, resolveToken, submitFailureHint, forgetUnlockedKey, currentPublicKey, jobNetwork]);
 
   const handleSignWithSession = useCallback(async () => {
     if (!job || signingBlocked) return;
@@ -1503,6 +1512,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
               <div>{t('multisig:detail.submitFailed', { reason: submitError })}</div>
               {liquiditySubmitText(job.submittedResult) && (
                 <div data-testid="job-submit-liquidity-error">{liquiditySubmitText(job.submittedResult)}</div>
+              )}
+              {!liquiditySubmitText(job.submittedResult) && isLowReserveFailure(submitResultCodes) && (
+                <div data-testid="job-submit-low-reserve">{t('multisig:detail.submitLowReserve')}</div>
               )}
               {submitResultCodes && (
                 <div className="font-mono break-all">

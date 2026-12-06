@@ -1,8 +1,9 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n.js';
 import MultisigJobList from '../MultisigJobList.jsx';
+import { deleteRetryWaitSeconds } from '../../utils/multisig/deleteRetry.js';
 import { needsSignatureFrom } from '../../utils/multisig/jobSigningState.js';
 
 const ME_SECRET = 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y';
@@ -287,22 +288,97 @@ describe('MultisigJobList: Filter', () => {
       expect(result).toHaveTextContent('Horizon nicht erreichbar');
       expect(result).not.toHaveTextContent('kein Signer');
     });
-    it('bricht bei 429 ab, meldet die nicht versuchten Jobs und loest bei Doppelklick nur einen Lauf aus', async () => {
-      hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
-      hoisted.del.mockImplementationOnce(async () => ({ ok: true }));
-      hoisted.del.mockImplementationOnce(async () => { throw Object.assign(new Error('too_many'), { status: 429 }); });
-      renderList();
-      await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
-      fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (3)' }));
-      await screen.findByTestId('job-delete-panel');
-      const button = screen.getByRole('button', { name: 'Löschen' });
-      fireEvent.click(button);
-      fireEvent.click(button);
-      const result = await screen.findByTestId('job-delete-result');
-      expect(result).toHaveTextContent('1 Jobs gelöscht.');
-      expect(result).toHaveTextContent('zu viele Anfragen gemeldet. 2 Jobs');
-      expect(hoisted.del).toHaveBeenCalledTimes(2);
+    describe('429 beim Loeschen mehrerer Jobs: warten und weiter', () => {
+      // Nur setInterval ist gefaelscht, waitFor und findBy laufen mit echten Timeouts weiter.
+      beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); });
+      afterEach(() => { vi.useRealTimers(); });
+
+      const tooMany = (retryAfter) => Object.assign(new Error('too_many_requests'), { status: 429, retryAfter });
+      const startDelete = async () => {
+        await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (3)' }));
+        await screen.findByTestId('job-delete-panel');
+        const button = screen.getByRole('button', { name: 'Löschen' });
+        fireEvent.click(button);
+        fireEvent.click(button);
+      };
+
+      it('wartet nach Retry-After mit Countdown und loescht danach denselben Job, Doppelklick ergibt einen Lauf', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        hoisted.challenge
+          .mockImplementationOnce(async (id) => ({ challenge: `nonce-${id}` }))
+          .mockImplementationOnce(async () => { throw tooMany(2); });
+        renderList();
+        await startDelete();
+        const wait = await screen.findByTestId('job-delete-wait');
+        expect(wait).toHaveTextContent('Es geht in 2 s automatisch weiter (1 von 3 erledigt)');
+        await act(async () => { vi.advanceTimersByTime(1000); });
+        expect(screen.getByTestId('job-delete-wait')).toHaveTextContent('in 1 s');
+        expect(hoisted.del).toHaveBeenCalledTimes(1);
+        await act(async () => { vi.advanceTimersByTime(1000); });
+        const result = await screen.findByTestId('job-delete-result');
+        expect(result).toHaveTextContent('3 Jobs gelöscht.');
+        expect(result).not.toHaveTextContent('nicht mehr versucht');
+        expect(screen.queryByTestId('job-delete-wait')).toBeNull();
+        expect(hoisted.del).toHaveBeenCalledTimes(3);
+        // derselbe Job nach dem Warten mit neuer Challenge
+        expect(hoisted.challenge).toHaveBeenCalledTimes(4);
+        expect(hoisted.challenge.mock.calls[1][0]).toBe(hoisted.challenge.mock.calls[2][0]);
+      });
+
+      it('hoert nach wiederholtem 429 fuer denselben Job auf und meldet die nicht versuchten Jobs', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        hoisted.del.mockImplementationOnce(async () => ({ ok: true }));
+        hoisted.del.mockImplementation(async () => { throw tooMany(1); });
+        renderList();
+        await startDelete();
+        for (let i = 0; i < 3; i += 1) {
+          await screen.findByTestId('job-delete-wait');
+          await act(async () => { vi.advanceTimersByTime(1000); });
+        }
+        const result = await screen.findByTestId('job-delete-result');
+        expect(result).toHaveTextContent('1 Jobs gelöscht.');
+        expect(result).toHaveTextContent('wiederholt zu viele Anfragen gemeldet. 2 Jobs wurden nicht mehr versucht');
+        // erster Job plus vier Versuche fuer den zweiten (einmal plus drei nach dem Warten)
+        expect(hoisted.del).toHaveBeenCalledTimes(5);
+      });
+
+      it('Abbrechen waehrend des Wartens beendet das Loeschen ohne weitere Anfrage', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        hoisted.del.mockImplementationOnce(async () => ({ ok: true }));
+        hoisted.del.mockImplementationOnce(async () => { throw tooMany(30); });
+        renderList();
+        await startDelete();
+        await screen.findByTestId('job-delete-wait');
+        fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+        const result = await screen.findByTestId('job-delete-result');
+        expect(result).toHaveTextContent('1 Jobs gelöscht.');
+        expect(result).toHaveTextContent('Abgebrochen. 2 Jobs wurden nicht mehr versucht.');
+        await act(async () => { vi.advanceTimersByTime(60_000); });
+        expect(hoisted.del).toHaveBeenCalledTimes(2);
+      });
+
+      it('Verlassen der Seite waehrend des Wartens sendet keine weitere Anfrage', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        hoisted.del.mockImplementationOnce(async () => { throw tooMany(5); });
+        const view = renderList();
+        await startDelete();
+        await screen.findByTestId('job-delete-wait');
+        view.unmount();
+        await act(async () => { vi.advanceTimersByTime(10_000); });
+        expect(hoisted.del).toHaveBeenCalledTimes(1);
+        expect(hoisted.challenge).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it('begrenzt die Wartezeit nach 429 und nimmt ohne Angabe 60 s', () => {
+      expect(deleteRetryWaitSeconds({ retryAfter: 17 })).toBe(17);
+      expect(deleteRetryWaitSeconds({ retryAfter: 0.2 })).toBe(1);
+      expect(deleteRetryWaitSeconds({ retryAfter: 9999 })).toBe(120);
+      expect(deleteRetryWaitSeconds({})).toBe(60);
+      expect(deleteRetryWaitSeconds({ retryAfter: 'x' })).toBe(60);
+      expect(deleteRetryWaitSeconds({ retryAfter: -3 })).toBe(60);
     });
   });
 });

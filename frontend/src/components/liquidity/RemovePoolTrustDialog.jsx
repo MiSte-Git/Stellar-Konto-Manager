@@ -45,12 +45,12 @@ function buildRemoveTx({ account, pool, feePerOp, network, timeoutSeconds }) {
  * geladen; sind die Shares dann nicht mehr genau 0 (inzwischen eingezahlt), wird nichts gesendet.
  * Danach lassen sich die Asset-Trustlines des Pools loeschen, sofern kein anderer Pool sie nutzt.
  */
-export default function RemovePoolTrustDialog({ poolId, publicKey, network, onClose, onDone, onBackgroundResult, onBusyChange, sendGuard = null }) {
+export default function RemovePoolTrustDialog({ poolId, publicKey, network, onClose, onDone, onBackgroundResult, onBusyChange, onDetachedChange, sendGuard = null }) {
   const { t, i18n } = useTranslation(['liquidity', 'errors', 'submitTransaction', 'common']);
   const { t: tOps } = useTranslation('multisig');
   const locale = numberLocale(i18n);
   const { multisigTimeoutSeconds } = useSettings();
-  const action = useLiquidityAction({ publicKey, network, poolId, operationType: OPERATION_TYPE, t, onDone, onBackgroundResult, sendGuard });
+  const action = useLiquidityAction({ publicKey, network, poolId, operationType: OPERATION_TYPE, t, onDone, onBackgroundResult, onDetachedChange, sendGuard });
   // Signieren oder Senden laeuft: die Seite meldet einen Navigationswaechter an (useLiquidityDialogHost).
   const onBusyChangeRef = useRef(onBusyChange);
   onBusyChangeRef.current = onBusyChange;

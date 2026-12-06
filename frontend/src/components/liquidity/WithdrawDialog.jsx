@@ -52,12 +52,12 @@ function buildWithdrawTx({ account, pool, quote, shares, removePoolTrust, feePer
  * entfernen (Default an). Vor dem Bauen wird neu geladen; liegen die neuen
  * Betraege unter den bestaetigten Mindestbetraegen, wird abgebrochen.
  */
-export default function WithdrawDialog({ poolId, publicKey, network, onClose, onDone, onBackgroundResult, onBusyChange, sendGuard = null }) {
+export default function WithdrawDialog({ poolId, publicKey, network, onClose, onDone, onBackgroundResult, onBusyChange, onDetachedChange, sendGuard = null }) {
   const { t, i18n } = useTranslation(['liquidity', 'errors', 'submitTransaction', 'common']);
   const { t: tOps } = useTranslation('multisig');
   const locale = numberLocale(i18n);
   const { multisigTimeoutSeconds } = useSettings();
-  const action = useLiquidityAction({ publicKey, network, poolId, operationType: 'liquidityPoolWithdraw', t, onDone, onBackgroundResult, sendGuard });
+  const action = useLiquidityAction({ publicKey, network, poolId, operationType: 'liquidityPoolWithdraw', t, onDone, onBackgroundResult, onDetachedChange, sendGuard });
   // Signieren oder Senden laeuft: die Seite meldet einen Navigationswaechter an (useLiquidityDialogHost).
   const onBusyChangeRef = useRef(onBusyChange);
   onBusyChangeRef.current = onBusyChange;

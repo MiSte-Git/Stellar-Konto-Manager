@@ -44,7 +44,7 @@ export async function getMultisigJobChallenge(jobId, signerPublicKey) {
     if (!r.ok) {
       const err = new Error(data?.error || 'multisig.jobs.challenge_failed');
       err.status = r.status;
-      // 429 too_many_requests (C2): Wartezeit fuer die Meldung im Job-Detail.
+      // 429 too_many_requests (C2): Wartezeit fuer die Meldung im Job-Detail und das Loeschen mehrerer Jobs.
       if (Number.isFinite(data?.retryAfter)) err.retryAfter = data.retryAfter;
       throw err;
     }
@@ -207,6 +207,8 @@ async function jobRequest(url, options, fallbackError) {
     if (!r.ok) {
       const err = new Error(data?.error || fallbackError);
       err.status = r.status;
+      // 429 too_many_requests: Wartezeit fuer einen automatischen neuen Versuch (Loeschen mehrerer Jobs).
+      if (Number.isFinite(data?.retryAfter)) err.retryAfter = data.retryAfter;
       throw err;
     }
     return data;

@@ -6,6 +6,7 @@ import { readHiddenJobIds, writeHiddenJobIds } from '../utils/multisig/hiddenJob
 import { deleteMultisigJob, getMultisigJobChallenge, signMultisigJobChallenge } from '../utils/multisigApi.js';
 import { getSessionSecret } from '../utils/sessionSecrets.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
+import { DELETE_RATE_WAITS_PER_JOB, deleteRetryWaitSeconds, waitWithCountdown } from '../utils/multisig/deleteRetry.js';
 
 // Eigene Button-Klassen: ohne bg-/px-Klassen greift der globale button-Stil aus index.css
 // (dunkler Hintergrund, grosses Padding) und die Buttons passen nicht zum Rest der App.
@@ -37,9 +38,14 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   const [deleteInput, setDeleteInput] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState('');
-  const [deleteResult, setDeleteResult] = useState(null); // { deleted, failed: [{ id, reason }], stopped }
+  const [deleteResult, setDeleteResult] = useState(null); // { deleted, failed: [{ id, reason }], stopped, cancelled }
+  // Warten nach 429: { seconds, done, total } solange die Liste wartet
+  const [deleteWait, setDeleteWait] = useState(null);
   // Sofortige Sperre gegen Doppelklick: der State greift erst nach dem naechsten Render.
   const deleteInFlightRef = useRef(false);
+  // Abbruch des laufenden Loeschens (Abbrechen, Kontowechsel, Verlassen der Seite)
+  const deleteAbortRef = useRef(null);
+  useEffect(() => () => { deleteAbortRef.current?.abort(); }, []);
 
   const netLabel = (() => {
     try { return (typeof window !== 'undefined' && window.localStorage?.getItem('SKM_NETWORK') === 'TESTNET') ? 'testnet' : 'public'; } catch { return 'public'; }
@@ -94,6 +100,8 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   useEffect(() => { void loadJobs(); }, [loadJobs, refreshKey]);
   useEffect(() => {
     setHiddenIds(readHiddenJobIds(netLabel, accountId));
+    // Ein laufendes Loeschen gehoert zum vorherigen Konto oder Netz: vor dem naechsten Job beenden.
+    deleteAbortRef.current?.abort();
     setSelected(new Set());
     setDeletePanel(null);
     setDeleteResult(null);
@@ -162,20 +170,51 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
       return;
     }
     setDeleting(true);
+    const controller = new AbortController();
+    deleteAbortRef.current = controller;
+    const { signal } = controller;
+    const toDelete = selectedShown;
     let deleted = 0;
     const failed = [];
     let stopped = 0;
-    for (const [index, job] of selectedShown.entries()) {
+    let cancelled = false;
+    let index = 0;
+    let rateWaits = 0;
+    while (index < toDelete.length) {
+      if (signal.aborted) {
+        cancelled = true;
+        stopped = toDelete.length - index;
+        break;
+      }
+      const job = toDelete[index];
       try {
         const { challenge } = await getMultisigJobChallenge(job.id, accountId);
         await deleteMultisigJob(job.id, accountId, signMultisigJobChallenge(kp.secret(), challenge, 'delete'), challenge);
         deleted += 1;
+        index += 1;
+        rateWaits = 0;
       } catch (e) {
-        // Zu viele Anfragen: abbrechen statt jeden weiteren Job scheitern zu lassen.
+        // Zu viele Anfragen: die gemeldete Zeit abwarten und denselben Job erneut versuchen.
         if (e?.status === 429) {
-          stopped = selectedShown.length - index;
-          break;
+          if (rateWaits >= DELETE_RATE_WAITS_PER_JOB) {
+            stopped = toDelete.length - index;
+            break;
+          }
+          rateWaits += 1;
+          const done = index;
+          const waited = await waitWithCountdown(deleteRetryWaitSeconds(e), signal, (seconds) => {
+            if (!signal.aborted) setDeleteWait({ seconds, done, total: toDelete.length });
+          });
+          setDeleteWait(null);
+          if (!waited) {
+            cancelled = true;
+            stopped = toDelete.length - index;
+            break;
+          }
+          continue;
         }
+        index += 1;
+        rateWaits = 0;
         const reason = e?.status === 403
           ? t('multisig:list.deleteNotSigner', 'kein Signer')
           : e?.status === 503
@@ -190,12 +229,24 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
         failed.push({ id: job.id, reason });
       }
     }
+    if (deleteAbortRef.current === controller) deleteAbortRef.current = null;
+    setDeleteWait(null);
     setDeleting(false);
     setDeleteInput('');
     setDeletePanel(null);
     setSelected(new Set());
-    setDeleteResult({ deleted, failed, stopped });
+    setDeleteResult({ deleted, failed, stopped, cancelled });
     await loadJobs();
+  };
+  // Abbrechen: vor dem Loeschen schliesst es das Feld, waehrend des Loeschens beendet es den Lauf vor dem naechsten
+  // Job (ein schon gesendeter Job wird noch gezaehlt).
+  const cancelDelete = () => {
+    if (deleting) {
+      deleteAbortRef.current?.abort();
+      return;
+    }
+    setDeletePanel(null);
+    setDeleteInput('');
   };
 
   const handleExport = () => {
@@ -341,8 +392,13 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
             />
           )}
           {deleteError && <div className="text-xs text-red-700 dark:text-red-300" role="alert">{deleteError}</div>}
+          {deleteWait && (
+            <div className="text-xs text-amber-800 dark:text-amber-200" role="status" data-testid="job-delete-wait">
+              {t('multisig:list.deleteWaiting', { seconds: deleteWait.seconds, done: deleteWait.done, total: deleteWait.total })}
+            </div>
+          )}
           <div className="flex justify-end gap-2">
-            <button type="button" className="px-3 py-1 rounded-sm border text-sm" onClick={() => { setDeletePanel(null); setDeleteInput(''); }} disabled={deleting}>
+            <button type="button" className="px-3 py-1 rounded-sm border text-sm" onClick={cancelDelete}>
               {t('common:option.cancel', 'Abbrechen')}
             </button>
             <button type="submit" className="px-3 py-1 rounded-sm bg-red-600 text-white text-sm disabled:opacity-50" disabled={deleting || (deletePanel.needsKey && !deleteInput.trim())}>
@@ -357,7 +413,9 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
           {deleteResult.stopped > 0 && (
             <span className="text-amber-700 dark:text-amber-300">
               {' '}
-              {t('multisig:list.deleteRateLimited', { n: deleteResult.stopped, defaultValue: 'Der Server hat zu viele Anfragen gemeldet. {{n}} Jobs wurden nicht mehr versucht, bitte in ein paar Minuten erneut löschen.' })}
+              {deleteResult.cancelled
+                ? t('multisig:list.deleteCancelled', { n: deleteResult.stopped })
+                : t('multisig:list.deleteRateLimited', { n: deleteResult.stopped })}
             </span>
           )}
           {deleteResult.failed.length > 0 && (
