@@ -91,8 +91,14 @@ function main() {
   // Alten Bericht entfernen, damit nach einem Abbruch keine veraltete Zusammenfassung erscheint.
   try { fs.rmSync(jsonFile, { force: true }); } catch { /* noop */ }
   const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+  // Der Deploy (start-build.js --deploy) setzt VITE_BACKEND_URL auf das Produktions-Backend. Geerbt wuerde der
+  // Vite-Dev-Server der E2E-Tests jede API-Anfrage an Produktion schicken. Die Tests laufen immer gegen das
+  // lokale Backend bzw. den Dev-Proxy.
+  const env = { ...process.env };
+  delete env.VITE_BACKEND_URL;
   const res = spawnSync(npx, ["playwright", "test", "-c", "e2e/playwright.config.mjs", ...extra], {
     cwd: root,
+    env,
     stdio: "inherit",
     shell: process.platform === "win32",
   });

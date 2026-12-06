@@ -22,6 +22,10 @@ danach direkt bei Horizon. Sie sind die Wiederholung der manuellen Online-Tests.
   abschwächen.
 - **Start:** `npm run test:e2e` (alle Specs, schreibt `e2e/.last-run.json`) oder `npm run test:e2e -- sendLock`
   (nur passende Specs, zählt nicht als Stand für den Deploy). Einmalig `npx playwright install chromium`.
+- **Backend:** Die App im Test spricht nur das lokale Backend an (Dev-Proxy bzw. eigene Instanz der Multisig-Specs,
+  `e2e/setup/multisigBackend.mjs`). `scripts/run-e2e.js` entfernt deshalb `VITE_BACKEND_URL`, das der Deploy für den
+  Build auf das Produktions-Backend setzt. Sonst gingen API-Anfragen der Tests an Produktion, und das Umleiten der
+  Multisig-Routen scheitert an `route.continue: New URL must have same protocol` (Fund 06.12.).
 - **Log und Bericht:** Nach jedem Lauf gibt es eine Zusammenfassung in der Konsole (ok/rot, Gesamtdauer, die drei
   langsamsten Tests, Fehler mit erster Meldungszeile, flaky Tests). Dauerhaft liegt alles unter `e2e/.results/`
   (nicht versioniert): `history.log` (eine Zeile je Test und Lauf: Zeit, Commit, Ergebnis, Dauer, Versuche, Datei,
