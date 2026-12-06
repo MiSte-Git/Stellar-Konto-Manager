@@ -464,7 +464,22 @@
       "done": "Abgelehnt. Die anderen Signer sehen deine Ablehnung.",
       "doneRejected": "Abgelehnt. Ohne dich reicht das Gewicht nicht mehr, der Job ist damit abgelehnt und nimmt keine Signaturen mehr an.",
       "declinedByMe": "Du hast diesen Job abgelehnt. Signierst du doch noch, wird die Ablehnung entfernt.",
-      "alreadySigned": "Du hast bereits signiert und kannst nicht mehr ablehnen."
+      "alreadySigned": "Du hast bereits signiert und kannst nicht mehr ablehnen.",
+      "reasonLabel": "Grund der Ablehnung (Pflicht)",
+      "reasonHelp": "3 bis 200 Zeichen, eine Zeile. Die anderen Signer sehen den Grund. Keine Secret Keys oder andere vertrauliche Daten eintragen.",
+      "reasonProblem": {
+        "short": "Bitte mindestens 3 Zeichen eingeben.",
+        "long": "Höchstens 200 Zeichen.",
+        "chars": "Nicht erlaubt: Zeilenumbrüche, Steuerzeichen, Zeichen zur Schreibrichtung und unsichtbare Zeichen.",
+        "secret": "Das sieht aus wie ein Secret Key. Secret Keys gehören nie in den Grund."
+      },
+      "invalidReason": "Der Grund wurde nicht angenommen: 3 bis 200 Zeichen, eine Zeile, keine Steuer- oder unsichtbaren Zeichen, kein Secret Key."
+    },
+    "declines": {
+      "at": "abgelehnt am {{time}}",
+      "reasonHeading": "Begründung des Signers, von SKM nicht geprüft",
+      "noReason": "ohne Begründung (ältere Ablehnung)",
+      "reasonHidden": "Begründung nicht angezeigt: Sie enthält nicht erlaubte Zeichen."
     },
     "dead": {
       "obsolete_seq": "Dieser Job kann nicht mehr signiert oder gesendet werden: Das Konto hat seit dem Anlegen eine andere Transaktion gesendet, dadurch passt die Sequence-Nummer nicht mehr. Eine Stellar-Transaktion gilt nur für genau eine Sequence-Nummer. Lege den Auftrag bei Bedarf neu an.",

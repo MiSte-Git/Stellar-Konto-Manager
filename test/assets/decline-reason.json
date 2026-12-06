@@ -1,0 +1,281 @@
+{
+  "_comment": "J2: Grund beim Ablehnen. Gemeinsame Faelle fuer services/multisigDecline.js, api/multisigDecline.php und frontend/src/utils/multisig/declineReason.js. expect: normalisierter Grund oder null (400 invalid_reason). Einzelne Surrogate testet nur Node (in JSON fuer PHP nicht darstellbar).",
+  "min": 3,
+  "max": 200,
+  "cases": [
+    {
+      "name": "gueltig, kurz",
+      "input": "abc",
+      "expect": "abc"
+    },
+    {
+      "name": "gueltig, normaler Satz",
+      "input": "Betrag stimmt nicht, bitte neu anlegen.",
+      "expect": "Betrag stimmt nicht, bitte neu anlegen."
+    },
+    {
+      "name": "trim an den Enden (Leerzeichen, Tab, Zeilenumbruch, NBSP)",
+      "input": " \t Betrag falsch\u00a0\r\n",
+      "expect": "Betrag falsch"
+    },
+    {
+      "name": "NBSP im Text bleibt",
+      "input": "a\u00a0b",
+      "expect": "a\u00a0b"
+    },
+    {
+      "name": "NFC: e plus Akut wird zu \u00e9",
+      "input": "Cafe\u0301 geschlossen",
+      "expect": "Caf\u00e9 geschlossen"
+    },
+    {
+      "name": "NFC vor der Laengenpruefung: 200 mal e plus Akut sind 200 Codepoints",
+      "input": "e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301e\u0301",
+      "expect": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+    },
+    {
+      "name": "genau 200 Codepoints",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expect": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+    },
+    {
+      "name": "201 Codepoints",
+      "input": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "expect": null
+    },
+    {
+      "name": "200 Emoji sind 200 Codepoints",
+      "input": "\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d",
+      "expect": "\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d\ud83d\udc4d"
+    },
+    {
+      "name": "Emoji im Text",
+      "input": "Nein \ud83d\udc4e",
+      "expect": "Nein \ud83d\udc4e"
+    },
+    {
+      "name": "zu kurz",
+      "input": "ok",
+      "expect": null
+    },
+    {
+      "name": "zu kurz nach trim",
+      "input": "   ab   ",
+      "expect": null
+    },
+    {
+      "name": "leer",
+      "input": "",
+      "expect": null
+    },
+    {
+      "name": "nur Leerzeichen",
+      "input": "     ",
+      "expect": null
+    },
+    {
+      "name": "mehr als 1000 Codepoints roh, auch wenn nach trim kurz",
+      "input": "                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        abc",
+      "expect": null
+    },
+    {
+      "name": "Zeilenumbruch im Text",
+      "input": "Zeile eins\nZeile zwei",
+      "expect": null
+    },
+    {
+      "name": "Wagenruecklauf im Text",
+      "input": "Zeile eins\rZeile zwei",
+      "expect": null
+    },
+    {
+      "name": "Tab im Text",
+      "input": "Betrag\tfalsch",
+      "expect": null
+    },
+    {
+      "name": "NUL",
+      "input": "abc\u0000def",
+      "expect": null
+    },
+    {
+      "name": "DEL",
+      "input": "abc\u007fdef",
+      "expect": null
+    },
+    {
+      "name": "C1-Steuerzeichen NEL",
+      "input": "abc\u0085def",
+      "expect": null
+    },
+    {
+      "name": "Zeilentrenner U+2028",
+      "input": "abc\u2028def",
+      "expect": null
+    },
+    {
+      "name": "Absatztrenner U+2029",
+      "input": "abc\u2029def",
+      "expect": null
+    },
+    {
+      "name": "Bidi U+202A",
+      "input": "abc\u202adef",
+      "expect": null
+    },
+    {
+      "name": "Bidi U+202B",
+      "input": "abc\u202bdef",
+      "expect": null
+    },
+    {
+      "name": "Bidi U+202C",
+      "input": "abc\u202cdef",
+      "expect": null
+    },
+    {
+      "name": "Bidi U+202D",
+      "input": "abc\u202ddef",
+      "expect": null
+    },
+    {
+      "name": "Bidi U+202E (Right-to-Left Override)",
+      "input": "Zahle an \u202eKCBAG",
+      "expect": null
+    },
+    {
+      "name": "Bidi U+2066",
+      "input": "abc\u2066def",
+      "expect": null
+    },
+    {
+      "name": "Bidi U+2067",
+      "input": "abc\u2067def",
+      "expect": null
+    },
+    {
+      "name": "Bidi U+2068",
+      "input": "abc\u2068def",
+      "expect": null
+    },
+    {
+      "name": "Bidi U+2069",
+      "input": "abc\u2069def",
+      "expect": null
+    },
+    {
+      "name": "Arabic Letter Mark U+061C",
+      "input": "abc\u061cdef",
+      "expect": null
+    },
+    {
+      "name": "unsichtbar U+200B",
+      "input": "abc\u200bdef",
+      "expect": null
+    },
+    {
+      "name": "unsichtbar U+200C",
+      "input": "abc\u200cdef",
+      "expect": null
+    },
+    {
+      "name": "unsichtbar U+200D (auch in Emoji-Folgen)",
+      "input": "Familie \ud83d\udc68\u200d\ud83d\udc69",
+      "expect": null
+    },
+    {
+      "name": "unsichtbar U+200E",
+      "input": "abc\u200edef",
+      "expect": null
+    },
+    {
+      "name": "unsichtbar U+200F",
+      "input": "abc\u200fdef",
+      "expect": null
+    },
+    {
+      "name": "Word Joiner U+2060",
+      "input": "abc\u2060def",
+      "expect": null
+    },
+    {
+      "name": "BOM U+FEFF am Anfang (kein trim)",
+      "input": "\ufeffabc",
+      "expect": null
+    },
+    {
+      "name": "Secret Key",
+      "input": "SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key im Satz",
+      "input": "Mein Key ist SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y bitte pruefen",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit Leerzeichen dazwischen",
+      "input": "SDAI DSY2 LAXR 5HPE J2CK WQ3Q V67V PYLX B6C2 ATBY 3J7V RKT6 YD7S YV6Y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit NBSP dazwischen",
+      "input": "SDAIDSY2\u00a0LAXR5HPE\u00a0J2CKWQ3Q\u00a0V67VPYLX\u00a0B6C2ATBY\u00a03J7VRKT6\u00a0YD7SYV6Y",
+      "expect": null
+    },
+    {
+      "name": "S plus 54 Zeichen ist kein Key-Muster",
+      "input": "SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6",
+      "expect": "SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6"
+    },
+    {
+      "name": "Secret Key klein geschrieben gilt nicht als Muster",
+      "input": "sdaidsy2laxr5hpej2ckwq3qv67vpylxb6c2atby3j7vrkt6yd7syv6y",
+      "expect": "sdaidsy2laxr5hpej2ckwq3qv67vpylxb6c2atby3j7vrkt6yd7syv6y"
+    },
+    {
+      "name": "Public Key ist erlaubt",
+      "input": "Bitte an GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F zahlen",
+      "expect": "Bitte an GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F zahlen"
+    },
+    {
+      "name": "Link bleibt reiner Text",
+      "input": "siehe https://example.org/x",
+      "expect": "siehe https://example.org/x"
+    },
+    {
+      "name": "HTML bleibt reiner Text",
+      "input": "<b>nein</b>",
+      "expect": "<b>nein</b>"
+    },
+    {
+      "name": "Zahl statt String",
+      "input": 123,
+      "expect": null
+    },
+    {
+      "name": "null",
+      "input": null,
+      "expect": null
+    },
+    {
+      "name": "Array",
+      "input": [
+        "abc"
+      ],
+      "expect": null
+    },
+    {
+      "name": "Objekt",
+      "input": {
+        "text": "abc"
+      },
+      "expect": null
+    },
+    {
+      "name": "Boolean",
+      "input": true,
+      "expect": null
+    }
+  ]
+}

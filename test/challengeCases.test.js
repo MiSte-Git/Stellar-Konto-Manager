@@ -109,7 +109,8 @@ test('(f) fehlende oder kaputte Nonce im Body -> 400 challenge_missing_or_expire
   // Ablehnen und Loeschen pruefen die Nonce genauso (Stichprobe, Rate-Limit der Datei schonen).
   for (const action of ['decline', 'delete']) {
     for (const c of cases.bodyNonces.filter((x) => ['fehlt', '22 Byte (F-6)', 'gueltig, aber unbekannt'].includes(x.label))) {
-      const body = { signer: kp.publicKey(), signature: sign(kp, ch.challenge, action) };
+      // J2: gueltiger Grund, damit die Nonce geprueft wird (der Grund kommt vorher).
+      const body = { signer: kp.publicKey(), signature: sign(kp, ch.challenge, action), reason: 'Testgrund fuer die Ablehnung' };
       if (!c.omit) body.challenge = c.value;
       const res = await post(`${BASE}/body/${action}`, body);
       assert.equal(res.status, 400, `${action}: ${c.label}`);
@@ -129,9 +130,9 @@ test('Ablehnen und Loeschen verbrauchen nur die mitgeschickte Nonce, eine zweite
   let res = await post(`${BASE}/body/delete`, { signer: kp.publicKey(), signature: sign(Keypair.random(), first, 'delete'), challenge: first });
   assert.equal(res.status, 403);
   assert.equal(res.body.error, 'invalid_signature');
-  res = await post(`${BASE}/body/decline`, { signer: kp.publicKey(), signature: sign(kp, first, 'decline'), challenge: first });
+  res = await post(`${BASE}/body/decline`, { signer: kp.publicKey(), signature: sign(kp, first, 'decline'), challenge: first, reason: 'Testgrund fuer die Ablehnung' });
   assert.equal(res.status, 400);
   assert.equal(res.body.error, 'challenge_missing_or_expired');
-  res = await post(`${BASE}/body/decline`, { signer: kp.publicKey(), signature: sign(kp, second, 'decline'), challenge: second });
+  res = await post(`${BASE}/body/decline`, { signer: kp.publicKey(), signature: sign(kp, second, 'decline'), challenge: second, reason: 'Testgrund fuer die Ablehnung' });
   assert.equal(res.status, 200);
 });

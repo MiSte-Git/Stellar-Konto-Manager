@@ -135,7 +135,7 @@ const detail = async (id, token) => (await fetch(`${BASE}/${id}`, { headers: { '
 const withChallenge = async (id, kp, purpose) => {
   const { body } = await post(`${BASE}/${id}/challenge`, { signer: kp.publicKey() });
   const data = Buffer.concat([Buffer.from(`skm:${purpose}:`), Buffer.from(body.challenge, 'base64')]);
-  return post(`${BASE}/${id}/${purpose}`, { signer: kp.publicKey(), signature: Buffer.from(kp.sign(data)).toString('base64'), challenge: body.challenge });
+  return post(`${BASE}/${id}/${purpose}`, { signer: kp.publicKey(), signature: Buffer.from(kp.sign(data)).toString('base64'), challenge: body.challenge, reason: 'Testgrund fuer die Ablehnung' });
 };
 
 test.before(async () => {

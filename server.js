@@ -25,7 +25,7 @@ const { isLocalRequest } = require('./services/network.js');
 const { asciiTrim, isClassicAccount } = require('./services/addressKind.js');
 const stellarNetworks = require('./services/stellarNetworks.js');
 const { computeMultisigLifecycleStatus, extractMaxTimeUnix, mapSubmitResultCodeToLifecycleStatus, isMultisigTimeboundWithinCap, MULTISIG_JOB_MAX_TIMEBOUND_SECONDS } = require('./services/multisigLifecycle.js');
-const { applyDecline, dropDeclinesOfCollected } = require('./services/multisigDecline.js');
+const { applyDecline, dropDeclinesOfCollected, normalizeDeclineReason, withSanitizedDeclines } = require('./services/multisigDecline.js');
 const { withMultisigJobLock } = require('./services/multisigJobLock.js');
 const { submitErrorResult, submitSuccessResult, withSanitizedSubmitResult } = require('./services/submitResult.js');
 const { expireStalePendingJobs } = require('./services/multisigJobsGuard.js');
@@ -294,7 +294,8 @@ async function loadMultisigDb() {
     const txt = await fs.readFile(MULTISIG_DB_PATH, 'utf8');
     const data = JSON.parse(txt);
     if (data && Array.isArray(data.items)) {
-      multisigDb = { items: data.items };
+      // J2: ungueltige Gruende von Ablehnungen (Altwerte) beim Lesen verwerfen, gleich wie loadJobs in PHP.
+      multisigDb = { items: data.items.map(withSanitizedDeclines) };
     }
   } catch {
     // first run – no file yet
@@ -306,7 +307,8 @@ async function saveMultisigDb() {
     await ensureDbDir();
     // R-7: submittedResult aller Jobs bereinigen (idempotent), damit auch Altjobs envelope_xdr/result_xdr
     // verlieren, sobald die Datei einmal geschrieben wird. Gleich wie saveJobs in api/multisig.php.
-    multisigDb.items = multisigDb.items.map(withSanitizedSubmitResult);
+    // J2: dazu Gruende von Ablehnungen, gueltige bleiben unveraendert.
+    multisigDb.items = multisigDb.items.map((j) => withSanitizedDeclines(withSanitizedSubmitResult(j)));
     await writeJsonFileLocked(MULTISIG_DB_PATH, multisigDb);
     return true;
   } catch (e) {
@@ -1276,6 +1278,10 @@ app.post('/api/multisig/jobs/:id/decline', (req, res) => withMultisigJobLock(req
     if (!signerPk) return res.status(400).json({ ok: false, error: 'invalid_signer' });
     const signature = typeof req.body?.signature === 'string' ? req.body.signature.trim() : '';
     if (!signature) return res.status(400).json({ ok: false, error: 'missing_signature' });
+    // J2: Grund Pflicht. Wie Signer und Signatur eine Pruefung der Eingabe, also vor dem Verbrauch der Challenge:
+    // ein Tippfehler kostet keine Challenge (Budget 20 je Minute), und Dritte verbrauchen ohnehin keine fremde Nonce.
+    const reason = normalizeDeclineReason(req.body?.reason);
+    if (reason === null) return res.status(400).json({ ok: false, error: 'invalid_reason' });
 
     // Nur genau die mitgeschickte Nonce dieses Jobs und Signers wird verbraucht, andere offene bleiben.
     const pending = consumeChallenge(id, signerPk, req.body?.challenge);
@@ -1310,7 +1316,7 @@ app.post('/api/multisig/jobs/:id/decline', (req, res) => withMultisigJobLock(req
     const requiredWeight = tx
       ? requiredWeightForOperations(jobTxOperations(tx), signerMeta.thresholds)
       : Number(job.requiredWeight || 0);
-    const result = applyDecline({ ...job, requiredWeight }, signerPk, signerMeta.signers, new Date().toISOString());
+    const result = applyDecline({ ...job, requiredWeight }, signerPk, signerMeta.signers, new Date().toISOString(), reason);
     const updated = { ...job, requiredWeight, declinedSigners: result.declinedSigners, status: result.status };
     multisigDb.items = multisigDb.items.map((j) => (j.id === job.id ? updated : j));
     if (!(await saveMultisigDb())) {

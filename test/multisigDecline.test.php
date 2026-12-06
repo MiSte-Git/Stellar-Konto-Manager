@@ -3,6 +3,8 @@
 // api/multisig.php wie test/multisigJobToken.test.php. Die Konto-Signer kommen aus einem
 // vorbelegten signers_cache_v2.json, damit der volle Ablauf ohne Horizon laeuft.
 // Pendant: test/multisigDecline.test.js.
+// J2: Grund Pflicht (Fixture test/assets/decline-reason.json), vor dem Verbrauch der Challenge geprueft, gespeichert
+// in declinedSigners[].reason, ungueltige Altwerte beim Lesen und Schreiben der Jobdatei verworfen.
 //
 // Run with: php test/multisigDecline.test.php
 
@@ -37,14 +39,33 @@ function check(string $description, bool $condition): void {
 
 // --- reine Logik (gleiche Faelle wie in Node) ---------------------------------
 $sig = fn(...$w) => array_map(fn($weight, $i) => ['publicKey' => "S{$i}", 'weight' => $weight], $w, array_keys($w));
-$r = applyDecline(['requiredWeight' => 2, 'status' => 'pending_signatures'], 'S1', $sig(1, 1, 1), 'now');
+$r = applyDecline(['requiredWeight' => 2, 'status' => 'pending_signatures'], 'S1', $sig(1, 1, 1), 'now', 'Grund eins');
+check('applyDecline: Grund gespeichert', $r['declinedSigners'] === [['publicKey' => 'S1', 'at' => 'now', 'reason' => 'Grund eins']]);
 check('applyDecline: bleibt offen, solange das Gewicht reicht', $r['status'] === 'pending_signatures' && $r['possibleWeight'] === 2);
-$r2 = applyDecline(['requiredWeight' => 2, 'status' => 'pending_signatures', 'declinedSigners' => $r['declinedSigners']], 'S2', $sig(1, 1, 1), 't2');
+$r2 = applyDecline(['requiredWeight' => 2, 'status' => 'pending_signatures', 'declinedSigners' => $r['declinedSigners']], 'S2', $sig(1, 1, 1), 't2', 'Grund zwei');
 check('applyDecline: abgelehnt, wenn das Gewicht nicht mehr reicht', $r2['status'] === 'rejected');
-$r3 = applyDecline(['requiredWeight' => 2, 'status' => 'pending_signatures', 'declinedSigners' => $r['declinedSigners']], 'S1', $sig(1, 1, 1), 't3');
-check('applyDecline: doppelte Ablehnung zaehlt einmal', count($r3['declinedSigners']) === 1 && $r3['declinedSigners'][0]['at'] === 't3');
-check('applyDecline: ohne requiredWeight nie abgelehnt', applyDecline(['requiredWeight' => 0, 'status' => 'pending_signatures'], 'S0', $sig(1), 'x')['status'] === 'pending_signatures');
-check('dropDeclinesOfCollected', dropDeclinesOfCollected([['publicKey' => 'A'], ['publicKey' => 'B']], [['publicKey' => 'B']]) === [['publicKey' => 'A']]);
+$r3 = applyDecline(['requiredWeight' => 2, 'status' => 'pending_signatures', 'declinedSigners' => $r['declinedSigners']], 'S1', $sig(1, 1, 1), 't3', 'neuer Grund');
+check('applyDecline: doppelte Ablehnung zaehlt einmal, ersetzt den Grund', count($r3['declinedSigners']) === 1 && $r3['declinedSigners'][0]['at'] === 't3' && $r3['declinedSigners'][0]['reason'] === 'neuer Grund');
+check('applyDecline: ohne requiredWeight nie abgelehnt', applyDecline(['requiredWeight' => 0, 'status' => 'pending_signatures'], 'S0', $sig(1), 'x', 'abc')['status'] === 'pending_signatures');
+check('dropDeclinesOfCollected: Grund faellt mit der Ablehnung weg, der andere bleibt',
+    dropDeclinesOfCollected([['publicKey' => 'A', 'reason' => 'Grund A'], ['publicKey' => 'B', 'reason' => 'Grund B']], [['publicKey' => 'B']]) === [['publicKey' => 'A', 'reason' => 'Grund A']]);
+
+// J2: Fixture, gleiche Faelle wie Node und Frontend.
+$reasonFixture = json_decode((string)file_get_contents(__DIR__ . '/assets/decline-reason.json'), true);
+check('J2: Grenzen gleich der Fixture', DECLINE_REASON_MIN === $reasonFixture['min'] && DECLINE_REASON_MAX === $reasonFixture['max']);
+foreach ($reasonFixture['cases'] as $case) {
+    check('J2 Fixture: ' . $case['name'], skm_normalize_decline_reason($case['input']) === $case['expect']);
+}
+$sanitized = skm_sanitize_declined_signers([
+    ['publicKey' => 'A', 'at' => 't', 'reason' => "a\u{202E}b c"],
+    ['publicKey' => 'B', 'at' => 't', 'reason' => 'gueltig'],
+    ['publicKey' => 'C', 'at' => 't', 'reason' => ' nicht getrimmt '],
+    ['publicKey' => 'D', 'at' => 't'],
+]);
+check('J2: Bereinigung verwirft ungueltige und nicht normalisierte Gruende, die Ablehnungen bleiben', $sanitized === [
+    ['publicKey' => 'A', 'at' => 't'], ['publicKey' => 'B', 'at' => 't', 'reason' => 'gueltig'],
+    ['publicKey' => 'C', 'at' => 't'], ['publicKey' => 'D', 'at' => 't'],
+]);
 
 // --- HTTP -----------------------------------------------------------------------
 const TEST_PORT = 3922;
@@ -69,11 +90,11 @@ function challengeFor(string $jobId, KeyPair $kp): string {
     return base64_decode((string)($ch['body']['challenge'] ?? ''), true) ?: '';
 }
 
-function decline(string $jobId, KeyPair $kp, ?KeyPair $signWith = null): array {
+function decline(string $jobId, KeyPair $kp, ?KeyPair $signWith = null, $reason = 'Testgrund fuer die Ablehnung'): array {
     $ch = request('POST', BASE_URL . "/{$jobId}/challenge", [], ['signer' => $kp->getAccountId()]);
     $nonce = base64_decode((string)($ch['body']['challenge'] ?? ''), true);
     $signature = base64_encode(($signWith ?? $kp)->sign('skm:decline:' . $nonce));
-    return request('POST', BASE_URL . "/{$jobId}/decline", [], ['signer' => $kp->getAccountId(), 'signature' => $signature, 'challenge' => base64_encode((string)$nonce)]);
+    return request('POST', BASE_URL . "/{$jobId}/decline", [], ['signer' => $kp->getAccountId(), 'signature' => $signature, 'challenge' => base64_encode((string)$nonce), 'reason' => $reason]);
 }
 
 $owner = KeyPair::random();
@@ -114,6 +135,11 @@ file_put_contents($apiDir . '/data/multisig_jobs.json', json_encode(['items' => 
     jobRow('signiert', 'tok-signiert', $owner, $signedTx, $now),
     // Gespeichertes requiredWeight 2, der Threshold wurde inzwischen auf 1 gesenkt.
     jobRow('gesenkt', 'tok-gesenkt', $lowOwner, $lowTx, $now),
+    // J2: Altwerte, ein Grund mit Bidi-Steuerzeichen und ein gueltiger.
+    array_merge(jobRow('altgrund', 'tok-altgrund', $owner, paymentTx($owner, $now), $now), ['declinedSigners' => [
+        ['publicKey' => $b->getAccountId(), 'at' => gmdate('c'), 'reason' => "Zahle an \u{202E}KCBAG"],
+        ['publicKey' => $c->getAccountId(), 'at' => gmdate('c'), 'reason' => 'gueltiger Grund'],
+    ]]),
 ]]));
 $liveSigners = [
     ['publicKey' => $owner->getAccountId(), 'weight' => 1],
@@ -163,7 +189,7 @@ try {
     }
     check('sanity: PHP-Server laeuft', $ready);
 
-    $res = request('POST', BASE_URL . '/offen/decline', [], ['signer' => $b->getAccountId(), 'signature' => 'AAAA']);
+    $res = request('POST', BASE_URL . '/offen/decline', [], ['signer' => $b->getAccountId(), 'signature' => 'AAAA', 'reason' => 'Testgrund']);
     check('Ablehnen ohne Challenge -> 400 challenge_missing_or_expired (wie Node)', $res['status'] === 400 && ($res['body']['error'] ?? '') === 'challenge_missing_or_expired');
     $res = decline('offen', $b, KeyPair::random());
     check('Ablehnen mit fremder Signatur -> 403 invalid_signature', $res['status'] === 403 && ($res['body']['error'] ?? '') === 'invalid_signature');
@@ -173,10 +199,10 @@ try {
     check('Ablehnen durch Nicht-Signer -> 403 forbidden', $res['status'] === 403 && ($res['body']['error'] ?? '') === 'forbidden');
 
     $nonce = challengeFor('offen', $b);
-    $res = request('POST', BASE_URL . '/offen/decline', [], ['signer' => $b->getAccountId(), 'signature' => base64_encode($b->sign($nonce)), 'challenge' => base64_encode($nonce)]);
+    $res = request('POST', BASE_URL . '/offen/decline', [], ['signer' => $b->getAccountId(), 'signature' => base64_encode($b->sign($nonce)), 'challenge' => base64_encode($nonce), 'reason' => 'Testgrund']);
     check('Rohsignatur der Nonce gilt nicht als Ablehnung -> 403', $res['status'] === 403 && ($res['body']['error'] ?? '') === 'invalid_signature');
     $nonce = challengeFor('offen', $b);
-    $res = request('POST', BASE_URL . '/offen/decline', [], ['signer' => $b->getAccountId(), 'signature' => base64_encode($b->sign('skm:token:' . $nonce)), 'challenge' => base64_encode($nonce)]);
+    $res = request('POST', BASE_URL . '/offen/decline', [], ['signer' => $b->getAccountId(), 'signature' => base64_encode($b->sign('skm:token:' . $nonce)), 'challenge' => base64_encode($nonce), 'reason' => 'Testgrund']);
     check('Token-Signatur gilt nicht als Ablehnung -> 403', $res['status'] === 403 && ($res['body']['error'] ?? '') === 'invalid_signature');
 
     // Token-Endpunkt: nur "skm:token:" plus Nonce ist gueltig.
@@ -197,11 +223,35 @@ try {
     check('Token mit decline-Signatur -> 403 invalid_signature', $res['status'] === 403 && ($res['body']['error'] ?? '') === 'invalid_signature');
     $nonce = challengeFor('offen', $b);
     $sig = base64_encode($b->sign('skm:decline:' . $nonce));
-    $res = request('POST', BASE_URL . '/signiert/decline', [], ['signer' => $b->getAccountId(), 'signature' => $sig, 'challenge' => base64_encode($nonce)]);
+    $res = request('POST', BASE_URL . '/signiert/decline', [], ['signer' => $b->getAccountId(), 'signature' => $sig, 'challenge' => base64_encode($nonce), 'reason' => 'Testgrund']);
     check('Challenge eines anderen Jobs gilt nicht -> 400', $res['status'] === 400);
 
-    $res = decline('offen', $b);
-    check('Ablehnen durch B -> 200, Job bleibt offen (A und C erreichen 2)', $res['status'] === 200 && ($res['body']['status'] ?? '') === 'pending_signatures');
+    // J2: Altwerte beim Lesen verworfen (Liste), gueltige bleiben.
+    $list = request('GET', BASE_URL . '?network=testnet&accountId=' . $owner->getAccountId());
+    $alt = array_values(array_filter($list['body'], fn($j) => ($j['id'] ?? '') === 'altgrund'))[0] ?? [];
+    check('J2: Liste ohne den ungueltigen Altgrund, Ablehnung bleibt',
+        ($alt['declinedSigners'][0]['publicKey'] ?? '') === $b->getAccountId() && !array_key_exists('reason', $alt['declinedSigners'][0] ?? ['reason' => 1]));
+    check('J2: gueltiger Altgrund bleibt', ($alt['declinedSigners'][1]['reason'] ?? '') === 'gueltiger Grund');
+
+    // J2: ungueltiger Grund -> 400 invalid_reason vor dem Verbrauch der Challenge; dieselbe Nonce gilt danach.
+    $nonce = challengeFor('offen', $b);
+    $body = ['signer' => $b->getAccountId(), 'signature' => base64_encode($b->sign('skm:decline:' . $nonce)), 'challenge' => base64_encode($nonce)];
+    foreach (['fehlt' => null, 'zu kurz' => 'ok', 'Bidi' => "Zahle an \u{202E}KCBAG", 'Secret Key' => 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y', 'Zahl' => 42] as $label => $bad) {
+        $res = request('POST', BASE_URL . '/offen/decline', [], $bad === null ? $body : $body + ['reason' => $bad]);
+        check("J2: Grund {$label} -> 400 invalid_reason", $res['status'] === 400 && ($res['body']['error'] ?? '') === 'invalid_reason');
+    }
+    $stored = json_decode((string)file_get_contents($apiDir . '/data/multisig_jobs.json'), true)['items'] ?? [];
+    $offen = array_values(array_filter($stored, fn($j) => ($j['id'] ?? '') === 'offen'))[0] ?? [];
+    check('J2: ungueltiger Grund aendert nichts', empty($offen['declinedSigners']));
+    $res = request('POST', BASE_URL . '/offen/decline', [], $body + ['reason' => "  Betrag stimmt nicht\u{00A0} "]);
+    check('Ablehnen durch B -> 200, Job bleibt offen (A und C erreichen 2); dieselbe Nonce nach invalid_reason', $res['status'] === 200 && ($res['body']['status'] ?? '') === 'pending_signatures');
+    check('J2: Grund getrimmt in der Antwort', ($res['body']['declinedSigners'][0]['reason'] ?? '') === 'Betrag stimmt nicht');
+    $stored = json_decode((string)file_get_contents($apiDir . '/data/multisig_jobs.json'), true)['items'] ?? [];
+    $byId = [];
+    foreach ($stored as $j) $byId[$j['id'] ?? ''] = $j;
+    check('J2: Grund gespeichert', ($byId['offen']['declinedSigners'][0]['reason'] ?? '') === 'Betrag stimmt nicht');
+    check('J2: beim Schreiben der Datei ungueltiger Altgrund entfernt, gueltiger bleibt',
+        !array_key_exists('reason', $byId['altgrund']['declinedSigners'][0] ?? ['reason' => 1]) && ($byId['altgrund']['declinedSigners'][1]['reason'] ?? '') === 'gueltiger Grund');
     check('Ablehnung von B vermerkt', ($res['body']['declinedSigners'][0]['publicKey'] ?? '') === $b->getAccountId());
     $list = request('GET', BASE_URL . '?network=testnet&accountId=' . $owner->getAccountId());
     $row = array_values(array_filter($list['body'], fn($j) => ($j['id'] ?? '') === 'offen'))[0] ?? [];
@@ -218,9 +268,12 @@ try {
     $res = decline('offen', $c);
     check('Challenge ist einmalig: abgelehnter Job meldet 409 statt erneuter Wirkung', $res['status'] === 409);
 
-    decline('gesenkt', $b);
+    decline('gesenkt', $b, null, 'erster Grund');
     $res = decline('gesenkt', $c);
     check('Gesenkter Threshold: Gewicht neu berechnet, Job bleibt offen', $res['status'] === 200 && ($res['body']['status'] ?? '') === 'pending_signatures');
+    $res = decline('gesenkt', $b, null, 'zweiter Grund');
+    $mine = array_values(array_filter($res['body']['declinedSigners'] ?? [], fn($d) => ($d['publicKey'] ?? '') === $b->getAccountId()));
+    check('J2: erneutes Ablehnen ersetzt den Grund', $res['status'] === 200 && count($mine) === 1 && ($mine[0]['reason'] ?? '') === 'zweiter Grund');
 
     $res = decline('signiert', $b);
     check('Wer schon signiert hat, kann nicht ablehnen -> 409 already_signed', $res['status'] === 409 && ($res['body']['error'] ?? '') === 'already_signed');

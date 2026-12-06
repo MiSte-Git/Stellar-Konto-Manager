@@ -26,6 +26,9 @@ import { jobSubmitResultCodes, liquidityErrorKeyFromResultCodes, lowReserveFailu
 import { formatPoolAmount, formatPrice } from '../components/liquidity/formatPoolAmount.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransaction.js';
+import DialogShell, { DialogActions, DialogCloseButton } from '../components/ui/DialogShell.jsx';
+import { btnClass } from '../components/ui/buttonStyles.js';
+import { DECLINE_REASON_MAX, declineReasonState, formatDeclineTime, normalizeDeclineReason } from '../utils/multisig/declineReason.js';
 
 const FAILED_PREFIX = 'submitTransaction.failed:';
 
@@ -149,6 +152,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     if (code === 'challenge_missing_or_expired') return t('multisig:detail.access.challengeExpired', 'Die Anmeldung am Job ist abgelaufen oder wurde schon verwendet. Bitte erneut versuchen.');
     if (code === 'invalid_signature') return t('multisig:detail.access.invalidSignature', 'Die Signatur der Anmeldung wurde abgelehnt. Bitte erneut versuchen.');
     if (code === 'already_signed') return t('multisig:detail.decline.alreadySigned', 'Du hast bereits signiert und kannst nicht mehr ablehnen.');
+    if (code === 'invalid_reason') return t('multisig:detail.decline.invalidReason');
     if (code === 'submit_unclear') return t('multisig:detail.access.submitUnclear');
     if (['rejected', 'submitted_success', 'submitted_failed', 'expired', 'obsolete_seq'].includes(code)) {
       return t('multisig:detail.access.finalState', { status: t(`multisig:list.status.${code}`, code), defaultValue: 'Der Job ist bereits abgeschlossen ({{status}}).' });
@@ -333,6 +337,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const signingClosed = isFinalState || isSubmitUnclear;
   const declinedSet = useMemo(() => new Set((job?.declinedSigners || []).map((d) => d?.publicKey).filter(Boolean)), [job]);
   const declinedByMe = !!currentPublicKey && declinedSet.has(currentPublicKey);
+  // J2: Ablehnungen mit Grund fuer alle Rollen. reason: undefined = Altdaten ohne Grund, null = Grund besteht die
+  // Pruefung nicht (das Backend verwirft solche; Abwehr in der Tiefe), sonst der gepruefte Text. Nur Text, keine Links.
+  const declineEntries = useMemo(() => (job?.declinedSigners || [])
+    .filter((d) => d && typeof d.publicKey === 'string' && d.publicKey)
+    .map((d) => {
+      const has = Object.prototype.hasOwnProperty.call(d, 'reason') && d.reason !== null && d.reason !== '';
+      const checked = has ? normalizeDeclineReason(d.reason) : undefined;
+      return { publicKey: d.publicKey, at: d.at, reason: has ? (checked === d.reason ? checked : null) : undefined };
+    }), [job]);
   // Ablehnen ist immer gefahrlos (es signiert nichts) und deshalb auch bei Warnungen und
   // Sperren moeglich, nur nicht nach der eigenen Signatur oder im Endzustand.
   const canDecline = canCurrentSign && !signingClosed && !collectedSet.has(currentPublicKey) && !declinedByMe;
@@ -824,6 +837,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // (nur im Speicher) oder hier eingegeben. Signiert keine Transaktion.
   const [showDecline, setShowDecline] = useState(false);
   const [declineInput, setDeclineInput] = useState('');
+  // J2: Pflichtgrund, gleiche Pruefung wie im Backend (utils/multisig/declineReason.js).
+  const [declineReasonInput, setDeclineReasonInput] = useState('');
+  const declineCancelRef = useRef(null);
   const [declineNeedsKey, setDeclineNeedsKey] = useState(false);
   const [declining, setDeclining] = useState(false);
   const [declineError, setDeclineError] = useState('');
@@ -848,6 +864,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   useEffect(() => {
     setShowDecline(false);
     setDeclineInput('');
+    setDeclineReasonInput('');
     setDeclineError('');
     setDeclining(false);
   }, [jobId, currentPublicKey]);
@@ -855,10 +872,20 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const openDecline = useCallback(async () => {
     setDeclineError('');
     setDeclineInput('');
+    setDeclineReasonInput('');
     const stored = await getSessionSecret(job?.accountId || '', currentPublicKey);
     setDeclineNeedsKey(!stored && !unlockedKeypairRef.current);
     setShowDecline(true);
   }, [job, currentPublicKey]);
+
+  const declineReasonCheck = declineReasonState(declineReasonInput);
+  const declineReady = !declining && declineReasonCheck.reason !== null && !(declineNeedsKey && !declineInput.trim());
+  const closeDecline = () => {
+    setShowDecline(false);
+    setDeclineInput('');
+    setDeclineReasonInput('');
+    setDeclineError('');
+  };
 
   // Bewusst ohne useCallback: liest bei jedem Klick den aktuellen Stand (Key-Eingabe, Job).
   const handleDecline = async () => {
@@ -873,6 +900,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
 
   const runDecline = async () => {
     setDeclineError('');
+    // Der Knopf ist ohne gueltigen Grund gesperrt; diese Pruefung faengt Enter im Formular ab.
+    const reason = normalizeDeclineReason(declineReasonInput);
+    if (reason === null) {
+      setDeclineError(t('multisig:detail.decline.invalidReason'));
+      return;
+    }
     const stored = await getSessionSecret(job?.accountId || '', currentPublicKey);
     const secret = stored || unlockedKeypairRef.current?.secret() || declineInput.trim();
     let kp;
@@ -891,7 +924,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     setDeclining(true);
     try {
       const { challenge, signature } = await signFreshChallenge(kp.secret(), 'decline');
-      const result = await withTimeout(declineMultisigJob(jobId, currentPublicKey, signature, challenge));
+      const result = await withTimeout(declineMultisigJob(jobId, currentPublicKey, signature, challenge, reason));
       if (scope !== scopeRef.current) return;
       if (!stored) forgetUnlockedKey();
       // Nur ein hier eingetippter Key wird gemerkt (gemerkte und beim Oeffnen eingegebene sind schon behandelt).
@@ -901,6 +934,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       }
       setShowDecline(false);
       setDeclineInput('');
+      setDeclineReasonInput('');
       await fetchJob();
       if (scope === scopeRef.current) {
         setInfo(result?.status === 'rejected'
@@ -1104,6 +1138,28 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                   );
                 })}
               </div>
+              {declineEntries.length > 0 && (
+                <ul className="mt-2 space-y-2" data-testid="job-declines">
+                  {declineEntries.map((d, i) => (
+                    <li key={`${d.publicKey}-${i}`} className="rounded-sm border border-red-200 dark:border-red-800 p-2 text-xs" data-testid="job-decline-entry">
+                      <div className="flex flex-wrap gap-x-3 gap-y-1">
+                        <span className="font-mono" title={d.publicKey}>{shortPk(d.publicKey)}</span>
+                        <span>{t('multisig:detail.declines.at', { time: formatDeclineTime(d.at, i18n.language) })}</span>
+                      </div>
+                      {d.reason === undefined ? (
+                        <p className="mt-1 italic text-gray-600 dark:text-gray-300" data-testid="job-decline-noreason">{t('multisig:detail.declines.noReason')}</p>
+                      ) : d.reason === null ? (
+                        <p className="mt-1 italic text-gray-600 dark:text-gray-300" data-testid="job-decline-hidden">{t('multisig:detail.declines.reasonHidden')}</p>
+                      ) : (
+                        <div className="mt-1 rounded-sm border border-gray-300 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-900" data-testid="job-decline-reason-box">
+                          <div className="font-medium text-gray-700 dark:text-gray-200">{t('multisig:detail.declines.reasonHeading')}</div>
+                          <p className="mt-1 break-words text-gray-900 dark:text-gray-100" dir="auto"><bdi data-testid="job-decline-reason-text">{d.reason}</bdi></p>
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
             {submittedExternally && (
               <div role="status" className="mt-2 space-y-1 rounded-sm border border-gray-300 bg-gray-50 p-2 text-xs text-gray-800 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-100" data-testid="job-submitted-externally">
@@ -1360,7 +1416,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
               {t('multisig:detail.decline.declinedByMe', 'Du hast diesen Job abgelehnt. Signierst du doch noch, wird die Ablehnung entfernt.')}
             </div>
           )}
-          {canDecline && !showDecline && (
+          {canDecline && (
             <div className="flex items-center justify-between gap-3 border rounded-sm p-3">
               <div className="text-sm">{t('multisig:detail.decline.prompt', 'Diesen Job nicht signieren?')}</div>
               <button
@@ -1374,59 +1430,93 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
             </div>
           )}
           {canDecline && showDecline && (
-            <form
-              className="border border-red-300 dark:border-red-700 rounded-sm p-3 space-y-2 bg-red-50 dark:bg-red-900/30"
-              data-testid="job-decline"
-              onSubmit={(e) => { e.preventDefault(); void handleDecline(); }}
+            <DialogShell
+              title={t('multisig:detail.decline.title', 'Job ablehnen')}
+              onClose={closeDecline}
+              closeDisabled={declining}
+              zClass="z-55"
+              initialFocusRef={declineCancelRef}
+              testId="job-decline-dialog"
             >
-              <div className="text-sm font-semibold text-red-900 dark:text-red-100">{t('multisig:detail.decline.title', 'Job ablehnen')}</div>
-              <p className="text-xs text-gray-700 dark:text-gray-300">
-                {t('multisig:detail.decline.hint', 'Die anderen Signer sehen deine Ablehnung. Reicht das Gewicht ohne dich nicht mehr, wird der Job abgelehnt und nimmt keine Signaturen mehr an. Auf dem Netz wird die Transaktion dadurch nicht ungültig: Wer sie bereits woanders signiert hat, könnte sie mit genug Signaturen trotzdem einreichen. Endgültig stoppt sie nur ein Widerruf (unten).')}
-              </p>
-              {foreignSources.length > 0 && (
-                <p className="text-xs text-gray-700 dark:text-gray-300" data-testid="job-decline-foreign-hint">
-                  {foreignWaiting
-                    ? t('multisig:detail.foreignSources.declineNoEffect')
-                    : t('multisig:detail.foreignSources.declineHint')}
+              <form
+                className="space-y-3"
+                data-testid="job-decline"
+                onSubmit={(e) => { e.preventDefault(); if (declineReady) void handleDecline(); }}
+              >
+                <p className="text-sm text-gray-700 dark:text-gray-300">
+                  {t('multisig:detail.decline.hint', 'Die anderen Signer sehen deine Ablehnung. Reicht das Gewicht ohne dich nicht mehr, wird der Job abgelehnt und nimmt keine Signaturen mehr an. Auf dem Netz wird die Transaktion dadurch nicht ungültig: Wer sie bereits woanders signiert hat, könnte sie mit genug Signaturen trotzdem einreichen. Endgültig stoppt sie nur ein Widerruf (unten).')}
                 </p>
-              )}
-              {declineNeedsKey && (
-                <input
-                  type="password"
-                  value={declineInput}
-                  onChange={(e) => setDeclineInput(e.target.value)}
-                  aria-label={t('multisig:detail.decline.keyLabel', 'Secret Key zum Ablehnen')}
-                  className="w-full border-2 border-red-400 rounded-sm px-3 py-2 text-sm bg-white dark:bg-gray-800"
-                  placeholder={t('secretKey:placeholder', 'Secret Key eingeben')}
-                  autoComplete="off"
-                  spellCheck="false"
-                />
-              )}
-              {declineNeedsKey && (
-                <label className="flex items-center gap-2 text-xs">
-                  <input type="checkbox" checked={declineRemember} onChange={(e) => setDeclineRemember(e.target.checked)} />
-                  {t('multisig:detail.unlock.remember', 'In dieser Session merken (verschlüsselt, gelöscht nach Sperren, Inaktivität oder Neuladen)')}
-                </label>
-              )}
-              {declineError && <div className="text-xs text-red-700 dark:text-red-300" role="alert">{declineError}</div>}
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  className="px-3 py-1 rounded-sm border text-sm"
-                  onClick={() => { setShowDecline(false); setDeclineInput(''); setDeclineError(''); }}
-                  disabled={declining}
-                >
-                  {t('common:option.cancel', 'Abbrechen')}
-                </button>
-                <button
-                  type="submit"
-                  className="px-3 py-1 rounded-sm bg-red-600 text-white text-sm disabled:opacity-50"
-                  disabled={declining || (declineNeedsKey && !declineInput.trim())}
-                >
-                  {declining ? t('common:common.loading') : t('multisig:detail.decline.confirm', 'Job ablehnen')}
-                </button>
-              </div>
-            </form>
+                {foreignSources.length > 0 && (
+                  <p className="text-sm text-gray-700 dark:text-gray-300" data-testid="job-decline-foreign-hint">
+                    {foreignWaiting
+                      ? t('multisig:detail.foreignSources.declineNoEffect')
+                      : t('multisig:detail.foreignSources.declineHint')}
+                  </p>
+                )}
+                <div className="space-y-1">
+                  <label htmlFor="job-decline-reason" className="block text-sm font-medium">
+                    {t('multisig:detail.decline.reasonLabel')}
+                  </label>
+                  <input
+                    id="job-decline-reason"
+                    type="text"
+                    value={declineReasonInput}
+                    onChange={(e) => setDeclineReasonInput(e.target.value)}
+                    className="w-full border rounded-sm px-3 py-2 text-sm bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600"
+                    aria-describedby="job-decline-reason-help"
+                    aria-invalid={declineReasonInput !== '' && declineReasonCheck.problem !== null ? 'true' : undefined}
+                    autoComplete="off"
+                    maxLength={DECLINE_REASON_MAX * 2}
+                    data-testid="job-decline-reason"
+                  />
+                  <div id="job-decline-reason-help" className="flex justify-between gap-3 text-xs text-gray-600 dark:text-gray-300">
+                    <span data-testid="job-decline-reason-hint">
+                      {declineReasonInput !== '' && declineReasonCheck.problem
+                        ? t(`multisig:detail.decline.reasonProblem.${declineReasonCheck.problem}`)
+                        : t('multisig:detail.decline.reasonHelp')}
+                    </span>
+                    <span
+                      className={declineReasonCheck.length > DECLINE_REASON_MAX ? 'text-red-700 dark:text-red-300' : undefined}
+                      data-testid="job-decline-reason-count"
+                    >
+                      {declineReasonCheck.length}/{DECLINE_REASON_MAX}
+                    </span>
+                  </div>
+                </div>
+                {declineNeedsKey && (
+                  <input
+                    type="password"
+                    value={declineInput}
+                    onChange={(e) => setDeclineInput(e.target.value)}
+                    aria-label={t('multisig:detail.decline.keyLabel', 'Secret Key zum Ablehnen')}
+                    className="w-full border-2 border-red-400 rounded-sm px-3 py-2 text-sm bg-white dark:bg-gray-800"
+                    placeholder={t('secretKey:placeholder', 'Secret Key eingeben')}
+                    autoComplete="off"
+                    spellCheck="false"
+                  />
+                )}
+                {declineNeedsKey && (
+                  <label className="flex items-center gap-2 text-xs">
+                    <input type="checkbox" checked={declineRemember} onChange={(e) => setDeclineRemember(e.target.checked)} />
+                    {t('multisig:detail.unlock.remember', 'In dieser Session merken (verschlüsselt, gelöscht nach Sperren, Inaktivität oder Neuladen)')}
+                  </label>
+                )}
+                {declineError && <div className="text-sm text-red-700 dark:text-red-300" role="alert">{declineError}</div>}
+                <DialogActions>
+                  <DialogCloseButton buttonRef={declineCancelRef}>
+                    {t('common:option.cancel', 'Abbrechen')}
+                  </DialogCloseButton>
+                  <button
+                    type="submit"
+                    className={btnClass('danger')}
+                    disabled={!declineReady}
+                    data-testid="job-decline-confirm"
+                  >
+                    {declining ? t('common:common.loading') : t('multisig:detail.decline.confirm', 'Job ablehnen')}
+                  </button>
+                </DialogActions>
+              </form>
+            </DialogShell>
           )}
           {canCurrentSign && isRejected && !rejectedRevocable && job?.ledgerCheckPending !== true && (
             <p className="text-xs text-gray-700 dark:text-gray-300" data-testid="revoke-not-needed">{t('multisig:detail.revoke.rejectedExpired')}</p>

@@ -160,7 +160,8 @@ try {
     foreach (['decline', 'delete'] as $action) {
         foreach ($cases['bodyNonces'] as $c) {
             if (!in_array($c['label'], ['fehlt', '22 Byte (F-6)', 'gueltig, aber unbekannt'], true)) continue;
-            $body = ['signer' => $kp->getAccountId(), 'signature' => signNonce($kp, $nonce, $action)];
+            // J2: gueltiger Grund, damit die Nonce geprueft wird (der Grund kommt vorher).
+            $body = ['signer' => $kp->getAccountId(), 'signature' => signNonce($kp, $nonce, $action), 'reason' => 'Testgrund fuer die Ablehnung'];
             if (empty($c['omit'])) $body['challenge'] = $c['value'];
             $res = request('POST', BASE_URL . "/body/{$action}", [], $body);
             check("(f) {$action} mit Nonce \"{$c['label']}\" -> 400 challenge_missing_or_expired",
@@ -176,9 +177,9 @@ try {
     $second = (string)(request('POST', BASE_URL . '/body/challenge', [], ['signer' => $kp->getAccountId()])['body']['challenge'] ?? '');
     $res = request('POST', BASE_URL . '/body/delete', [], ['signer' => $kp->getAccountId(), 'signature' => signNonce(KeyPair::random(), $first, 'delete'), 'challenge' => $first]);
     check('Loeschen mit falscher Signatur -> 403 invalid_signature', $res['status'] === 403 && ($res['body']['error'] ?? '') === 'invalid_signature');
-    $res = request('POST', BASE_URL . '/body/decline', [], ['signer' => $kp->getAccountId(), 'signature' => signNonce($kp, $first, 'decline'), 'challenge' => $first]);
+    $res = request('POST', BASE_URL . '/body/decline', [], ['signer' => $kp->getAccountId(), 'signature' => signNonce($kp, $first, 'decline'), 'challenge' => $first, 'reason' => 'Testgrund fuer die Ablehnung']);
     check('dieselbe Nonce danach verbraucht -> 400', $res['status'] === 400 && ($res['body']['error'] ?? '') === 'challenge_missing_or_expired');
-    $res = request('POST', BASE_URL . '/body/decline', [], ['signer' => $kp->getAccountId(), 'signature' => signNonce($kp, $second, 'decline'), 'challenge' => $second]);
+    $res = request('POST', BASE_URL . '/body/decline', [], ['signer' => $kp->getAccountId(), 'signature' => signNonce($kp, $second, 'decline'), 'challenge' => $second, 'reason' => 'Testgrund fuer die Ablehnung']);
     check('zweite Nonce desselben Signers bleibt -> Ablehnen 200', $res['status'] === 200);
 } finally {
     proc_terminate($server);

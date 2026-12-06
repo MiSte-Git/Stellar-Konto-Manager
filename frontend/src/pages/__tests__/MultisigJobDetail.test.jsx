@@ -1765,9 +1765,16 @@ describe('Job ablehnen', () => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
     hoisted.declineMock.mockResolvedValue({ ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: SIGNER_A.publicKey }] });
   });
-  const openDecline = async () => {
+  const REASON = 'Betrag stimmt nicht';
+  const SECRET_LIKE = 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y';
+  const openDialog = async () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
     await screen.findByTestId('job-decline');
+  };
+  const typeReason = (value) => fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value } });
+  const openDecline = async () => {
+    await openDialog();
+    typeReason(REASON);
   };
   const confirm = () => fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
 
@@ -1779,7 +1786,7 @@ describe('Job ablehnen', () => {
     expect(within(form).queryByLabelText('Secret Key zum Ablehnen')).toBeNull();
     expect(form).toHaveTextContent('Endgültig stoppt sie nur ein Widerruf');
     confirm();
-    await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledWith('job-1', SIGNER_A.publicKey, 'signature:decline', 'AAAA'));
+    await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledWith('job-1', SIGNER_A.publicKey, 'signature:decline', 'AAAA', REASON));
     expect(hoisted.challengeMock).toHaveBeenCalledWith('job-1', SIGNER_A.publicKey);
     expect(await screen.findByText('Abgelehnt. Die anderen Signer sehen deine Ablehnung.')).toBeInTheDocument();
     expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThanOrEqual(2);
@@ -1875,6 +1882,108 @@ describe('Job ablehnen', () => {
     await screen.findByText(/Status: Abgelehnt/);
     expect(screen.queryByRole('button', { name: 'Ablehnen' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Jetzt signieren' })).toBeNull();
+  });
+
+  it('J2: Dialog nach Regel 10, Fokus auf Abbrechen, Knopf erst mit gueltigem Grund, Zaehler', async () => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    renderPage();
+    await openDialog();
+    const dialog = screen.getByRole('dialog', { name: 'Job ablehnen' });
+    const cancel = within(dialog).getByRole('button', { name: 'Abbrechen' });
+    await waitFor(() => expect(cancel).toHaveFocus());
+    const button = within(dialog).getByRole('button', { name: 'Job ablehnen' });
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId('job-decline-reason-count')).toHaveTextContent('0/200');
+    typeReason('ab');
+    expect(button).toBeDisabled();
+    expect(screen.getByTestId('job-decline-reason-hint')).toHaveTextContent('mindestens 3 Zeichen');
+    typeReason('  abc  ');
+    expect(screen.getByTestId('job-decline-reason-count')).toHaveTextContent('3/200');
+    expect(button).toBeEnabled();
+    typeReason('x'.repeat(201));
+    expect(screen.getByTestId('job-decline-reason-count')).toHaveTextContent('201/200');
+    expect(button).toBeDisabled();
+    typeReason('x'.repeat(200));
+    expect(button).toBeEnabled();
+    // Abbrechen schliesst ohne Anfrage
+    fireEvent.click(cancel);
+    await waitFor(() => expect(screen.queryByTestId('job-decline')).toBeNull());
+    expect(hoisted.declineMock).not.toHaveBeenCalled();
+    expect(hoisted.challengeMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['Bidi-Steuerzeichen', 'Betrag \u202Efalsch', 'Zeichen zur Schreibrichtung'],
+    ['unsichtbares Zeichen', 'Betrag\u200Bfalsch', 'unsichtbare Zeichen'],
+    // Zeilenumbrueche entfernt das einzeilige Feld selbst; ein Tab im Text bleibt und ist ein Steuerzeichen.
+    ['Tab im Text', 'Spalte 1\tSpalte 2', 'Steuerzeichen'],
+    ['Secret Key', `Mein Key ${SECRET_LIKE}`, 'sieht aus wie ein Secret Key'],
+    ['Secret Key mit Leerzeichen', SECRET_LIKE.match(/.{1,4}/g).join(' '), 'sieht aus wie ein Secret Key'],
+  ])('J2: %s im Grund sperrt den Knopf und sendet nichts', async (_name, value, hint) => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    renderPage();
+    await openDialog();
+    typeReason(value);
+    expect(screen.getByTestId('job-decline-reason-hint')).toHaveTextContent(hint);
+    expect(screen.getByRole('button', { name: 'Job ablehnen' })).toBeDisabled();
+    fireEvent.submit(screen.getByTestId('job-decline'));
+    await new Promise((r) => { setTimeout(r, 0); });
+    expect(hoisted.challengeMock).not.toHaveBeenCalled();
+    expect(hoisted.declineMock).not.toHaveBeenCalled();
+    // Gegenprobe: gueltiger Grund sendet
+    typeReason(REASON);
+    confirm();
+    await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledWith('job-1', SIGNER_A.publicKey, 'signature:decline', 'AAAA', REASON));
+  });
+
+  it('J2: sendet den Grund getrimmt und meldet invalid_reason vom Backend lesbar', async () => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    hoisted.declineMock.mockRejectedValueOnce(Object.assign(new Error('invalid_reason'), { status: 400 }));
+    renderPage();
+    await openDialog();
+    typeReason('  Falscher Empfänger  ');
+    confirm();
+    await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledWith('job-1', SIGNER_A.publicKey, 'signature:decline', 'AAAA', 'Falscher Empfänger'));
+    expect(await screen.findByText(/Der Grund wurde nicht angenommen/)).toBeInTheDocument();
+    expect(screen.getByTestId('job-decline')).toBeInTheDocument();
+  });
+
+  it('J2: zeigt jede Ablehnung mit Signer, Zeit und Grund im eigenen Kasten, auch fuer Nicht-Signer', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ declinedSigners: [
+      { publicKey: SIGNER_B.publicKey, at: '2026-12-06T10:15:00Z', reason: 'Betrag <b>falsch</b> https://example.com' },
+      { publicKey: SIGNER_A.publicKey, at: '2026-12-05T08:00:00Z' },
+    ] }));
+    renderPage();
+    const entries = await screen.findAllByTestId('job-decline-entry');
+    expect(entries).toHaveLength(2);
+    const first = entries[0];
+    expect(within(first).getByTitle(SIGNER_B.publicKey)).toHaveTextContent(`${SIGNER_B.publicKey.slice(0, 8)}…${SIGNER_B.publicKey.slice(-8)}`);
+    expect(first).toHaveTextContent('abgelehnt am');
+    expect(first).toHaveTextContent('2026');
+    const box = within(first).getByTestId('job-decline-reason-box');
+    expect(box).toHaveTextContent('Begründung des Signers, von SKM nicht geprüft');
+    // Nur Text: kein HTML, kein Link
+    expect(within(box).getByTestId('job-decline-reason-text').textContent).toBe('Betrag <b>falsch</b> https://example.com');
+    expect(box.querySelector('a, b')).toBeNull();
+    // Altdaten ohne Grund
+    expect(within(entries[1]).getByTestId('job-decline-noreason')).toHaveTextContent('ohne Begründung (ältere Ablehnung)');
+    expect(within(entries[1]).queryByTestId('job-decline-reason-box')).toBeNull();
+  });
+
+  it('J2: Grund mit Bidi-Zeichen oder Secret-Key-Muster aus dem Backend wird nicht angezeigt (Gegenprobe: gueltiger schon)', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ declinedSigners: [
+      { publicKey: SIGNER_B.publicKey, at: '2026-12-06T10:15:00Z', reason: 'Betrag \u202Eflasch' },
+      { publicKey: SIGNER_A.publicKey, at: '2026-12-06T10:16:00Z', reason: `Key ${SECRET_LIKE}` },
+      { publicKey: 'GCKFBEIYV2U22IO2BJ4KVJOIP7XPWQGQFKKWXR6DOSJBV7STMAQSMTGG', at: '2026-12-06T10:17:00Z', reason: 'Gueltiger Grund' },
+    ] }));
+    renderPage();
+    const entries = await screen.findAllByTestId('job-decline-entry');
+    expect(entries).toHaveLength(3);
+    expect(within(entries[0]).getByTestId('job-decline-hidden')).toBeInTheDocument();
+    expect(entries[0].textContent).not.toContain('flasch');
+    expect(within(entries[1]).getByTestId('job-decline-hidden')).toBeInTheDocument();
+    expect(entries[1].textContent).not.toContain(SECRET_LIKE);
+    expect(within(entries[2]).getByTestId('job-decline-reason-text')).toHaveTextContent('Gueltiger Grund');
   });
 
   it('zeigt Ablehnungen anderer und die eigene', async () => {

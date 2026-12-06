@@ -131,7 +131,7 @@ try {
     // Challenge fuer das Ablehnen (anderer Job, gleicher Signer).
     $ch = request('POST', BASE_URL . '/merge-job/challenge', [], ['signer' => $b->getAccountId()]);
     $declineNonce = base64_decode((string)($ch['body']['challenge'] ?? ''), true) ?: '';
-    $declineBody = ['signer' => $b->getAccountId(), 'signature' => base64_encode($b->sign('skm:decline:' . $declineNonce)), 'challenge' => base64_encode($declineNonce)];
+    $declineBody = ['signer' => $b->getAccountId(), 'signature' => base64_encode($b->sign('skm:decline:' . $declineNonce)), 'challenge' => base64_encode($declineNonce), 'reason' => 'Testgrund fuer die Ablehnung'];
 
     chmod($apiDir . '/data', 0555);
     clearstatcache();

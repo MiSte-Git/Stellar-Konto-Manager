@@ -1,6 +1,6 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 06.12.2026 (zuletzt J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
+Stand: 06.12.2026 (zuletzt J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
 
 Ein Review, das nur den Code liest, sieht nicht, was gewollt ist. Dieses Dokument beschreibt Schutzziele,
 Vertrauensgrenzen und die Entscheidungen, die **bewusst** so getroffen wurden. Ein Befund, der einer dieser
@@ -163,6 +163,19 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Hinweis. Mit einer 22-Byte-Nonce wäre `skm:token:` plus Nonce sonst genau 32 Byte lang (Review Fable, F-6).
 - **Ablehnen:** nur aktuelle Signer, nicht nach eigener Signatur, nicht im Endzustand und nicht bei
   `submit_unclear` (409). Gewicht und Threshold kommen live.
+- **Grund der Ablehnung** (J2, 06.12.2026): Pflicht, sonst 400 `invalid_reason`. Geprüft in beiden Backends gleich
+  (`normalizeDeclineReason`, `skm_normalize_decline_reason`, Frontend `utils/multisig/declineReason.js`, gemeinsame
+  Fälle `test/assets/decline-reason.json`): String, höchstens 1000 Codepoints roh, NFC, Trim, 3 bis 200 Codepoints,
+  keine Zeichen aus Cc, Cf, Zl, Zp, Cs (Zeilenumbrüche, Bidi-Steuerzeichen U+202A bis U+202E und U+2066 bis U+2069,
+  unsichtbare Zeichen U+200B bis U+200F und U+FEFF; auch ZWJ-Emoji fallen darunter), kein Secret-Key-Muster
+  (`S[A-Z2-7]{55}` nach Entfernen von Leerzeichen). PHP ohne `intl` nimmt nur reines ASCII an (fail-closed). Geprüft
+  wird vor dem Verbrauch der Challenge, wie die übrigen Eingaben (`invalid_signer`, `missing_signature`): Ein Tippfehler
+  kostet so keine Challenge aus dem Budget (20 je Minute und IP), und ein Dritter gewinnt nichts, weil er eine fremde
+  Nonce ohnehin nicht verbrauchen kann (siehe Zweckbindung). Ungültige Altwerte verwerfen beide Backends beim Lesen und
+  beim Schreiben der Jobdatei (nur `reason`, die Ablehnung bleibt). Das Frontend zeigt den Grund nur als Text
+  (React-Escaping, `<bdi>`, keine Links, kein Markdown) unter „Begründung des Signers, von SKM nicht geprüft“ und
+  prüft ihn vor der Anzeige erneut; besteht er nicht, steht dort „nicht angezeigt“. Der Grund ist **nicht signiert**
+  (siehe Akzeptierte Restrisiken).
 - **Löschen** (`POST /api/multisig/jobs/:id/delete`): nur aktuelle Signer des Job-Kontos (live geprüft, Gewicht > 0),
   Besitznachweis per Challenge mit Zweck `delete`, nur im Endzustand (sonst 409 `not_final`). Das Job-Token reicht
   nicht: Es hat auch, wer den Job angelegt hat, und es bleibt gültig, wenn ein Signer später entfernt wird
@@ -569,6 +582,7 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 
 | Risiko | Warum akzeptiert |
 |---|---|
+| Grund einer Ablehnung ist nicht signiert (J2): ein kompromittiertes Backend kann ihn ändern oder erfinden | Entscheidung Michael 06.12.2026. Die Signatur deckt weiter nur `skm:decline:` plus Nonce (ADR 0004 unverändert). Ein kompromittiertes Backend kann schon heute Ablehnungen erfinden oder entfernen; der Grund ist nur eine Auskunft und bewegt kein Geld. Das Frontend kennzeichnet ihn als „von SKM nicht geprüft“ und zeigt ihn nur als Text. |
 | Sammelzahlung und „Zahlung senden“: Sperre gegen doppeltes Senden in zwei Tabs ist ohne Web Locks API nur probabilistisch (`localStorage`) | Moderne Browser haben Web Locks; Rest betrifft nur Altbrowser. |
 | Sammelzahlung: nach Tab-Absturz bis 3 Minuten Wartezeit | Schutz vor Doppelzahlung geht vor. |
 | Sammelzahlung: Fehltreffer der Warnhinweise nur bei ungültigen Eingaben | Kein Einfluss auf gültige Zahlungen. |

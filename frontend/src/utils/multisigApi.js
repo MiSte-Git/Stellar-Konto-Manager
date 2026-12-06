@@ -221,12 +221,13 @@ async function jobRequest(url, options, fallbackError) {
 }
 
 // Ablehnen: signature ist die mit dem Signer-Key signierte Challenge (wie beim Token),
-// damit das Backend weiss, welcher Signer ablehnt; challenge ist deren Nonce. Antwort: { ok, status, declinedSigners }.
-export async function declineMultisigJob(jobId, signerPublicKey, signature, challenge) {
+// damit das Backend weiss, welcher Signer ablehnt; challenge ist deren Nonce. reason ist der Pflichtgrund (J2,
+// 3 bis 200 Zeichen, siehe utils/multisig/declineReason.js); er ist nicht signiert. Antwort: { ok, status, declinedSigners }.
+export async function declineMultisigJob(jobId, signerPublicKey, signature, challenge, reason) {
   return jobRequest(apiUrl(`multisig/jobs/${encodeURIComponent(jobId)}/decline`), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ signer: signerPublicKey || '', signature: signature || '', challenge: challenge || '' }),
+    body: JSON.stringify({ signer: signerPublicKey || '', signature: signature || '', challenge: challenge || '', reason: reason || '' }),
   }, 'multisig.jobs.decline_failed');
 }
 

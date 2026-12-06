@@ -100,7 +100,7 @@ const signChallenge = (kp, challenge, purpose) => {
 // Neue Faelle nur mit Blick darauf ergaenzen. Challenge fuer signer holen, mit signWith (Standard: signer) und Zweck signieren, an action schicken.
 const withChallenge = async (jobId, signer, action, purpose, signWith = signer) => {
   const { body: ch } = await post(`${BASE}/${jobId}/challenge`, { signer: signer.publicKey() });
-  return post(`${BASE}/${jobId}/${action}`, { signer: signer.publicKey(), signature: signChallenge(signWith, ch.challenge, purpose), challenge: ch.challenge });
+  return post(`${BASE}/${jobId}/${action}`, { signer: signer.publicKey(), signature: signChallenge(signWith, ch.challenge, purpose), challenge: ch.challenge, reason: 'Testgrund fuer die Ablehnung' });
 };
 
 test('Mock-Sanity: token-Signatur eines aktiven Signers bekommt das Token (Live-Pruefung greift)', async () => {

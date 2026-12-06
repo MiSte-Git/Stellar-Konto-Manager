@@ -60,7 +60,7 @@ function withChallenge(string $jobId, KeyPair $signer, string $action, string $p
     $ch = request('POST', BASE_URL . "/{$jobId}/challenge", [], ['signer' => $signer->getAccountId()]);
     $nonce = base64_decode((string)($ch['body']['challenge'] ?? ''), true) ?: '';
     $signature = base64_encode(($signWith ?? $signer)->sign($prefix . $nonce));
-    return request('POST', BASE_URL . "/{$jobId}/{$action}", [], ['signer' => $signer->getAccountId(), 'signature' => $signature, 'challenge' => base64_encode($nonce)]);
+    return request('POST', BASE_URL . "/{$jobId}/{$action}", [], ['signer' => $signer->getAccountId(), 'signature' => $signature, 'challenge' => base64_encode($nonce), 'reason' => 'Testgrund fuer die Ablehnung']);
 }
 
 $owner = KeyPair::random();

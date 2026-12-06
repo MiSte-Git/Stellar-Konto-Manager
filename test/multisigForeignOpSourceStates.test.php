@@ -76,6 +76,7 @@ function withChallenge(string $jobId, KeyPair $signer, string $purpose): array {
         'signer' => $signer->getAccountId(),
         'signature' => base64_encode($signer->sign("skm:{$purpose}:" . $nonce)),
         'challenge' => base64_encode($nonce),
+        'reason' => 'Testgrund fuer die Ablehnung',
     ]);
 }
 
