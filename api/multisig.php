@@ -124,7 +124,11 @@ function sendAccountMismatch(): void {
 $dataDir = __DIR__ . '/data';
 $jobFile = $dataDir . '/multisig_jobs.json';
 
-const JOB_RETENTION_DAYS = 30;
+// Review J-9 (Entscheidung Michael 06.12.): pruneOldJobs behaelt jeden Endzustand mindestens 90 Tage ab createdAt
+// (vorher 30), damit auch ein ausserhalb von SKM gesendeter, noch nicht geklaerter Job (ADR 0014) den Nachweis so
+// lange haelt wie ein gesendeter. Gesendete Jobs bleiben bis zum Ende ihrer Frist (multisigRetention.php).
+// Manuelles Loeschen nicht gesendeter Endzustaende durch einen Signer bleibt sofort moeglich.
+const JOB_RETENTION_DAYS = 90;
 
 function ensureDataDirWritable(string $dir): void {
     if (!is_dir($dir)) {
@@ -170,7 +174,7 @@ function saveJobs(string $jobFile, array $items): void {
 // Active jobs (pending/ready) are always kept, regardless of age.
 // J1: Gesendete Jobs (submitted_success, submitted_failed) bleiben wie beim Loeschen durch Signer bis zum Ende der
 // Aufbewahrungsfrist (90 Tage ab dem Senden, multisigRetention.php); ohne lesbaren Zeitpunkt bleiben sie (nur Admin).
-// Die anderen Endzustaende nach JOB_RETENTION_DAYS ab createdAt.
+// Die anderen Endzustaende nach JOB_RETENTION_DAYS (90) ab createdAt.
 function pruneOldJobs(array $items, int $maxAgeDays = JOB_RETENTION_DAYS): array {
     $finalStates = ['submitted_success', 'submitted_failed', 'expired', 'obsolete_seq', 'rejected'];
     $now = time();

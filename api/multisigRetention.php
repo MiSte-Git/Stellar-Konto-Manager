@@ -1,6 +1,7 @@
 <?php
-// J1: Aufbewahrung gesendeter Multisig-Jobs. Ein Job, dessen Transaktion im Ledger steht (submitted_success,
-// submitted_failed, auch submittedExternally), ist erst MULTISIG_SENT_RETENTION_DAYS Tage nach dem Senden loeschbar.
+// J1: Aufbewahrung gesendeter Multisig-Jobs. Ein gesendeter Job (submitted_success, submitted_failed, auch
+// submittedExternally; submitted_failed kann auch eine Ablehnung vor dem Ledger sein, Review J-5), ist erst
+// MULTISIG_SENT_RETENTION_DAYS Tage nach dem Senden loeschbar.
 // Massgeblich ist die Serveruhr. Zeitpunkt: submittedAt, fehlt er oder ist er nicht lesbar, createdAt. Ist auch der
 // nicht lesbar, ist der Job ueber SKM nicht loeschbar (fail-closed), nur ueber den Admin-Endpunkt.
 // deletableAt wird nur berechnet und nur in Antworten geliefert, nie gespeichert.
@@ -9,11 +10,13 @@
 declare(strict_types=1);
 
 const MULTISIG_SENT_RETENTION_DAYS = 90;
+// Jahre nach 9000 gelten als nicht lesbar (Review J-10, gleich wie MAX_YEAR in Node).
+const MULTISIG_RETENTION_MAX_YEAR = 9000;
 const MULTISIG_SENT_STATUSES = ['submitted_success', 'submitted_failed'];
 
 /**
  * Unix-Sekunden aus einem strengen ISO-8601-Zeitstempel mit Zeitzone (Node toISOString, PHP gmdate('c')), sonst null.
- * Bruchteile von Sekunden werden abgeschnitten, Jahre vor 1970 gelten als nicht lesbar. Gleich wie parseIsoSeconds.
+ * Bruchteile von Sekunden werden abgeschnitten, Jahre vor 1970 und nach 9000 gelten als nicht lesbar. Gleich wie parseIsoSeconds.
  */
 function skm_parse_iso_seconds($value): ?int {
     if (!is_string($value)) return null;
@@ -21,7 +24,7 @@ function skm_parse_iso_seconds($value): ?int {
         return null;
     }
     [$year, $month, $day, $hour, $minute, $second] = array_map('intval', array_slice($m, 1, 6));
-    if ($year < 1970 || $month < 1 || $month > 12 || $day < 1 || $hour > 23 || $minute > 59 || $second > 59) return null;
+    if ($year < 1970 || $year > MULTISIG_RETENTION_MAX_YEAR || $month < 1 || $month > 12 || $day < 1 || $hour > 23 || $minute > 59 || $second > 59) return null;
     if (!checkdate($month, $day, $year)) return null;
     $offset = 0;
     if ($m[7] !== 'Z') {
@@ -36,7 +39,7 @@ function skm_parse_iso_seconds($value): ?int {
 
 /**
  * Aufbewahrung eines Jobs mit dem aktuellen (neu berechneten) Status.
- * applies false: Frist gilt nicht (nichts im Ledger), sofort loeschbar.
+ * applies false: Frist gilt nicht (nicht gesendet), sofort loeschbar.
  * applies true, deletableAt null: kein lesbarer Zeitpunkt, nicht loeschbar.
  *
  * @return array{applies: bool, deletableAt: ?string, deletable: bool}

@@ -1,7 +1,8 @@
 // J1: Aufbewahrung gesendeter Multisig-Jobs. Das Backend liefert deletableAt (ISO) nur bei Jobs, deren Transaktion
-// im Ledger steht (submitted_success, submitted_failed); null heisst: kein lesbarer Zeitpunkt, ueber SKM nicht
-// loeschbar. Massgeblich ist die Serveruhr; die Liste nutzt die Angabe nur, um solche Jobs nicht zur Auswahl
-// anzubieten. Fehlt das Feld (Job ohne Frist oder aelteres Backend), entscheidet wie bisher das Backend.
+// an das Netz gesendet wurde (submitted_success, submitted_failed; Review J-5: nicht immer im Ledger); null heisst:
+// kein lesbarer Zeitpunkt, ueber SKM nicht loeschbar. Massgeblich ist die Serveruhr; die Liste nutzt die Angabe nur,
+// um solche Jobs nicht zur Auswahl anzubieten. Fehlt das Feld (Job ohne Frist oder aelteres Backend), entscheidet wie
+// bisher das Backend.
 
 const SENT_STATUSES = new Set(['submitted_success', 'submitted_failed']);
 

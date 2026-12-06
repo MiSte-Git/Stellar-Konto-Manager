@@ -54,7 +54,8 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
 | Sammelzahlung CSV-Export: Roundtrip Liste zu Import, Formelschutz, Secret ergibt keine Datei, Bericht nicht importierbar (Unit); Knöpfe, Download-Inhalt und Secret-Gegenprobe im Dialog (Komponente). Kein E2E: kein Netz und kein Senden, Download in jsdom abgefangen | `utils/batchPayment/__tests__/batchCsvExport.test.js`, `components/wallet/__tests__/BatchPaymentPanel.test.jsx` |
 | Trading mit gemerktem Session-Key: Limit-Order und Swap ohne Key-Dialog, ohne Haken Merken fragt der Dialog wieder (die Asset-Suche des Backends ist im Spec nachgebildet, Senden läuft echt gegen Testnet) | `e2e/specs/trading.spec.mjs` |
 | Wallet-Assets: Pool-Anteile mit Paar und Gegenwert, Filter nach Code. Asset-Detailseite: Wallet → Details zeigt Saldo und Fakten, Handeln öffnet Token suchen und handeln mit vorbelegtem Asset, kaputter Link zeigt Hinweis. Token suchen und handeln: Kontoliste (Modus Im Konto) mit Filter und den Modi Alle zeigen, Ausblenden, Nur diese zeigen, Pool-Karte ohne Aufklappen, Handeln öffnet die Detailansicht (Asset-Suche, Fakten und StellarExpert des Backends nachgebildet). Schmaler Bildschirm (360 px): Zeitraum-Knöpfe auf XLM- und Token-Seite ohne waagerechtes Scrollen (hart geprüft), „1 Jahr“ sichtbar und klickbar, Tooltip am letzten Punkt bleibt in der Grafik, Signierstatus öffnet sein Hinweisfeld per Tippen im Fenster, Escape und Tab aus dem Status schließen es (CoinGecko nachgebildet) | `e2e/specs/assetDetail.spec.mjs` |
-| Multisig-Job ablehnen mit Pflichtgrund (J2): Tresor mit drei Signern frisch im Testnet, Job über ein eigenes Node-Backend (leerer Datenordner, freier Port, `/api/multisig/*` per `page.route` umgeleitet, Signer live gegen Horizon Testnet), Job mit dem Key öffnen, Dialog mit Fokus auf Abbrechen, Knopf gesperrt bei zu kurzem Grund, Secret-Key-Muster (auch mit Leerzeichen) und Bidi-Steuerzeichen, gültiger Grund mit Zähler, Ablehnung mit Signer, Zeit und Grund im Kasten, im Backend getrimmt gespeichert, Job bleibt offen. Nichts gesendet. Regeln in `utils/multisig/__tests__/declineReason.test.js`, Anzeige und Dialog in `pages/__tests__/MultisigJobDetail.test.jsx` | `e2e/specs/multisigDecline.spec.mjs` |
+| Multisig-Job ablehnen mit Pflichtgrund (J2): Tresor mit drei Signern frisch im Testnet, Job über ein eigenes Node-Backend (leerer Datenordner, freier Port, `/api/multisig/*` per `page.route` umgeleitet, Signer live gegen Horizon Testnet, Ausgabe in einer Temp-Datei und bei Fehlschlag am Test; gemeinsamer Helfer `e2e/setup/multisigBackend.mjs`), Job mit dem Key öffnen, Dialog mit Fokus auf Abbrechen, Hilfetext „jeder, der die Kontoadresse kennt“, Knopf gesperrt bei zu kurzem Grund, Secret-Key-Muster (mit Leerzeichen und mit Bindestrichen) und Bidi-Steuerzeichen, gültiger Grund mit Zähler, Ablehnung mit Signer, Zeit und Grund im Kasten, im Backend getrimmt gespeichert und in der Liste ohne Token lesbar, Job bleibt offen. Zweiter Test: Signer B lädt sein Konto und sieht Ablehnung und Grund des Tresors als Text des Signers. Nichts gesendet. Regeln in `utils/multisig/__tests__/declineReason.test.js`, Anzeige und Dialog in `pages/__tests__/MultisigJobDetail.test.jsx` | `e2e/specs/multisigDecline.spec.mjs` |
+| Multisig-Job löschen mit Export (J1, Review J-6): Tresor wie oben, Job per API von Master und B abgelehnt (`rejected`, sofort löschbar). In der Liste Auswahl, Key, Löschen: Download per `waitForEvent('download')` vor jeder Löschanfrage, Dateiname mit Netz, Konto und `loeschung`, Inhalt genau der Job, ohne `accessToken`, `txXdrCurrent`, `txXdrOriginal` und Secret, mit den Gründen; danach eigene Rückfrage mit Fokus auf Abbrechen; Abbrechen löscht nichts und leert das Key-Feld, im zweiten Durchgang löscht Jetzt löschen genau den exportierten Job (Backend-Liste ohne ihn). Nichts gesendet | `e2e/specs/multisigDeleteExport.spec.mjs` |
 | Smoke-Crawl: jeder Menüpunkt öffnet ohne Absturz (Konto mit Trustlines/Pool-Shares und Konto mit Offers) | `e2e/specs/smoke.spec.mjs` |
 
 ### Noch nicht abgedeckt (bewusst, bei Bedarf ergänzen)
@@ -142,22 +143,36 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   vor dem Aufruf sperrt ausgehendes HTTPS (alle grün, Stand 16.11.2026).
 - Grund beim Ablehnen (J2): gemeinsame Fixture `test/assets/decline-reason.json` (Trim, NBSP, NFC, 200/201
   Codepoints, Emoji, alle Bidi- und unsichtbaren Zeichen, Steuerzeichen, Zeilen- und Absatztrenner, Secret Key auch im
-  Satz, mit Leerzeichen und NBSP, S plus 54 Zeichen, Kleinbuchstaben, Public Key, Link, HTML, Nicht-Strings) in
+  Satz, mit Leerzeichen und NBSP, S plus 54 Zeichen, Public Key, Link, HTML, Nicht-Strings; seit Review J-1 bis J-4
+  auch der Testkey mit Bindestrich, Punkt, Schrägstrich, Unterstrich, Komma, in Vollbreite und klein geschrieben
+  (alle abgelehnt), Gegenproben ohne gültige Prüfsumme und mit Public Key in Gruppen (angenommen), Hangul Filler,
+  U+2800, CGJ, Variation Selector, private und nicht vergebene Codepoints, mehr als 3 Kombinationszeichen, U+0085,
+  U+2028 und U+2029 an den Enden) in
   `test/multisigDecline.test.js` und `.php` (dazu: Pflicht, `invalid_reason` vor dem Verbrauch der Challenge und
   dieselbe Nonce danach gültig, Ersetzen beim erneuten Ablehnen, `dropDeclinesOfCollected` behält den Grund,
-  Altwerte beim Lesen verworfen, Jobdatei beim Schreiben bereinigt; einzelne Surrogate nur Node) und im Frontend
+  Altwerte beim Lesen verworfen, Jobdatei beim Schreiben bereinigt, Secret Key mit Bindestrichen und unsichtbarer
+  Grund über die Route 400, Liste ohne Token liefert `reason` bewusst mit (Review J-2); einzelne Surrogate nur Node)
+  und im Frontend
   `utils/multisig/__tests__/declineReason.test.js`. Dialog (Fokus auf Abbrechen, Zähler, Knopf erst mit gültigem
   Grund, Bidi-, Tab- und Secret-Key-Gegenproben, `invalid_reason` lesbar) und Anzeige (Kasten, nur Text, Altdaten,
-  ungültiger Grund aus dem Backend nicht angezeigt) in `MultisigJobDetail.test.jsx`. Gegenprobe Frontend: ohne die
-  Cf- und Secret-Prüfung scheitern 29 Fälle. E2E: `e2e/specs/multisigDecline.spec.mjs`.
+  ungültiger Grund aus dem Backend nicht angezeigt, Kasten mit `overflow-hidden`, Hilfetext nennt die Lesbarkeit) in
+  `MultisigJobDetail.test.jsx`. Gegenprobe Frontend: ohne die Cf- und Secret-Prüfung scheitern 29 Fälle. Gegenprobe
+  Review J1/J2 (06.12.2026): ohne `containsSecretKey`, ohne Default_Ignorable/Co/Cn/U+2800, ohne die Grenze für
+  Kombinationszeichen oder mit `\v` statt `\x0B` im PHP-Trim wird jeweils Node, PHP bzw. Frontend rot. E2E:
+  `e2e/specs/multisigDecline.spec.mjs` (auch Sicht eines zweiten Signers und Gegenprobe mit Bindestrichen).
 - Aufbewahrung gesendeter Jobs (J1, 90 Tage): im Testnet nicht abwartbar. Gemeinsame Fixture
   `test/assets/delete-retention.json` (genau 90 Tage, eine Sekunde davor, Zeitzone, Bruchteile, fehlender oder
-  kaputter `submittedAt`, kein lesbarer Zeitpunkt, extern gesendet, `expired`, `rejected`, `obsolete_seq`) und Routen
+  kaputter `submittedAt`, kein lesbarer Zeitpunkt, Jahr über 9000 nicht lesbar (Review J-10), extern gesendet,
+  `expired`, `rejected`, `obsolete_seq`) und Routen
   (409 `retention_period` mit `deletableAt`, fremder Aufrufer 403 vor der Frist, `deletableAt` in Liste und Detail und
   nicht gespeichert) in `test/multisigDeleteStates.test.js` (Ablauf über die vorgestellte Serveruhr) und `.php`
-  (dazu `pruneOldJobs`). Gegenprobe: ohne die Prüfung scheitern Node 4 und PHP 6 Fälle, ohne die Kopplung an
-  `pruneOldJobs` einer. Frontend (Auswahl, Hinweis mit Datum, Grund bei 409, Export vor dem Löschen, nichts gelöscht
-  bei gescheitertem Export) in `MultisigJobList.test.jsx`, Gegenprobe 4 Fälle.
+  (dazu `pruneOldJobs`: alle Endzustände mindestens 90 Tage, Review J-9; rot mit 30 Tagen). Gegenprobe: ohne die
+  Prüfung scheitern Node 4 und PHP 6 Fälle, ohne die Kopplung an `pruneOldJobs` einer, ohne die Jahresgrenze Node und
+  PHP. Frontend (Auswahl, Hinweis mit Datum ohne Ledger, Grund bei 409, Export vor dem Löschen, danach eigene
+  Bestätigung mit Fokus auf Abbrechen, Abbrechen löscht nichts, Konto-Wechsel schließt den Dialog, Blob-URL verzögert
+  freigegeben, nichts gelöscht bei gescheitertem Export) in `MultisigJobList.test.jsx`; rot ohne Bestätigungsschritt
+  und mit sofortigem `revokeObjectURL`. E2E: `e2e/specs/multisigDeleteExport.spec.mjs` (Datei ohne `accessToken` und
+  `txXdr`, Bestätigung, Abbrechen und Löschen).
 - Job mit fremder `op.source` (ADR 0013): kein automatisches Senden beim Anlegen und beim Merge, `foreignOpSources` in
   Antwort, Detail und Liste, auch mit `accountId` mit Leerzeichen und fremder M-Adresse, gegen einen lokalen
   Horizon-Stub (`test/multisigForeignOpSource.test.js` und `.php`). Zustände des wartenden Jobs: Altjob ohne

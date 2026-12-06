@@ -1894,6 +1894,8 @@ describe('Job ablehnen', () => {
     const button = within(dialog).getByRole('button', { name: 'Job ablehnen' });
     expect(button).toBeDisabled();
     expect(screen.getByTestId('job-decline-reason-count')).toHaveTextContent('0/200');
+    // Review J-2: der Grund ist fuer jeden mit der Kontoadresse lesbar, das sagt der Hilfetext offen
+    expect(screen.getByTestId('job-decline-reason-hint')).toHaveTextContent('Den Grund kann jeder lesen, der die Kontoadresse kennt, nicht nur die Signer. Nichts Vertrauliches eintragen');
     typeReason('ab');
     expect(button).toBeDisabled();
     expect(screen.getByTestId('job-decline-reason-hint')).toHaveTextContent('mindestens 3 Zeichen');
@@ -1919,6 +1921,12 @@ describe('Job ablehnen', () => {
     ['Tab im Text', 'Spalte 1\tSpalte 2', 'Steuerzeichen'],
     ['Secret Key', `Mein Key ${SECRET_LIKE}`, 'sieht aus wie ein Secret Key'],
     ['Secret Key mit Leerzeichen', SECRET_LIKE.match(/.{1,4}/g).join(' '), 'sieht aus wie ein Secret Key'],
+    // Review J-1: wie containsSecretKey, auch getrennt und klein
+    ['Secret Key mit Bindestrichen', SECRET_LIKE.match(/.{1,4}/g).join('-'), 'sieht aus wie ein Secret Key'],
+    ['Secret Key klein mit Punkten', SECRET_LIKE.toLowerCase().match(/.{1,8}/g).join('.'), 'sieht aus wie ein Secret Key'],
+    // Review J-3
+    ['Hangul Filler', 'abc\u3164', 'unsichtbare Zeichen'],
+    ['gestapelte Akzente', 'x\u0301\u0302\u0303\u0304 nein', 'mehr als drei Akzente'],
   ])('J2: %s im Grund sperrt den Knopf und sendet nichts', async (_name, value, hint) => {
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
     renderPage();
@@ -1965,6 +1973,9 @@ describe('Job ablehnen', () => {
     // Nur Text: kein HTML, kein Link
     expect(within(box).getByTestId('job-decline-reason-text').textContent).toBe('Betrag <b>falsch</b> https://example.com');
     expect(box.querySelector('a, b')).toBeNull();
+    // Review J-3: Kasten und Textzeile begrenzen ueberstehende Zeichen
+    expect(box).toHaveClass('overflow-hidden');
+    expect(within(box).getByTestId('job-decline-reason-line')).toHaveClass('overflow-hidden');
     // Altdaten ohne Grund
     expect(within(entries[1]).getByTestId('job-decline-noreason')).toHaveTextContent('ohne Begründung (ältere Ablehnung)');
     expect(within(entries[1]).queryByTestId('job-decline-reason-box')).toBeNull();

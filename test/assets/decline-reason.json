@@ -1,5 +1,5 @@
 {
-  "_comment": "J2: Grund beim Ablehnen. Gemeinsame Faelle fuer services/multisigDecline.js, api/multisigDecline.php und frontend/src/utils/multisig/declineReason.js. expect: normalisierter Grund oder null (400 invalid_reason). Einzelne Surrogate testet nur Node (in JSON fuer PHP nicht darstellbar).",
+  "_comment": "J2: Grund beim Ablehnen. Gemeinsame Faelle fuer services/multisigDecline.js, api/multisigDecline.php und frontend/src/utils/multisig/declineReason.js. Secret Key der Faelle: fester Testkey, nie finanziert (auch in den Frontend-Tests). expect: normalisierter Grund oder null (400 invalid_reason). Einzelne Surrogate testet nur Node (in JSON fuer PHP nicht darstellbar).",
   "min": 3,
   "max": 200,
   "cases": [
@@ -229,9 +229,9 @@
       "expect": "SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6"
     },
     {
-      "name": "Secret Key klein geschrieben gilt nicht als Muster",
+      "name": "Secret Key klein geschrieben (Pruefsumme gueltig, Review J-1)",
       "input": "sdaidsy2laxr5hpej2ckwq3qv67vpylxb6c2atby3j7vrkt6yd7syv6y",
-      "expect": "sdaidsy2laxr5hpej2ckwq3qv67vpylxb6c2atby3j7vrkt6yd7syv6y"
+      "expect": null
     },
     {
       "name": "Public Key ist erlaubt",
@@ -276,6 +276,151 @@
       "name": "Boolean",
       "input": true,
       "expect": null
+    },
+    {
+      "name": "Secret Key mit Bindestrichen (Review J-1)",
+      "input": "SDAI-DSY2-LAXR-5HPE-J2CK-WQ3Q-V67V-PYLX-B6C2-ATBY-3J7V-RKT6-YD7S-YV6Y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit Punkten",
+      "input": "SDAIDSY2.LAXR5HPE.J2CKWQ3Q.V67VPYLX.B6C2ATBY.3J7VRKT6.YD7SYV6Y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit Schraegstrichen",
+      "input": "SDAIDSY2/LAXR5HPE/J2CKWQ3Q/V67VPYLX/B6C2ATBY/3J7VRKT6/YD7SYV6Y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit Unterstrichen",
+      "input": "SDAIDSY2_LAXR5HPE_J2CKWQ3Q_V67VPYLX_B6C2ATBY_3J7VRKT6_YD7SYV6Y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit Kommas",
+      "input": "SDAIDSY2,LAXR5HPE,J2CKWQ3Q,V67VPYLX,B6C2ATBY,3J7VRKT6,YD7SYV6Y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key in Vollbreite",
+      "input": "\uff33\uff24\uff21\uff29\uff24\uff33\uff39\uff12\uff2c\uff21\uff38\uff32\uff15\uff28\uff30\uff25\uff2a\uff12\uff23\uff2b\uff37\uff31\uff13\uff31\uff36\uff16\uff17\uff36\uff30\uff39\uff2c\uff38\uff22\uff16\uff23\uff12\uff21\uff34\uff22\uff39\uff13\uff2a\uff17\uff36\uff32\uff2b\uff34\uff16\uff39\uff24\uff17\uff33\uff39\uff36\uff16\uff39",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit Bindestrichen im Satz, klein",
+      "input": "bitte pruefen: sdai-dsy2-laxr-5hpe-j2ck-wq3q-v67v-pylx-b6c2-atby-3j7v-rkt6-yd7s-yv6y danke",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit Tippfehler zusammenhaengend bleibt abgelehnt (ohne Pruefsumme)",
+      "input": "SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6A",
+      "expect": null
+    },
+    {
+      "name": "Gegenprobe: Key mit Tippfehler und Bindestrichen (Pruefsumme ungueltig) ist erlaubt",
+      "input": "SDAI-DSY2-LAXR-5HPE-J2CK-WQ3Q-V67V-PYLX-B6C2-ATBY-3J7V-RKT6-YD7S-YV6A",
+      "expect": "SDAI-DSY2-LAXR-5HPE-J2CK-WQ3Q-V67V-PYLX-B6C2-ATBY-3J7V-RKT6-YD7S-YV6A"
+    },
+    {
+      "name": "Gegenprobe: langer Satz in Grossbuchstaben (S plus 55 nach Entfernen der Trenner, ohne Pruefsumme)",
+      "input": "STOPP, SEHR WICHTIG: BETRAG ZU HOCH, BITTE ZUERST MIT ALLEN ABSTIMMEN UND DANN NEU ANLEGEN, DANKE",
+      "expect": "STOPP, SEHR WICHTIG: BETRAG ZU HOCH, BITTE ZUERST MIT ALLEN ABSTIMMEN UND DANN NEU ANLEGEN, DANKE"
+    },
+    {
+      "name": "Gegenprobe: Public Key mit Bindestrichen ist erlaubt",
+      "input": "an GATH-PDLD-MA5U-AHHU-UBFA-QNW7-B357-3IUM-EGPZ-GXMT-25CN-UPY4-BOYF-AV7F",
+      "expect": "an GATH-PDLD-MA5U-AHHU-UBFA-QNW7-B357-3IUM-EGPZ-GXMT-25CN-UPY4-BOYF-AV7F"
+    },
+    {
+      "name": "Hangul Filler U+3164 (Review J-3)",
+      "input": "\u3164\u3164\u3164",
+      "expect": null
+    },
+    {
+      "name": "Halbbreiter Hangul Filler U+FFA0",
+      "input": "abc\uffa0",
+      "expect": null
+    },
+    {
+      "name": "Braille leer U+2800",
+      "input": "\u2800\u2800\u2800",
+      "expect": null
+    },
+    {
+      "name": "Combining Grapheme Joiner U+034F",
+      "input": "ab\u034fc",
+      "expect": null
+    },
+    {
+      "name": "Variation Selector U+FE0F (auch in Emoji)",
+      "input": "Nein \u2764\ufe0f",
+      "expect": null
+    },
+    {
+      "name": "Variation Selector U+E0100",
+      "input": "abc\udb40\udd00",
+      "expect": null
+    },
+    {
+      "name": "Private Use U+E000",
+      "input": "abc\ue000",
+      "expect": null
+    },
+    {
+      "name": "nicht vergeben U+0378",
+      "input": "abc\u0378",
+      "expect": null
+    },
+    {
+      "name": "drei Kombinationszeichen hintereinander sind erlaubt",
+      "input": "x\u0301\u0302\u0303 ok",
+      "expect": "x\u0301\u0302\u0303 ok"
+    },
+    {
+      "name": "vier Kombinationszeichen hintereinander",
+      "input": "x\u0301\u0302\u0303\u0304 nein",
+      "expect": null
+    },
+    {
+      "name": "gestapelte Kombinationszeichen (Zalgo)",
+      "input": "a\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d\u0336\u0489\u030d ok",
+      "expect": null
+    },
+    {
+      "name": "NEL U+0085 am Ende (Review J-4)",
+      "input": "abc\u0085",
+      "expect": null
+    },
+    {
+      "name": "NEL U+0085 am Anfang",
+      "input": "\u0085abc",
+      "expect": null
+    },
+    {
+      "name": "Zeilentrenner U+2028 am Ende",
+      "input": "abc\u2028",
+      "expect": null
+    },
+    {
+      "name": "Zeilentrenner U+2028 am Anfang",
+      "input": "\u2028abc",
+      "expect": null
+    },
+    {
+      "name": "Absatztrenner U+2029 am Ende",
+      "input": "abc\u2029",
+      "expect": null
+    },
+    {
+      "name": "Absatztrenner U+2029 am Anfang",
+      "input": "\u2029abc",
+      "expect": null
+    },
+    {
+      "name": "VT am Ende wird getrimmt",
+      "input": "abc\u000b",
+      "expect": "abc"
     }
   ]
 }

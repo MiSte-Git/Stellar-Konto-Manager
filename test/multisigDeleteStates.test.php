@@ -92,9 +92,12 @@ file_put_contents($jobsFile, json_encode(['items' => [
     $row('frisch-extern', 'submitted_failed', ['submittedExternally' => true, 'submittedAt' => null, 'createdAt' => $recent]),
     $row('ohne-zeit', 'submitted_success', ['submittedAt' => 'kaputt', 'createdAt' => null]),
     $row('abgelehnt', 'rejected'),
-    // J1, pruneOldJobs: vor 40 Tagen angelegt und gesendet (bleibt), abgelaufen vor 40 Tagen (faellt weg).
+    // J1, pruneOldJobs: vor 40 Tagen angelegt und gesendet (bleibt). Review J-9: andere Endzustaende bleiben 90 Tage
+    // ab createdAt (vor 40 und vor 89 Tagen bleiben, vor 91 Tagen faellt weg).
     $row('prune-gesendet', 'submitted_success', ['createdAt' => gmdate('c', $now - 40 * 86400), 'submittedAt' => gmdate('c', $now - 40 * 86400)]),
     $row('prune-abgelaufen', 'expired', ['createdAt' => gmdate('c', $now - 40 * 86400)]),
+    $row('prune-abgelehnt-89', 'rejected', ['createdAt' => gmdate('c', $now - 89 * 86400)]),
+    $row('prune-veraltet-91', 'obsolete_seq', ['createdAt' => gmdate('c', $now - 91 * 86400)]),
 ]]));
 file_put_contents($apiDir . '/data/signers_cache_v2.json', json_encode([
     'testnet:' . $owner->getAccountId() => [
@@ -141,7 +144,9 @@ try {
 
     // J1: pruneOldJobs (lief bei jedem Loeschen oben) haelt gesendete Jobs bis zum Ende der Frist.
     check('J1 Prune: gesendet vor 40 Tagen bleibt', in_array('prune-gesendet', $storedIds(), true));
-    check('J1 Prune: abgelaufen vor 40 Tagen faellt weg', !in_array('prune-abgelaufen', $storedIds(), true));
+    check('J-9 Prune: abgelaufen vor 40 Tagen bleibt (90 Tage statt 30)', in_array('prune-abgelaufen', $storedIds(), true));
+    check('J-9 Prune: abgelehnt vor 89 Tagen bleibt', in_array('prune-abgelehnt-89', $storedIds(), true));
+    check('J-9 Prune: veraltet vor 91 Tagen faellt weg', !in_array('prune-veraltet-91', $storedIds(), true));
     check('J1 Prune: ohne lesbaren Zeitpunkt bleibt', in_array('ohne-zeit', $storedIds(), true));
 
     // J1: Fixture, gleiche Faelle wie in Node.

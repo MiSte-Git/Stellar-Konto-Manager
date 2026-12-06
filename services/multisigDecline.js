@@ -12,19 +12,55 @@
 // test/assets/decline-reason.json) und wie das Frontend (frontend/src/utils/multisig/declineReason.js).
 'use strict';
 
+const { StrKey } = require('@stellar/stellar-sdk');
+
 const DECLINE_REASON_MIN = 3;
 const DECLINE_REASON_MAX = 200;
 // Vor jeder weiteren Pruefung: mehr Codepoints als das gelten nie als Grund (auch nicht nach trim).
 const DECLINE_REASON_RAW_MAX = 1000;
-// trim: ASCII-Leerraum und Leerzeichen (Zs) an den Enden. Alles andere bleibt und wird unten geprueft.
+// trim: ASCII-Leerraum (Tab, LF, VT, FF, CR) und Leerzeichen (Zs) an den Enden. Alles andere bleibt und wird unten
+// geprueft. In PHP steht dafuer \x0B statt \v, weil \v in PCRE jeden vertikalen Leerraum meint (Review J-4).
 const TRIM_RE = /^[\t\n\v\f\r\p{Zs}]+|[\t\n\v\f\r\p{Zs}]+$/gu;
-// Steuerzeichen (Cc, auch Zeilenumbruch und Tab), Formatzeichen (Cf: Bidi-Steuerzeichen U+202A bis U+202E und
-// U+2066 bis U+2069, U+061C, unsichtbare Zeichen U+200B bis U+200F, U+2060 bis U+2064, U+FEFF), Zeilen- und
-// Absatztrenner (Zl, Zp), einzelne Surrogate (Cs).
-const FORBIDDEN_RE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}]/u;
-// Secret Key: S plus 55 Zeichen Base32 (gross), auch mit Leerzeichen dazwischen. Ohne Pruefsumme (fail-closed).
+// Verboten (Review J-3): Steuerzeichen (Cc, auch Zeilenumbruch und Tab), Formatzeichen (Cf: Bidi-Steuerzeichen
+// U+202A bis U+202E und U+2066 bis U+2069, U+061C, U+200B bis U+200F, U+2060 bis U+2064, U+FEFF), Zeilen- und
+// Absatztrenner (Zl, Zp), einzelne Surrogate (Cs), Private Use (Co), nicht vergebene Codepoints (Cn), alles mit
+// Default_Ignorable_Code_Point (unsichtbar dargestellt: U+034F, U+115F, U+1160, U+3164, U+FFA0, Variation Selectors
+// U+FE00 bis U+FE0F und U+E0100 bis U+E01EF u. a.) und das leere Braille-Zeichen U+2800.
+const FORBIDDEN_RE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}\p{Co}\p{Cn}\p{Default_Ignorable_Code_Point}\u2800]/u;
+// Hoechstens drei Kombinationszeichen hintereinander: laengere Stapel ragen ueber die Zeile und koennen die
+// Kennzeichnung im Job-Detail ueberdecken (Review J-3).
+const MARK_RUN_RE = /\p{M}{4}/u;
+// Secret Key zusammenhaengend (S plus 55 Zeichen Base32, gross, auch mit Leerzeichen dazwischen), ohne Pruefsumme:
+// fail-closed auch fuer einen Key mit einem Tippfehler, der sich sonst durchprobieren liesse.
 const SECRET_LIKE_RE = /S[A-Z2-7]{55}/;
 const SPACES_RE = /[ \p{Zs}]/gu;
+// Wie containsSecretKey (frontend/src/utils/secretKeyDetection.js, Review J-1): G- und M-Adressen, dann alles ausser
+// Base32 entfernen, jeder Kandidat S plus 55 mit Pruefsumme. Findet Keys mit Trennzeichen, klein oder in Vollbreite.
+const PUBLIC_KEY_RE = /[GM][A-Z2-7]{55,68}/g;
+const SECRET_LENGTH = 56;
+
+function isPaymentDestination(t) {
+  return StrKey.isValidEd25519PublicKey(t) || StrKey.isValidMed25519PublicKey(t);
+}
+
+function stripPublicKeys(text) {
+  return text.replace(PUBLIC_KEY_RE, (t) => {
+    if (isPaymentDestination(t)) return ' ';
+    // Laengerer Treffer (Adresse plus angehaengte Buchstaben): gueltige G-Adresse am Anfang?
+    return StrKey.isValidEd25519PublicKey(t.slice(0, 56)) ? ` ${t.slice(56)}` : t;
+  });
+}
+
+/** Steckt ein Secret Key (mit gueltiger Pruefsumme) im Text, auch getrennt, klein oder in Vollbreite? */
+function containsSecretKey(value) {
+  const raw = String(value ?? '').normalize('NFKC');
+  if (!raw.trim()) return false;
+  const cleaned = stripPublicKeys(raw.toUpperCase()).replace(/[^A-Z2-7]/g, '');
+  for (let i = cleaned.indexOf('S'); i !== -1 && i + SECRET_LENGTH <= cleaned.length; i = cleaned.indexOf('S', i + 1)) {
+    if (StrKey.isValidEd25519SecretSeed(cleaned.slice(i, i + SECRET_LENGTH))) return true;
+  }
+  return false;
+}
 
 /** Gepruefter Grund (NFC, getrimmt) oder null, wenn er nicht gueltig ist. */
 function normalizeDeclineReason(value) {
@@ -34,8 +70,8 @@ function normalizeDeclineReason(value) {
   const text = value.normalize('NFC').replace(TRIM_RE, '');
   const length = Array.from(text).length;
   if (length < DECLINE_REASON_MIN || length > DECLINE_REASON_MAX) return null;
-  if (FORBIDDEN_RE.test(text)) return null;
-  if (SECRET_LIKE_RE.test(text.replace(SPACES_RE, ''))) return null;
+  if (FORBIDDEN_RE.test(text) || MARK_RUN_RE.test(text)) return null;
+  if (SECRET_LIKE_RE.test(text.replace(SPACES_RE, '')) || containsSecretKey(text)) return null;
   return text;
 }
 
@@ -90,6 +126,7 @@ module.exports = {
   DECLINE_REASON_MAX,
   DECLINE_REASON_MIN,
   applyDecline,
+  containsSecretKey,
   dropDeclinesOfCollected,
   normalizeDeclineReason,
   sanitizeDeclinedSigners,

@@ -121,6 +121,24 @@
       "now": "2026-12-06T12:00:00Z",
       "job": { "status": "pending_signatures", "createdAt": "2026-12-06T11:00:00.000Z" },
       "expect": { "applies": false, "deletable": true }
+    },
+    {
+      "name": "Jahr nach 9000 nicht lesbar, createdAt zaehlt (Review J-10)",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "9999-12-31T23:59:59Z", "createdAt": "2026-11-26T11:00:00.000Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "2027-02-24T11:00:00Z" }
+    },
+    {
+      "name": "Jahr 9000 noch lesbar",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "9000-01-01T00:00:00Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "9000-04-01T00:00:00Z" }
+    },
+    {
+      "name": "Jahr 9001 und kein createdAt: nicht loeschbar",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_failed", "submittedAt": "9001-01-01T00:00:00Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": null }
     }
   ]
 }

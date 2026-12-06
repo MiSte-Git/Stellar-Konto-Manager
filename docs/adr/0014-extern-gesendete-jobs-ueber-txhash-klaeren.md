@@ -101,7 +101,8 @@ Klärung verschwindet.
 - Ein Job ohne Zeitgrenze (`maxTime` 0, nur Altjobs: das Anlegen verlangt seit G5 eine Zeitgrenze) wird nie sicher
   nicht gefunden und nie über die Ledger-Zeit abgeschlossen: Ohne `maxTime` gibt es keinen Zeitpunkt, ab dem die
   Transaktion sicher nicht mehr ins Ledger kann. Er bleibt Kandidat, kostet je Lesen Kontodaten und steht in der
-  Reihenfolge zuletzt. PHP entfernt solche Endzustände nach 30 Tagen (`pruneOldJobs`).
+  Reihenfolge zuletzt. PHP entfernt solche Endzustände nach 90 Tagen ab dem Anlegen (`pruneOldJobs`; bis 06.12.2026
+  30 Tage, Review J-9 zu J1).
 - Fee-Bump-Altjobs (von vor #15) haben keine eigene Sequence und werden nicht geprüft.
 - Ein Dritter kann für ein fremdes Konto Jobs mit der nächsten Sequence anlegen (dazu braucht er keine Signatur, nur
   das Rate-Limit begrenzt). Verbraucht das Konto die Sequence danach, sind diese Jobs bis `maxTime` plus 60 s

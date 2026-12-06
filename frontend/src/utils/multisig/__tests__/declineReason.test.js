@@ -39,6 +39,11 @@ describe('declineReasonState', () => {
     expect(declineReasonState(`Mein Key ist ${SECRET}`)).toMatchObject({ problem: 'secret' });
     expect(declineReasonState(SECRET.match(/.{1,4}/g).join(' '))).toMatchObject({ problem: 'secret' });
     expect(declineReasonState(' Betrag falsch ')).toEqual({ length: 13, problem: null, reason: 'Betrag falsch' });
+    // Review J-1 und J-3
+    expect(declineReasonState(SECRET.match(/.{1,4}/g).join('-'))).toMatchObject({ problem: 'secret', reason: null });
+    expect(declineReasonState(`key: ${SECRET.toLowerCase()}`)).toMatchObject({ problem: 'secret', reason: null });
+    expect(declineReasonState('abc\u3164')).toMatchObject({ problem: 'chars', reason: null });
+    expect(declineReasonState('x\u0301\u0302\u0303\u0304 nein')).toMatchObject({ problem: 'chars', reason: null });
   });
   it('zaehlt Codepoints, nicht UTF-16-Einheiten', () => {
     expect(declineReasonState('😀😀😀').length).toBe(3);

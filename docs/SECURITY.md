@@ -1,6 +1,6 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 06.12.2026 (zuletzt J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
+Stand: 06.12.2026 (zuletzt Fix des Opus-Reviews zu J1 und J2, J-1 bis J-10; davor J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
 
 Ein Review, das nur den Code liest, sieht nicht, was gewollt ist. Dieses Dokument beschreibt Schutzziele,
 Vertrauensgrenzen und die Entscheidungen, die **bewusst** so getroffen wurden. Ein Befund, der einer dieser
@@ -166,36 +166,56 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 - **Grund der Ablehnung** (J2, 06.12.2026): Pflicht, sonst 400 `invalid_reason`. Geprüft in beiden Backends gleich
   (`normalizeDeclineReason`, `skm_normalize_decline_reason`, Frontend `utils/multisig/declineReason.js`, gemeinsame
   Fälle `test/assets/decline-reason.json`): String, höchstens 1000 Codepoints roh, NFC, Trim, 3 bis 200 Codepoints,
-  keine Zeichen aus Cc, Cf, Zl, Zp, Cs (Zeilenumbrüche, Bidi-Steuerzeichen U+202A bis U+202E und U+2066 bis U+2069,
-  unsichtbare Zeichen U+200B bis U+200F und U+FEFF; auch ZWJ-Emoji fallen darunter), kein Secret-Key-Muster
-  (`S[A-Z2-7]{55}` nach Entfernen von Leerzeichen). PHP ohne `intl` nimmt nur reines ASCII an (fail-closed). Geprüft
+  keine Zeichen aus Cc, Cf, Zl, Zp, Cs, Co, Cn (Zeilenumbrüche, Bidi-Steuerzeichen U+202A bis U+202E und U+2066 bis
+  U+2069, unsichtbare Zeichen U+200B bis U+200F und U+FEFF, Private Use, nicht vergebene Codepoints; auch ZWJ-Emoji
+  fallen darunter), keine mit der Eigenschaft Default_Ignorable_Code_Point (unsichtbar dargestellt: U+034F, U+115F,
+  U+1160, U+3164, U+FFA0, Variation Selectors U+FE00 bis U+FE0F und U+E0100 bis U+E01EF, also auch Emoji mit U+FE0F)
+  und kein U+2800 (Braille leer), höchstens drei Kombinationszeichen (`\p{M}`) hintereinander, damit kein Stapel über
+  die Zeile und die Kennzeichnung ragt (Review J-3; der Kasten im Detail hat dazu `overflow-hidden`). Kein Secret
+  Key: weder `S[A-Z2-7]{55}` nach Entfernen von Leerzeichen (ohne Prüfsumme, auch ein Key mit Tippfehler) noch ein
+  Secret Key mit gültiger Prüfsumme nach der Regel von `containsSecretKey` (`utils/secretKeyDetection.js`: NFKC,
+  Großschreibung, G- und M-Adressen heraus, alles außer Base32 entfernt; das Frontend nutzt die Funktion direkt, Node
+  `StrKey.isValidEd25519SecretSeed`, PHP `StrKey::isValidSeed`, ohne SDK gilt jeder Kandidat als Treffer). So wird auch
+  ein Key mit Bindestrich, Punkt, Schrägstrich, klein oder in Vollbreite erkannt; vorher kam er durch (Review J-1).
+  Trim wie Node: Tab, LF, VT, FF, CR und Zs; PHP schreibt VT als `\x0B`, weil `\v` in PCRE auch U+0085, U+2028 und
+  U+2029 meint (Review J-4). PHP ohne `intl` nimmt nur reines ASCII an (fail-closed). Geprüft
   wird vor dem Verbrauch der Challenge, wie die übrigen Eingaben (`invalid_signer`, `missing_signature`): Ein Tippfehler
   kostet so keine Challenge aus dem Budget (20 je Minute und IP), und ein Dritter gewinnt nichts, weil er eine fremde
   Nonce ohnehin nicht verbrauchen kann (siehe Zweckbindung). Ungültige Altwerte verwerfen beide Backends beim Lesen und
   beim Schreiben der Jobdatei (nur `reason`, die Ablehnung bleibt). Das Frontend zeigt den Grund nur als Text
   (React-Escaping, `<bdi>`, keine Links, kein Markdown) unter „Begründung des Signers, von SKM nicht geprüft“ und
-  prüft ihn vor der Anzeige erneut; besteht er nicht, steht dort „nicht angezeigt“. Der Grund ist **nicht signiert**
-  (siehe Akzeptierte Restrisiken).
+  prüft ihn vor der Anzeige erneut; besteht er nicht, steht dort „nicht angezeigt“. **Lesbar für jeden mit der
+  Kontoadresse:** Die Liste (`GET /api/multisig/jobs`, ohne Token) liefert `declinedSigners[].reason` mit, ebenso der
+  Export vor dem Löschen. Entscheidung Michael 06.12.2026 (Review J-2): bleibt so; der Hilfetext im Dialog sagt es
+  offen und bittet, nichts Vertrauliches einzutragen, der Datenschutztext nennt es, ein Routentest in beiden Backends
+  hält es fest. Der Grund ist **nicht signiert** (siehe Akzeptierte Restrisiken).
 - **Löschen** (`POST /api/multisig/jobs/:id/delete`): nur aktuelle Signer des Job-Kontos (live geprüft, Gewicht > 0),
   Besitznachweis per Challenge mit Zweck `delete`, nur im Endzustand (sonst 409 `not_final`). Das Job-Token reicht
   nicht: Es hat auch, wer den Job angelegt hat, und es bleibt gültig, wenn ein Signer später entfernt wird
   (Review Runde 2, Befund C1). Das Löschen aller Jobs eines Netzes bleibt dem Admin-Endpunkt mit
   `MULTISIG_ADMIN_TOKEN` vorbehalten.
-- **Aufbewahrung gesendeter Jobs** (J1, 06.12.2026): Ein Job, dessen Transaktion im Ledger steht (`submitted_success`,
-  `submitted_failed`, auch `submittedExternally`), ist erst 90 Tage nach dem Senden löschbar
+- **Aufbewahrung gesendeter Jobs** (J1, 06.12.2026): Ein gesendeter Job (`submitted_success`, `submitted_failed`, auch
+  `submittedExternally`; `submitted_failed` kann auch eine Ablehnung vor dem Ledger sein, etwa `tx_bad_auth`, die
+  Frist gilt trotzdem, Texte sagen deshalb „an das Netz gesendet“, nicht „im Ledger“, Review J-5) ist erst 90 Tage
+  nach dem Senden löschbar
   (`MULTISIG_SENT_RETENTION_DAYS`, `services/multisigRetention.js`, `api/multisigRetention.php`, gemeinsame Fälle
   `test/assets/delete-retention.json`). So kann ein einzelner Signer den Nachweis, wer was signiert hat, nicht gleich
   nach dem Senden für alle entfernen. Maßgeblich ist die Serveruhr; Zeitpunkt `submittedAt`, sonst `createdAt`, nur
-  striktes ISO 8601 mit Zeitzone. Ist keiner lesbar, ist der Job über SKM nicht löschbar (fail-closed). Vorher
+  striktes ISO 8601 mit Zeitzone, Jahr 1970 bis 9000 (Review J-10). Ist keiner lesbar, ist der Job über SKM nicht löschbar (fail-closed). Vorher
   antworten beide Backends 409 `retention_period` mit `deletableAt`; geprüft wird nach Signer und Endzustand, damit ein
   fremder Aufrufer nichts über den Job erfährt, und vor `ledger_check_pending`. Die Challenge ist dann verbraucht wie
   bei anderen Fehlern. Liste und Detail liefern `deletableAt` nur in der Antwort, gespeichert wird es nicht.
-  `expired`, `obsolete_seq` und `rejected` bleiben sofort löschbar (nichts im Ledger). Das automatische Aufräumen in
-  PHP (`pruneOldJobs`) hält gesendete Jobs ebenso bis zum Ende der Frist, ohne lesbaren Zeitpunkt dauerhaft; Node
-  räumt nicht auf. Der Admin-Endpunkt löscht bewusst ohne Frist (Testnet-Reset). Vor dem Löschen in der Liste
-  speichert das Frontend die ausgewählten Jobs als JSON-Datei, scheitert das, wird nichts gelöscht; ob der Browser
-  die Datei gespeichert hat, kann es nicht prüfen. Die Datei enthält nur, was die Liste ohnehin liefert (kein
-  Secret, kein Token, kein XDR).
+  `expired`, `obsolete_seq` und `rejected` bleiben für Signer sofort löschbar (nicht gesendet). Das automatische
+  Aufräumen in PHP (`pruneOldJobs`) hält gesendete Jobs ebenso bis zum Ende der Frist, ohne lesbaren Zeitpunkt
+  dauerhaft, und alle anderen Endzustände 90 Tage ab `createdAt` (`JOB_RETENTION_DAYS`, vorher 30). Grund: Ein
+  außerhalb von SKM gesendeter Job, den noch niemand geklärt hat (ADR 0014), steht als `expired`, `obsolete_seq` oder
+  `rejected` und verlor nach 30 Tagen den Nachweis, bevor die Frist greifen konnte (Review J-9, Entscheidung Michael
+  06.12.2026). Node räumt nicht auf. Der Admin-Endpunkt löscht bewusst ohne Frist (Testnet-Reset). Vor dem Löschen in
+  der Liste speichert das Frontend die ausgewählten Jobs als JSON-Datei, scheitert das, wird nichts gelöscht. Ob der
+  Browser die Datei gespeichert hat, kann es nicht prüfen; deshalb fragt danach ein eigener Dialog „Datei gespeichert?
+  Jobs jetzt löschen“ (Fokus auf Abbrechen), gelöscht werden erst danach und genau die exportierten Jobs, und die
+  Blob-URL wird erst nach 60 s freigegeben (Review J-6). Die Datei enthält nur, was die Liste ohnehin liefert (kein
+  Secret, kein Token, kein XDR, aber die Gründe der Ablehnungen).
 - **Signer-Prüfung bei Horizon-Ausfall:** Token, Ablehnen und Löschen prüfen die Signer live. Ist Horizon nicht
   erreichbar (Netz, Timeout 10 s, 5xx), antworten beide Backends 503 `horizon_unavailable`, nicht 403: Der Ausfall sagt
   nichts über die Signer, und die UI soll nicht „kein Signer“ melden. Ein Horizon-404 (Konto unbekannt) bleibt 403
@@ -603,7 +623,7 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 | Admin-Login: Prüfen und Zählen sind zwei Schritte; parallele Anfragen vor der ersten Zählung bekommen mehr als 5 Versuche | Gewinn ist nur ein Burst je Sperrfenster; Schutz bleibt das Secret (`hash_equals`). |
 | Node schickt zusätzlich `RateLimit`-Header (auch bei 200), PHP nur `Retry-After` bei 429 | Status, Code, Body und `Retry-After` sind gleich; das Frontend nutzt die Zusatz-Header nicht. |
 | Außerhalb von SKM gesendeter Job (ADR 0014, auch fremde `op.source`, ADR 0013): Bis die Klärung ihn findet, zeigt das Lesen `obsolete_seq` (Sequence verbraucht). Ein 404 ist erst nach `maxTime` plus 60 s laut Ledger endgültig; ein widerrufener Job kostet bis dahin je Lesen eine Abfrage im Budget von 5. Jobs ohne Zeitgrenze (nur Altjobs) werden nie sicher nicht gefunden, Fee-Bump-Altjobs nicht geprüft. Kandidaten laden bei jedem Lesen Live-Kontodaten (gecacht 30 s), Endzustände mit freier Sequence nur bis `maxTime` plus 60 s, ohne Zeitgrenze (Altjobs) dauerhaft. Ein Dritter kann für ein fremdes Konto unsignierte Jobs mit der nächsten Sequence anlegen; verbraucht das Konto sie, belegen diese bis `maxTime` plus 60 s das Budget der Liste, aber nur vor Kandidaten ohne gültige Signatur. Ein Kandidat ohne Zeitgrenze (Altjob) lässt sich bei verbrauchter Sequence nicht löschen; liest das Löschen einen nachhinkenden Horizon-Knoten, ist es vor der Klärung möglich. | Gefunden wird ein Job beim nächsten Lesen mit freiem Budget (`submit_unclear` zuerst, dann signierte); das Detail mit Token klärt ihn mit eigenem Budget sofort. Bis dahin zeigen Liste und Detail `ledgerCheckPending` mit dem Hinweis, nicht neu anzulegen. Tote Transaktionen nimmt das Anlegen nicht an. Gesendet wird nie. |
-| Alte Job-Links mit `?token=` bleiben im globalen Browserverlauf (V3) | SKM entfernt das Token sofort aus Adresszeile und Tab-Verlauf (`replaceState`, geprüft im Browser 30.11.2026), übernimmt es nicht und erzeugt seit #10 keine Links mit Token mehr; die Referrer-Policy `strict-origin-when-cross-origin` gibt keinen Pfad an andere Seiten weiter. Den globalen Verlauf schreibt der Browser beim Aufruf, bevor SKM laden kann; das lässt sich nicht verhindern. Betrifft nur alte Links, Jobs leben höchstens 7 Tage. |
+| Alte Job-Links mit `?token=` bleiben im globalen Browserverlauf (V3) | SKM entfernt das Token sofort aus Adresszeile und Tab-Verlauf (`replaceState`, geprüft im Browser 30.11.2026), übernimmt es nicht und erzeugt seit #10 keine Links mit Token mehr; die Referrer-Policy `strict-origin-when-cross-origin` gibt keinen Pfad an andere Seiten weiter. Den globalen Verlauf schreibt der Browser beim Aufruf, bevor SKM laden kann; das lässt sich nicht verhindern. Betrifft nur alte Links. Offene Jobs enden mit ihrer Zeitgrenze (höchstens 7 Tage), abgeschlossene löscht PHP 90 Tage nach dem Anlegen, gesendete 90 Tage nach dem Senden (ohne lesbaren Zeitpunkt gar nicht); deren Transaktion ist dann ohnehin im Netz öffentlich (Review J-7). |
 | `npm audit`: moderate Meldungen über `exceljs` → `archiver` → `glob`/`minimatch` | Im genutzten Pfad nicht ausnutzbar; der angebotene Fix wäre ein Downgrade. |
 
 ## Hinweise für Reviewer (häufige Fehlannahmen)

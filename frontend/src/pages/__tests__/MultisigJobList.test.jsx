@@ -189,6 +189,10 @@ describe('MultisigJobList: Filter', () => {
 
   describe('Ausblenden und Loeschen', () => {
     const downloads = [];
+    // Review J-6: nach dem Export eigene Bestaetigung, erst dann wird geloescht.
+    const confirmExported = async () => {
+      fireEvent.click(await screen.findByTestId('job-delete-confirm-ok'));
+    };
     beforeEach(() => {
       Object.values(hoisted).forEach((fn) => fn.mockReset());
       // Je Job eine eigene Nonce: das Loeschen muss genau die Nonce seiner Challenge mitschicken.
@@ -260,8 +264,10 @@ describe('MultisigJobList: Filter', () => {
         expect(screen.getByRole('checkbox', { name: 'Job gesendet-alt auswählen' })).not.toBeDisabled();
         const hints = screen.getAllByTestId('job-retention-hint');
         expect(hints).toHaveLength(2);
-        expect(hints[0]).toHaveTextContent('Im Ledger gesendet, in SKM ab 24.02.2099 löschbar, bis dahin nur ausblenden.');
+        expect(hints[0]).toHaveTextContent('An das Netz gesendet (Ergebnis siehe Status), in SKM ab 24.02.2099 löschbar, bis dahin nur ausblenden.');
         expect(hints[1]).toHaveTextContent('kein lesbarer Sendezeitpunkt');
+        // Review J-5: kein Satz ueber das Ledger (submitted_failed kann eine Ablehnung vor dem Ledger sein)
+        expect(hints[0]).not.toHaveTextContent('Ledger');
         // Alle auswaehlen nimmt nur die loeschbaren, Ausblenden bleibt moeglich.
         fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
         expect(screen.getByRole('button', { name: 'Auswahl löschen (2)' })).toBeInTheDocument();
@@ -281,6 +287,7 @@ describe('MultisigJobList: Filter', () => {
         fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (2)' }));
         await screen.findByTestId('job-delete-panel');
         fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+        await confirmExported();
         const result = await screen.findByTestId('job-delete-result');
         expect(result).toHaveTextContent('1 Jobs gelöscht.');
         expect(result).toHaveTextContent('gesendet, erst ab 24.02.2099 löschbar');
@@ -294,8 +301,9 @@ describe('MultisigJobList: Filter', () => {
         fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
         fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (2)' }));
         const panel = await screen.findByTestId('job-delete-panel');
-        expect(panel).toHaveTextContent('Vor dem Löschen speichert SKM die ausgewählten Jobs als JSON-Datei');
+        expect(panel).toHaveTextContent('Zuerst speichert SKM die ausgewählten Jobs als JSON-Datei');
         fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+        await confirmExported();
         await screen.findByTestId('job-delete-result');
         expect(downloads).toHaveLength(1);
         expect(downloads[0].name).toMatch(new RegExp(`^multisig-jobs-testnet-${ME}-.+-loeschung\\.json$`));
@@ -303,6 +311,71 @@ describe('MultisigJobList: Filter', () => {
         expect(exported.map((j) => j.id).sort()).toEqual(['eigen-abgelaufen', 'gesendet-alt']);
         expect(URL.createObjectURL.mock.invocationCallOrder[0]).toBeLessThan(hoisted.challenge.mock.invocationCallOrder[0]);
         expect(hoisted.del).toHaveBeenCalledTimes(2);
+      });
+
+      it('J-6: erst Datei, dann eigene Bestaetigung mit Fokus auf Abbrechen; geloescht wird erst nach Jetzt loeschen', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        renderList();
+        await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (3)' }));
+        await screen.findByTestId('job-delete-panel');
+        fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+        const dialog = await screen.findByTestId('job-delete-confirm');
+        expect(dialog).toHaveTextContent('Datei gespeichert? 3 Jobs jetzt löschen');
+        expect(dialog).toHaveTextContent('Prüfe, ob die Datei gespeichert wurde');
+        expect(screen.getByTestId('job-delete-confirm-cancel')).toHaveFocus();
+        expect(downloads).toHaveLength(1);
+        // Blob-URL noch nicht freigegeben (manche Browser lesen die Datei erst nach dem Speichern-Dialog)
+        expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+        expect(hoisted.challenge).not.toHaveBeenCalled();
+        expect(hoisted.del).not.toHaveBeenCalled();
+        // Waehrend der Rueckfrage startet ein weiterer Klick keinen zweiten Export
+        expect(screen.getByRole('button', { name: 'Löschen' })).toBeDisabled();
+        fireEvent.click(screen.getByTestId('job-delete-confirm-ok'));
+        const result = await screen.findByTestId('job-delete-result');
+        expect(result).toHaveTextContent('3 Jobs gelöscht.');
+        expect(hoisted.del).toHaveBeenCalledTimes(3);
+        expect(downloads).toHaveLength(1);
+        // geloescht werden genau die exportierten Jobs
+        const exported = JSON.parse(await readBlob(downloads[0].blob)).map((j) => j.id).sort();
+        expect(hoisted.del.mock.calls.map((c) => c[0]).sort()).toEqual(exported);
+      });
+
+      it('J-6: Abbrechen in der Rueckfrage loescht nichts und leert das Key-Feld', async () => {
+        renderList();
+        await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (3)' }));
+        await screen.findByTestId('job-delete-panel');
+        fireEvent.change(screen.getByLabelText('Secret Key zum Löschen'), { target: { value: ME_SECRET } });
+        fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+        await screen.findByTestId('job-delete-confirm');
+        fireEvent.click(screen.getByTestId('job-delete-confirm-cancel'));
+        expect(await screen.findByText('Nicht gelöscht. Die Datei wurde trotzdem an den Browser übergeben.')).toBeInTheDocument();
+        expect(screen.queryByTestId('job-delete-confirm')).toBeNull();
+        expect(screen.getByLabelText('Secret Key zum Löschen')).toHaveValue('');
+        expect(hoisted.challenge).not.toHaveBeenCalled();
+        expect(hoisted.del).not.toHaveBeenCalled();
+      });
+
+      it('J-6: Kontowechsel waehrend der Rueckfrage schliesst sie, es wird nichts geloescht', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        const ui = (pk) => (
+          <I18nextProvider i18n={i18n}>
+            <MultisigJobList publicKey={pk} onBack={() => {}} onOpenDetail={() => {}} />
+          </I18nextProvider>
+        );
+        const view = render(ui(ME));
+        await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (3)' }));
+        await screen.findByTestId('job-delete-panel');
+        fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+        await screen.findByTestId('job-delete-confirm');
+        view.rerender(ui(OTHER));
+        await waitFor(() => expect(screen.queryByTestId('job-delete-confirm')).toBeNull());
+        expect(hoisted.del).not.toHaveBeenCalled();
       });
 
       it('loescht nichts, wenn der Export scheitert', async () => {
@@ -363,6 +436,7 @@ describe('MultisigJobList: Filter', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (3)' }));
       await screen.findByTestId('job-delete-panel');
       fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      await confirmExported();
       const result = await screen.findByTestId('job-delete-result');
       expect(result).toHaveTextContent('noch nicht im Ledger geprüft, die Liste später neu laden und dann löschen');
     });
@@ -381,6 +455,7 @@ describe('MultisigJobList: Filter', () => {
       await screen.findByTestId('job-delete-panel');
       expect(screen.queryByLabelText('Secret Key zum Löschen')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      await confirmExported();
       const result = await screen.findByTestId('job-delete-result');
       expect(result).toHaveTextContent('1 Jobs gelöscht.');
       expect(result).toHaveTextContent('kein Signer');
@@ -401,6 +476,7 @@ describe('MultisigJobList: Filter', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (3)' }));
       await screen.findByTestId('job-delete-panel');
       fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      await confirmExported();
       const result = await screen.findByTestId('job-delete-result');
       expect(result).toHaveTextContent('Horizon nicht erreichbar');
       expect(result).not.toHaveTextContent('kein Signer');
@@ -419,6 +495,7 @@ describe('MultisigJobList: Filter', () => {
         const button = screen.getByRole('button', { name: 'Löschen' });
         fireEvent.click(button);
         fireEvent.click(button);
+        await confirmExported();
       };
 
       it('wartet nach Retry-After mit Countdown und loescht danach denselben Job, Doppelklick ergibt einen Lauf', async () => {

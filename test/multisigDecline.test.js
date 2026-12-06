@@ -225,7 +225,9 @@ test('J2: Altwerte beim Lesen verworfen (Liste), gueltige bleiben', async () => 
 test('J2: ungueltiger Grund -> 400 invalid_reason vor dem Verbrauch der Challenge, dieselbe Nonce gilt danach', async () => {
   const { body: ch } = await post(`${BASE}/offen/challenge`, { signer: owner.publicKey() });
   const body = { signer: owner.publicKey(), signature: signChallenge(owner, ch.challenge), challenge: ch.challenge };
-  for (const [label, bad] of [['fehlt', undefined], ['zu kurz', 'ok'], ['Bidi', 'Zahle an \u202EKCBAG'], ['Secret Key', 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y'], ['Zahl', 42]]) {
+  for (const [label, bad] of [['fehlt', undefined], ['zu kurz', 'ok'], ['Bidi', 'Zahle an \u202EKCBAG'], ['Secret Key', 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y'],
+    ['Secret Key mit Bindestrichen (J-1)', 'SDAI-DSY2-LAXR-5HPE-J2CK-WQ3Q-V67V-PYLX-B6C2-ATBY-3J7V-RKT6-YD7S-YV6Y'],
+    ['unsichtbar (J-3)', '\u3164\u3164\u3164'], ['Zahl', 42]]) {
     const res = await post(`${BASE}/offen/decline`, bad === undefined ? body : { ...body, reason: bad });
     assert.equal(res.status, 400, label);
     assert.equal(res.body.error, 'invalid_reason', label);
@@ -239,6 +241,10 @@ test('J2: ungueltiger Grund -> 400 invalid_reason vor dem Verbrauch der Challeng
   assert.equal(res.body.declinedSigners[0].reason, 'Betrag stimmt nicht');
   const items = stored();
   assert.equal(items.find((j) => j.id === 'offen').declinedSigners[0].reason, 'Betrag stimmt nicht');
+  // J-2 (Entscheidung Michael 06.12.): Die Liste ist ohne Token lesbar und liefert den Grund bewusst mit; der Hilfetext
+  // im Dialog sagt das. Aendert sich das, muessen Text, SECURITY.md und Datenschutztext mit.
+  const list = await (await fetch(`${BASE}?network=testnet&accountId=${owner.publicKey()}`)).json();
+  assert.equal(list.find((j) => j.id === 'offen').declinedSigners[0].reason, 'Betrag stimmt nicht');
   // Beim Schreiben der Datei: ungueltiger Altgrund entfernt, gueltiger bleibt
   const alt = items.find((j) => j.id === 'altgrund');
   assert.ok(!('reason' in alt.declinedSigners[0]));

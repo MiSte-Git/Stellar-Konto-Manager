@@ -8,6 +8,7 @@ import { getSessionSecret } from '../utils/sessionSecrets.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { DELETE_RATE_WAITS_PER_JOB, deleteRetryWaitSeconds, waitWithCountdown } from '../utils/multisig/deleteRetry.js';
 import { formatRetentionDate, retentionHold } from '../utils/multisig/deleteRetention.js';
+import ConfirmDialog from '../components/ConfirmDialog.jsx';
 
 // Eigene Button-Klassen: ohne bg-/px-Klassen greift der globale button-Stil aus index.css
 // (dunkler Hintergrund, grosses Padding) und die Buttons passen nicht zum Rest der App.
@@ -24,6 +25,9 @@ function isNetworkError(message) {
   return /failed to fetch|load failed|networkerror|network request failed/i.test(String(message || ''));
 }
 
+// Blob-URL erst spaeter freigeben: Manche Browser lesen die Datei erst nach dem Speichern-Dialog (Review J-6).
+const EXPORT_URL_REVOKE_MS = 60000;
+
 // JSON-Datei mit Jobs, gleiches Format fuer Exportieren und den Export vor dem Loeschen (J1). Wirft bei Fehlern.
 function downloadJobsJson(jobs, netLabel, accountId, suffix = '') {
   const payload = JSON.stringify(jobs || [], null, 2);
@@ -38,7 +42,7 @@ function downloadJobsJson(jobs, netLabel, accountId, suffix = '') {
     link.click();
     document.body.removeChild(link);
   } finally {
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), EXPORT_URL_REVOKE_MS);
   }
 }
 
@@ -60,6 +64,10 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   const [deleteResult, setDeleteResult] = useState(null); // { deleted, failed: [{ id, reason }], stopped, cancelled }
   // Warten nach 429: { seconds, done, total } solange die Liste wartet
   const [deleteWait, setDeleteWait] = useState(null);
+  // Review J-6: zweiter Schritt nach dem Export, { count } solange die Rueckfrage offen ist. Key und exportierte Jobs
+  // nur im Ref (nicht im State); geloescht werden genau die exportierten Jobs.
+  const [deleteConfirm, setDeleteConfirm] = useState(null);
+  const deletePendingRef = useRef(null); // { kp, jobs }
   // Sofortige Sperre gegen Doppelklick: der State greift erst nach dem naechsten Render.
   const deleteInFlightRef = useRef(false);
   // Abbruch des laufenden Loeschens (Abbrechen, Kontowechsel, Verlassen der Seite)
@@ -130,6 +138,8 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     setHiddenIds(readHiddenJobIds(netLabel, accountId));
     // Ein laufendes Loeschen gehoert zum vorherigen Konto oder Netz: vor dem naechsten Job beenden.
     deleteAbortRef.current?.abort('switch');
+    deletePendingRef.current = null;
+    setDeleteConfirm(null);
     setSelected(new Set());
     setDeletePanel(null);
     setDeleteResult(null);
@@ -183,7 +193,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     setDeletePanel({ needsKey: !stored });
   };
   const deleteSelected = async () => {
-    if (deleteInFlightRef.current || deleting || !selectedShown.length) return;
+    if (deleteInFlightRef.current || deleting || deleteConfirm || !selectedShown.length) return;
     deleteInFlightRef.current = true;
     try {
       await runDelete();
@@ -214,6 +224,32 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
       setDeleteError(t('multisig:list.deleteExportFailed'));
       return;
     }
+    // Review J-6: Ob der Browser die Datei gespeichert hat, meldet er nicht. Deshalb erst nach eigener Bestaetigung
+    // loeschen (Fokus auf Abbrechen); Abbrechen loescht nichts.
+    deletePendingRef.current = { kp, jobs: toDelete };
+    setDeleteConfirm({ count: toDelete.length });
+  };
+  const cancelDeleteConfirm = () => {
+    deletePendingRef.current = null;
+    setDeleteConfirm(null);
+    // Kein Secret im Feld stehen lassen, wie nach jedem Lauf.
+    setDeleteInput('');
+    setDeleteError(t('multisig:list.deleteConfirmCancelled'));
+  };
+  const confirmDelete = async () => {
+    const pending = deletePendingRef.current;
+    deletePendingRef.current = null;
+    setDeleteConfirm(null);
+    if (!pending || deleteInFlightRef.current || deleting) return;
+    deleteInFlightRef.current = true;
+    try {
+      await runDeleteLoop(pending.kp, pending.jobs);
+    } finally {
+      deleteInFlightRef.current = false;
+    }
+  };
+  const runDeleteLoop = async (kp, toDelete) => {
+    setDeleteError('');
     setDeleting(true);
     const controller = new AbortController();
     deleteAbortRef.current = controller;
@@ -295,6 +331,8 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
       deleteAbortRef.current?.abort('user');
       return;
     }
+    deletePendingRef.current = null;
+    setDeleteConfirm(null);
     setDeletePanel(null);
     setDeleteInput('');
   };
@@ -447,11 +485,22 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
             <button type="button" className="px-3 py-1 rounded-sm border text-sm" onClick={cancelDelete}>
               {t('common:option.cancel', 'Abbrechen')}
             </button>
-            <button type="submit" className="px-3 py-1 rounded-sm bg-red-600 text-white text-sm disabled:opacity-50" disabled={deleting || (deletePanel.needsKey && !deleteInput.trim())}>
+            <button type="submit" className="px-3 py-1 rounded-sm bg-red-600 text-white text-sm disabled:opacity-50" disabled={deleting || !!deleteConfirm || (deletePanel.needsKey && !deleteInput.trim())}>
               {deleting ? t('common:common.loading') : t('multisig:list.deleteConfirm', 'Löschen')}
             </button>
           </div>
         </form>
+      )}
+      {deleteConfirm && (
+        <ConfirmDialog
+          title={t('multisig:list.deleteConfirmTitle', { n: deleteConfirm.count })}
+          message={t('multisig:list.deleteConfirmMessage', { n: deleteConfirm.count })}
+          confirmLabel={t('multisig:list.deleteConfirmNow')}
+          danger
+          testId="job-delete-confirm"
+          onConfirm={() => { void confirmDelete(); }}
+          onCancel={cancelDeleteConfirm}
+        />
       )}
       {deleteResult && (
         <div className="text-sm" role="status" data-testid="job-delete-result">

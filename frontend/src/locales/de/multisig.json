@@ -441,7 +441,7 @@
       "rememberFailed": "Der Key konnte nicht in der Session gemerkt werden. Er bleibt nur in dieser Ansicht."
     },
     "access": {
-      "notFound": "Diesen Job gibt es nicht mehr. Abgeschlossene Jobs werden nach 30 Tagen gelöscht, gesendete 90 Tage nach dem Senden.",
+      "notFound": "Diesen Job gibt es nicht mehr. Ein Signer kann ihn gelöscht haben. Sonst löscht der Server abgeschlossene Jobs 90 Tage nach dem Anlegen, gesendete 90 Tage nach dem Senden.",
       "challengeExpired": "Die Anmeldung am Job ist abgelaufen oder wurde schon verwendet. Bitte erneut versuchen.",
       "invalidChallenge": "Der Server hat eine ungültige Anmeldung am Job geschickt. Es wurde nichts signiert. Bitte später erneut versuchen.",
       "invalidSignature": "Die Signatur der Anmeldung wurde abgelehnt. Bitte erneut versuchen.",
@@ -466,12 +466,12 @@
       "declinedByMe": "Du hast diesen Job abgelehnt. Signierst du doch noch, wird die Ablehnung entfernt.",
       "alreadySigned": "Du hast bereits signiert und kannst nicht mehr ablehnen.",
       "reasonLabel": "Grund der Ablehnung (Pflicht)",
-      "reasonHelp": "3 bis 200 Zeichen, eine Zeile. Die anderen Signer sehen den Grund. Keine Secret Keys oder andere vertrauliche Daten eintragen.",
+      "reasonHelp": "3 bis 200 Zeichen, eine Zeile. Den Grund kann jeder lesen, der die Kontoadresse kennt, nicht nur die Signer. Nichts Vertrauliches eintragen, nie einen Secret Key.",
       "reasonProblem": {
         "short": "Bitte mindestens 3 Zeichen eingeben.",
         "long": "Höchstens 200 Zeichen.",
-        "chars": "Nicht erlaubt: Zeilenumbrüche, Steuerzeichen, Zeichen zur Schreibrichtung und unsichtbare Zeichen.",
-        "secret": "Das sieht aus wie ein Secret Key. Secret Keys gehören nie in den Grund."
+        "chars": "Nicht erlaubt: Zeilenumbrüche, Steuerzeichen, Zeichen zur Schreibrichtung, unsichtbare Zeichen (auch Zusatzzeichen in manchen Emoji), mehr als drei Akzente an einem Zeichen und Zeichen ohne feste Bedeutung.",
+        "secret": "Das sieht aus wie ein Secret Key, auch mit Trennzeichen oder klein geschrieben. Secret Keys gehören nie in den Grund."
       },
       "invalidReason": "Der Grund wurde nicht angenommen: 3 bis 200 Zeichen, eine Zeile, keine Steuer- oder unsichtbaren Zeichen, kein Secret Key."
     },
@@ -586,12 +586,16 @@
     "submittedExternallyFailed": "Im Ledger gefunden, nicht über diesen Job gesendet, fehlgeschlagen",
     "ledgerCheckPending": "Noch nicht geklärt, ob die Transaktion schon im Ledger steht. Nicht neu anlegen.",
     "deleteLedgerCheckPending": "noch nicht im Ledger geprüft, die Liste später neu laden und dann löschen",
-    "retentionHint": "Im Ledger gesendet, in SKM ab {{date}} löschbar, bis dahin nur ausblenden.",
-    "retentionHintNoDate": "Im Ledger gesendet, in SKM nicht löschbar, weil kein lesbarer Sendezeitpunkt vorliegt. Nur ausblenden.",
+    "retentionHint": "An das Netz gesendet (Ergebnis siehe Status), in SKM ab {{date}} löschbar, bis dahin nur ausblenden.",
+    "retentionHintNoDate": "An das Netz gesendet (Ergebnis siehe Status), in SKM nicht löschbar, weil kein lesbarer Sendezeitpunkt vorliegt. Nur ausblenden.",
     "deleteRetention": "gesendet, erst ab {{date}} löschbar",
     "deleteRetentionNoDate": "gesendet, ohne lesbaren Sendezeitpunkt nicht löschbar",
-    "deleteExportHint": "Vor dem Löschen speichert SKM die ausgewählten Jobs als JSON-Datei (gleiches Format wie Exportieren). Ob der Browser die Datei gespeichert hat, kann SKM nicht prüfen.",
-    "deleteExportFailed": "Die JSON-Datei mit den ausgewählten Jobs konnte nicht erstellt werden. Es wurde nichts gelöscht."
+    "deleteExportHint": "Zuerst speichert SKM die ausgewählten Jobs als JSON-Datei (gleiches Format wie Exportieren). Gelöscht wird erst, wenn du danach bestätigst, dass die Datei gespeichert ist; das kann SKM nicht selbst prüfen.",
+    "deleteExportFailed": "Die JSON-Datei mit den ausgewählten Jobs konnte nicht erstellt werden. Es wurde nichts gelöscht.",
+    "deleteConfirmTitle": "Datei gespeichert? {{n}} Jobs jetzt löschen",
+    "deleteConfirmMessage": "SKM hat die {{n}} ausgewählten Jobs als JSON-Datei an den Browser übergeben. Prüfe, ob die Datei gespeichert wurde (Download-Liste des Browsers). Danach werden die Jobs für alle Signer gelöscht.",
+    "deleteConfirmNow": "Jetzt löschen",
+    "deleteConfirmCancelled": "Nicht gelöscht. Die Datei wurde trotzdem an den Browser übergeben."
   },
   "actions": {
     "createMultisigJob": "Multisig-Job erstellen"

@@ -236,7 +236,9 @@ try {
     // J2: ungueltiger Grund -> 400 invalid_reason vor dem Verbrauch der Challenge; dieselbe Nonce gilt danach.
     $nonce = challengeFor('offen', $b);
     $body = ['signer' => $b->getAccountId(), 'signature' => base64_encode($b->sign('skm:decline:' . $nonce)), 'challenge' => base64_encode($nonce)];
-    foreach (['fehlt' => null, 'zu kurz' => 'ok', 'Bidi' => "Zahle an \u{202E}KCBAG", 'Secret Key' => 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y', 'Zahl' => 42] as $label => $bad) {
+    foreach (['fehlt' => null, 'zu kurz' => 'ok', 'Bidi' => "Zahle an \u{202E}KCBAG", 'Secret Key' => 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y',
+        'Secret Key mit Bindestrichen (J-1)' => 'SDAI-DSY2-LAXR-5HPE-J2CK-WQ3Q-V67V-PYLX-B6C2-ATBY-3J7V-RKT6-YD7S-YV6Y',
+        'unsichtbar (J-3)' => "\u{3164}\u{3164}\u{3164}", 'Zahl' => 42] as $label => $bad) {
         $res = request('POST', BASE_URL . '/offen/decline', [], $bad === null ? $body : $body + ['reason' => $bad]);
         check("J2: Grund {$label} -> 400 invalid_reason", $res['status'] === 400 && ($res['body']['error'] ?? '') === 'invalid_reason');
     }
@@ -256,6 +258,9 @@ try {
     $list = request('GET', BASE_URL . '?network=testnet&accountId=' . $owner->getAccountId());
     $row = array_values(array_filter($list['body'], fn($j) => ($j['id'] ?? '') === 'offen'))[0] ?? [];
     check('Liste zeigt die Ablehnung', ($row['declinedSigners'][0]['publicKey'] ?? '') === $b->getAccountId());
+    // J-2 (Entscheidung Michael 06.12.): Die Liste ist ohne Token lesbar und liefert den Grund bewusst mit; der
+    // Hilfetext im Dialog sagt das. Aendert sich das, muessen Text, SECURITY.md und Datenschutztext mit.
+    check('J-2: Liste ohne Token liefert den Grund (bewusst)', ($row['declinedSigners'][0]['reason'] ?? '') === 'Betrag stimmt nicht');
 
     $res = decline('offen', $c);
     check('Ablehnen durch C -> rejected (nur noch A mit Gewicht 1)', $res['status'] === 200 && ($res['body']['status'] ?? '') === 'rejected');

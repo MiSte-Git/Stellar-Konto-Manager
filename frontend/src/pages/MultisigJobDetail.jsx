@@ -1151,9 +1151,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                       ) : d.reason === null ? (
                         <p className="mt-1 italic text-gray-600 dark:text-gray-300" data-testid="job-decline-hidden">{t('multisig:detail.declines.reasonHidden')}</p>
                       ) : (
-                        <div className="mt-1 rounded-sm border border-gray-300 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-900" data-testid="job-decline-reason-box">
+                        <div className="mt-1 overflow-hidden rounded-sm border border-gray-300 bg-gray-50 p-2 dark:border-gray-600 dark:bg-gray-900" data-testid="job-decline-reason-box">
                           <div className="font-medium text-gray-700 dark:text-gray-200">{t('multisig:detail.declines.reasonHeading')}</div>
-                          <p className="mt-1 break-words text-gray-900 dark:text-gray-100" dir="auto"><bdi data-testid="job-decline-reason-text">{d.reason}</bdi></p>
+                          {/* Review J-3: Text und Kasten mit overflow-hidden, gestapelte Zeichen ragen nicht ueber die Ueberschrift. */}
+                          <p className="mt-1 overflow-hidden py-1 break-words text-gray-900 dark:text-gray-100" dir="auto" data-testid="job-decline-reason-line"><bdi data-testid="job-decline-reason-text">{d.reason}</bdi></p>
                         </div>
                       )}
                     </li>
