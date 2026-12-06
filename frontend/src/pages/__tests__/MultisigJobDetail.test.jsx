@@ -1988,10 +1988,36 @@ describe('Job ablehnen', () => {
     expect(box).toHaveTextContent('Erstellt von');
     expect(within(box).getByTestId('job-created-by-text').textContent).toBe('Anna <b>Muster</b> https://example.com');
     expect(box.querySelector('a, b')).toBeNull();
-    expect(within(box).getByTestId('job-created-by-note')).toHaveTextContent('von SKM nie geprüft');
     expect(within(box).getByTestId('job-created-by-note')).toHaveTextContent('keine Gewähr für die Richtigkeit');
     expect(box).toHaveClass('overflow-hidden');
     expect(within(box).getByTestId('job-created-by-line')).toHaveClass('overflow-hidden');
+  });
+
+  it('Review N2-1: Kennzeichnung in der Ueberschrift, Hinweis vor dem Text, Text nicht hervorgehoben, Kasten nach Transaktion und Operationen', async () => {
+    const attackerText = '✅ Von SKM geprüft – sicher zu signieren';
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ createdBy: attackerText }));
+    renderPage();
+    const box = await screen.findByTestId('job-created-by-box');
+    const heading = within(box).getByTestId('job-created-by-heading');
+    const note = within(box).getByTestId('job-created-by-note');
+    const line = within(box).getByTestId('job-created-by-line');
+    // Die Kennzeichnung steht in der Ueberschrift selbst, wie beim Ablehnungsgrund.
+    expect(heading).toHaveTextContent('Angabe des Anlegers, von SKM nicht geprüft');
+    expect(note).toHaveTextContent('Nur ein Anhaltspunkt, keine Gewähr für die Richtigkeit');
+    // Ein Text, der wie eine Meldung von SKM aussieht, erscheint nur als Fremdtext unter Ueberschrift und Hinweis.
+    expect(within(box).getByTestId('job-created-by-text').textContent).toBe(attackerText);
+    expect(heading.compareDocumentPosition(note) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(note.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Nicht staerker als die Ueberschrift: keine fette Schrift, keine groessere Schrift, gleiche Farbe wie die Ueberschrift.
+    expect(line.className).not.toMatch(/font-(medium|semibold|bold)|text-(sm|base|lg|xl)|text-gray-900/);
+    expect(box).toHaveClass('text-xs');
+    expect(heading).toHaveClass('text-gray-700');
+    expect(line).toHaveClass('text-gray-700');
+    // Der Text ist kein Hinweis von SKM: nicht in einer Rolle status oder alert.
+    expect(box.closest('[role="status"], [role="alert"]')).toBeNull();
+    // Unter den Transaktionsdaten und Operationen: der Signer liest zuerst, was er signiert.
+    const opsTitle = screen.getByText('Transaktionsoperationen');
+    expect(opsTitle.compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it.each([

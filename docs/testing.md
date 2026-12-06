@@ -136,7 +136,9 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   legen Jobs über die echte Route an (gültiger Wert gespeichert und in der Liste, alles Ungültige: Job entsteht, Feld fehlt in
   Antwort und Datei, der Secret Key steht nirgends in der Jobdatei) und prüfen Altjobs beim Lesen und Schreiben. Frontend:
   `MultisigJobDetail.test.jsx` (Kasten als Text ohne Link, Hinweis, `overflow-hidden`; ohne gültigen Wert keine Zeile und
-  kein `-`) und `multisigApi.createJob.test.js` sowie `ClaimableBalancesPanel.test.jsx` (kein `createdBy` im Body).
+  kein `-`; Review N2-1: Kennzeichnung „von SKM nicht geprüft“ in der Überschrift, Hinweis vor dem Text, Text nicht
+  hervorgehoben, nicht in `role="status"`/`alert`, Kasten nach den Operationen; ein Fremdtext „✅ Von SKM geprüft …“ steht
+  nur als Text im Kasten; Gegenprobe mit dem alten Kasten rot) und `multisigApi.createJob.test.js` sowie `ClaimableBalancesPanel.test.jsx` (kein `createdBy` im Body).
   Gegenprobe (Kopie außerhalb des Repos, 06.12.2026): 14 Änderungen (Länge, `local`, Rohwert speichern, Bereinigung aus,
   Secret-Prüfung aus, Prüfung im Detail aus, Hinweis weg, Kasten ohne `overflow`, Client sendet wieder `local`) machen je den
   zuständigen Test rot.
@@ -150,6 +152,27 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
     und der Ablauf anderer Jobs steht weder im Speicher noch in der Datei; dazu die bestehenden Fälle in
     `test/multisigStorageFail.test.js` (Anlegen, Merge, Ablehnen, Löschen). Gegenprobe (Kopie außerhalb des Repos,
     06.12.2026): Speicher vor dem Schreiben setzen, Merge in place und Wächter vorab im Speicher machen je die Tests rot.
+  - Fix-Runde Review Bündel 2 (N2-2 bis N2-4, N2-8):
+    - Lock-Fehler (N2-2): `test/jsonFileStore.test.js` ersetzt `proper-lockfile` je Test: `release()` wirft nach dem
+      `rename` (Schreiben gilt, Fehler geloggt, Store meldet `ok` und Speicher gleich Platte), Datei fehlt und der Lock
+      scheitert (nur leere Hülle auf der Platte, keine Temp-Datei, Store `ok: false` ohne Änderung), leere Hülle wird beim
+      nächsten Schreiben gefüllt.
+    - Laden beim Start (N2-3): `test/multisigLoadWait.test.js` verzögert das Lesen der Jobdatei um 1,5 s
+      (`test/helpers/slowMultisigLoad.js`, `SKM_TEST_MULTISIG_LOAD_DELAY_MS`) und schickt sofort nach dem Start ein
+      Anlegen bzw. eine Liste: Die Datei behält alle Jobs, die Liste liefert die gespeicherten.
+    - Veralteter Stand (N2-4): `test/multisigStaleWrite.test.js`: Horizon antwortet für das Job-Konto erst nach 5 s
+      (`delayMs` je Konto in `test/helpers/horizonAccountsMock.js`), in der Zeit setzt der Wächter eines anderen Anlegens
+      die wartenden Jobs auf `expired`; Merge, Merge mit Senden und Ablehnen antworten 409 `expired`, schreiben nichts
+      und senden nicht. Dazu der Altjob ohne Zeitgrenze, älter als 7 Tage: Merge 409 `expired`, nicht gesendet. PHP:
+      `test/multisigStaleWrite.test.php` (Altjob, Gegenprobe frischer Job wird gesendet; den Wettlauf gibt es in PHP
+      nicht, Merge und Ablehnen entscheiden unter dem Dateilock).
+    - B3-2 über die Routen (N2-8): `test/multisigStoreRoutes.test.js` lädt `test/helpers/failMarkedWrite.js`
+      (`SKM_TEST_FAIL_WRITE_MARKER`: Schreiben mit dieser Markierung scheitert gezielt): Ablehnen scheitert parallel zu
+      einem gelingenden Löschen, die Ablehnung steht weder auf der Platte noch in der Liste, auch nicht nach einem
+      weiteren Schreiben.
+    - Gegenprobe (06.12.2026): mit dem jeweils alten `jsonFileStore.js`, `server.js` bzw. `api/multisig.php` sind die
+      neuen Tests rot (N2-2: 4 von 4, N2-3: 2 von 2, N2-4: Node 2 von 2, PHP 4 von 6; N2-8 gegen den Stand vor
+      Bündel 2 rot).
   - `result_xdr`: `test/horizonSubmit.test.js` (Stub: gleiche Methode, gleicher Pfad, Content-Type und Body wie das SDK,
     verglichen gegen `Horizon.Server#submitTransaction`; das SDK wirft bei kaputtem `result_xdr`, das eigene POST nicht;
     Fehlerform `response.status`/`.data`; kein Konto-Abruf vor dem POST) und `test/multisigSubmitResultXdr.test.js` (Route

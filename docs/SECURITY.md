@@ -1,6 +1,6 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 06.12.2026 (zuletzt Fix des Opus-Reviews zu J1 und J2, J-1 bis J-10; davor J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
+Stand: 06.12.2026 (zuletzt Fix des Opus-Reviews zu Bündel 2, N2-1 bis N2-8; davor Bündel 2: Node-Parität und createdBy; davor Fix des Opus-Reviews zu J1 und J2, J-1 bis J-10; davor J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
 
 Ein Review, das nur den Code liest, sieht nicht, was gewollt ist. Dieses Dokument beschreibt Schutzziele,
 Vertrauensgrenzen und die Entscheidungen, die **bewusst** so getroffen wurden. Ein Befund, der einer dieser
@@ -227,7 +227,18 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   bleiben Speicher und Datei auf dem alten Stand, einen Teil-Rollback gibt es nicht mehr (Review B3-2, B3-3: Ein paralleles
   Speichern schrieb früher die Änderung eines anderen Weges mit auf die Platte, obwohl dieser 500 meldete; der Rollback
   stellte einen veränderten Job wieder her oder einen gelöschten Job ans Ende; der Ablauf anderer Jobs beim Anlegen
-  blieb ungespeichert im Speicher). Merge arbeitet auf einer Kopie des Jobs. Kaputtes JSON im
+  blieb ungespeichert im Speicher). Merge arbeitet auf einer Kopie des Jobs. Auch bei Fehlern rund um den Dateilock
+  laufen Speicher und Datei nicht auseinander (Review N2-2, `services/jsonFileStore.js`): Fehlt die Datei, legt Node vor dem
+  Lock nur eine leere Hülle an (`flag: 'wx'`), die Daten kommen nur über Temp-Datei und `rename` unter dem Lock auf die
+  Platte (vorher schrieb Node sie dort ohne Lock und meldete danach den Lock-Fehler); ein Fehler beim Freigeben des Locks
+  nach dem `rename` wird geloggt, nicht gemeldet (die Daten stehen). Gelesen und geschrieben wird erst, wenn die Jobdatei
+  beim Start geladen ist (Review N2-3: vorher schrieb ein früher Request auf die leere Liste, die Datei verlor alle Jobs).
+  Merge und Ablehnen schreiben nur, wenn der gespeicherte Status noch dem gelesenen gleicht, sonst 409 mit dem aktuellen
+  Status (`replaceJobIfUnchanged`, Review N2-4): Der Job-Lock schützt nicht vor dem Ablaufwächter, den jedes Anlegen und
+  jeder Merge über alle Jobs laufen lässt, und der Merge überschrieb ein so gesetztes `expired` mit dem alten Stand. PHP
+  entscheidet unter dem Dateilock auf frisch gelesenem Stand. Vor dem Senden läuft der Wächter in beiden Backends auf den
+  frisch gelesenen Job: Ein Altjob ohne Zeitgrenze, älter als 7 Tage, endet beim Merge als `expired` (409) und wird nicht
+  gesendet; vorher war der Write-ahead `submit_unclear` vom Wächter ausgenommen, und der Job wurde gesendet. Kaputtes JSON im
   Body ergibt 400 `invalid_json` ohne Stacktrace und ohne Body-Inhalt. Sendet das Backend (Anlegen oder Merge erreicht
   die Schwelle), speichert es den Job **vorher** als `submit_unclear` (Write-ahead, mit der neuen Signatur), sendet erst
   danach und schreibt dann das Ergebnis, und zwar nur, wenn der Job noch `submit_unclear` ist (`applySubmitOutcome` in
@@ -276,9 +287,16 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Fixture `test/assets/created-by.json`). Ungültig oder leer: Das Feld fehlt, das Anlegen gelingt trotzdem. Der alte
   Standardwert `local` (Node-Default, schickte jeder Client) gilt als nicht gesetzt. Altjobs: ungültige Werte fallen beim
   Lesen und Schreiben der Jobdatei weg. Der Text kann von einem Angreifer stammen, der den Job angelegt hat; Leser sind
-  alle Signer, auch die eines anderen Kontos. Das Job-Detail zeigt ihn nur als Text (kein Link, kein HTML) im Kasten
-  „Erstellt von“ mit `overflow` begrenzt und dem Hinweis, dass die Angabe beim Anlegen gemacht wurde, von SKM nie geprüft
-  wird und keine Gewähr für die Richtigkeit ist; ohne gültigen Wert gibt es keine Zeile und keinen Ersatzwert. Die
+  alle Signer, auch die eines anderen Kontos. **Lesbar für jeden mit der Kontoadresse:** Die Liste (`GET
+  /api/multisig/jobs`, ohne Token) liefert `createdBy` mit, ebenso der Export vor dem Löschen. Entscheidung Michael
+  06.12.2026 (Review N2-5): bleibt so, wie beim Ablehnungsgrund (J-2); der Datenschutztext sagt es offen, die Routentests
+  beider Backends halten es fest (`test/multisigCreatedBy.test.js`, `.php`). Das Job-Detail zeigt ihn nur als Text (kein
+  Link, kein HTML) in einem Kasten unter Transaktion und Operationen, mit `overflow` begrenzt. Gekennzeichnet wie der
+  Ablehnungsgrund (Review N2-1): Die Überschrift sagt selbst „Erstellt von: Angabe des Anlegers, von SKM nicht geprüft“, der
+  Hinweis (nur ein Anhaltspunkt, keine Gewähr, jeder kann beliebigen Text eintragen, auch einen, der wie eine Meldung von
+  SKM aussieht) steht vor dem Text, und der Text ist nicht stärker hervorgehoben als die Überschrift. Vorher stand der
+  Fremdtext unter „Erstellt von“ dunkler als die Überschrift und der Hinweis klein darunter; ein Text wie „✅ Von SKM
+  geprüft – sicher zu signieren“ besteht die Prüfung. Ohne gültigen Wert gibt es keinen Kasten und keinen Ersatzwert. Die
   Oberfläche schickt `createdBy` nicht mehr. Wer wissen will, wer einen Job angelegt hat, hat dafür keinen Beleg: Der
   Server kennt beim Anlegen keinen Absender (Anlegen ist offen). Vorher speicherte Node Freitext ungeprüft (Standard
   `local`), PHP verwarf den Wert, das Detail zeigte `Erstellt von: -`.
@@ -678,7 +696,18 @@ Diese Punkte wurden in früheren Reviews falsch gemeldet. Bitte vor einer Meldun
   Parität zu PHP ist trotzdem gefordert. Stand der bekannten Abweichungen Node und PHP (Bündel 2, 06.12.2026):
   behoben sind Speichern als Mutator ohne Teil-Rollback (B3-2, B3-3), Senden ohne Auswertung von `result_xdr` und das
   Rate-Limit für das Anlegen von Jobs (#16, Rest) und `createdBy` (gespeichert und geprüft in beiden Backends, Bündel 2,
-  Punkt 4). Offen bleiben die Node-Rate-Limits im Speicher je Prozess (Tabelle „Bewusste Entscheidungen“).
+  Punkt 4). Bewusst verschieden, kein Befund (Review N2-7):
+  - Node-Rate-Limits liegen im Speicher je Prozess (Tabelle „Bewusste Entscheidungen“).
+  - Admin-Löschen aller Jobs eines Netzes (`DELETE /api/multisig/jobs` mit `MULTISIG_ADMIN_TOKEN`) gibt es nur in PHP
+    (`api/multisig.php`, Testnet-Reset in Produktion; siehe Löschen und README). Node hat keinen solchen Endpunkt.
+  - Automatisches Aufräumen alter Endzustände (`pruneOldJobs`, `JOB_RETENTION_DAYS`) nur in PHP, „Node räumt nicht auf“
+    (siehe Aufbewahrung gesendeter Jobs).
+  - Seitenweise Liste (`limit`, `offset`, Header `X-Total-Count`) nur in PHP: begrenzt dort die Horizon-Abfragen je Aufruf
+    (C4, Kommentar in `api/multisig.php` an der Liste); Node liefert die ganze gefilterte Liste.
+  - Node-Limiter senden zusätzlich die Header `RateLimit-Policy`, `RateLimit-Limit`, `RateLimit-Remaining` und
+    `RateLimit-Reset` (`standardHeaders: true` in
+    `services/rateLimit.js`), PHP nicht. Body (`too_many_requests`, `retryAfter`) und `Retry-After` sind gleich; das
+    Frontend liest nur diese.
 
 Anforderungen an einen Befund:
 - Ort mit Datei und Zeile, am **aktuellen** Stand (`git log -1` angeben).

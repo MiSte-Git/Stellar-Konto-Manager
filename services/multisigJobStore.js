@@ -52,4 +52,19 @@ function replaceJobById(items, id, next) {
   return items.some((j) => j.id === id) ? items.map((j) => (j.id === id ? next : j)) : null;
 }
 
-module.exports = { createMultisigJobStore, replaceJobById };
+/**
+ * Review Buendel 2, N2-4: Ersetzt den Job nur, wenn sein gespeicherter Status noch dem beim Lesen gleicht. Merge und
+ * Ablehnen lesen den Job vor dem Warten auf Horizon; der Job-Lock schuetzt vor anderen Wegen auf demselben Job, aber
+ * nicht vor dem Waechter (expireStalePendingJobs), den jedes Anlegen und jeder Merge ueber alle Jobs laufen laesst.
+ * Ohne den Vergleich ueberschrieb der Mutator ein inzwischen gespeichertes expired mit dem alten Stand. Gleich wie
+ * api/multisig.php, wo Merge und Ablehnen unter dem Dateilock auf frisch gelesenem Stand entscheiden.
+ * Ergebnis: { items, current } (ersetzt), { missing: true } oder { conflict: <aktueller Status>, current }.
+ */
+function replaceJobIfUnchanged(items, id, readStatus, next) {
+  const current = items.find((j) => j.id === id);
+  if (!current) return { missing: true };
+  if (current.status !== readStatus) return { conflict: current.status, current };
+  return { items: items.map((j) => (j.id === id ? next : j)), current };
+}
+
+module.exports = { createMultisigJobStore, replaceJobById, replaceJobIfUnchanged };

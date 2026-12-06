@@ -14,7 +14,7 @@ const { requireAllowedOrigin, requireJsonContentType } = require('./services/req
 const { createApiSecurityHeadersMiddleware } = require('./services/securityHeaders.js');
 const { handleFederationRequest, HOP_HEADER: FEDERATION_HOP_HEADER } = require('./services/federationService.js');
 const { writeJsonFileLocked, updateJsonFileLocked } = require('./services/jsonFileStore.js');
-const { createMultisigJobStore, replaceJobById } = require('./services/multisigJobStore.js');
+const { createMultisigJobStore, replaceJobIfUnchanged } = require('./services/multisigJobStore.js');
 // Als Modul, nicht destrukturiert: Tests ersetzen postTransaction (test/helpers/horizonAccountsMock.js).
 const horizonSubmit = require('./services/horizonSubmit.js');
 const { createChallenge, consumeChallenge, verifyChallengeSignature } = require('./services/challengeStore.js');
@@ -133,6 +133,9 @@ app.use(createCorsMiddleware({
 // Pruefungen gezaehlt, auch vor dem Lesen des Bodys: Der Limiter steht deshalb vor express.json(), ein kaputter
 // Body zaehlt mit. Nur dieser Pfad, nicht die Routen unter /api/multisig/jobs/:id. Der globale Limiter gilt zusaetzlich.
 app.post('/api/multisig/jobs', createJobCreateLimiter());
+// N2-3: Lesen und Schreiben der Jobs erst nach dem Laden der Jobdatei (siehe multisigDbLoaded). Nach dem Limiter, damit
+// auch waehrend des Ladens vor allen Pruefungen gezaehlt wird.
+app.use('/api/multisig', (req, res, next) => { multisigDbLoaded.then(() => next(), next); });
 app.use(express.json()); // built into Express 4.16+ (finding #16), no separate body-parser dependency needed
 
 // Uses the default in-memory MemoryStore. server.js is documented (README)
@@ -323,12 +326,17 @@ const updateMultisigDb = createMultisigJobStore({
   setItems: (items) => { multisigDb = { items }; },
   sanitize: (j) => withSanitizedCreatedBy(withSanitizedDeclines(withSanitizedSubmitResult(j))),
   update: updateJsonFileLocked,
-  prepare: ensureDbDir,
+  // N2-3: erst schreiben, wenn die Jobdatei geladen ist. Sonst saehe ein frueher Mutator die leere Liste und schriebe
+  // nur seine Aenderung, die Datei verloere alle Jobs.
+  prepare: async () => { await multisigDbLoaded; await ensureDbDir(); },
   log: (msg, e) => console.error(msg, e?.message || e),
 }).updateJobs;
 
 void loadBugDb();
-void loadMultisigDb();
+// Review Buendel 2, N2-3: Das Laden laeuft beim Start einmal, nicht in der Schreibwarteschlange. Bis es fertig ist,
+// warten alle Multisig-Routen (Middleware unten) und jedes Schreiben (prepare oben). loadMultisigDb wirft nie (fehlende
+// oder kaputte Datei: leere Liste wie bisher).
+const multisigDbLoaded = loadMultisigDb();
 
 const allowedStatus = new Set(['open', 'in_progress', 'closed', 'rejected']);
 const allowedPriority = new Set(['low', 'normal', 'high', 'urgent']);
@@ -1325,12 +1333,17 @@ app.post('/api/multisig/jobs/:id/decline', (req, res) => withMultisigJobLock(req
       : Number(job.requiredWeight || 0);
     const result = applyDecline({ ...job, requiredWeight }, signerPk, signerMeta.signers, new Date().toISOString(), reason);
     const updated = { ...job, requiredWeight, declinedSigners: result.declinedSigners, status: result.status };
+    // N2-4: nur schreiben, wenn der gespeicherte Status noch dem gelesenen gleicht (der Waechter eines anderen
+    // Requests kann den Job waehrend des Wartens auf Horizon auf expired gesetzt haben), sonst 409 mit dem aktuellen.
     const saved = await updateMultisigDb((items) => {
-      const next = replaceJobById(items, job.id, updated);
-      return next ? { items: next, value: true } : {};
+      const r = replaceJobIfUnchanged(items, job.id, job.status, updated);
+      return r.items ? { items: r.items, value: {} } : { value: r };
     });
     if (!saved.ok) return res.status(500).json({ ok: false, error: 'multisig.jobs.decline_failed' });
-    if (!saved.value) return res.status(404).json({ ok: false, error: 'not_found' });
+    if (saved.value.missing) return res.status(404).json({ ok: false, error: 'not_found' });
+    if (saved.value.conflict) {
+      return res.status(409).json({ ok: false, error: saved.value.conflict, status: saved.value.conflict });
+    }
     res.json({ ok: true, status: result.status, declinedSigners: result.declinedSigners });
   } catch (e) {
     console.error('multisig.jobs.decline.failed', e);
@@ -1441,6 +1454,20 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
       job.maxTimeUnix = extractMaxTimeUnix(current.tx);
     }
 
+    // Review Buendel 2, N2-4: Waechter auf den gelesenen Stand, bevor gearbeitet oder gesendet wird. Ein Job, den er
+    // abgelaufen nennt (Zeitgrenze vorbei oder, bei Altjobs ohne Zeitgrenze, aelter als 7 Tage), wird als expired
+    // gespeichert und mit 409 abgewiesen, wie ein Endzustand. Vorher kam ein solcher Altjob bis zum Senden durch, weil
+    // der Write-ahead submit_unclear vom Waechter ausgenommen ist. Gleich wie api/multisig.php.
+    const [guardedRead] = expireStalePendingJobs([job]);
+    if (guardedRead.status !== job.status) {
+      const savedGuard = await updateMultisigDb((items) => {
+        const r = replaceJobIfUnchanged(items, job.id, stored.status, guardedRead);
+        return r.items ? { items: r.items } : {};
+      });
+      if (!savedGuard.ok) console.error('multisig.jobs.merge.guard_save_failed', job.id);
+      return res.status(409).json({ ok: false, error: guardedRead.status, job: withSanitizedSubmitResult(guardedRead) });
+    }
+
     // G5 stage 1 / b6-equivalent: a job already in a final state (e.g.
     // submitted_success) never accepts another merge - checked before any
     // Horizon lookup or signature work, both to avoid pointless cost and,
@@ -1493,9 +1520,10 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
       const dead = { ...job, status: lifecycleStatus };
       // Schreibfehler hier aendern die Antwort nicht (der Job ist tot, 409 stimmt weiter), werden aber nicht
       // verschluckt: Speicher und Datei bleiben dann beim alten Stand, der naechste Lesezugriff berechnet ihn neu.
+      // N2-4: nur ueber den gelesenen Stand schreiben; hat ihn inzwischen etwas anderes geaendert, bleibt das stehen.
       const savedDead = await updateMultisigDb((items) => {
-        const next = replaceJobById(items, job.id, dead);
-        return next ? { items: next } : {};
+        const r = replaceJobIfUnchanged(items, job.id, stored.status, dead);
+        return r.items ? { items: r.items } : {};
       });
       if (!savedDead.ok) console.error('multisig.jobs.merge.dead_save_failed', job.id);
       return res.status(409).json({ ok: false, error: lifecycleStatus, job: withSanitizedSubmitResult(dead) });
@@ -1553,13 +1581,30 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
     // davor, wird nicht gesendet (merge_failed).
     if (weightReached && foreignOpSources.length === 0) {
       const pending = { ...updated, status: SUBMIT_UNCLEAR_STATUS, submittedAt: new Date().toISOString(), submittedResult: null };
+      // N2-4: Write-ahead nur ueber den gelesenen Stand. Vorher der Waechter auf den frischen Stand (mit dem hier
+      // nachgetragenen maxTimeUnix): Ist der Job danach abgelaufen (Zeitgrenze vorbei oder, bei Altjobs ohne
+      // Zeitgrenze, aelter als 7 Tage), wird er als expired gespeichert und nicht gesendet. Vorher war der Write-ahead
+      // submit_unclear vom Waechter ausgenommen, ein solcher Altjob wurde trotzdem gesendet.
       const savedPending = await updateMultisigDb((items) => {
-        const next = replaceJobById(items, job.id, pending);
-        return next ? { items: expireStalePendingJobs(next), value: true } : {};
+        const r = replaceJobIfUnchanged(items, job.id, stored.status, pending);
+        if (!r.items) return { value: r };
+        const [guarded] = expireStalePendingJobs([{ ...r.current, maxTimeUnix: job.maxTimeUnix }]);
+        if (guarded.status !== r.current.status) {
+          return { items: expireStalePendingJobs(items.map((j) => (j.id === job.id ? guarded : j))), value: { expired: guarded } };
+        }
+        const next = r.items;
+        return { items: expireStalePendingJobs(next), value: {} };
       });
       // Write-ahead muss auf der Platte stehen, sonst wird nicht gesendet.
       if (!savedPending.ok) return res.status(500).json({ ok: false, error: 'multisig.jobs.merge_failed' });
-      if (!savedPending.value) return res.status(404).json({ ok: false, error: 'not_found' });
+      if (savedPending.value.missing) return res.status(404).json({ ok: false, error: 'not_found' });
+      if (savedPending.value.conflict) {
+        return res.status(409).json({ ok: false, error: savedPending.value.conflict, status: savedPending.value.conflict });
+      }
+      if (savedPending.value.expired) {
+        const expired = savedPending.value.expired;
+        return res.status(409).json({ ok: false, error: expired.status, job: withSanitizedSubmitResult(expired) });
+      }
       submitAttempted = true;
       // tx_bad_seq/tx_too_late werden obsolete_seq/expired, unklar wird submit_unclear (submitJobTx).
       const sent = await submitJobTx(current.tx, net, { mapLifecycleCodes: true });
@@ -1574,15 +1619,22 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
       updated.status = weightReached ? 'ready_to_submit' : 'pending_signatures';
     }
 
+    // N2-4: nur ueber den gelesenen Stand, sonst 409 mit dem aktuellen Status.
     const savedUpdate = await updateMultisigDb((items) => {
-      const next = replaceJobById(items, job.id, updated);
-      return next ? { items: expireStalePendingJobs(next), value: true } : {};
+      const r = replaceJobIfUnchanged(items, job.id, stored.status, updated);
+      if (!r.items) return { value: r };
+      const next = expireStalePendingJobs(r.items);
+      // Antwort mit dem gespeicherten Stand nach dem Waechter (F4 wie beim Anlegen).
+      return { items: next, value: { job: next.find((j) => j.id === job.id) || updated } };
     });
     if (!savedUpdate.ok) {
       return res.status(500).json({ ok: false, error: submitAttempted ? SAVE_FAILED_AFTER_SUBMIT : 'multisig.jobs.merge_failed' });
     }
-    if (!savedUpdate.value) return res.status(404).json({ ok: false, error: 'not_found' });
-    res.json(withSanitizedSubmitResult(updated));
+    if (savedUpdate.value.missing) return res.status(404).json({ ok: false, error: 'not_found' });
+    if (savedUpdate.value.conflict) {
+      return res.status(409).json({ ok: false, error: savedUpdate.value.conflict, status: savedUpdate.value.conflict });
+    }
+    res.json(withSanitizedSubmitResult(savedUpdate.value.job));
   } catch (e) {
     console.error('multisig.jobs.merge.failed', e);
     res.status(500).json({ ok: false, error: submitAttempted ? SAVE_FAILED_AFTER_SUBMIT : 'multisig.jobs.merge_failed' });

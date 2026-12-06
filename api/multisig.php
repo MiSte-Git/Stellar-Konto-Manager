@@ -1283,6 +1283,12 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/merge-
                 if (!isset($j['maxTimeUnix'])) {
                     $j['maxTimeUnix'] = extractMaxTimeUnix($current);
                 }
+                // Review Buendel 2, N2-4: Waechter auf den frisch gelesenen Stand, bevor gearbeitet oder gesendet wird.
+                // Ein Job, den er abgelaufen nennt (Zeitgrenze vorbei oder, bei Altjobs ohne Zeitgrenze, aelter als
+                // 7 Tage), endet unten als Endzustand (409, gespeichert als expired). Vorher lief der Waechter erst nach
+                // dem Mutator und liess den Write-ahead submit_unclear aus, ein solcher Altjob wurde gesendet. Gleich
+                // wie server.js.
+                $j = expireStalePendingJobs([$j])[0];
 
                 // G5 stage 1 / b6: a job already in a final state (e.g.
                 // submitted_success) never accepts another merge - checked

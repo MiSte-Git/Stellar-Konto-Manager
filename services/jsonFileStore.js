@@ -10,7 +10,6 @@
 // PHP's saveJobs() already has (a crash mid-write can never leave a partial/
 // corrupted file for the next reader).
 const fs = require('fs/promises');
-const fsSync = require('fs');
 const crypto = require('crypto');
 const lockfile = require('proper-lockfile');
 
@@ -33,21 +32,37 @@ async function withWriteQueue(filePath, task) {
   }
 }
 
+// Review Buendel 2, N2-2: Speicher und Platte duerfen nie auseinanderlaufen. Deshalb gilt:
+// - Fehlt die Datei, wird vor dem Lock nur eine leere Huelle angelegt (flag wx, proper-lockfile braucht eine
+//   vorhandene Datei). Die echten Daten kommen nur ueber Temp-Datei und rename unter dem Lock auf die Platte.
+//   Vorher schrieb diese Stelle die Daten selbst ohne Lock; scheiterte danach der Lock, stand die Aenderung auf der
+//   Platte, gemeldet wurde ein Fehler. Eine leere Datei lesen loadMultisigDb und loadBugDb wie eine fehlende.
+// - Ein Fehler von release() nach erfolgreichem rename wird geloggt, nicht geworfen: Die Daten stehen dann schon auf
+//   der Platte. Vorher meldete das Schreiben einen Fehler, der Aufrufer liess den Speicher auf dem alten Stand.
+//   Scheitert das Schreiben selbst, geht dessen Fehler an den Aufrufer, ein Fehler von release() verdeckt ihn nicht.
 async function writeJsonFileLockedInner(filePath, data) {
-  if (!fsSync.existsSync(filePath)) {
-    // proper-lockfile needs the target file to exist before it can lock it.
-    await fs.writeFile(filePath, JSON.stringify(data, null, 2), 'utf8');
+  try {
+    await fs.writeFile(filePath, '', { encoding: 'utf8', flag: 'wx' });
+  } catch (e) {
+    if (e?.code !== 'EEXIST') throw e;
   }
   const release = await lockfile.lock(filePath, {
     retries: { retries: 10, minTimeout: 50, maxTimeout: 500 },
     stale: 10_000,
   });
+  const tmpPath = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
   try {
-    const tmpPath = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
     await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
     await fs.rename(tmpPath, filePath);
+  } catch (e) {
+    await fs.unlink(tmpPath).catch(() => {});
+    throw e;
   } finally {
-    await release();
+    try {
+      await release();
+    } catch (e) {
+      console.error('jsonstore.release.failed', filePath, e?.code || e?.message || e);
+    }
   }
 }
 

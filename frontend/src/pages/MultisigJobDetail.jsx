@@ -1104,15 +1104,6 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
               <span className="text-gray-700 dark:text-gray-200">{t('common:createdAt', 'Angelegt')}: {job.createdAt}</span>
               <span className="text-gray-700 dark:text-gray-200">{t('multisig:detail.updatedAt', 'Aktualisiert am')}: {job.updatedAt || '-'}</span>
             </div>
-            {createdByChecked !== null && (
-              // Buendel 2, Punkt 4: Fremdtext wie der Ablehnungsgrund gekennzeichnet, nur Text (kein Link, kein HTML),
-              // mit overflow begrenzt. Ohne gueltigen Wert keine Zeile und kein Ersatzwert.
-              <div className="mt-2 overflow-hidden rounded-sm border border-gray-300 bg-gray-50 p-2 text-sm dark:border-gray-600 dark:bg-gray-900" data-testid="job-created-by-box">
-                <div className="font-medium text-gray-700 dark:text-gray-200">{t('multisig:detail.createdBy.heading')}</div>
-                <p className="mt-1 overflow-hidden py-1 break-words text-gray-900 dark:text-gray-100" dir="auto" data-testid="job-created-by-line"><bdi data-testid="job-created-by-text">{createdByChecked}</bdi></p>
-                <p className="text-xs text-gray-600 dark:text-gray-300" data-testid="job-created-by-note">{t('multisig:detail.createdBy.note')}</p>
-              </div>
-            )}
             <div className="mt-2 text-sm text-gray-700 dark:text-gray-200 space-y-1">
               <div className="font-semibold">{t('multisig:detail.signatures.title', 'Signaturen')}</div>
               <div className="text-xs text-gray-600 dark:text-gray-300">
@@ -1331,6 +1322,18 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                 </div>
               )}
             </div>
+            {createdByChecked !== null && (
+              // Buendel 2, Punkt 4; Review N2-1: Fremdtext, den jeder beim Anlegen setzen kann (auch ein Angreifer, der den
+              // Job fuer ein fremdes Konto anlegt). Gekennzeichnet wie der Ablehnungsgrund: Die Ueberschrift sagt selbst,
+              // dass SKM die Angabe nicht prueft, der Hinweis steht vor dem Text, der Text ist nicht staerker hervorgehoben
+              // als die Ueberschrift. Unter Transaktion und Operationen, damit der Signer zuerst liest, was er signiert.
+              // Nur Text (kein Link, kein HTML), mit overflow begrenzt; ohne gueltigen Wert kein Kasten und kein Ersatzwert.
+              <div className="overflow-hidden rounded-sm border border-gray-300 bg-gray-50 p-2 text-xs dark:border-gray-600 dark:bg-gray-900" data-testid="job-created-by-box">
+                <div className="font-medium text-gray-700 dark:text-gray-200" data-testid="job-created-by-heading">{t('multisig:detail.createdBy.heading')}</div>
+                <p className="mt-1 text-gray-600 dark:text-gray-300" data-testid="job-created-by-note">{t('multisig:detail.createdBy.note')}</p>
+                <p className="mt-1 overflow-hidden py-1 break-words text-gray-700 dark:text-gray-200" dir="auto" data-testid="job-created-by-line"><bdi data-testid="job-created-by-text">{createdByChecked}</bdi></p>
+              </div>
+            )}
             {/* Nach dem Einreichen ist die Sequence verbraucht, der Status oben sagt dann alles. Bei
                 unklarem Sendeergebnis (F-2) ist offen, ob sie verbraucht ist. */}
             {!String(job.status || '').startsWith('submitted_') && !isSubmitUnclear && (
