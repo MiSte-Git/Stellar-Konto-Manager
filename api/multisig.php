@@ -33,6 +33,7 @@ require __DIR__ . '/txSignatures.php';
 require __DIR__ . '/multisigJobsGuard.php';
 require __DIR__ . '/multisigLifecycle.php';
 require __DIR__ . '/multisigDecline.php';
+require __DIR__ . '/multisigCreatedBy.php';
 require __DIR__ . '/submitResult.php';
 require __DIR__ . '/submitUnclear.php';
 require __DIR__ . '/multisigRetention.php';
@@ -145,7 +146,7 @@ function loadJobs(string $jobFile): array {
     $data = json_decode($txt, true);
     $items = is_array($data) && is_array($data['items'] ?? null) ? $data['items'] : [];
     // J2: ungueltige Gruende von Ablehnungen (Altwerte) beim Lesen verwerfen, gleich wie loadMultisigDb in Node.
-    return array_map(fn($j) => is_array($j) ? skm_with_sanitized_declines($j) : $j, $items);
+    return array_map(fn($j) => is_array($j) ? skm_with_sanitized_created_by(skm_with_sanitized_declines($j)) : $j, $items);
 }
 
 // Writes the job file atomically (tmp file + rename) and throws if the write
@@ -155,7 +156,7 @@ function saveJobs(string $jobFile, array $items): void {
     // R-7: submittedResult aller Jobs bereinigen (idempotent), damit auch Altjobs envelope_xdr/result_xdr
     // verlieren, sobald die Datei einmal geschrieben wird. Gleich wie saveMultisigDb in server.js.
     // J2: dazu Gruende von Ablehnungen, gueltige bleiben unveraendert.
-    $payload = ['items' => array_values(array_map(fn($j) => skm_with_sanitized_declines(skm_with_sanitized_submit_result($j)), $items))];
+    $payload = ['items' => array_values(array_map(fn($j) => skm_with_sanitized_created_by(skm_with_sanitized_declines(skm_with_sanitized_submit_result($j))), $items))];
     $json = json_encode($payload, JSON_PRETTY_PRINT);
     if ($json === false) {
         throw new \RuntimeException('jobs_encode_failed');
@@ -826,6 +827,9 @@ if ($method === 'POST' && $path === '/api/multisig/jobs') {
             'submittedResult' => null,
             'submittedAt' => $willSubmit ? gmdate('c') : null,
         ];
+        // Buendel 2: Angabe des Anlegers, von SKM nie geprueft; ungueltig oder leer: Feld fehlt, Anlegen gelingt trotzdem.
+        $createdBy = skm_normalize_created_by($body['createdBy'] ?? null);
+        if ($createdBy !== null) $job['createdBy'] = $createdBy;
         $job = summarizeJob($job);
         // Scheitert dieses Speichern, wurde nichts gesendet (500 save_failed).
         withJobsLock($jobFile, function (array $items) use ($job) {

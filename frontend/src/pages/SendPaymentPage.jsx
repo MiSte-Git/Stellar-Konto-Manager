@@ -1589,7 +1589,6 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             network: getNetworkConfig(netLabel).backendId,
             accountId: publicKey,
             txXdr: xdr,
-            createdBy: 'local',
             signers: signerMeta,
             requiredWeight: requiredWeight || null,
             clientCollected: collectedForJob,

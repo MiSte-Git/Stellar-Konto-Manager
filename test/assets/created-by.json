@@ -1,0 +1,242 @@
+{
+  "_comment": "Buendel 2, Punkt 4: createdBy eines Multisig-Jobs. Gemeinsame Faelle fuer services/multisigCreatedBy.js, api/multisigCreatedBy.php und frontend/src/utils/multisig/createdBy.js. Gleiche Regeln wie der Ablehnungsgrund (decline-reason.json), aber 1 bis 64 Zeichen. expect null: Feld wird nicht gespeichert, das Anlegen gelingt trotzdem. Der alte Standardwert local gilt als nicht gesetzt (Gross-/Kleinschreibung zaehlt: Local ist ein Name). Secret Key der Faelle: fester Testkey, nie finanziert, nur hier. Nicht-ASCII ist als \\uXXXX geschrieben, damit unsichtbare Zeichen im Diff sichtbar bleiben.",
+  "min": 1,
+  "max": 64,
+  "legacy": "local",
+  "cases": [
+    {
+      "name": "gueltig, ein Zeichen",
+      "input": "A",
+      "expect": "A"
+    },
+    {
+      "name": "gueltig, Name",
+      "input": "Anna Muster",
+      "expect": "Anna Muster"
+    },
+    {
+      "name": "gueltig, Name mit Umlaut",
+      "input": "J\u00fcrgen M\u00fcller",
+      "expect": "J\u00fcrgen M\u00fcller"
+    },
+    {
+      "name": "trim an den Enden",
+      "input": "  \tAnna Muster\u00a0\r\n",
+      "expect": "Anna Muster"
+    },
+    {
+      "name": "NFC: e plus Akut wird zu \u00e9",
+      "input": "Cafe\u0301",
+      "expect": "Caf\u00e9"
+    },
+    {
+      "name": "genau 64 Zeichen",
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    },
+    {
+      "name": "65 Zeichen",
+      "input": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "expect": null
+    },
+    {
+      "name": "64 Emoji (Codepoints, nicht Bytes)",
+      "input": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+      "expect": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00"
+    },
+    {
+      "name": "65 Emoji",
+      "input": "\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00\ud83d\ude00",
+      "expect": null
+    },
+    {
+      "name": "leer",
+      "input": "",
+      "expect": null
+    },
+    {
+      "name": "nur Leerzeichen",
+      "input": "   ",
+      "expect": null
+    },
+    {
+      "name": "nur NBSP und Tab",
+      "input": "\u00a0\t\u00a0",
+      "expect": null
+    },
+    {
+      "name": "Altwert local gilt als nicht gesetzt",
+      "input": "local",
+      "expect": null
+    },
+    {
+      "name": "local mit Leerzeichen",
+      "input": "  local ",
+      "expect": null
+    },
+    {
+      "name": "Local gross ist ein Name",
+      "input": "Local",
+      "expect": "Local"
+    },
+    {
+      "name": "local im Satz bleibt",
+      "input": "local admin",
+      "expect": "local admin"
+    },
+    {
+      "name": "kein String: null",
+      "input": null,
+      "expect": null
+    },
+    {
+      "name": "kein String: Zahl",
+      "input": 5,
+      "expect": null
+    },
+    {
+      "name": "kein String: Liste",
+      "input": [
+        "Anna"
+      ],
+      "expect": null
+    },
+    {
+      "name": "kein String: Objekt",
+      "input": {
+        "a": 1
+      },
+      "expect": null
+    },
+    {
+      "name": "kein String: Wahrheitswert",
+      "input": true,
+      "expect": null
+    },
+    {
+      "name": "Zeilenumbruch mitten im Text",
+      "input": "Anna\nMuster",
+      "expect": null
+    },
+    {
+      "name": "Tab mitten im Text",
+      "input": "Anna\tMuster",
+      "expect": null
+    },
+    {
+      "name": "Zeilentrenner U+2028 am Ende",
+      "input": "Anna\u2028",
+      "expect": null
+    },
+    {
+      "name": "Absatztrenner U+2029 am Anfang",
+      "input": "\u2029Anna",
+      "expect": null
+    },
+    {
+      "name": "U+0085 am Ende",
+      "input": "Anna\u0085",
+      "expect": null
+    },
+    {
+      "name": "Bidi-Umkehr U+202E",
+      "input": "Anna \u202eMuster",
+      "expect": null
+    },
+    {
+      "name": "Bidi-Isolat U+2066",
+      "input": "\u2066Anna",
+      "expect": null
+    },
+    {
+      "name": "Nullbreite U+200B",
+      "input": "An\u200bna",
+      "expect": null
+    },
+    {
+      "name": "Hangul Filler U+3164",
+      "input": "\u3164\u3164\u3164",
+      "expect": null
+    },
+    {
+      "name": "Braille leer U+2800",
+      "input": "\u2800",
+      "expect": null
+    },
+    {
+      "name": "Variation Selector U+FE0F",
+      "input": "Anna\ufe0f",
+      "expect": null
+    },
+    {
+      "name": "Private Use U+E000",
+      "input": "Anna\ue000",
+      "expect": null
+    },
+    {
+      "name": "nicht vergeben U+0378",
+      "input": "Anna\u0378",
+      "expect": null
+    },
+    {
+      "name": "drei Kombinationszeichen",
+      "input": "x\u0301\u0302\u0303",
+      "expect": "x\u0301\u0302\u0303"
+    },
+    {
+      "name": "vier Kombinationszeichen",
+      "input": "x\u0301\u0302\u0303\u0304",
+      "expect": null
+    },
+    {
+      "name": "Link bleibt reiner Text",
+      "input": "https://example.org/x",
+      "expect": "https://example.org/x"
+    },
+    {
+      "name": "HTML bleibt reiner Text",
+      "input": "<b>Anna</b>",
+      "expect": "<b>Anna</b>"
+    },
+    {
+      "name": "Secret Key (Testkey)",
+      "input": "SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit Bindestrichen",
+      "input": "SDAI-DSY2-LAXR-5HPE-J2CK-WQ3Q-V67V-PYLX-B6C2-ATBY-3J7V-RKT6-YD7S-YV6Y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key klein geschrieben",
+      "input": "sdaidsy2laxr5hpej2ckwq3qv67vpylxb6c2atby3j7vrkt6yd7syv6y",
+      "expect": null
+    },
+    {
+      "name": "Secret Key in Vollbreite",
+      "input": "\uff33\uff24\uff21\uff29\uff24\uff33\uff39\uff12\uff2c\uff21\uff38\uff32\uff15\uff28\uff30\uff25\uff2a\uff12\uff23\uff2b\uff37\uff31\uff13\uff31\uff36\uff16\uff17\uff36\uff30\uff39\uff2c\uff38\uff22\uff16\uff23\uff12\uff21\uff34\uff22\uff39\uff13\uff2a\uff17\uff36\uff32\uff2b\uff34\uff16\uff39\uff24\uff17\uff33\uff39\uff36\uff16\uff39",
+      "expect": null
+    },
+    {
+      "name": "Secret Key mit Tippfehler, zusammenhaengend",
+      "input": "SDAIDSY2LAXR5HPEJ2CKAQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y",
+      "expect": null
+    },
+    {
+      "name": "Public Key bleibt (nur ein Name)",
+      "input": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F",
+      "expect": "GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F"
+    },
+    {
+      "name": "Public Key mit Bindestrichen (62 Zeichen)",
+      "input": "GATHPDLD-MA5UAHHU-UBFAQNW7-B3573IUM-EGPZGXMT-25CNUPY4-BOYFAV7F",
+      "expect": "GATHPDLD-MA5UAHHU-UBFAQNW7-B3573IUM-EGPZGXMT-25CNUPY4-BOYFAV7F"
+    },
+    {
+      "name": "Secret Key mit Pruefsumme, getrennt durch Punkte",
+      "input": "SDAIDS.Y2LAX.R5HPE.J2CKW.Q3QV6.7VPYL.XB6C2.ATBY3.J7VRK.T6YD7.SYV6Y",
+      "expect": null
+    }
+  ]
+}

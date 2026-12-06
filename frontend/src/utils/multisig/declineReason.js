@@ -23,17 +23,26 @@ function looksLikeSecret(text) {
   return SECRET_LIKE_RE.test(text.replace(SPACES_RE, '')) || containsSecretKey(text);
 }
 
-/** Gepruefter Grund (NFC, getrimmt) oder null. */
-export function normalizeDeclineReason(value) {
+/**
+ * Gepruefter Freitext eines Fremden (NFC, getrimmt, eine Zeile) oder null: min bis max Codepoints, gleiche Regeln wie
+ * normalizeFreeText in services/multisigDecline.js. Gemeinsam fuer den Grund (3 bis 200) und createdBy (1 bis 64,
+ * utils/multisig/createdBy.js).
+ */
+export function normalizeFreeText(value, min, max) {
   if (typeof value !== 'string') return null;
   if (Array.from(value).length > DECLINE_REASON_RAW_MAX) return null;
   if (/\p{Cs}/u.test(value)) return null;
   const text = value.normalize('NFC').replace(TRIM_RE, '');
   const length = Array.from(text).length;
-  if (length < DECLINE_REASON_MIN || length > DECLINE_REASON_MAX) return null;
+  if (length < min || length > max) return null;
   if (FORBIDDEN_RE.test(text) || MARK_RUN_RE.test(text)) return null;
   if (looksLikeSecret(text)) return null;
   return text;
+}
+
+/** Gepruefter Grund (NFC, getrimmt) oder null. */
+export function normalizeDeclineReason(value) {
+  return normalizeFreeText(value, DECLINE_REASON_MIN, DECLINE_REASON_MAX);
 }
 
 /**

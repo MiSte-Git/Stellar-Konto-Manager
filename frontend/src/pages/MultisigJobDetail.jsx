@@ -29,6 +29,7 @@ import { attachSignatures, toCollectedSigner } from '../utils/signers/signTransa
 import DialogShell, { DialogActions, DialogCloseButton } from '../components/ui/DialogShell.jsx';
 import { btnClass } from '../components/ui/buttonStyles.js';
 import { DECLINE_REASON_MAX, declineReasonState, formatDeclineTime, normalizeDeclineReason } from '../utils/multisig/declineReason.js';
+import { normalizeCreatedBy } from '../utils/multisig/createdBy.js';
 
 const FAILED_PREFIX = 'submitTransaction.failed:';
 
@@ -359,6 +360,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const decodedTx = useMemo(() => (job ? decodeJobTransaction(job) : null), [job]);
 
   const jobCheck = useMemo(() => verifyJobTransaction(job, decodedTx), [job, decodedTx]);
+  // Buendel 2, Punkt 4: createdBy ist ungepruefter Fremdtext; gezeigt wird nur ein Wert, der dieselbe Pruefung besteht wie im Backend.
+  const createdByChecked = useMemo(() => normalizeCreatedBy(job?.createdBy), [job]);
   const txSourceAccountId = jobCheck.sourceAccountId;
   const decodedOps = useMemo(() => (decodedTx ? (decodedTx.innerTransaction || decodedTx).operations : []), [decodedTx]);
   const hasPoolOps = useMemo(() => hasLiquidityPoolOps(decodedOps), [decodedOps]);
@@ -1099,9 +1102,17 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
               <span className="text-gray-700 dark:text-gray-200">{t('multisig:prepare.hashLabel')}: <span className="font-mono break-all">{job.txHash}</span></span>
               <span className="text-gray-700 dark:text-gray-200">{t('multisig:detail.statusLabel', 'Status')}: {t(`multisig:list.status.${job.status}`, job.status)}</span>
               <span className="text-gray-700 dark:text-gray-200">{t('common:createdAt', 'Angelegt')}: {job.createdAt}</span>
-              <span className="text-gray-700 dark:text-gray-200">{t('common:createdBy', 'Erstellt von')}: {job.createdBy || '-'}</span>
               <span className="text-gray-700 dark:text-gray-200">{t('multisig:detail.updatedAt', 'Aktualisiert am')}: {job.updatedAt || '-'}</span>
             </div>
+            {createdByChecked !== null && (
+              // Buendel 2, Punkt 4: Fremdtext wie der Ablehnungsgrund gekennzeichnet, nur Text (kein Link, kein HTML),
+              // mit overflow begrenzt. Ohne gueltigen Wert keine Zeile und kein Ersatzwert.
+              <div className="mt-2 overflow-hidden rounded-sm border border-gray-300 bg-gray-50 p-2 text-sm dark:border-gray-600 dark:bg-gray-900" data-testid="job-created-by-box">
+                <div className="font-medium text-gray-700 dark:text-gray-200">{t('multisig:detail.createdBy.heading')}</div>
+                <p className="mt-1 overflow-hidden py-1 break-words text-gray-900 dark:text-gray-100" dir="auto" data-testid="job-created-by-line"><bdi data-testid="job-created-by-text">{createdByChecked}</bdi></p>
+                <p className="text-xs text-gray-600 dark:text-gray-300" data-testid="job-created-by-note">{t('multisig:detail.createdBy.note')}</p>
+              </div>
+            )}
             <div className="mt-2 text-sm text-gray-700 dark:text-gray-200 space-y-1">
               <div className="font-semibold">{t('multisig:detail.signatures.title', 'Signaturen')}</div>
               <div className="text-xs text-gray-600 dark:text-gray-300">

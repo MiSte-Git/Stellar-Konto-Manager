@@ -82,13 +82,14 @@ function skm_contains_secret_key(string $value): bool {
 }
 
 /**
- * Gepruefter Grund (NFC, getrimmt) oder null, wenn er nicht gueltig ist. Gleiche Regeln wie normalizeDeclineReason:
+ * Gepruefter Freitext eines Fremden (NFC, getrimmt, eine Zeile) oder null. Gleiche Regeln wie normalizeFreeText in
+ * services/multisigDecline.js, gemeinsam fuer den Grund (3 bis 200) und createdBy (1 bis 64, Buendel 2, Punkt 4):
  * trim nur Tab, LF, VT, FF, CR und Zs; verboten sind Cc, Cf, Zl, Zp, Cs, Co, Cn, Default_Ignorable_Code_Point und
- * U+2800, mehr als drei Kombinationszeichen hintereinander; 3 bis 200 Codepoints; kein S plus 55 Zeichen Base32
+ * U+2800, mehr als drei Kombinationszeichen hintereinander; $min bis $max Codepoints; kein S plus 55 Zeichen Base32
  * (auch mit Leerzeichen) und kein Secret Key mit Pruefsumme (auch getrennt, klein, Vollbreite).
  * Ohne die Erweiterung intl (Normalizer) gilt nur reines ASCII (ist immer NFC), sonst null (fail-closed).
  */
-function skm_normalize_decline_reason($value): ?string {
+function skm_normalize_free_text($value, int $min, int $max): ?string {
     if (!is_string($value)) return null;
     $raw = skm_codepoint_count($value);
     if ($raw === null || $raw > DECLINE_REASON_RAW_MAX) return null;
@@ -103,13 +104,18 @@ function skm_normalize_decline_reason($value): ?string {
     $text = preg_replace(DECLINE_REASON_TRIM_RE, '', $text);
     if (!is_string($text)) return null;
     $length = skm_codepoint_count($text);
-    if ($length === null || $length < DECLINE_REASON_MIN || $length > DECLINE_REASON_MAX) return null;
+    if ($length === null || $length < $min || $length > $max) return null;
     if (preg_match(DECLINE_REASON_FORBIDDEN_RE, $text) !== 0) return null;
     if (preg_match(DECLINE_REASON_MARK_RUN_RE, $text) !== 0) return null;
     $compact = preg_replace('/[ \p{Zs}]/u', '', $text);
     if (!is_string($compact) || preg_match('/S[A-Z2-7]{55}/', $compact) === 1) return null;
     if (skm_contains_secret_key($text)) return null;
     return $text;
+}
+
+/** Gepruefter Grund (NFC, getrimmt) oder null, wenn er nicht gueltig ist. */
+function skm_normalize_decline_reason($value): ?string {
+    return skm_normalize_free_text($value, DECLINE_REASON_MIN, DECLINE_REASON_MAX);
 }
 
 /**

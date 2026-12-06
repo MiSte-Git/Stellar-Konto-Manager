@@ -569,7 +569,6 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
             signers: plannedSigners.map((s) => ({ publicKey: s.key, weight: s.weight })),
             requiredWeight: plannedThresholds?.med ?? null,
             clientCollected: initialCollected,
-            createdBy: 'local',
           }),
         });
         const data = await r.json().catch(() => ({}));

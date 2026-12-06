@@ -129,6 +129,17 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   Erfolg), Senden ohne SEP-29-Prüfung gegen einen lokalen Stub (`test/multisigSubmitNoMemoCheck.test.js` und `.php`,
   `SKM_TEST_SUBMIT_REAL_URL`, R-5) sowie im Frontend in `MultisigJobDetail.test.jsx`, `MultisigJobList.test.jsx`,
   `MultisigResultDialog.test.jsx` und `MultisigPrepareDialog.test.jsx`.
+- `createdBy` (Bündel 2, Punkt 4): gemeinsame Fixture `test/assets/created-by.json` (Länge 1 bis 64 in Codepoints, trim, NFC,
+  `local` und leer als nicht gesetzt, Nicht-Strings, Zeilenumbruch, Tab, Bidi, unsichtbare Zeichen, Kombinationszeichen,
+  Secret Key mit Bindestrichen, klein, in Vollbreite, mit Tippfehler, Public Key bleibt) in `test/multisigCreatedBy.test.js`,
+  `test/multisigCreatedBy.test.php` und `frontend/src/utils/multisig/__tests__/createdBy.test.js`. Die Node- und PHP-Tests
+  legen Jobs über die echte Route an (gültiger Wert gespeichert und in der Liste, alles Ungültige: Job entsteht, Feld fehlt in
+  Antwort und Datei, der Secret Key steht nirgends in der Jobdatei) und prüfen Altjobs beim Lesen und Schreiben. Frontend:
+  `MultisigJobDetail.test.jsx` (Kasten als Text ohne Link, Hinweis, `overflow-hidden`; ohne gültigen Wert keine Zeile und
+  kein `-`) und `multisigApi.createJob.test.js` sowie `ClaimableBalancesPanel.test.jsx` (kein `createdBy` im Body).
+  Gegenprobe (Kopie außerhalb des Repos, 06.12.2026): 14 Änderungen (Länge, `local`, Rohwert speichern, Bereinigung aus,
+  Secret-Prüfung aus, Prüfung im Detail aus, Hinweis weg, Kasten ohne `overflow`, Client sendet wieder `local`) machen je den
+  zuständigen Test rot.
 - Node-Parität Bündel 2 (B3-2, B3-3, `result_xdr`, Rate-Limit Anlegen):
   - Speichern als Mutator: `test/multisigJobStore.test.js` (echte Schreibwarteschlange, Schreibfehler an einer
     bestimmten Stelle: paralleles Speichern zweier Jobs, das zweite scheitert, danach schreibt kein späteres Speichern

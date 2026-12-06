@@ -475,6 +475,10 @@
       },
       "invalidReason": "Der Grund wurde nicht angenommen: 3 bis 200 Zeichen, eine Zeile, keine Steuer- oder unsichtbaren Zeichen, kein Secret Key."
     },
+    "createdBy": {
+      "heading": "Erstellt von",
+      "note": "Angabe beim Anlegen des Jobs, von SKM nie geprüft. Sie ist nur ein Anhaltspunkt und keine Gewähr für die Richtigkeit: Jeder kann hier beliebigen Text eintragen, auch einen fremden Namen."
+    },
     "declines": {
       "at": "abgelehnt am {{time}}",
       "reasonHeading": "Begründung des Signers, von SKM nicht geprüft",

@@ -1981,6 +1981,37 @@ describe('Job ablehnen', () => {
     expect(within(entries[1]).queryByTestId('job-decline-reason-box')).toBeNull();
   });
 
+  it('Buendel 2 Punkt 4: createdBy als reiner Text im Kasten mit Hinweis, begrenzt, ohne Link', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ createdBy: 'Anna <b>Muster</b> https://example.com' }));
+    renderPage();
+    const box = await screen.findByTestId('job-created-by-box');
+    expect(box).toHaveTextContent('Erstellt von');
+    expect(within(box).getByTestId('job-created-by-text').textContent).toBe('Anna <b>Muster</b> https://example.com');
+    expect(box.querySelector('a, b')).toBeNull();
+    expect(within(box).getByTestId('job-created-by-note')).toHaveTextContent('von SKM nie geprüft');
+    expect(within(box).getByTestId('job-created-by-note')).toHaveTextContent('keine Gewähr für die Richtigkeit');
+    expect(box).toHaveClass('overflow-hidden');
+    expect(within(box).getByTestId('job-created-by-line')).toHaveClass('overflow-hidden');
+  });
+
+  it.each([
+    ['fehlt', undefined],
+    ['leer', ''],
+    ['alter Standardwert local', 'local'],
+    ['Bidi-Zeichen', 'Anna \u202EMuster'],
+    ['Zeilenumbruch', 'Anna\nMuster'],
+    ['Secret-Key-Muster', SECRET_LIKE],
+    ['zu lang (65 Zeichen)', 'a'.repeat(65)],
+    ['keine Zeichenkette', 5],
+  ])('Buendel 2 Punkt 4: createdBy %s: keine Zeile und kein Ersatzwert', async (_name, value) => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob(value === undefined ? {} : { createdBy: value }));
+    renderPage();
+    await screen.findByTestId('job-source');
+    expect(screen.queryByTestId('job-created-by-box')).toBeNull();
+    expect(screen.queryByText(/Erstellt von/)).toBeNull();
+    expect(screen.queryByText(/Erstellt von: -/)).toBeNull();
+  });
+
   it('J2: Grund mit Bidi-Zeichen oder Secret-Key-Muster aus dem Backend wird nicht angezeigt (Gegenprobe: gueltiger schon)', async () => {
     hoisted.getJobMock.mockImplementation(async () => makeJob({ declinedSigners: [
       { publicKey: SIGNER_B.publicKey, at: '2026-12-06T10:15:00Z', reason: 'Betrag \u202Eflasch' },

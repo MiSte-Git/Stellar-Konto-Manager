@@ -424,7 +424,6 @@ function ListTrustlines({
             network: net === 'TESTNET' ? 'testnet' : 'public',
             accountId: publicKey,
             txXdr: xdr,
-            createdBy: 'local',
           }),
         });
         const data = await r.json().catch(() => ({}));

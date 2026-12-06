@@ -32,4 +32,13 @@ describe('createMultisigJobFromXdr', () => {
     expect(job).toMatchObject({ id: 'j1', hash: 'h', xdr: 'X' });
     expect(vi.getTimerCount()).toBe(0);
   });
+
+  it('Buendel 2 Punkt 4: schickt kein createdBy mehr mit (nur Netz, Konto und XDR)', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'j1', txHash: 'h' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await createMultisigJobFromXdr({ network: 'testnet', accountId: 'G', txXdr: 'X' });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body).toEqual({ network: 'testnet', accountId: 'G', txXdr: 'X' });
+    expect(body).not.toHaveProperty('createdBy');
+  });
 });

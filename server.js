@@ -29,6 +29,7 @@ const { asciiTrim, isClassicAccount } = require('./services/addressKind.js');
 const stellarNetworks = require('./services/stellarNetworks.js');
 const { computeMultisigLifecycleStatus, extractMaxTimeUnix, mapSubmitResultCodeToLifecycleStatus, isMultisigTimeboundWithinCap, MULTISIG_JOB_MAX_TIMEBOUND_SECONDS } = require('./services/multisigLifecycle.js');
 const { applyDecline, dropDeclinesOfCollected, normalizeDeclineReason, withSanitizedDeclines } = require('./services/multisigDecline.js');
+const { normalizeCreatedBy, withSanitizedCreatedBy } = require('./services/multisigCreatedBy.js');
 const { withMultisigJobLock } = require('./services/multisigJobLock.js');
 const { submitErrorResult, submitSuccessResult, withSanitizedSubmitResult } = require('./services/submitResult.js');
 const { expireStalePendingJobs } = require('./services/multisigJobsGuard.js');
@@ -302,7 +303,7 @@ async function loadMultisigDb() {
     const data = JSON.parse(txt);
     if (data && Array.isArray(data.items)) {
       // J2: ungueltige Gruende von Ablehnungen (Altwerte) beim Lesen verwerfen, gleich wie loadJobs in PHP.
-      multisigDb = { items: data.items.map(withSanitizedDeclines) };
+      multisigDb = { items: data.items.map((j) => withSanitizedCreatedBy(withSanitizedDeclines(j))) };
     }
   } catch {
     // first run – no file yet
@@ -320,7 +321,7 @@ const updateMultisigDb = createMultisigJobStore({
   filePath: MULTISIG_DB_PATH,
   getItems: () => multisigDb.items,
   setItems: (items) => { multisigDb = { items }; },
-  sanitize: (j) => withSanitizedDeclines(withSanitizedSubmitResult(j)),
+  sanitize: (j) => withSanitizedCreatedBy(withSanitizedDeclines(withSanitizedSubmitResult(j))),
   update: updateJsonFileLocked,
   prepare: ensureDbDir,
   log: (msg, e) => console.error(msg, e?.message || e),
@@ -1058,7 +1059,8 @@ app.post('/api/multisig/jobs', async (req, res) => {
       // G5 stage 1: precomputed once here so the dependency-free
       // expireStalePendingJobs() guard never needs to parse XDR itself.
       maxTimeUnix,
-      createdBy: typeof createdBy === 'string' && createdBy.trim() ? createdBy.trim() : 'local',
+      // Buendel 2: Angabe des Anlegers, von SKM nie geprueft; ungueltig oder leer: Feld fehlt, Anlegen gelingt trotzdem.
+      ...(normalizeCreatedBy(createdBy) !== null ? { createdBy: normalizeCreatedBy(createdBy) } : {}),
       signers,
       requiredWeight,
       collectedSigners,

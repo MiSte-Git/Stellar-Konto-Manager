@@ -273,7 +273,9 @@ describe('ClaimableBalancesPanel (P1.5)', () => {
       const [url, opts] = fetchMock.mock.calls[0];
       expect(String(url)).toContain('multisig/jobs');
       const body = JSON.parse(opts.body);
-      expect(body).toMatchObject({ network: 'testnet', accountId: ME.publicKey, createdBy: 'local' });
+      expect(body).toMatchObject({ network: 'testnet', accountId: ME.publicKey });
+      // Buendel 2, Punkt 4: der Client schickt kein createdBy mehr (`local` sagte nichts aus)
+      expect(body).not.toHaveProperty('createdBy');
       const tx = TransactionBuilder.fromXDR(body.txXdr, Networks.TESTNET);
       expect(tx.operations.map((o) => o.type)).toEqual(['claimClaimableBalance']);
       expect(tx.signatures).toHaveLength(0);

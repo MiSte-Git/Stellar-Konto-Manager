@@ -267,6 +267,21 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (nur in der Antwort), und das Frontend sagt statt „Lege den Auftrag bei Bedarf neu an“, dass noch geprüft wird und
   der Auftrag bis dahin nicht neu angelegt werden soll; auch das Detail ohne gemerkten Key, das ohne Token nicht lädt,
   übernimmt den Stand aus der Liste.
+- **`createdBy` ist ungeprüfter Fremdtext (Bündel 2, Punkt 4):** Beim Anlegen kann ein Client `createdBy` mitschicken. Beide
+  Backends speichern es nur, wenn es dieselbe Prüfung besteht wie der Ablehnungsgrund (eine Zeile, NFC, getrimmt, keine
+  Steuer-, Bidi- und unsichtbaren Zeichen, höchstens drei Kombinationszeichen hintereinander, kein Secret Key mit
+  Prüfsumme, auch getrennt, klein oder in Vollbreite) mit 1 bis 64 Zeichen (`normalizeFreeText` in
+  `services/multisigDecline.js`, `skm_normalize_free_text` in `api/multisigDecline.php`, `normalizeFreeText` in
+  `frontend/src/utils/multisig/declineReason.js`; createdBy: `multisigCreatedBy.js`/`.php`, `createdBy.js`, gemeinsame
+  Fixture `test/assets/created-by.json`). Ungültig oder leer: Das Feld fehlt, das Anlegen gelingt trotzdem. Der alte
+  Standardwert `local` (Node-Default, schickte jeder Client) gilt als nicht gesetzt. Altjobs: ungültige Werte fallen beim
+  Lesen und Schreiben der Jobdatei weg. Der Text kann von einem Angreifer stammen, der den Job angelegt hat; Leser sind
+  alle Signer, auch die eines anderen Kontos. Das Job-Detail zeigt ihn nur als Text (kein Link, kein HTML) im Kasten
+  „Erstellt von“ mit `overflow` begrenzt und dem Hinweis, dass die Angabe beim Anlegen gemacht wurde, von SKM nie geprüft
+  wird und keine Gewähr für die Richtigkeit ist; ohne gültigen Wert gibt es keine Zeile und keinen Ersatzwert. Die
+  Oberfläche schickt `createdBy` nicht mehr. Wer wissen will, wer einen Job angelegt hat, hat dafür keinen Beleg: Der
+  Server kennt beim Anlegen keinen Absender (Anlegen ist offen). Vorher speicherte Node Freitext ungeprüft (Standard
+  `local`), PHP verwarf den Wert, das Detail zeigte `Erstellt von: -`.
 - **Senden ohne Auswertung von `result_xdr`:** Node sendet selbst per `POST {Horizon}/transactions` (`services/horizonSubmit.js`,
   gleiche URL und Form wie das SDK: Formular mit `tx=<URL-codiertes Envelope-XDR>`, Zeitlimit des SDK; das Backend
   begrenzt zusätzlich auf 20 s, keine SEP-29-Prüfung) und liest `result_xdr` der Antwort nicht. Früher dekodierte das SDK
@@ -662,8 +677,8 @@ Diese Punkte wurden in früheren Reviews falsch gemeldet. Bitte vor einer Meldun
 - **Node ist nicht Produktion.** Befunde, die nur das lokale Node-Backend betreffen, sind meist niedriger einzustufen.
   Parität zu PHP ist trotzdem gefordert. Stand der bekannten Abweichungen Node und PHP (Bündel 2, 06.12.2026):
   behoben sind Speichern als Mutator ohne Teil-Rollback (B3-2, B3-3), Senden ohne Auswertung von `result_xdr` und das
-  Rate-Limit für das Anlegen von Jobs (#16, Rest). Offen bleiben die Node-Rate-Limits im Speicher je Prozess (Tabelle
-  „Bewusste Entscheidungen“), und `createdBy` (Plan Bündel 2, Punkt 4: gespeichert und geprüft in beiden Backends, noch nicht umgesetzt).
+  Rate-Limit für das Anlegen von Jobs (#16, Rest) und `createdBy` (gespeichert und geprüft in beiden Backends, Bündel 2,
+  Punkt 4). Offen bleiben die Node-Rate-Limits im Speicher je Prozess (Tabelle „Bewusste Entscheidungen“).
 
 Anforderungen an einen Befund:
 - Ort mit Datei und Zeile, am **aktuellen** Stand (`git log -1` angeben).

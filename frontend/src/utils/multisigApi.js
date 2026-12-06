@@ -174,7 +174,7 @@ export async function createMultisigJobFromXdr({ network, accountId, txXdr }) {
       method: 'POST',
       signal: controller.signal,
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ network, accountId, txXdr, createdBy: 'local' }),
+      body: JSON.stringify({ network, accountId, txXdr }),
     });
     data = await r.json().catch(() => ({}));
   } catch (e) {

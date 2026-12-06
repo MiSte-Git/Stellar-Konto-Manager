@@ -59,7 +59,7 @@ Zwei Varianten mit gleichem Verhalten ([ADR 0003](adr/0003-dual-backend-paritaet
 
 | Thema | Node (`server.js`, `services/`) | PHP (`api/`) |
 |---|---|---|
-| Multisig-Jobs | `server.js`, `multisigJobStore.js` (Speichern als Mutator), `jsonFileStore.js` (Schreibwarteschlange), `horizonSubmit.js` (Senden ohne `result_xdr`), `multisigLifecycle.js`, `multisigJobsGuard.js`, `multisigJobLock.js`, `multisigDecline.js`, `multisigRetention.js`, `submitResult.js`, `submitUnclear.js` | `multisig.php`, `multisigLifecycle.php`, `multisigJobsGuard.php`, `multisigDecline.php`, `multisigRetention.php`, `submitResult.php`, `submitUnclear.php` |
+| Multisig-Jobs | `server.js`, `multisigJobStore.js` (Speichern als Mutator), `jsonFileStore.js` (Schreibwarteschlange), `horizonSubmit.js` (Senden ohne `result_xdr`), `multisigLifecycle.js`, `multisigJobsGuard.js`, `multisigJobLock.js`, `multisigDecline.js`, `multisigCreatedBy.js`, `multisigRetention.js`, `submitResult.js`, `submitUnclear.js` | `multisig.php`, `multisigLifecycle.php`, `multisigJobsGuard.php`, `multisigDecline.php`, `multisigCreatedBy.php`, `multisigRetention.php`, `submitResult.php`, `submitUnclear.php` |
 | Challenges | `challengeStore.js`, `challengeRateLimit.js` | `challengeStore.php` |
 | Rate-Limits je IP | `rateLimit.js` (Job anlegen, Jobliste, Challenge, Logo, Domain-Liste), Federation und global in `server.js` | `rateLimit.php` (alle Bereiche, Admin-Login mit Fehlversuchen) |
 | Signaturen | `txSignatures.js` | `txSignatures.php` |
