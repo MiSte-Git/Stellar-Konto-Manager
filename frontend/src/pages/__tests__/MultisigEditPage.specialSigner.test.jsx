@@ -31,7 +31,8 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await 
         { key: OTHER, weight: 1, type: 'ed25519_public_key' },
         { key: P_SIGNER, weight: 1, type: 'ed25519_signed_payload' },
       ];
-      acct.thresholds = { low_threshold: 1, med_threshold: 1, high_threshold: 1 };
+      acct.thresholds = { low_threshold: 1, med_threshold: 1, high_threshold: 2 };
+      // ADR 0007: Kein Signer reicht allein fuer High 2, also gibt es den Job.
       return acct;
     },
     ledgers: () => ({ order: () => ({ limit: () => ({ call: async () => ({ records: [{ base_reserve_in_stroops: 5000000 }] }) }) }) }),
@@ -83,6 +84,9 @@ describe('MultisigEditPage: Signed-Payload-Signer (K1)', () => {
     await act(async () => { fireEvent.change(thresholdInput(container, 'multisigConfig:thresholdLow'), { target: { value: '0' } }); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('common:multisigEdit.save') })); });
     expect(screen.queryByText(i18n.t('common:multisigEdit.validation.signerKeyInvalid'))).toBeNull();
+    // Ohne Redundanz der interaktiven Signer: Risiko bestaetigen, sonst bleibt der Job gesperrt.
+    const ack = screen.queryByLabelText(i18n.t('common:multisigEdit.risk.acknowledge'));
+    if (ack) await act(async () => { fireEvent.click(ack); });
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:actions.createMultisigJob') })); });
 
     await screen.findByTestId('prepared-hash');

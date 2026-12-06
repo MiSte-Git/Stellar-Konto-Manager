@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { Account, Keypair, Networks, Transaction } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
@@ -13,8 +13,9 @@ import { hasNavigationGuard } from '../../utils/navigationGuard.js';
 const master = Keypair.random();
 const PK = master.publicKey();
 const OTHER = Keypair.random().publicKey();
+const THIRD = Keypair.random().publicKey();
 
-const hoisted = vi.hoisted(() => ({ failSigning: false, sessionSecret: '', submits: [], thresholds: null, rememberMock: vi.fn(), submitGate: null, secretGate: null }));
+const hoisted = vi.hoisted(() => ({ failSigning: false, sessionSecret: '', submits: [], thresholds: null, jobAccount: false, rememberMock: vi.fn(), submitGate: null, secretGate: null }));
 vi.mock('../../utils/signers/signTransaction.js', async (importOriginal) => {
   const orig = await importOriginal();
   return {
@@ -39,6 +40,11 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await 
         { key: OTHER, weight: 1, type: 'ed25519_public_key' },
       ];
       acct.thresholds = hoisted.thresholds || { low_threshold: 1, med_threshold: 1, high_threshold: 1 };
+      // ADR 0007: Den Job gibt es nur, wenn kein Signer allein reicht (2 von 3, ohne Lockout-Risiko).
+      if (hoisted.jobAccount) {
+        acct.signers.push({ key: THIRD, weight: 1, type: 'ed25519_public_key' });
+        acct.thresholds = { low_threshold: 1, med_threshold: 1, high_threshold: 2 };
+      }
       return acct;
     },
     ledgers: () => ({ order: () => ({ limit: () => ({ call: async () => ({ records: [{ base_reserve_in_stroops: 5000000 }] }) }) }) }),
@@ -72,7 +78,7 @@ async function renderAndChangeLow() {
       <MultisigEditPage defaultPublicKey={PK} />
     </I18nextProvider>
   );
-  await screen.findByText(i18n.t('common:multisigEdit.loaded', { count: 1 }));
+  await screen.findByText(i18n.t('common:multisigEdit.loaded', { count: hoisted.jobAccount ? 2 : 1 }));
   await act(async () => { fireEvent.change(thresholdInput(view.container, 'multisigConfig:thresholdLow'), { target: { value: '0' } }); });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: i18n.t('common:multisigEdit.save') })); });
   return view;
@@ -96,6 +102,7 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
     hoisted.sessionSecret = '';
     hoisted.submits.length = 0;
     hoisted.thresholds = null;
+    hoisted.jobAccount = false;
     hoisted.rememberMock.mockReset().mockResolvedValue(true);
     hoisted.submitGate = null;
     hoisted.secretGate = null;
@@ -103,6 +110,7 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
   });
 
   it('Stelle 9 Gegenprobe: mit gemerktem Key wird der Job mit Erstsignatur angelegt', async () => {
+    hoisted.jobAccount = true;
     hoisted.sessionSecret = master.secret();
     const { body, tx } = await createJob();
     expect(tx.signatures).toHaveLength(1);
@@ -110,6 +118,7 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
   });
 
   it('Erstsignatur meldet das Gewicht laut aktuellem Konto, nicht das geplante Master-Gewicht', async () => {
+    hoisted.jobAccount = true;
     hoisted.sessionSecret = master.secret();
     const view = await (async () => {
       const v = render(
@@ -117,7 +126,7 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
           <MultisigEditPage defaultPublicKey={PK} />
         </I18nextProvider>
       );
-      await screen.findByText(i18n.t('common:multisigEdit.loaded', { count: 1 }));
+      await screen.findByText(i18n.t('common:multisigEdit.loaded', { count: hoisted.jobAccount ? 2 : 1 }));
       return v;
     })();
     // Label und Eingabe sind Geschwister (MultisigConfigForm): erstes input nach dem Label.
@@ -133,7 +142,8 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
     expect(body.signers.find((x) => x.publicKey === PK).weight).toBe(3);
   });
 
-  it('Sendet das Backend beim Anlegen (Erstsignatur reicht), geht der Status mit Grund an den Dialog', async () => {
+  it('Sendet das Backend beim Anlegen, geht der Status mit Grund an den Dialog', async () => {
+    hoisted.jobAccount = true;
     hoisted.sessionSecret = master.secret();
     globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({
       id: 'job-1', status: 'submit_unclear', submittedResult: { error: 'Timeout', detail: { message: 'Timeout', extras: {} } },
@@ -145,6 +155,7 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
   });
 
   it('Stelle 9: scheitert die Erstsignatur, wird der Job unsigniert angelegt, ohne Fehler in der UI', async () => {
+    hoisted.jobAccount = true;
     hoisted.sessionSecret = master.secret();
     hoisted.failSigning = true;
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
@@ -168,6 +179,7 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
   });
 
   it('DC-3: Doppelklick auf Job anlegen legt einen Job an; waehrenddessen sind Schliessen und beide Wege gesperrt', async () => {
+    hoisted.jobAccount = true;
     let release;
     globalThis.fetch = vi.fn(() => new Promise((resolve) => { release = () => resolve({ ok: true, json: async () => ({ id: 'job-1' }) }); }));
     await renderAndChangeLow();
@@ -188,6 +200,7 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
   });
 
   it('DC-3: ohne Antwort bricht das Anlegen nach dem Zeitlimit ab, Dialog zu, Hinweis auf die Job-Liste', async () => {
+    hoisted.jobAccount = true;
     globalThis.fetch = vi.fn((_url, opts) => new Promise((_resolve, reject) => {
       opts.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
     }));
@@ -205,6 +218,25 @@ describe('MultisigEditPage: Signieren (Teilschritt 3)', () => {
     }
     expect(await screen.findByText(i18n.t('multisig:errors.jobCreateTimeout'))).toBeInTheDocument();
     expect(screen.queryByTestId('multisig-edit-confirm')).toBeNull();
+  });
+
+  it('ADR 0007: reicht ein Signer allein, nur direkt signieren, ohne Auswahl und ohne Job', async () => {
+    await renderAndChangeLow();
+    const dialog = screen.getByTestId('multisig-edit-confirm');
+    expect(within(dialog).queryByRole('button', { name: i18n.t('multisig:actions.createMultisigJob') })).toBeNull();
+    expect(within(dialog).queryByText(i18n.t('common:multisigEdit.saveIntro'))).toBeNull();
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') })); });
+    expect(document.querySelector('input[type="password"]')).not.toBeNull();
+    expect(globalThis.fetch).not.toHaveBeenCalled();
+  });
+
+  it('ADR 0007 Gegenprobe: reicht kein Signer allein, beide Wege', async () => {
+    hoisted.jobAccount = true;
+    await renderAndChangeLow();
+    const dialog = screen.getByTestId('multisig-edit-confirm');
+    expect(within(dialog).getByText(i18n.t('common:multisigEdit.saveIntro'))).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: i18n.t('multisig:actions.createMultisigJob') })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: i18n.t('multisig:confirm.testModeButton') })).toBeInTheDocument();
   });
 
   it('K3: Signierfehler beim direkten Speichern wird angezeigt, nichts wird gesendet', async () => {
@@ -282,6 +314,7 @@ describe('MultisigEditPage: Speichern und Job bei ausgehaengter Seite', () => {
     hoisted.sessionSecret = '';
     hoisted.submits.length = 0;
     hoisted.thresholds = null;
+    hoisted.jobAccount = false;
     hoisted.submitGate = null;
     hoisted.secretGate = null;
     hoisted.rememberMock.mockReset().mockResolvedValue(true);
@@ -319,6 +352,7 @@ describe('MultisigEditPage: Speichern und Job bei ausgehaengter Seite', () => {
   });
 
   it('ausgehaengt waehrend des Ladens des gemerkten Keys: kein Job angelegt', async () => {
+    hoisted.jobAccount = true;
     let release;
     hoisted.secretGate = new Promise((r) => { release = r; });
     const view = await renderAndChangeLow();
@@ -329,6 +363,7 @@ describe('MultisigEditPage: Speichern und Job bei ausgehaengter Seite', () => {
   });
 
   it('Gegenprobe: bleibt die Seite stehen, wird der Job mit dem gemerkten Key angelegt', async () => {
+    hoisted.jobAccount = true;
     let release;
     hoisted.secretGate = new Promise((r) => { release = r; });
     await renderAndChangeLow();

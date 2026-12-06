@@ -21,5 +21,8 @@ wird direkt signiert. Es gibt keine Ausnahme für schwächere Signer, die trotzd
 ## Folgen
 
 - Gilt beim Senden, bei Liquidity Pools und den anderen Abläufen mit Multisig (Commits `6bdf275`, `b8608fe`).
+- Seit 06.12.2026 auch in „Multisig verwalten“ (`MultisigEditPage`): Der Prüfdialog bietet den Job nur an, wenn kein
+  einzelner Signer die High-Schwelle des Kontos vor der Änderung erreicht; sonst gibt es nur „Direkt signieren & senden“.
+  Ohne geladenen Kontostand bleiben beide Wege (wie vorher). Entscheidung Michael: überall einheitlich, keine Ausnahme.
 - Die Schwelle hängt von der Operation ab (low/medium/high). `claimClaimableBalance` zählt als Low-Operation, in
   beiden Backends (`d9f6844`).

@@ -11,7 +11,7 @@ const PK = master.publicKey();
 const OTHER = Keypair.random().publicKey();
 const NEW = Keypair.random().publicKey();
 
-const hoisted = vi.hoisted(() => ({ balance: '100', balanceAtBuild: null, loads: 0, submits: [], baseReserve: 5000000, ledgerFails: false, loadFails: false }));
+const hoisted = vi.hoisted(() => ({ balance: '100', balanceAtBuild: null, loads: 0, submits: [], baseReserve: 5000000, ledgerFails: false, loadFails: false, jobAccount: false }));
 vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await import('../../test/horizonMock.js')).withNetworkServer({
   ...(await importOriginal()),
   getHorizonServer: () => ({
@@ -25,7 +25,8 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await 
         { key: pk, weight: 1, type: 'ed25519_public_key' },
         { key: OTHER, weight: 1, type: 'ed25519_public_key' },
       ];
-      acct.thresholds = { low_threshold: 1, med_threshold: 1, high_threshold: 1 };
+      // ADR 0007: Den Job gibt es nur, wenn kein Signer allein reicht (High 2 bei zwei Signern mit Gewicht 1).
+      acct.thresholds = { low_threshold: 1, med_threshold: 1, high_threshold: hoisted.jobAccount ? 2 : 1 };
       const balance = hoisted.loads > 1 && hoisted.balanceAtBuild != null ? hoisted.balanceAtBuild : hoisted.balance;
       acct.balances = balance == null ? [] : [{ asset_type: 'native', balance, selling_liabilities: '0.0000000' }];
       return acct;
@@ -66,6 +67,7 @@ describe('MultisigEditPage: Reserve fuer neue Signer (Teil D)', () => {
     hoisted.baseReserve = 5000000;
     hoisted.ledgerFails = false;
     hoisted.loadFails = false;
+    hoisted.jobAccount = false;
     globalThis.fetch = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1' }) }));
   });
 
@@ -79,6 +81,9 @@ describe('MultisigEditPage: Reserve fuer neue Signer (Teil D)', () => {
   async function createJob() {
     await act(async () => { fireEvent.click(saveButton()); });
     const dialog = screen.getByTestId('multisig-edit-confirm');
+    // 2 von 2 ohne Redundanz: Risiko bestaetigen, sonst bleibt der Job gesperrt.
+    const ack = within(dialog).queryByLabelText(i18n.t('common:multisigEdit.risk.acknowledge'));
+    if (ack) await act(async () => { fireEvent.click(ack); });
     await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: i18n.t('multisig:actions.createMultisigJob') })); });
   }
   const errorText = (re) => screen.findAllByText(re);
@@ -107,6 +112,7 @@ describe('MultisigEditPage: Reserve fuer neue Signer (Teil D)', () => {
   });
 
   it('frische Pruefung beim Bauen (Job): XLM inzwischen weg, kein Job; danach zeigt die Seite den Hinweis und bleibt gesperrt (D5-1)', async () => {
+    hoisted.jobAccount = true;
     hoisted.balanceAtBuild = '1.6000000';
     await renderWithNewSigner();
     expect(saveButton()).not.toBeDisabled();
@@ -120,6 +126,7 @@ describe('MultisigEditPage: Reserve fuer neue Signer (Teil D)', () => {
   });
 
   it('Job-Gegenprobe: mit genug XLM wird der Job angelegt, mit Reserve-Hinweis im Ergebnis (D5-13)', async () => {
+    hoisted.jobAccount = true;
     await renderWithNewSigner();
     await createJob();
     await vi.waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(1));
@@ -151,6 +158,7 @@ describe('MultisigEditPage: Reserve fuer neue Signer (Teil D)', () => {
   });
 
   it('D5-2: Base Reserve kommt beim Bauen vom Ledger; hoeher als 0,5 XLM sperrt, was mit 0,5 reichen wuerde', async () => {
+    hoisted.jobAccount = true;
     // frei 0,5 + 0,0001: mit 0,5 Reserve reicht es, mit 1 XLM nicht (dann auch vorher 3 * 1 = 3 Reserve)
     hoisted.balance = '2.0001';
     hoisted.baseReserve = 10000000;
@@ -162,6 +170,7 @@ describe('MultisigEditPage: Reserve fuer neue Signer (Teil D)', () => {
   });
 
   it('D5-2: Base Reserve nicht lesbar: nichts gebaut, kein Job, Hinweis', async () => {
+    hoisted.jobAccount = true;
     hoisted.ledgerFails = true;
     await renderWithNewSigner();
     await createJob();

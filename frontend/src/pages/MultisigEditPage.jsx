@@ -17,6 +17,7 @@ import { validateMultisigConfig } from '../utils/validateMultisigConfig.js';
 import { getMultisigSafetyCheck } from '../utils/getMultisigSafetyCheck.js';
 import { Operation, TransactionBuilder, StrKey } from '@stellar/stellar-sdk';
 import { findInvalidSignerKey, isInteractiveSigner, isValidSignerKey } from '../utils/signers/signerRules.js';
+import { needsMultipleSignatures } from '../utils/stellar/isMultisigAccount.js';
 import { apiUrl } from '../utils/apiBase.js';
 import { backendErrorMessage } from '../utils/multisigErrors.js';
 import { useRecentWalletOptions } from '../utils/useRecentWalletOptions.js';
@@ -155,6 +156,13 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
   const requiredThreshold = useMemo(
     () => getRequiredThreshold('setOptions', currentAccount?.thresholds || thresholdsForModal),
     [currentAccount, thresholdsForModal]
+  );
+  // ADR 0007 wie in den anderen Ablaeufen: Den Job gibt es nur, wenn kein einzelner Signer die High-Schwelle allein
+  // erreicht. Massgeblich ist das Konto im Netz vor der Aenderung (das Netz prueft die aktuellen Schwellen). Ohne
+  // geladenen Kontostand beide Wege wie bisher.
+  const offerJob = useMemo(
+    () => !currentAccount || needsMultipleSignatures(currentAccount, requiredThreshold),
+    [currentAccount, requiredThreshold]
   );
 
   const sumWeights = useMemo(() => {
@@ -786,7 +794,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
 
       {showConfirmModal && (
         // Pruefansicht vor dem Aendern der Signer und Schwellen (Regel 10): Fokus auf Abbrechen, das jetzt unten rechts
-        // steht statt oben; die zwei Wege (Direkt, Job) bleiben als Karten im Inhalt.
+        // steht statt oben; die zwei Wege (Direkt, Job) bleiben als Karten im Inhalt, der Job nur bei Bedarf (ADR 0007).
         <DialogShell
           title={t('common:option.confirm.action.title', 'Confirm action')}
           onClose={cancelConfirmModal}
@@ -859,6 +867,8 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
                 </label>
               </div>
             )}
+            {offerJob ? (
+            <>
             <p className="text-sm text-gray-700 dark:text-gray-300 mb-3">{t('common:multisigEdit.saveIntro')}</p>
               <div className="grid gap-3">
               <div className="border rounded-sm p-3">
@@ -886,6 +896,18 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
                 </button>
               </div>
             </div>
+            </>
+            ) : (
+              // Ein Signer reicht: direkt signieren, ohne Auswahl und ohne Job (ADR 0007).
+              <button
+                type="button"
+                onClick={handleConfirmTestMode}
+                className={`w-full ${btnClass('primary')}`}
+                disabled={hasSafetyErrors || saveBlockedByRisk || jobBusy || reserveBlocked}
+              >
+                {t('multisig:confirm.testModeButton')}
+              </button>
+            )}
         </DialogShell>
       )}
 
