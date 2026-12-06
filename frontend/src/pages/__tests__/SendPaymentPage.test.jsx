@@ -145,6 +145,9 @@ beforeEach(() => {
   hoisted.rememberImpl.fn = null;
   hoisted.feeStatsHook.fn = null;
   window.localStorage.clear();
+  // Gemerkte Secret Keys liegen im sessionStorage und ueberlebten sonst den Test, der sie gemerkt hat (Vorbelegung im
+  // naechsten Test, moegliche Ursache fuer Wackler je nach Reihenfolge).
+  clearAllSessionSecrets();
   clearSendPaymentDraft();
   clearSentPaymentsForTests();
   hoisted.loadAccountMock.mockImplementation(async (pk) => (
@@ -815,9 +818,13 @@ describe('pre-submit checks also cover the collect-locally multisig path (M1)', 
     fireEvent.click(screen.getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
 
+    // Gemerkt wird erst nach dem Erfolg und asynchron (rememberPendingKeys). Ohne Warten war der Test nur gruen, weil ein
+    // frueherer Test seine Secrets im sessionStorage liegen liess (seit dem Aufraeumen in beforeEach nicht mehr).
     const { getSessionSecrets } = await import('../../utils/sessionSecrets.js');
-    const stored = await getSessionSecrets(SENDER.publicKey);
-    expect(stored[SENDER.publicKey]).toBe(SENDER.secret);
+    await waitFor(async () => {
+      const stored = await getSessionSecrets(SENDER.publicKey);
+      expect(stored[SENDER.publicKey]).toBe(SENDER.secret);
+    });
 
     // Re-opening the secret modal for the same account should now prefill the remembered
     // secret rather than showing an empty input.

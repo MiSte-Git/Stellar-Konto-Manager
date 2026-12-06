@@ -457,6 +457,9 @@ describe('AssetDetailPage: Angaben des Issuers und Logo', () => {
         is_asset_anchored: false, attestation_of_reserve: 'https://evil.example/login', image: 'https://lumendex.online/logo.png' }],
     });
     renderAt(`/assets/LDEX-${ISSUER}`);
+    // Ladetext ohne aria-busy und ohne eigene Region (hoechstens eine Region mit Text auf der Seite, KT-19)
+    expect(screen.getByTestId('issuer-toml')).toHaveTextContent('Angaben werden geladen …');
+    expect(screen.getByTestId('issuer-toml').querySelector('[aria-busy], [role="status"]')).toBeNull();
     await screen.findByTestId('issuer-toml-fields');
     expect(screen.getByText('Aus der stellar.toml des Issuers, nicht geprüft. Der Issuer kann hier alles eintragen.')).toBeTruthy();
     expect(screen.getByTestId('issuer-toml-name').textContent).toContain('LumenDex');
@@ -550,5 +553,42 @@ describe('AssetDetailPage: Trustline-Datum', () => {
     fireEvent.click(await screen.findByTestId('trustline-since-search'));
     expect(await screen.findByTestId('trustline-since-error')).toBeTruthy();
     expect(screen.getByTestId('trustline-since-search')).toHaveTextContent('Erneut suchen');
+    expect(screen.getByTestId('trustline-since-status').textContent).toBe('konnte nicht geladen werden');
+  });
+
+  it('Ansage ueber eine dauerhafte Region: Laedt, dann das Ergebnis; Fokus vom verschwindenden Knopf auf den Wert', async () => {
+    hoisted.loadAccount.mockResolvedValue(account([
+      { asset_type: 'credit_alphanum4', asset_code: 'LDEX', asset_issuer: ISSUER, balance: '1', limit: '10', selling_liabilities: '0', buying_liabilities: '0' },
+    ]));
+    let resolve;
+    hoisted.effects.mockImplementation(() => new Promise((r) => { resolve = r; }));
+    renderAt(`/assets/LDEX-${ISSUER}`);
+    const btn = await screen.findByTestId('trustline-since-search');
+    const region = screen.getByTestId('trustline-since-status');
+    expect(region).toHaveAttribute('role', 'status');
+    expect(region.textContent).toBe('');
+    btn.focus();
+    fireEvent.click(btn);
+    await waitFor(() => expect(region.textContent).toBe('Lädt …'));
+    expect(screen.queryByTestId('trustline-since-search')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('trustline-since-value'));
+    expect(screen.getByTestId('trustline-since-value').querySelector('[aria-busy]')).toBeNull();
+    resolve({ records: [{ type: 'trustline_created', asset_code: 'LDEX', asset_issuer: ISSUER, created_at: '2025-03-04T05:06:07Z', paging_token: 'x' }] });
+    const el = await screen.findByTestId('trustline-since-date');
+    expect(screen.getByTestId('trustline-since-status')).toBe(region);
+    expect(region.textContent).toBe(el.textContent);
+  });
+
+  it('Gegenprobe: ohne Fokus auf dem Knopf (Maus) bleibt der Fokus, wo er war', async () => {
+    hoisted.loadAccount.mockResolvedValue(account([
+      { asset_type: 'credit_alphanum4', asset_code: 'LDEX', asset_issuer: ISSUER, balance: '1', limit: '10', selling_liabilities: '0', buying_liabilities: '0' },
+    ]));
+    hoisted.effects.mockImplementation(() => new Promise(() => {}));
+    renderAt(`/assets/LDEX-${ISSUER}`);
+    const btn = await screen.findByTestId('trustline-since-search');
+    expect(document.activeElement).not.toBe(btn);
+    fireEvent.click(btn);
+    await waitFor(() => expect(screen.getByTestId('trustline-since-status').textContent).toBe('Lädt …'));
+    expect(document.activeElement).not.toBe(screen.getByTestId('trustline-since-value'));
   });
 });

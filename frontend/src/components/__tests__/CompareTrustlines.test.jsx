@@ -178,7 +178,7 @@ describe('CompareTrustlines (TO-8)', () => {
     setup({ loadTrustlines: vi.fn(async (pk) => (pk === DEST ? [tl('OTHER', ISS_B, '0')] : [FREE])) });
     const summary = screen.getByTestId('compare-summary');
     expect(summary).toHaveAttribute('role', 'status');
-    expect(summary).toHaveTextContent('');
+    expect(summary.textContent).toBe('');
     await compare();
     expect(screen.getByTestId('compare-summary')).toBe(summary);
     expect(summary).toHaveTextContent('Keine gemeinsamen Trustlines gefunden.');

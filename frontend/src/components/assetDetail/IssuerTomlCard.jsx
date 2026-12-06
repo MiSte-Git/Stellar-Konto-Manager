@@ -47,7 +47,9 @@ export default function IssuerTomlCard({ info, tomlUrl, cardCls }) {
 
   let body;
   if (info.state === 'loading') {
-    body = <p className="text-sm text-gray-600 dark:text-gray-300" aria-busy="true">{k('loading', 'Angaben werden geladen …')}</p>;
+    // Ohne aria-busy (das Element verschwindet beim Ende des Ladens, die Ansage wuerde nie kommen) und ohne eigene
+    // Live-Region: Die Angaben laden mit der Seite, und auf der Detailseite traegt hoechstens eine Region Text (KT-19).
+    body = <p className="text-sm text-gray-600 dark:text-gray-300">{k('loading', 'Angaben werden geladen …')}</p>;
   } else if (info.state === 'unavailable') {
     body = <p className="text-sm text-gray-600 dark:text-gray-300">{k('unavailable', 'Keine Angaben: Die stellar.toml des Issuers konnte nicht geladen werden oder es gibt keine.')}</p>;
   } else if (info.state === 'notListed') {

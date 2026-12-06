@@ -14,12 +14,12 @@ const G = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';
 const SLOW = { timeout: 20000 };
 vi.setConfig({ testTimeout: 45000 });
 
-async function mountWithLastAccount(value) {
+async function mountWithLastAccount(value, path = '/') {
   window.localStorage.clear();
   window.localStorage.setItem('SKM_NET_INIT', '1');
   window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
   if (value) window.localStorage.setItem('SKM_LAST_ACCOUNT', value);
-  window.history.replaceState({}, '', '/');
+  window.history.replaceState({}, '', path);
   document.body.innerHTML = '<div id="root"></div>';
   vi.resetModules();
   await act(async () => { await import('../main.jsx'); });
@@ -36,6 +36,15 @@ describe('Konto wiederherstellen unter StrictMode', () => {
     await waitFor(() => expect(document.querySelector('input.wallet-input')?.value).toBe(G), SLOW);
     // Saldo statt Laden in der Kontozeile
     await waitFor(() => expect(document.body.textContent).toMatch(/XLM:\s*1\.234,5/), SLOW);
+  });
+
+  it('gemerktes Konto gibt es im Netz nicht: Meine Positionen zeigt den Hinweis statt endlos zu laden (LP-Runde 26.11.)', async () => {
+    hoisted.submit.mockImplementation(async () => { throw new Error('Konto nicht gefunden'); });
+    await mountWithLastAccount(G, '/trading/pools');
+    await waitFor(() => expect(document.querySelector('[data-testid="account-gate"]')).not.toBeNull(), SLOW);
+    expect(document.body.textContent).toContain('Konto noch nicht aktiviert');
+    expect(document.body.textContent).not.toContain('Positionen werden geladen');
+    expect(document.querySelector('input.wallet-input')?.value).toBe(G);
   });
 
   it('Gegenprobe: ohne gemerktes Konto wird nichts geladen', async () => {
