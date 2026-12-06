@@ -200,7 +200,7 @@ SKM funktioniert vollständig im Stellar-Testnet. Damit lässt sich alles gefahr
   npm run preview:csp                          # Build + vite preview mit Produktions-Headern
   VITE_CSP_REPORT_ONLY=1 npm run preview:csp   # nur beobachten (Report-Only)
   ```
-  `/api` und `/horizon` gehen dabei über den Vite-Proxy. Verstöße erscheinen in der Browser-Konsole.
+  `/api` und `/horizon` gehen dabei über den Vite-Proxy. Verstöße erscheinen in der Browser-Konsole. Die Vorschau läuft wie der Dev-Server fest auf Port 5173 (die Backends lassen als Dev-Origin nur `http://localhost:5173` zu, sonst 403 `forbidden_origin`); ein laufender Dev-Server muss vorher beendet werden.
 
 - Tests:
   ```bash

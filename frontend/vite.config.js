@@ -50,6 +50,11 @@ export default defineConfig(({ mode }) => {
     // vite preview mit denselben Headern wie Produktion (ohne HSTS, da http).
     // Kein CSP im Dev-Server: HMR braucht Inline-Script und WebSocket.
     preview: {
+      // Gleicher fester Port wie der Dev-Server (G3): Die Backends erlauben nur http://localhost:5173 als
+      // Dev-Origin, auf dem Standardport 4173 bekaeme jede API-Anfrage mit Origin 403 forbidden_origin.
+      // Den /api-Proxy uebernimmt preview aus server.proxy. Laeuft der Dev-Server schon, bricht preview ab.
+      port: 5173,
+      strictPort: true,
       headers: frontendHeaders({
         extraConnectSrc: extraConnectSrcFromEnv(env, { includeLocal: true }),
         reportOnly: env.VITE_CSP_REPORT_ONLY === '1',
