@@ -2,6 +2,7 @@ import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useTrustedWallets } from '../utils/useTrustedWallets.js';
 import { createWalletInfoMap, findWalletInfo } from '../utils/walletInfo.js';
+import { useGlobalNetwork } from '../utils/globalNetwork.js';
 import AddressKindTag from './AddressKindTag.jsx';
 
 // Adressfeld mit Vorschlaegen (Wunsch Michael 26.11.): eine Suchleiste fuer beides. Unter dem Feld stehen zuerst die
@@ -20,6 +21,13 @@ import AddressKindTag from './AddressKindTag.jsx';
 //
 // Filter (Michael 26.11.): gefiltert wird erst, wenn nach dem Oeffnen getippt wird. Oeffnen per Fokus, Klick oder
 // Pfeil runter zeigt die ganze Liste, auch wenn schon ein Konto im Feld steht.
+
+// Im Testnet stehen Konten mit Testnet-Marke zuerst, die Reihenfolge innerhalb bleibt (Wunsch Michael 06.12.). Ohne
+// Marke ist das Netz nicht bekannt, diese Konten folgen danach. Im Mainnet bleibt alles wie es ist.
+function testnetFirst(entries, isTestnetNetwork) {
+  if (!isTestnetNetwork) return entries;
+  return [...entries.filter((e) => e.isTestnet), ...entries.filter((e) => !e.isTestnet)];
+}
 
 const matches = (query, ...fields) => fields.some((f) => String(f || '').toLowerCase().includes(query));
 
@@ -90,6 +98,8 @@ export default function AddressDropdown({
   const suppressOpenRef = useRef(false);
   const baseId = useId();
   const { wallets } = useTrustedWallets();
+  const [globalNetwork] = useGlobalNetwork();
+  const isTestnetNetwork = globalNetwork === 'TESTNET';
   const { ref: externalInputRef, ...restInputProps } = inputProps || {};
 
   const setInputRef = (node) => {
@@ -108,29 +118,33 @@ export default function AddressDropdown({
       ...entry,
       info,
       label: entry.label || info?.label || '',
+      isTestnet: !!entry.isTestnet || !!info?.isTestnet,
       compromised: !!info?.compromised,
       deactivated: !!info?.deactivated,
     };
   }), [options, includeAccountList, walletInfoMap]);
 
   const historyHits = useMemo(() => {
-    if (!query) return historyEntries;
-    return historyEntries.filter((e) => matches(query, e.value, e.label, e.info?.label, e.info?.federation));
-  }, [historyEntries, query]);
+    const hits = query
+      ? historyEntries.filter((e) => matches(query, e.value, e.label, e.info?.label, e.info?.federation))
+      : historyEntries;
+    return testnetFirst(hits, isTestnetNetwork);
+  }, [historyEntries, query, isTestnetNetwork]);
 
   const listHits = useMemo(() => {
     if (!includeAccountList) return [];
     // Konten, die im Verlauf stehen (auch ueber ihre Foederationsadresse), dort zeigen, nicht doppelt.
     const coveredInfos = new Set(historyEntries.map((e) => e.info).filter(Boolean));
     const coveredValues = new Set(historyEntries.map((e) => String(e.value || '').trim().toUpperCase()));
-    return accountListEntries(wallets)
+    const hits = accountListEntries(wallets)
       .filter((e) => !accountListNetwork || (accountListNetwork === 'TESTNET') === e.isTestnet)
       .filter((e) => {
         const info = findWalletInfo(walletInfoMap, e.address);
         return !(info && coveredInfos.has(info)) && !coveredValues.has(e.address.toUpperCase());
       })
       .filter((e) => !query || matches(query, e.address, e.label, e.federation));
-  }, [includeAccountList, accountListNetwork, wallets, walletInfoMap, historyEntries, query]);
+    return testnetFirst(hits, isTestnetNetwork);
+  }, [includeAccountList, accountListNetwork, wallets, walletInfoMap, historyEntries, query, isTestnetNetwork]);
 
   useEffect(() => {
     if (!open) return;

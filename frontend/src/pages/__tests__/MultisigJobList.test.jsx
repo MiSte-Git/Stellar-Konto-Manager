@@ -204,6 +204,26 @@ describe('MultisigJobList: Filter', () => {
       });
     });
 
+    it('erklaert bei offenen Jobs, warum sie nicht loeschbar sind; abgeschlossene ohne Hinweis (Michael 06.12.)', async () => {
+      renderList();
+      await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));
+      const hints = screen.getAllByTestId('job-open-not-deletable-hint');
+      expect(hints).toHaveLength(1);
+      expect(hints[0].closest('[data-testid="job-row"]')).toHaveTextContent('Wartet auf Signaturen');
+      expect(hints[0]).toHaveTextContent('Die Transaktion bleibt bis zum Ablauf gültig');
+    });
+
+    it('nennt im Loeschfeld, wer loeschen darf und dass das Ledger bleibt', async () => {
+      hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+      renderList();
+      await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (3)' }));
+      const panel = await screen.findByTestId('job-delete-panel');
+      expect(panel).toHaveTextContent('Löschen darf jeder aktuelle Signer des Kontos, egal wer den Auftrag angelegt hat.');
+      expect(panel).toHaveTextContent('bleibt im Ledger für alle sichtbar');
+    });
+
     it('blendet nur lokal aus und wieder ein', async () => {
       const view = renderList();
       await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));

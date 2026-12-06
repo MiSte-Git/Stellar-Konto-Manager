@@ -541,6 +541,8 @@
     "select": "Job {{id}} auswählen",
     "selectAllFinal": "Alle abgeschlossenen auswählen",
     "notDeletable": "Nur abgeschlossene Jobs können gelöscht werden. Offene Jobs ablehnen oder widerrufen.",
+    "openNotDeletable": "Offen und nicht löschbar: Die Transaktion bleibt bis zum Ablauf gültig, auch wenn der Auftrag in SKM fehlt. Beenden lässt er sich im Detail durch Ablehnen (Signer) oder Widerrufen (Signer des Quellkontos).",
+    "deleteLedgerHint": "Löschen entfernt nur den Auftrag in SKM, also auch, wer signiert oder abgelehnt hat. Löschen darf jeder aktuelle Signer des Kontos, egal wer den Auftrag angelegt hat. Eine gesendete Transaktion bleibt im Ledger für alle sichtbar, zum Beispiel auf Stellar Expert.",
     "deleteSelected": "Auswahl löschen ({{n}})",
     "deleteTitle": "{{n}} abgeschlossene Jobs löschen",
     "deleteHint": "Gelöscht werden die Jobs für alle Signer. Erlaubt ist das nur für abgeschlossene Jobs (gesendet, fehlgeschlagen, abgelaufen, veraltet, abgelehnt). SKM meldet sich dafür je Job mit dem Secret Key von {{account}} an; der Key verlässt den Browser nicht.",

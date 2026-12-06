@@ -379,6 +379,9 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
           <p className="text-xs text-gray-700 dark:text-gray-300">
             {t('multisig:list.deleteHint', { account: accountId, defaultValue: 'Gelöscht werden die Jobs für alle Signer. Erlaubt ist das nur für abgeschlossene Jobs (gesendet, fehlgeschlagen, abgelaufen, veraltet, abgelehnt). SKM meldet sich dafür je Job mit dem Secret Key von {{account}} an; der Key verlässt den Browser nicht.' })}
           </p>
+          <p className="text-xs text-gray-700 dark:text-gray-300" data-testid="job-delete-ledger-hint">
+            {t('multisig:list.deleteLedgerHint')}
+          </p>
           {deletePanel.needsKey && (
             <input
               type="password"
@@ -490,6 +493,10 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                     {/* ES-8: z. B. rejected mit verbrauchter Sequence, noch nicht geklaert. */}
                     {j.ledgerCheckPending === true && !DEAD_JOB_STATUSES.has(String(j.status || '')) && (
                       <div className="text-xs text-amber-800 dark:text-amber-200" data-testid="job-ledger-check-pending-hint">{t('multisig:list.ledgerCheckPending')}</div>
+                    )}
+                    {/* Offener Job: warum er nicht loeschbar ist und wie er endet (Michael 06.12.). */}
+                    {!FINAL_JOB_STATUSES.has(String(j.status || '')) && j.status !== 'submit_unclear' && j.ledgerCheckPending !== true && (
+                      <div className="text-xs text-gray-700 dark:text-gray-300" data-testid="job-open-not-deletable-hint">{t('multisig:list.openNotDeletable')}</div>
                     )}
                     {/* ADR 0014: im Ledger gefunden, nicht ueber diesen Job gesendet (ES-10). */}
                     {j.submittedExternally === true && (j.status === 'submitted_success' || j.status === 'submitted_failed') && (

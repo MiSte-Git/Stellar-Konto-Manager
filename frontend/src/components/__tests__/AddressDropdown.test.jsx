@@ -181,6 +181,47 @@ describe('AddressDropdown: Historie und Konten-Liste in einer Suche', () => {
     expect(within(accountSection()).queryByText('Spielwiese')).toBeNull();
   });
 
+  it('im Testnet stehen markierte Testnet-Konten zuerst, im Mainnet bleibt die Reihenfolge (Michael 06.12.)', () => {
+    const ADDR_TEST2 = 'GCZLMFGOQMVLH352AAUEBUBATMKM7OB6GUTJQ47DOXJDYUYKXDJEZQ7B';
+    seedWallets([
+      { address: ADDR_MAIN, label: 'Haupt', isTestnet: false },
+      { address: ADDR_TEST, label: 'Spielwiese', isTestnet: true },
+      { address: ADDR_OLD, label: 'Alt' },
+    ]);
+    const options = [
+      { value: ADDR_C, label: 'Vertrag' },
+      { value: ADDR_TEST2, label: 'Testverlauf', isTestnet: true },
+    ];
+    const labels = (section) => within(section).getAllByRole('button').map((b) => b.textContent).filter((x) => /Haupt|Spielwiese|Alt|Vertrag|Testverlauf/.test(x));
+    const order = (section, names) => {
+      const text = labels(section).join('|');
+      return names.map((n) => text.indexOf(n));
+    };
+    try {
+      localStorage.setItem('SKM_NETWORK', 'TESTNET');
+      const { unmount } = renderWithI18n(<Field options={options} />);
+      fireEvent.focus(input());
+      const [test, haupt, alt] = order(accountSection(), ['Spielwiese', 'Haupt', 'Alt']);
+      expect(test).toBeGreaterThanOrEqual(0);
+      expect(test).toBeLessThan(haupt);
+      expect(haupt).toBeLessThan(alt);
+      const [tv, vertrag] = order(historySection(), ['Testverlauf', 'Vertrag']);
+      expect(tv).toBeLessThan(vertrag);
+      unmount();
+
+      // Gegenprobe Mainnet: Reihenfolge wie gespeichert
+      localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+      renderWithI18n(<Field options={options} />);
+      fireEvent.focus(input());
+      const [haupt2, test2] = order(accountSection(), ['Haupt', 'Spielwiese']);
+      expect(haupt2).toBeLessThan(test2);
+      const [vertrag2, tv2] = order(historySection(), ['Vertrag', 'Testverlauf']);
+      expect(vertrag2).toBeLessThan(tv2);
+    } finally {
+      localStorage.removeItem('SKM_NETWORK');
+    }
+  });
+
   it('Eintraege mit publicKey statt address werden gezeigt, ohne Adresse ausgelassen', () => {
     seedWallets([{ publicKey: ADDR_MAIN, label: 'Alt-Format' }, { label: 'Ohne Adresse' }]);
     renderWithI18n(<Field onSelect={() => {}} />);
