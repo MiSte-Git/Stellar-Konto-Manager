@@ -52,22 +52,27 @@ test('G5 stage 2: the create route rejects a timebound beyond the cap before any
 });
 
 test('the create route runs expireStalePendingJobs() on the full item list before saving (write-time guard parity)', () => {
-  const guardIndex = createBlock.indexOf('multisigDb.items = expireStalePendingJobs(multisigDb.items);');
-  const saveIndex = createBlock.indexOf('await saveMultisigDb()');
-  assert.ok(guardIndex > -1, 'the guard call must exist in the create route');
-  assert.ok(saveIndex > -1 && guardIndex < saveIndex, 'the guard must run before the job file is saved');
+  // Buendel 2: Der Waechter laeuft im Mutator von updateMultisigDb, der Speicher wird erst nach dem Schreiben ersetzt.
+  const updateIndex = createBlock.indexOf('await updateMultisigDb(');
+  const guardIndex = createBlock.indexOf('expireStalePendingJobs([job, ...items])');
+  const checkIndex = createBlock.indexOf('if (!saved.ok)');
+  assert.ok(updateIndex > -1, 'the create route saves through updateMultisigDb');
+  assert.ok(guardIndex > updateIndex, 'the guard call must run on the full item list inside the save mutator');
+  assert.ok(checkIndex > guardIndex, 'the guard must run before the save result is checked');
 });
 
 test('F4: the create route responds with the post-guard job object, not the pre-guard reference', () => {
-  const guardIndex = createBlock.indexOf('multisigDb.items = expireStalePendingJobs(multisigDb.items);');
-  const responseVarIndex = createBlock.indexOf('const responseJob = multisigDb.items.find((j) => j.id === job.id) || job;');
+  const guardIndex = createBlock.indexOf('expireStalePendingJobs([job, ...items])');
+  const valueIndex = createBlock.indexOf('value: next.find((j) => j.id === job.id) || job');
+  const responseVarIndex = createBlock.indexOf('const responseJob = saved.value;');
   // F-3: die Antwort laeuft zusaetzlich durch withSanitizedSubmitResult (ohne envelope_xdr/result_xdr).
   // R-3: responseJob kommt als outcome.job aus dem Job-Lock (ohne Senden unveraendert, mit Senden das
   // geschriebene Ergebnis aus applySubmitOutcome).
   const respondIndex = createBlock.indexOf('res.json(withSanitizedSubmitResult(outcome.job));');
   assert.ok(createBlock.includes('if (!shouldSubmit) return { job: responseJob };'), 'ohne Senden antwortet die Route mit dem Objekt nach dem Waechter');
   assert.ok(guardIndex > -1, 'sanity: the guard call exists');
-  assert.ok(responseVarIndex > -1 && responseVarIndex > guardIndex, 'the response must be looked up from the guarded item list, after the guard ran');
+  assert.ok(valueIndex > guardIndex, 'the response job must be looked up from the guarded item list, after the guard ran');
+  assert.ok(responseVarIndex > valueIndex, 'the response must use the job returned by the save, not the pre-guard object');
   assert.ok(respondIndex > -1, 'the route must respond with the post-guard object');
   assert.ok(!createBlock.includes('res.json(job);'), 'must no longer respond with the stale pre-guard `job` reference');
 });
@@ -130,9 +135,10 @@ test('merge route computes lifecycle status against the live account sequence be
 test('merge route persists a lifecycle-dead status with HTTP 409 rather than silently accepting the signature', () => {
   const lifecycleIfIndex = mergeBlock.indexOf('if (lifecycleStatus) {');
   assert.ok(lifecycleIfIndex > -1);
-  const branch = mergeBlock.slice(lifecycleIfIndex, lifecycleIfIndex + 400);
+  const branch = mergeBlock.slice(lifecycleIfIndex, lifecycleIfIndex + 1000);
   assert.match(branch, /res\.status\(409\)\.json/, 'must respond 409 for a lifecycle-dead job');
-  assert.ok(branch.includes('await saveMultisigDb();'), 'the corrected status must be persisted, not just returned');
+  assert.ok(branch.includes('await updateMultisigDb('), 'the corrected status must be persisted, not just returned');
+  assert.ok(branch.indexOf('await updateMultisigDb(') < branch.indexOf('res.status(409)'), 'persisted before answering');
 });
 
 // --- merge route: submit-failure result-code mapping (TOCTOU safety net) -----
@@ -158,5 +164,6 @@ test('create route submits without lifecycle mapping (unchanged behaviour)', () 
 });
 
 test('merge route runs expireStalePendingJobs() on the full item list before saving (write-time guard parity)', () => {
-  assert.ok(mergeBlock.includes('multisigDb.items = expireStalePendingJobs(multisigDb.items.map('));
+  assert.ok(mergeBlock.includes('expireStalePendingJobs(next)'), 'the guard runs on the full list inside the save mutator');
+  assert.ok(!mergeBlock.includes('multisigDb.items ='), 'the merge route never assigns the in-memory list directly');
 });

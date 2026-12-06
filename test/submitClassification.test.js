@@ -1,6 +1,6 @@
 // R-6 (Node): Einordnung unklar oder abgelehnt beim Senden eines Multisig-Jobs, gegen die gemeinsame
 // Fixture test/assets/submit-classification.json (gleiche Faelle in test/submitClassification.test.php).
-// Fehler wie aus Horizon.Server#submitTransaction (err.response.status/data), 2xx als Rueckgabewert.
+// Fehler wie aus services/horizonSubmit.js (err.response.status/data), 2xx als Rueckgabewert.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');

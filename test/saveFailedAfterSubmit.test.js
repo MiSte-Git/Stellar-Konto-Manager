@@ -4,7 +4,7 @@
 //   merge_failed (Merge), wie bisher ohne Senden.
 // - Scheitert das Speichern nach dem POST: 500 save_failed_after_submit, gespeichert bleibt
 //   submit_unclear (die Klaerung uebernimmt), nie ein erneutes Senden.
-// Horizon per test/helpers/horizonAccountsMock.js (Konto mit Schwelle 1, submitTransaction antwortet
+// Horizon per test/helpers/horizonAccountsMock.js (Konto mit Schwelle 1, das Senden antwortet
 // erfolgreich und zaehlt). Speicherfehler durch einen schreibgeschuetzten Datenordner, vor dem Request
 // oder (arm) erst beim Senden. Pendant: test/saveFailedAfterSubmit.test.php.
 const test = require('node:test');

@@ -125,10 +125,32 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   5xx, gegen das echte Testnet nicht auslösbar. Abgedeckt mit Horizon-Mock in `test/multisigSubmitUnclear.test.js`
   und `.php` (Klärung über die Ledger-Zeit aus `GET /`, Mock per `SKM_TEST_HORIZON_ROOT` bzw. Stub, R-1), die
   Einordnung beim Senden gegen die gemeinsame Fixture `test/assets/submit-classification.json`
-  (`test/submitClassification.test.js` und `.php`, R-6), Senden ohne SEP-29-Prüfung mit echtem SDK gegen einen
-  lokalen Stub (`test/multisigSubmitNoMemoCheck.test.js` und `.php`, `SKM_TEST_SUBMIT_REAL_URL`, R-5) sowie im
-  Frontend in `MultisigJobDetail.test.jsx`, `MultisigJobList.test.jsx`, `MultisigResultDialog.test.jsx` und
-  `MultisigPrepareDialog.test.jsx`.
+  (`test/submitClassification.test.js` und `.php`, R-6; seit Bündel 2 auch „200 mit Hash und kaputtem result_xdr“ als
+  Erfolg), Senden ohne SEP-29-Prüfung gegen einen lokalen Stub (`test/multisigSubmitNoMemoCheck.test.js` und `.php`,
+  `SKM_TEST_SUBMIT_REAL_URL`, R-5) sowie im Frontend in `MultisigJobDetail.test.jsx`, `MultisigJobList.test.jsx`,
+  `MultisigResultDialog.test.jsx` und `MultisigPrepareDialog.test.jsx`.
+- Node-Parität Bündel 2 (B3-2, B3-3, `result_xdr`, Rate-Limit Anlegen):
+  - Speichern als Mutator: `test/multisigJobStore.test.js` (echte Schreibwarteschlange, Schreibfehler an einer
+    bestimmten Stelle: paralleles Speichern zweier Jobs, das zweite scheitert, danach schreibt kein späteres Speichern
+    den Job nachträglich mit; kein verlorenes Update; Fehler lässt Speicher auf denselben Objekten in derselben
+    Reihenfolge; der Mutator arbeitet auf einer Kopie) und `test/multisigStoreRoutes.test.js` über die echten Routen
+    (Datenordner schreibgeschützt): Löschen scheitert und die Reihenfolge bleibt, Merge scheitert und das gespeicherte
+    Objekt (Signer, Gewicht, `maxTimeUnix`, XDR) bleibt auch nach einem späteren Speichern unverändert, Anlegen scheitert
+    und der Ablauf anderer Jobs steht weder im Speicher noch in der Datei; dazu die bestehenden Fälle in
+    `test/multisigStorageFail.test.js` (Anlegen, Merge, Ablehnen, Löschen). Gegenprobe (Kopie außerhalb des Repos,
+    06.12.2026): Speicher vor dem Schreiben setzen, Merge in place und Wächter vorab im Speicher machen je die Tests rot.
+  - `result_xdr`: `test/horizonSubmit.test.js` (Stub: gleiche Methode, gleicher Pfad, Content-Type und Body wie das SDK,
+    verglichen gegen `Horizon.Server#submitTransaction`; das SDK wirft bei kaputtem `result_xdr`, das eigene POST nicht;
+    Fehlerform `response.status`/`.data`; kein Konto-Abruf vor dem POST) und `test/multisigSubmitResultXdr.test.js` (Route
+    gegen den Stub: 200 mit Hash und kaputtem `result_xdr` ergibt `submitted_success`, ohne Hash `submit_unclear`, 400 mit
+    Codes `submitted_failed`, 504 `submit_unclear`). Gegenprobe: Senden über das SDK macht beide rot. Der Mock ersetzt
+    das Senden über `horizonSubmit.postTransaction`; PHP deckt dieselben Fälle über die Fixture ab.
+  - Rate-Limit: `test/jobCreateRateLimit.test.js` (Budget wie in der Fixture `rate-limits.json` und wie die Konstanten
+    in `api/multisigJobsGuard.php`, 429 mit `retryAfter` und Header, andere IP und anderes /64 eigenes Budget, gezählt
+    vor der Prüfung auch bei kaputtem JSON, Routen unter `:id` nicht begrenzt, Limiter steht vor `express.json()`);
+    PHP: `test/rateLimitAreas.test.php` und `test/rateLimitRoutes.test.php`. Testdateien, die mehr als 20 Jobs in einem
+    Lauf anlegen (`multisigAccountMismatch.test.js`), setzen `SKM_TEST_NO_JOB_CREATE_LIMIT=1`. E2E: keine neue Spec, die
+    beiden Multisig-Specs laufen gegen Node und legen nur wenige Jobs an.
 - Außerhalb von SKM gesendete Jobs (ADR 0014): gegen das echte Testnet nicht wiederholbar automatisiert (Fee-Bump-Probe
   einmalig von Hand, 16.11.2026). Gemeinsame Fixture `test/assets/external-submit.json`: reine Funktionen (Kandidat,
   Datensatz, Ergebnis, Reihenfolge samt signiert vor unsigniert, Endzustand mit freier Sequence) in

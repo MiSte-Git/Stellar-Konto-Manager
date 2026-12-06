@@ -111,7 +111,7 @@ Folgen daraus:
 
 Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer nacheinander signieren.
 
-- **Anlegen** ist ohne Anmeldung möglich (Rate-Limit). Der Server prüft: XDR dekodierbar, Netz bekannt,
+- **Anlegen** ist ohne Anmeldung möglich (Rate-Limit: 20 je 300 s und IP bzw. /64, in beiden Backends gleich, gezählt vor allen Prüfungen auch bei kaputtem Body; Node `services/rateLimit.js` vor `express.json()`, PHP `multisigJobsGuard.php`; Antwort 429 `too_many_requests` mit `retryAfter` und Header `Retry-After`). Der Server prüft: XDR dekodierbar, Netz bekannt,
   Transaktionsquelle = Job-Konto (auch bei M-Adresse über das Basiskonto), Gültigkeitsfenster begrenzt. Ohne
   Signer-Daten aus Horizon entsteht kein Job: Horizon nicht erreichbar ergibt 503 `horizon_unavailable`, Konto
   unbekannt (Horizon 404) 400 `account_not_found` (beide Backends). Früher entstand dann ein Job mit leeren
@@ -221,7 +221,13 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   nichts über die Signer, und die UI soll nicht „kein Signer“ melden. Ein Horizon-404 (Konto unbekannt) bleibt 403
   `forbidden`. Der Timeout verhindert, dass ein hängendes Horizon den Job-Lock (Node) belegt.
 - **Speicherfehler und kaputtes JSON:** Schlägt das Schreiben der Jobdatei fehl, melden Anlegen, Merge, Ablehnen und
-  Löschen in beiden Backends 500 und nie Erfolg (Node nimmt den Job dann auch wieder aus dem Speicher). Kaputtes JSON im
+  Löschen in beiden Backends 500 und nie Erfolg. Node ändert die Jobliste im Speicher erst, wenn die Datei geschrieben ist
+  (`updateMultisigDb`, `services/multisigJobStore.js`, als Mutator in der Schreibwarteschlange von
+  `services/jsonFileStore.js`, gleich wie `withJobsLock` in PHP): Der Mutator bekommt eine Kopie der Liste, bei einem Fehler
+  bleiben Speicher und Datei auf dem alten Stand, einen Teil-Rollback gibt es nicht mehr (Review B3-2, B3-3: Ein paralleles
+  Speichern schrieb früher die Änderung eines anderen Weges mit auf die Platte, obwohl dieser 500 meldete; der Rollback
+  stellte einen veränderten Job wieder her oder einen gelöschten Job ans Ende; der Ablauf anderer Jobs beim Anlegen
+  blieb ungespeichert im Speicher). Merge arbeitet auf einer Kopie des Jobs. Kaputtes JSON im
   Body ergibt 400 `invalid_json` ohne Stacktrace und ohne Body-Inhalt. Sendet das Backend (Anlegen oder Merge erreicht
   die Schwelle), speichert es den Job **vorher** als `submit_unclear` (Write-ahead, mit der neuen Signatur), sendet erst
   danach und schreibt dann das Ergebnis, und zwar nur, wenn der Job noch `submit_unclear` ist (`applySubmitOutcome` in
@@ -261,13 +267,21 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (nur in der Antwort), und das Frontend sagt statt „Lege den Auftrag bei Bedarf neu an“, dass noch geprüft wird und
   der Auftrag bis dahin nicht neu angelegt werden soll; auch das Detail ohne gemerkten Key, das ohne Token nicht lädt,
   übernimmt den Stand aus der Liste.
+- **Senden ohne Auswertung von `result_xdr`:** Node sendet selbst per `POST {Horizon}/transactions` (`services/horizonSubmit.js`,
+  gleiche URL und Form wie das SDK: Formular mit `tx=<URL-codiertes Envelope-XDR>`, Zeitlimit des SDK; das Backend
+  begrenzt zusätzlich auf 20 s, keine SEP-29-Prüfung) und liest `result_xdr` der Antwort nicht. Früher dekodierte das SDK
+  es bei 2xx, warf bei kaputtem `result_xdr` ohne HTTP-Antwort, und Node ordnete den Job als `submit_unclear` ein, obwohl
+  Horizon mit Hash geantwortet hatte (PHP: Erfolg). Jetzt gilt in beiden Backends: 2xx mit Hash ist Erfolg, 2xx ohne Hash
+  unklar, Einordnung von Fehlern unverändert (`isUnclearSubmitError`, gemeinsame Fixture
+  `test/assets/submit-classification.json` mit dem Fall „200 mit Hash und kaputtem result_xdr“). Fehler haben dieselbe
+  Form wie vorher (`err.response.status` und `.data`). Das Ergebnis speichert weiter nur Hash und Ledger.
 - **Sendeergebnis (`submittedResult`):** Beide Backends speichern und liefern nur Fehlertext und `result_codes`
   (Ablehnung) bzw. Hash und Ledger (Erfolg), nie `envelope_xdr` oder `result_xdr` aus der Horizon-Antwort
   (`services/submitResult.js`, `api/submitResult.php`). Grund: Die Job-Liste ist ohne Token lesbar (G-Adresse reicht);
   mit dem signierten Envelope könnte ein Dritter eine nur vorläufig abgelehnte Transaktion (z. B.
   `tx_insufficient_fee`) bis `maxTime` selbst einreichen. Altjobs mit vollständiger Antwort werden bei jeder Ausgabe
   (Liste, Detail, Merge, Anlegen) bereinigt (Review Fable, Befund F-3) und zusätzlich bei jedem Schreiben der Jobdatei
-  (`saveMultisigDb` in `server.js`, `saveJobs` in `api/multisig.php`, über alle Jobs, idempotent): Sobald die Datei
+  (`updateMultisigDb` in `server.js`, `saveJobs` in `api/multisig.php`, über alle Jobs, idempotent): Sobald die Datei
   einmal geschrieben wird, steht auch kein alter Envelope mehr darin, der sonst mit einem Backup oder einer Kopie
   der Datei weiterwandern würde (Review Fixrunde Opus, R-7).
 - **Unklares Sendeergebnis (`submit_unclear`):** Kommt beim Senden durch das Backend (Anlegen oder Merge) keine
@@ -646,7 +660,10 @@ Diese Punkte wurden in früheren Reviews falsch gemeldet. Bitte vor einer Meldun
 - **„PHP fehlt Prüfung X.“** Viele Prüfungen liegen in eigenen Dateien (`multisigDecline.php`,
   `multisigLifecycle.php`, `multisigJobsGuard.php`, `rateLimit.php`, `txSignatures.php`). Erst dort suchen.
 - **Node ist nicht Produktion.** Befunde, die nur das lokale Node-Backend betreffen, sind meist niedriger einzustufen.
-  Parität zu PHP ist trotzdem gefordert.
+  Parität zu PHP ist trotzdem gefordert. Stand der bekannten Abweichungen Node und PHP (Bündel 2, 06.12.2026):
+  behoben sind Speichern als Mutator ohne Teil-Rollback (B3-2, B3-3), Senden ohne Auswertung von `result_xdr` und das
+  Rate-Limit für das Anlegen von Jobs (#16, Rest). Offen bleiben die Node-Rate-Limits im Speicher je Prozess (Tabelle
+  „Bewusste Entscheidungen“), und `createdBy` (Plan Bündel 2, Punkt 4: gespeichert und geprüft in beiden Backends, noch nicht umgesetzt).
 
 Anforderungen an einen Befund:
 - Ort mit Datei und Zeile, am **aktuellen** Stand (`git log -1` angeben).

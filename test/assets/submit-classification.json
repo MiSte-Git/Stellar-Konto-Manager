@@ -1,5 +1,5 @@
 {
-  "_comment": "R-6: Einordnung der Antwort auf POST /transactions beim Senden eines Multisig-Jobs, gemeinsam fuer test/submitClassification.test.js und .php. status null = keine Antwort (Netzfehler, Timeout). unclear true = submit_unclear, false = Ablehnung (bei 2xx: Erfolg). Ablehnung nur mit result_codes, die transaction oder inner_transaction als String oder mindestens einen String in operations enthalten; ohne solche Codes ist ab 500 sowie bei 408, 429 und Status 0 alles unklar.",
+  "_comment": "R-6: Einordnung der Antwort auf POST /transactions beim Senden eines Multisig-Jobs, gemeinsam fuer test/submitClassification.test.js und .php. status null = keine Antwort (Netzfehler, Timeout). unclear true = submit_unclear, false = Ablehnung (bei 2xx: Erfolg). result_xdr wird nie ausgewertet (Buendel 2): 2xx mit Hash ist Erfolg, auch wenn es kaputt ist. Ablehnung nur mit result_codes, die transaction oder inner_transaction als String oder mindestens einen String in operations enthalten; ohne solche Codes ist ab 500 sowie bei 408, 429 und Status 0 alles unklar.",
   "cases": [
     { "name": "keine Antwort", "status": null, "data": null, "unclear": true },
     { "name": "Status 0 mit Body", "status": 0, "data": {}, "unclear": true },
@@ -27,6 +27,9 @@
     { "name": "200 ohne Hash", "status": 200, "data": { "successful": true }, "unclear": true },
     { "name": "200 Hash leer", "status": 200, "data": { "hash": "" }, "unclear": true },
     { "name": "200 Hash keine Zeichenkette", "status": 200, "data": { "hash": 5 }, "unclear": true },
-    { "name": "200 ohne Body", "status": 200, "data": null, "unclear": true }
+    { "name": "200 ohne Body", "status": 200, "data": null, "unclear": true },
+    { "name": "200 mit Hash und kaputtem result_xdr", "status": 200, "data": { "hash": "ab", "ledger": 1, "result_xdr": "!!kein-base64!!" }, "unclear": false },
+    { "name": "200 mit Hash und result_xdr ohne gueltiges XDR", "status": 200, "data": { "hash": "ab", "ledger": 1, "result_xdr": "AAAA" }, "unclear": false },
+    { "name": "200 ohne Hash, result_xdr vorhanden", "status": 200, "data": { "result_xdr": "AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAA=" }, "unclear": true }
   ]
 }

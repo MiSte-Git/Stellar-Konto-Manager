@@ -11,6 +11,8 @@
 // unbekannten Konto (NotFoundError, Status 404), { "hang": true } antwortet nie (Timeout-Test).
 const fs = require('fs');
 const StellarSdk = require('@stellar/stellar-sdk');
+// Das Senden macht services/horizonSubmit.js (eigenes POST, Buendel 2); die Mocks unten ersetzen postTransaction.
+const horizonSubmit = require('../../services/horizonSubmit.js');
 
 const file = process.env.SKM_TEST_HORIZON_ACCOUNTS;
 if (!file) throw new Error('horizonAccountsMock: SKM_TEST_HORIZON_ACCOUNTS fehlt');
@@ -34,13 +36,20 @@ StellarSdk.Horizon.Server.prototype.loadAccount = async function loadAccount(acc
   };
 };
 
-// Optional: SKM_TEST_SUBMIT_HASH ersetzt Horizon.Server#submitTransaction durch eine erfolgreiche
+// Optional (Buendel 2): SKM_TEST_NO_JOB_CREATE_LIMIT=1 schaltet das Rate-Limit fuer POST /api/multisig/jobs ab
+// (services/rateLimit.js, 20 je 300 s). Fuer Testdateien, die in einem Lauf mehr Jobs anlegen; PHP-Tests nehmen dafuer
+// je Lauf eine eigene Limit-Datei (MULTISIG_JOB_RATE_LIMIT_PATH). Das Limit selbst prueft test/jobCreateRateLimit.test.js.
+if (process.env.SKM_TEST_NO_JOB_CREATE_LIMIT) {
+  require('../../services/rateLimit.js').createJobCreateLimiter = () => (req, res, next) => next();
+}
+
+// Optional: SKM_TEST_SUBMIT_HASH ersetzt das Senden (horizonSubmit.postTransaction) durch eine erfolgreiche
 // Antwort mit diesem Hash (Test "Speichern scheitert nach dem Senden", B3-1). Ohne die Variable
 // bleibt das SDK unveraendert. SKM_TEST_SUBMIT_LOG (optional): je Sendeversuch eine Zeile.
 // R-3: Gibt es die Datei SKM_TEST_SUBMIT_ARM_FILE, wird SKM_TEST_SUBMIT_ARM_DIR beim Senden
 // schreibgeschuetzt (0500): Das Speichern vor dem Senden gelingt, das danach scheitert.
 if (process.env.SKM_TEST_SUBMIT_HASH) {
-  StellarSdk.Horizon.Server.prototype.submitTransaction = async function submitTransaction() {
+  horizonSubmit.postTransaction = async function postTransaction() {
     if (process.env.SKM_TEST_SUBMIT_LOG) fs.appendFileSync(process.env.SKM_TEST_SUBMIT_LOG, 'submit\n');
     const arm = process.env.SKM_TEST_SUBMIT_ARM_FILE;
     if (arm && fs.existsSync(arm) && process.env.SKM_TEST_SUBMIT_ARM_DIR) fs.chmodSync(process.env.SKM_TEST_SUBMIT_ARM_DIR, 0o500);
@@ -48,10 +57,10 @@ if (process.env.SKM_TEST_SUBMIT_HASH) {
   };
 }
 
-// Optional: SKM_TEST_SUBMIT_REJECT ersetzt submitTransaction durch eine Ablehnung wie Horizon (400
+// Optional: SKM_TEST_SUBMIT_REJECT ersetzt das Senden durch eine Ablehnung wie Horizon (400
 // mit extras samt envelope_xdr und result_xdr, F-3). Der Wert ist der Transaktions-Code.
 if (process.env.SKM_TEST_SUBMIT_REJECT) {
-  StellarSdk.Horizon.Server.prototype.submitTransaction = async function submitTransaction() {
+  horizonSubmit.postTransaction = async function postTransaction() {
     const data = {
       type: 'https://stellar.org/horizon-errors/transaction_failed',
       title: 'Transaction Failed',
@@ -74,7 +83,7 @@ if (process.env.SKM_TEST_SUBMIT_REJECT) {
 //   { "status": 504, "data": {...} }       HTTP-Fehler wie das SDK (err.response.status/data)
 // SKM_TEST_SUBMIT_LOG (optional): je Sendeversuch eine Zeile.
 if (process.env.SKM_TEST_SUBMIT_FILE) {
-  StellarSdk.Horizon.Server.prototype.submitTransaction = async function submitTransaction() {
+  horizonSubmit.postTransaction = async function postTransaction() {
     if (process.env.SKM_TEST_SUBMIT_LOG) fs.appendFileSync(process.env.SKM_TEST_SUBMIT_LOG, 'submit\n');
     const spec = JSON.parse(fs.readFileSync(process.env.SKM_TEST_SUBMIT_FILE, 'utf8'));
     if (spec.mode === 'hang') return new Promise(() => {});
@@ -133,13 +142,13 @@ if (process.env.SKM_TEST_HORIZON_ROOT) {
   };
 }
 
-// Optional (R-5): SKM_TEST_SUBMIT_REAL_URL laesst Horizon.Server#submitTransaction unveraendert (echtes SDK
-// samt Memo-Pruefung SEP-29 und POST), richtet es aber mit denselben Optionen gegen diesen lokalen
+// Optional (R-5): SKM_TEST_SUBMIT_REAL_URL laesst das Senden unveraendert (echtes POST aus services/horizonSubmit.js,
+// ohne SEP-29-Pruefung), richtet es aber mit denselben Optionen gegen diesen lokalen
 // http-Stub. So sieht der Test, was das Backend dem SDK uebergibt und welche Anfragen dabei entstehen.
 if (process.env.SKM_TEST_SUBMIT_REAL_URL) {
-  const original = StellarSdk.Horizon.Server.prototype.submitTransaction;
+  const original = horizonSubmit.postTransaction;
   const local = new StellarSdk.Horizon.Server(process.env.SKM_TEST_SUBMIT_REAL_URL, { allowHttp: true });
-  StellarSdk.Horizon.Server.prototype.submitTransaction = function submitTransaction(tx, opts) {
-    return original.call(local, tx, opts);
+  horizonSubmit.postTransaction = function postTransaction(_horizon, tx) {
+    return original(local, tx);
   };
 }

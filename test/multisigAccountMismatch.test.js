@@ -72,7 +72,7 @@ test.before(async () => {
   fs.writeFileSync(accountsPath, JSON.stringify({ '*': { thresholds: { low_threshold: 2, med_threshold: 2, high_threshold: 2 }, sequence: '100' } }));
   server = spawn(process.execPath, ['--require', './test/helpers/horizonAccountsMock.js', 'server.js'], {
     cwd: path.join(__dirname, '..'),
-    env: { ...process.env, PORT: String(PORT), BUG_DB_DIR: dataDir, MULTISIG_DB_PATH: dbPath, SKM_TEST_HORIZON_ACCOUNTS: accountsPath },
+    env: { ...process.env, PORT: String(PORT), BUG_DB_DIR: dataDir, MULTISIG_DB_PATH: dbPath, SKM_TEST_HORIZON_ACCOUNTS: accountsPath, SKM_TEST_NO_JOB_CREATE_LIMIT: '1' },
     stdio: 'ignore',
   });
   for (let i = 0; i < 100; i += 1) {

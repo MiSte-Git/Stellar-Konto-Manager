@@ -20,6 +20,16 @@ function createJsonRateLimiter({ windowMs, limit }) {
   });
 }
 
+// Buendel 2: POST /api/multisig/jobs (Job anlegen), gleiches Budget wie MULTISIG_JOB_RATE_LIMIT_* in
+// api/multisigJobsGuard.php (20 je 300 s und IP, bzw. /64). Anlegen ist offen (ohne Anmeldung), prueft live bei
+// Horizon und sendet gegebenenfalls; das Budget haelt das Wachstum der Jobdatei und die Horizon-Last in Grenzen.
+const JOB_CREATE_RATE_LIMIT_MAX = 20;
+const JOB_CREATE_RATE_LIMIT_WINDOW_MS = 300 * 1000;
+
+function createJobCreateLimiter() {
+  return createJsonRateLimiter({ windowMs: JOB_CREATE_RATE_LIMIT_WINDOW_MS, limit: JOB_CREATE_RATE_LIMIT_MAX });
+}
+
 // R-8: GET /api/multisig/jobs (Liste), gleiches Budget wie MULTISIG_JOB_LIST_RATE_LIMIT_* in
 // api/multisigJobsGuard.php. Begruendung dort: das Frontend pollt nicht, eine Ladung sind
 // hoechstens 2 Anfragen.
@@ -49,6 +59,9 @@ function createDomainListingLimiter() {
 }
 
 module.exports = {
+  createJobCreateLimiter,
+  JOB_CREATE_RATE_LIMIT_MAX,
+  JOB_CREATE_RATE_LIMIT_WINDOW_MS,
   createDomainListingLimiter,
   DOMAIN_LISTING_RATE_LIMIT_MAX,
   DOMAIN_LISTING_RATE_LIMIT_WINDOW_MS,

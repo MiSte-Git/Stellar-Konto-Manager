@@ -55,4 +55,15 @@ function writeJsonFileLocked(filePath, data) {
   return withWriteQueue(filePath, () => writeJsonFileLockedInner(filePath, data));
 }
 
-module.exports = { writeJsonFileLocked };
+/**
+ * Lesen-Aendern-Schreiben in der Schreibwarteschlange (Buendel 2, B3-2): `task` laeuft, wenn alle frueheren
+ * Schreibvorgaenge dieser Datei fertig sind, und bekommt `write(data)` (schreibt ohne sich erneut einzureihen).
+ * Dadurch sieht `task` immer den Stand nach dem letzten erfolgreichen Schreiben, und kein anderer Schreiber
+ * kommt dazwischen. `task` darf nie selbst writeJsonFileLocked oder updateJsonFileLocked aufrufen (Deadlock)
+ * und soll nicht auf Netz warten, die Warteschlange steht sonst still.
+ */
+function updateJsonFileLocked(filePath, task) {
+  return withWriteQueue(filePath, () => task((data) => writeJsonFileLockedInner(filePath, data)));
+}
+
+module.exports = { writeJsonFileLocked, updateJsonFileLocked };
