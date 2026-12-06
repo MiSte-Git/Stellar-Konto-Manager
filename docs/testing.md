@@ -139,6 +139,14 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   -Stub. Anzeige in `MultisigJobDetail.test.jsx` (auch keine Signier-Aufforderung zu fremder Quelle im Endzustand),
   `MultisigJobList.test.jsx` und `multisigErrors.test.js`. PHP-Tests ohne Netz: `https_proxy=http://127.0.0.1:9`
   vor dem Aufruf sperrt ausgehendes HTTPS (alle grün, Stand 16.11.2026).
+- Aufbewahrung gesendeter Jobs (J1, 90 Tage): im Testnet nicht abwartbar. Gemeinsame Fixture
+  `test/assets/delete-retention.json` (genau 90 Tage, eine Sekunde davor, Zeitzone, Bruchteile, fehlender oder
+  kaputter `submittedAt`, kein lesbarer Zeitpunkt, extern gesendet, `expired`, `rejected`, `obsolete_seq`) und Routen
+  (409 `retention_period` mit `deletableAt`, fremder Aufrufer 403 vor der Frist, `deletableAt` in Liste und Detail und
+  nicht gespeichert) in `test/multisigDeleteStates.test.js` (Ablauf über die vorgestellte Serveruhr) und `.php`
+  (dazu `pruneOldJobs`). Gegenprobe: ohne die Prüfung scheitern Node 4 und PHP 6 Fälle, ohne die Kopplung an
+  `pruneOldJobs` einer. Frontend (Auswahl, Hinweis mit Datum, Grund bei 409, Export vor dem Löschen, nichts gelöscht
+  bei gescheitertem Export) in `MultisigJobList.test.jsx`, Gegenprobe 4 Fälle.
 - Job mit fremder `op.source` (ADR 0013): kein automatisches Senden beim Anlegen und beim Merge, `foreignOpSources` in
   Antwort, Detail und Liste, auch mit `accountId` mit Leerzeichen und fremder M-Adresse, gegen einen lokalen
   Horizon-Stub (`test/multisigForeignOpSource.test.js` und `.php`). Zustände des wartenden Jobs: Altjob ohne

@@ -441,7 +441,7 @@
       "rememberFailed": "Der Key konnte nicht in der Session gemerkt werden. Er bleibt nur in dieser Ansicht."
     },
     "access": {
-      "notFound": "Diesen Job gibt es nicht mehr. Abgeschlossene Jobs werden nach 30 Tagen gelöscht.",
+      "notFound": "Diesen Job gibt es nicht mehr. Abgeschlossene Jobs werden nach 30 Tagen gelöscht, gesendete 90 Tage nach dem Senden.",
       "challengeExpired": "Die Anmeldung am Job ist abgelaufen oder wurde schon verwendet. Bitte erneut versuchen.",
       "invalidChallenge": "Der Server hat eine ungültige Anmeldung am Job geschickt. Es wurde nichts signiert. Bitte später erneut versuchen.",
       "invalidSignature": "Die Signatur der Anmeldung wurde abgelehnt. Bitte erneut versuchen.",
@@ -546,7 +546,7 @@
     "deleteLedgerHint": "Löschen entfernt nur den Auftrag in SKM, also auch, wer signiert oder abgelehnt hat. Löschen darf jeder aktuelle Signer des Kontos, egal wer den Auftrag angelegt hat. Eine gesendete Transaktion bleibt im Ledger für alle sichtbar, zum Beispiel auf Stellar Expert.",
     "deleteSelected": "Auswahl löschen ({{n}})",
     "deleteTitle": "{{n}} abgeschlossene Jobs löschen",
-    "deleteHint": "Gelöscht werden die Jobs für alle Signer. Erlaubt ist das nur für abgeschlossene Jobs (gesendet, fehlgeschlagen, abgelaufen, veraltet, abgelehnt). SKM meldet sich dafür je Job mit dem Secret Key von {{account}} an; der Key verlässt den Browser nicht.",
+    "deleteHint": "Gelöscht werden die Jobs für alle Signer. Erlaubt ist das nur für abgeschlossene Jobs (abgelaufen, veraltet, abgelehnt, gesendet oder fehlgeschlagen erst 90 Tage nach dem Senden). SKM meldet sich dafür je Job mit dem Secret Key von {{account}} an; der Key verlässt den Browser nicht.",
     "deleteKeyLabel": "Secret Key zum Löschen",
     "deleteConfirm": "Löschen",
     "deleteDone": "{{n}} Jobs gelöscht.",
@@ -570,7 +570,13 @@
     "submittedExternally": "Im Ledger gefunden, nicht über diesen Job gesendet",
     "submittedExternallyFailed": "Im Ledger gefunden, nicht über diesen Job gesendet, fehlgeschlagen",
     "ledgerCheckPending": "Noch nicht geklärt, ob die Transaktion schon im Ledger steht. Nicht neu anlegen.",
-    "deleteLedgerCheckPending": "noch nicht im Ledger geprüft, die Liste später neu laden und dann löschen"
+    "deleteLedgerCheckPending": "noch nicht im Ledger geprüft, die Liste später neu laden und dann löschen",
+    "retentionHint": "Im Ledger gesendet, in SKM ab {{date}} löschbar, bis dahin nur ausblenden.",
+    "retentionHintNoDate": "Im Ledger gesendet, in SKM nicht löschbar, weil kein lesbarer Sendezeitpunkt vorliegt. Nur ausblenden.",
+    "deleteRetention": "gesendet, erst ab {{date}} löschbar",
+    "deleteRetentionNoDate": "gesendet, ohne lesbaren Sendezeitpunkt nicht löschbar",
+    "deleteExportHint": "Vor dem Löschen speichert SKM die ausgewählten Jobs als JSON-Datei (gleiches Format wie Exportieren). Ob der Browser die Datei gespeichert hat, kann SKM nicht prüfen.",
+    "deleteExportFailed": "Die JSON-Datei mit den ausgewählten Jobs konnte nicht erstellt werden. Es wurde nichts gelöscht."
   },
   "actions": {
     "createMultisigJob": "Multisig-Job erstellen"

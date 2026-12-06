@@ -29,6 +29,7 @@ const { applyDecline, dropDeclinesOfCollected } = require('./services/multisigDe
 const { withMultisigJobLock } = require('./services/multisigJobLock.js');
 const { submitErrorResult, submitSuccessResult, withSanitizedSubmitResult } = require('./services/submitResult.js');
 const { expireStalePendingJobs } = require('./services/multisigJobsGuard.js');
+const { sentJobRetention, withDeletableAt } = require('./services/multisigRetention.js');
 const {
   SUBMIT_UNCLEAR_STATUS, SUBMIT_UNCLEAR_MAX_RESOLVES_PER_REQUEST,
   isUnclearSubmitError, isUnclearSubmitSuccess, isSequenceConsumed, isUnclearResolveDue, parseLedgerClosedAt, isLedgerPastMaxTime, unclearOutcome,
@@ -1169,7 +1170,8 @@ function withMissingSigners(job) {
     s?.publicKey && Number(s.weight || 0) > 0 && !collected.has(s.publicKey) && isInteractiveSigner({ key: s.publicKey, type: s.type })
   ));
   const missingWeight = missingSigners.reduce((acc, s) => acc + Number(s.weight || 0), 0);
-  return { ...withSanitizedSubmitResult(job), missingSigners, missingWeight };
+  // J1: deletableAt nur in der Antwort (gesendete Jobs), nie gespeichert.
+  return withDeletableAt({ ...withSanitizedSubmitResult(job), missingSigners, missingWeight }, Math.floor(Date.now() / 1000));
 }
 
 function findMultisigJob(id) {
@@ -1360,6 +1362,12 @@ app.post('/api/multisig/jobs/:id/delete', (req, res) => withMultisigJobLock(req.
 
     const [current] = await annotateJobsLifecycleStatus([job]);
     if (!multisigFinalStatus.has(current.status)) return res.status(409).json({ ok: false, error: 'not_final', status: current.status });
+    // J1: Gesendete Jobs bleiben 90 Tage ab dem Senden (Serveruhr). Erst nach Signer- und Endzustand-Pruefung, damit
+    // ein fremder Aufrufer nichts ueber den Job erfaehrt; vor ledger_check_pending. Gleich wie api/multisig.php.
+    const retention = sentJobRetention(current, Math.floor(Date.now() / 1000));
+    if (!retention.deletable) {
+      return res.status(409).json({ ok: false, error: 'retention_period', status: current.status, deletableAt: retention.deletableAt });
+    }
     // ADR 0014 (ES-3): Ein Kandidat mit verbrauchter Sequence kann ausserhalb von SKM gesendet worden sein. Erst nach
     // der Klaerung beim Lesen loeschbar, sonst ginge der Nachweis verloren und der Auftrag wuerde neu angelegt.
     // ES-11: Sequence der Tx-Quelle; seit K1 ist das accountId, dessen Kontodaten schon geladen sind.

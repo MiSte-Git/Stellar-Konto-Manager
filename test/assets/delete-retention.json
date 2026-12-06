@@ -1,0 +1,126 @@
+{
+  "_comment": "J1: Aufbewahrung gesendeter Jobs (90 Tage ab submittedAt, sonst createdAt). Gemeinsame Faelle fuer services/multisigRetention.js und api/multisigRetention.php. now ist die Serveruhr (ISO, UTC). expect.deletableAt fehlt bei Jobs ohne Frist (Antwort ohne das Feld).",
+  "retentionDays": 90,
+  "cases": [
+    {
+      "name": "gesendet vor 10 Tagen: noch nicht loeschbar",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "2026-11-26T12:00:00.000Z", "createdAt": "2026-11-26T11:00:00.000Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "2027-02-24T12:00:00Z" }
+    },
+    {
+      "name": "genau 90 Tage nach dem Senden: loeschbar",
+      "now": "2027-02-24T12:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "2026-11-26T12:00:00.000Z", "createdAt": "2026-11-26T11:00:00.000Z" },
+      "expect": { "applies": true, "deletable": true, "deletableAt": "2027-02-24T12:00:00Z" }
+    },
+    {
+      "name": "eine Sekunde vor Ablauf: nicht loeschbar",
+      "now": "2027-02-24T11:59:59Z",
+      "job": { "status": "submitted_failed", "submittedAt": "2026-11-26T12:00:00+00:00", "createdAt": "2026-11-26T11:00:00+00:00" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "2027-02-24T12:00:00Z" }
+    },
+    {
+      "name": "PHP-Format mit Zeitzone wird umgerechnet",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_failed", "submittedAt": "2026-11-26T14:00:00+02:00", "createdAt": null },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "2027-02-24T12:00:00Z" }
+    },
+    {
+      "name": "Bruchteile von Sekunden werden abgeschnitten",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "2026-11-26T12:00:00.999Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "2027-02-24T12:00:00Z" }
+    },
+    {
+      "name": "fehlender submittedAt: createdAt zaehlt",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_success", "createdAt": "2026-11-26T11:00:00.000Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "2027-02-24T11:00:00Z" }
+    },
+    {
+      "name": "submittedAt null, createdAt alt genug: loeschbar",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_failed", "submittedAt": null, "createdAt": "2026-09-01T00:00:00.000Z" },
+      "expect": { "applies": true, "deletable": true, "deletableAt": "2026-11-30T00:00:00Z" }
+    },
+    {
+      "name": "kaputter submittedAt: createdAt zaehlt",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "gestern", "createdAt": "2026-11-26T11:00:00.000Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "2027-02-24T11:00:00Z" }
+    },
+    {
+      "name": "beide Zeitpunkte nicht lesbar: nicht loeschbar, kein Datum",
+      "now": "2030-01-01T00:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "2026-13-01T00:00:00Z", "createdAt": 1764000000 },
+      "expect": { "applies": true, "deletable": false, "deletableAt": null }
+    },
+    {
+      "name": "beide fehlen: nicht loeschbar",
+      "now": "2030-01-01T00:00:00Z",
+      "job": { "status": "submitted_failed" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": null }
+    },
+    {
+      "name": "unmoegliches Datum (31. Februar) ist nicht lesbar",
+      "now": "2030-01-01T00:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "2026-02-31T00:00:00Z", "createdAt": "" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": null }
+    },
+    {
+      "name": "ohne Zeitzone ist nicht lesbar",
+      "now": "2030-01-01T00:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "2026-11-26T12:00:00", "createdAt": "2026-11-26 12:00:00Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": null }
+    },
+    {
+      "name": "Jahr vor 1970 und Stunde 24 sind nicht lesbar",
+      "now": "2030-01-01T00:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "0050-01-01T00:00:00Z", "createdAt": "2026-11-26T24:00:00Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": null }
+    },
+    {
+      "name": "Zeilenumbruch am Ende ist nicht lesbar",
+      "now": "2030-01-01T00:00:00Z",
+      "job": { "status": "submitted_success", "submittedAt": "2026-11-26T12:00:00Z\n" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": null }
+    },
+    {
+      "name": "extern gesendet: Frist gilt ebenso",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_success", "submittedExternally": true, "submittedAt": "2026-12-01T08:30:00Z", "createdAt": "2026-11-30T08:00:00.000Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "2027-03-01T08:30:00Z" }
+    },
+    {
+      "name": "extern gesendet und fehlgeschlagen: Frist gilt ebenso",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "submitted_failed", "submittedExternally": true, "submittedAt": null, "createdAt": "2026-11-30T08:00:00.000Z" },
+      "expect": { "applies": true, "deletable": false, "deletableAt": "2027-02-28T08:00:00Z" }
+    },
+    {
+      "name": "expired: sofort loeschbar",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "expired", "createdAt": "2026-12-06T11:00:00.000Z" },
+      "expect": { "applies": false, "deletable": true }
+    },
+    {
+      "name": "rejected: sofort loeschbar",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "rejected", "createdAt": "2026-12-06T11:00:00.000Z" },
+      "expect": { "applies": false, "deletable": true }
+    },
+    {
+      "name": "obsolete_seq: sofort loeschbar, auch ohne lesbaren Zeitpunkt",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "obsolete_seq", "createdAt": "kaputt" },
+      "expect": { "applies": false, "deletable": true }
+    },
+    {
+      "name": "offener Job: keine Frist (Endzustand prueft das Loeschen vorher)",
+      "now": "2026-12-06T12:00:00Z",
+      "job": { "status": "pending_signatures", "createdAt": "2026-12-06T11:00:00.000Z" },
+      "expect": { "applies": false, "deletable": true }
+    }
+  ]
+}

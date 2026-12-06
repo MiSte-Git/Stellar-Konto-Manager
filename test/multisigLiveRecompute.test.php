@@ -207,6 +207,14 @@ try {
 
     $res = request('POST', BASE_URL . '/removed/delete', [], $signedChallenge('removed', $accR, 'delete'));
     check('Loeschen: offener Job (neu berechnet) -> 409 not_final', $res['status'] === 409 && ($res['body']['error'] ?? '') === 'not_final' && ($res['body']['status'] ?? '') === 'pending_signatures' && $stored('removed') !== null);
+    // J1: erst nach der Aufbewahrungsfrist loeschbar. Hier erst jetzt zurueckdatiert, sonst entfernt pruneOldJobs den
+    // Job schon beim ersten Schreiben der Datei.
+    $data = json_decode((string)file_get_contents($jobFile), true);
+    foreach ($data['items'] as &$item) {
+        if (($item['id'] ?? '') === 'final') $item['submittedAt'] = gmdate('c', $now - 91 * 86400);
+    }
+    unset($item);
+    file_put_contents($jobFile, json_encode($data));
     $res = request('POST', BASE_URL . '/final/delete', [], $signedChallenge('final', $accR, 'delete'));
     check('Loeschen: Endzustand wird geloescht', $res['status'] === 200 && $stored('final') === null);
 } finally {

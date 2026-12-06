@@ -7,6 +7,7 @@ import { deleteMultisigJob, getMultisigJobChallenge, signMultisigJobChallenge } 
 import { getSessionSecret } from '../utils/sessionSecrets.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { DELETE_RATE_WAITS_PER_JOB, deleteRetryWaitSeconds, waitWithCountdown } from '../utils/multisig/deleteRetry.js';
+import { formatRetentionDate, retentionHold } from '../utils/multisig/deleteRetention.js';
 
 // Eigene Button-Klassen: ohne bg-/px-Klassen greift der globale button-Stil aus index.css
 // (dunkler Hintergrund, grosses Padding) und die Buttons passen nicht zum Rest der App.
@@ -23,8 +24,26 @@ function isNetworkError(message) {
   return /failed to fetch|load failed|networkerror|network request failed/i.test(String(message || ''));
 }
 
+// JSON-Datei mit Jobs, gleiches Format fuer Exportieren und den Export vor dem Loeschen (J1). Wirft bei Fehlern.
+function downloadJobsJson(jobs, netLabel, accountId, suffix = '') {
+  const payload = JSON.stringify(jobs || [], null, 2);
+  const blob = new Blob([payload], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  try {
+    const link = document.createElement('a');
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    link.href = url;
+    link.download = `multisig-jobs-${netLabel}-${accountId || 'unknown'}-${ts}${suffix ? `-${suffix}` : ''}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
-  const { t } = useTranslation(['multisig', 'common']);
+  const { t, i18n } = useTranslation(['multisig', 'common']);
   const [jobs, setJobs] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -125,7 +144,15 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   }, [jobs, onlyPendingForMe, accountId, hiddenIds, showHidden]);
   const hiddenCount = useMemo(() => jobs.filter((j) => hiddenIds.has(j.id)).length, [jobs, hiddenIds]);
   // ES-8: Ein noch nicht im Ledger geklaerter Job ist nicht loeschbar (Backend 409 ledger_check_pending).
-  const isDeletable = (j) => FINAL_JOB_STATUSES.has(String(j?.status || '')) && j?.ledgerCheckPending !== true;
+  // J1: Gesendete Jobs bleiben bis deletableAt (Backend, Serveruhr), bis dahin nur ausblenden.
+  const isDeletable = (j) => FINAL_JOB_STATUSES.has(String(j?.status || '')) && j?.ledgerCheckPending !== true && !retentionHold(j).held;
+  const retentionText = (j) => {
+    const hold = retentionHold(j);
+    if (!hold.held) return '';
+    return hold.date
+      ? t('multisig:list.retentionHint', { date: formatRetentionDate(hold.date, i18n.language) })
+      : t('multisig:list.retentionHintNoDate');
+  };
   const deletableShown = useMemo(() => jobsToShow.filter(isDeletable), [jobsToShow]);
   const selectedShown = useMemo(() => deletableShown.filter((j) => selected.has(j.id)), [deletableShown, selected]);
 
@@ -178,11 +205,19 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
       setDeleteError(t('multisig:detail.unlock.wrongKey', { account: accountId, defaultValue: 'Dieser Secret Key gehört nicht zum geladenen Konto {{account}}.' }));
       return;
     }
+    const toDelete = selectedShown;
+    // J1: Vor der ersten Anfrage die ausgewaehlten Jobs als JSON speichern. Scheitert das, wird nichts geloescht.
+    try {
+      downloadJobsJson(toDelete, netLabel, accountId, 'loeschung');
+    } catch (e) {
+      console.error('export before delete failed', e);
+      setDeleteError(t('multisig:list.deleteExportFailed'));
+      return;
+    }
     setDeleting(true);
     const controller = new AbortController();
     deleteAbortRef.current = controller;
     const { signal } = controller;
-    const toDelete = selectedShown;
     let deleted = 0;
     const failed = [];
     let stopped = 0;
@@ -232,6 +267,10 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
             ? t('multisig:list.deleteNotFinal', 'nicht abgeschlossen')
           : e?.message === 'ledger_check_pending'
             ? t('multisig:list.deleteLedgerCheckPending')
+          : e?.message === 'retention_period'
+            ? (Number.isFinite(Date.parse(e?.deletableAt || ''))
+              ? t('multisig:list.deleteRetention', { date: formatRetentionDate(new Date(Date.parse(e.deletableAt)), i18n.language) })
+              : t('multisig:list.deleteRetentionNoDate'))
           : e?.message === 'multisig.jobs.invalid_challenge'
             ? t('multisig:list.deleteInvalidChallenge')
             : String(e?.message || 'delete_failed');
@@ -262,17 +301,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
 
   const handleExport = () => {
     try {
-      const payload = JSON.stringify(jobsToShow || [], null, 2);
-      const blob = new Blob([payload], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement('a');
-      const ts = new Date().toISOString().replace(/[:.]/g, '-');
-      link.href = url;
-      link.download = `multisig-jobs-${netLabel}-${accountId || 'unknown'}-${ts}.json`;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-      URL.revokeObjectURL(url);
+      downloadJobsJson(jobsToShow, netLabel, accountId);
     } catch (e) {
       console.error('export failed', e);
     }
@@ -388,10 +417,13 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
         >
           <div className="text-sm font-semibold">{t('multisig:list.deleteTitle', { n: selectedShown.length, defaultValue: '{{n}} abgeschlossene Jobs löschen' })}</div>
           <p className="text-xs text-gray-700 dark:text-gray-300">
-            {t('multisig:list.deleteHint', { account: accountId, defaultValue: 'Gelöscht werden die Jobs für alle Signer. Erlaubt ist das nur für abgeschlossene Jobs (gesendet, fehlgeschlagen, abgelaufen, veraltet, abgelehnt). SKM meldet sich dafür je Job mit dem Secret Key von {{account}} an; der Key verlässt den Browser nicht.' })}
+            {t('multisig:list.deleteHint', { account: accountId, defaultValue: 'Gelöscht werden die Jobs für alle Signer. Erlaubt ist das nur für abgeschlossene Jobs (abgelaufen, veraltet, abgelehnt, gesendet oder fehlgeschlagen erst 90 Tage nach dem Senden). SKM meldet sich dafür je Job mit dem Secret Key von {{account}} an; der Key verlässt den Browser nicht.' })}
           </p>
           <p className="text-xs text-gray-700 dark:text-gray-300" data-testid="job-delete-ledger-hint">
             {t('multisig:list.deleteLedgerHint')}
+          </p>
+          <p className="text-xs text-gray-700 dark:text-gray-300" data-testid="job-delete-export-hint">
+            {t('multisig:list.deleteExportHint')}
           </p>
           {deletePanel.needsKey && (
             <input
@@ -487,7 +519,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                       disabled={!isDeletable(j)}
                       onChange={() => toggleSelected(j.id)}
                       aria-label={t('multisig:list.select', { id: j.id, defaultValue: 'Job {{id}} auswählen' })}
-                      title={isDeletable(j) ? '' : j?.ledgerCheckPending === true ? t('multisig:list.ledgerCheckPending') : t('multisig:list.notDeletable', 'Nur abgeschlossene Jobs können gelöscht werden. Offene Jobs ablehnen oder widerrufen.')}
+                      title={isDeletable(j) ? '' : j?.ledgerCheckPending === true ? t('multisig:list.ledgerCheckPending') : retentionText(j) || t('multisig:list.notDeletable', 'Nur abgeschlossene Jobs können gelöscht werden. Offene Jobs ablehnen oder widerrufen.')}
                     />
                   </td>
                   <td className="px-2 py-1 font-mono break-all">{j.accountId}</td>
@@ -514,6 +546,10 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                       <div className="text-xs text-gray-700 dark:text-gray-300" data-testid="job-submitted-externally-hint">
                         {j.status === 'submitted_failed' ? t('multisig:list.submittedExternallyFailed') : t('multisig:list.submittedExternally')}
                       </div>
+                    )}
+                    {/* J1: gesendet, Aufbewahrungsfrist laeuft noch. */}
+                    {retentionText(j) && (
+                      <div className="text-xs text-gray-700 dark:text-gray-300" data-testid="job-retention-hint">{retentionText(j)}</div>
                     )}
                     {/* ADR 0013: fremde op.source, das Backend sendet nicht automatisch. */}
                     {Array.isArray(j.foreignOpSources) && j.foreignOpSources.length > 0 && !FINAL_JOB_STATUSES.has(String(j.status || '')) && j.status !== 'submit_unclear' && (

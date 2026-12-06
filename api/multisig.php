@@ -35,6 +35,7 @@ require __DIR__ . '/multisigLifecycle.php';
 require __DIR__ . '/multisigDecline.php';
 require __DIR__ . '/submitResult.php';
 require __DIR__ . '/submitUnclear.php';
+require __DIR__ . '/multisigRetention.php';
 
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\AbstractTransaction;
@@ -164,12 +165,18 @@ function saveJobs(string $jobFile, array $items): void {
 
 // Drops old, already-final jobs so the job file does not grow forever.
 // Active jobs (pending/ready) are always kept, regardless of age.
+// J1: Gesendete Jobs (submitted_success, submitted_failed) bleiben wie beim Loeschen durch Signer bis zum Ende der
+// Aufbewahrungsfrist (90 Tage ab dem Senden, multisigRetention.php); ohne lesbaren Zeitpunkt bleiben sie (nur Admin).
+// Die anderen Endzustaende nach JOB_RETENTION_DAYS ab createdAt.
 function pruneOldJobs(array $items, int $maxAgeDays = JOB_RETENTION_DAYS): array {
     $finalStates = ['submitted_success', 'submitted_failed', 'expired', 'obsolete_seq', 'rejected'];
-    $cutoff = time() - ($maxAgeDays * 86400);
-    return array_values(array_filter($items, function ($job) use ($finalStates, $cutoff) {
+    $now = time();
+    $cutoff = $now - ($maxAgeDays * 86400);
+    return array_values(array_filter($items, function ($job) use ($finalStates, $cutoff, $now) {
         $status = $job['status'] ?? '';
         if (!in_array($status, $finalStates, true)) return true;
+        $retention = skm_sent_job_retention($job, $now);
+        if ($retention['applies']) return !$retention['deletable'];
         $createdAt = strtotime((string)($job['createdAt'] ?? ''));
         if ($createdAt === false) return true;
         return $createdAt >= $cutoff;
@@ -904,10 +911,12 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
     // pending job's token straight out of the list, defeating the per-job token
     // check below. Clients fetch the token per job via GET /:id/token instead,
     // which verifies the requester's public key against the account's live signers.
-    $out = array_map(function ($j) {
+    // J1: deletableAt nur in der Antwort (gesendete Jobs), nie gespeichert.
+    $nowSeconds = time();
+    $out = array_map(function ($j) use ($nowSeconds) {
         $c = $j;
         unset($c['txXdrCurrent'], $c['txXdrOriginal'], $c['accessToken']);
-        return $c;
+        return skm_with_deletable_at($c, $nowSeconds);
     }, $page);
     header('X-Total-Count: ' . $total);
     return sendJson($out);
@@ -921,7 +930,7 @@ if ($method === 'GET' && ($m = matchRoute($path, '/api/multisig/jobs/:id'))) {
         if (($j['id'] ?? '') === $id) {
             if (!hasValidJobToken($j)) return sendJson(['ok' => false, 'error' => 'forbidden'], 403);
             $resolved = resolveUnclearJobs($jobFile, [summarizeJob($j)]);
-            return sendJson($resolved[0]);
+            return sendJson(skm_with_deletable_at($resolved[0], time()));
         }
     }
     return sendJson(['ok' => false, 'error' => 'not_found'], 404);
@@ -1157,13 +1166,22 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/delete
         $conflict = null;
         $deleted = false;
         $ledgerCheckPending = null;
-        withJobsLock($jobFile, function (array $items) use ($id, $meta, &$conflict, &$deleted, &$ledgerCheckPending) {
+        $retention = null;
+        withJobsLock($jobFile, function (array $items) use ($id, $meta, &$conflict, &$deleted, &$ledgerCheckPending, &$retention) {
             foreach ($items as $i => $j) {
                 if (($j['id'] ?? '') !== $id) continue;
                 $current = summarizeJob($j);
                 $finalStates = ['submitted_success', 'submitted_failed', 'expired', 'obsolete_seq', 'rejected'];
                 if (!in_array($current['status'] ?? '', $finalStates, true)) {
                     $conflict = $current['status'] ?? '';
+                    return $items;
+                }
+                // J1: Gesendete Jobs bleiben 90 Tage ab dem Senden (Serveruhr). Erst nach Signer- und
+                // Endzustand-Pruefung, damit ein fremder Aufrufer nichts ueber den Job erfaehrt; vor
+                // ledger_check_pending. Gleich wie server.js.
+                $r = skm_sent_job_retention($current, time());
+                if (!$r['deletable']) {
+                    $retention = ['status' => $current['status'] ?? '', 'deletableAt' => $r['deletableAt']];
                     return $items;
                 }
                 // ADR 0014 (ES-3): Ein Kandidat mit verbrauchter Sequence kann ausserhalb von SKM gesendet worden sein.
@@ -1189,6 +1207,9 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/delete
         return sendError('multisig.jobs.delete_failed', null, 500);
     }
     if ($conflict !== null) return sendJson(['ok' => false, 'error' => 'not_final', 'status' => $conflict], 409);
+    if ($retention !== null) {
+        return sendJson(['ok' => false, 'error' => 'retention_period', 'status' => $retention['status'], 'deletableAt' => $retention['deletableAt']], 409);
+    }
     if ($ledgerCheckPending !== null) return sendJson(['ok' => false, 'error' => 'ledger_check_pending', 'status' => $ledgerCheckPending], 409);
     if (!$deleted) return sendJson(['ok' => false, 'error' => 'not_found'], 404);
     return sendJson(['ok' => true]);

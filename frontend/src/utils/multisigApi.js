@@ -209,6 +209,8 @@ async function jobRequest(url, options, fallbackError) {
       err.status = r.status;
       // 429 too_many_requests: Wartezeit fuer einen automatischen neuen Versuch (Loeschen mehrerer Jobs).
       if (Number.isFinite(data?.retryAfter)) err.retryAfter = data.retryAfter;
+      // J1: 409 retention_period, ab wann der Job loeschbar ist (ISO oder null).
+      if (typeof data?.deletableAt === 'string') err.deletableAt = data.deletableAt;
       throw err;
     }
     return data;

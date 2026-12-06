@@ -188,6 +188,7 @@ describe('MultisigJobList: Filter', () => {
   });
 
   describe('Ausblenden und Loeschen', () => {
+    const downloads = [];
     beforeEach(() => {
       Object.values(hoisted).forEach((fn) => fn.mockReset());
       // Je Job eine eigene Nonce: das Loeschen muss genau die Nonce seiner Challenge mitschicken.
@@ -195,6 +196,13 @@ describe('MultisigJobList: Filter', () => {
       hoisted.token.mockImplementation(async (id) => `tok-${id}`);
       hoisted.del.mockResolvedValue({ ok: true });
       hoisted.sessionSecret.mockResolvedValue('');
+      // J1: Export vor dem Loeschen (jsdom kennt createObjectURL nicht).
+      downloads.length = 0;
+      URL.createObjectURL = vi.fn((blob) => { downloads.push({ blob }); return 'blob:skm-test'; });
+      URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function click() {
+        downloads[downloads.length - 1].name = this.download;
+      });
       window.fetch.mockImplementation(async (url) => {
         urls.push(String(url));
         const list = String(url).includes('signer=')
@@ -222,6 +230,95 @@ describe('MultisigJobList: Filter', () => {
       const panel = await screen.findByTestId('job-delete-panel');
       expect(panel).toHaveTextContent('Löschen darf jeder aktuelle Signer des Kontos, egal wer den Auftrag angelegt hat.');
       expect(panel).toHaveTextContent('bleibt im Ledger für alle sichtbar');
+    });
+
+    describe('J1: Aufbewahrung gesendeter Jobs und Export vor dem Loeschen', () => {
+      const FUTURE = '2099-02-24T12:00:00Z';
+      const PAST = '2020-01-01T00:00:00Z';
+      const listWith = (sent) => window.fetch.mockImplementation(async (url) => ({
+        ok: true,
+        json: async () => (String(url).includes('signer=')
+          ? sent
+          : [job('eigen-abgelaufen', { accountId: ME, status: 'expired' })]),
+      }));
+      const readBlob = (blob) => new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.readAsText(blob);
+      });
+
+      it('gesendete Jobs vor deletableAt sind nicht auswaehlbar und zeigen das Datum, danach wieder auswaehlbar', async () => {
+        listWith([
+          job('gesendet-frisch', { status: 'submitted_success', deletableAt: FUTURE }),
+          job('gesendet-alt', { status: 'submitted_failed', deletableAt: PAST }),
+          job('gesendet-ohne', { status: 'submitted_success', deletableAt: null }),
+        ]);
+        renderList();
+        await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));
+        expect(screen.getByRole('checkbox', { name: 'Job gesendet-frisch auswählen' })).toBeDisabled();
+        expect(screen.getByRole('checkbox', { name: 'Job gesendet-ohne auswählen' })).toBeDisabled();
+        expect(screen.getByRole('checkbox', { name: 'Job gesendet-alt auswählen' })).not.toBeDisabled();
+        const hints = screen.getAllByTestId('job-retention-hint');
+        expect(hints).toHaveLength(2);
+        expect(hints[0]).toHaveTextContent('Im Ledger gesendet, in SKM ab 24.02.2099 löschbar, bis dahin nur ausblenden.');
+        expect(hints[1]).toHaveTextContent('kein lesbarer Sendezeitpunkt');
+        // Alle auswaehlen nimmt nur die loeschbaren, Ausblenden bleibt moeglich.
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+        expect(screen.getByRole('button', { name: 'Auswahl löschen (2)' })).toBeInTheDocument();
+        expect(screen.getAllByRole('button', { name: 'Ausblenden' })).toHaveLength(4);
+      });
+
+      it('meldet 409 retention_period mit eigenem Grund und Datum', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        listWith([job('gesendet-alt', { status: 'submitted_success', deletableAt: PAST })]);
+        hoisted.del.mockImplementation(async (id) => {
+          if (id === 'gesendet-alt') throw Object.assign(new Error('retention_period'), { status: 409, deletableAt: FUTURE });
+          return { ok: true };
+        });
+        renderList();
+        await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(2));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (2)' }));
+        await screen.findByTestId('job-delete-panel');
+        fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+        const result = await screen.findByTestId('job-delete-result');
+        expect(result).toHaveTextContent('1 Jobs gelöscht.');
+        expect(result).toHaveTextContent('gesendet, erst ab 24.02.2099 löschbar');
+      });
+
+      it('speichert vor der ersten Anfrage die ausgewaehlten Jobs als JSON und sagt das im Loeschfeld', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        listWith([job('gesendet-alt', { status: 'submitted_success', deletableAt: PAST })]);
+        renderList();
+        await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(2));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (2)' }));
+        const panel = await screen.findByTestId('job-delete-panel');
+        expect(panel).toHaveTextContent('Vor dem Löschen speichert SKM die ausgewählten Jobs als JSON-Datei');
+        fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+        await screen.findByTestId('job-delete-result');
+        expect(downloads).toHaveLength(1);
+        expect(downloads[0].name).toMatch(new RegExp(`^multisig-jobs-testnet-${ME}-.+-loeschung\\.json$`));
+        const exported = JSON.parse(await readBlob(downloads[0].blob));
+        expect(exported.map((j) => j.id).sort()).toEqual(['eigen-abgelaufen', 'gesendet-alt']);
+        expect(URL.createObjectURL.mock.invocationCallOrder[0]).toBeLessThan(hoisted.challenge.mock.invocationCallOrder[0]);
+        expect(hoisted.del).toHaveBeenCalledTimes(2);
+      });
+
+      it('loescht nichts, wenn der Export scheitert', async () => {
+        hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+        URL.createObjectURL = vi.fn(() => { throw new Error('kein Speicher'); });
+        renderList();
+        await waitFor(() => expect(screen.getAllByTestId('job-row')).toHaveLength(4));
+        fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (3)' }));
+        await screen.findByTestId('job-delete-panel');
+        fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+        expect(await screen.findByText('Die JSON-Datei mit den ausgewählten Jobs konnte nicht erstellt werden. Es wurde nichts gelöscht.')).toBeInTheDocument();
+        expect(hoisted.challenge).not.toHaveBeenCalled();
+        expect(hoisted.del).not.toHaveBeenCalled();
+        expect(screen.getByTestId('job-delete-panel')).toBeInTheDocument();
+      });
     });
 
     it('blendet nur lokal aus und wieder ein', async () => {

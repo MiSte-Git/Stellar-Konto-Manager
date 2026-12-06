@@ -59,7 +59,8 @@ const items = [
   // Nicht lesbares XDR: Rueckgriff auf gespeicherte collectedSigners.
   { ...job('broken-xdr', accA, txFor(accA), { signers: [sig(accA), sig(B)], thresholds: { low: 2, med: 2, high: 2 }, requiredWeight: 2, collectedSigners: [sig(accA)], collectedWeight: 1 }), txXdrCurrent: 'kaputt', txXdrOriginal: 'kaputt' },
   // Endzustaende: gespeicherter Stand, auch mit leeren Signern.
-  job('final', accR, txFor(accR, [C]), { status: 'submitted_failed', signers: [sig(accR), sig(C)], thresholds: { low: 1, med: 1, high: 1 }, requiredWeight: 1, collectedSigners: [sig(C)], collectedWeight: 1 }),
+  // J1: vor mehr als 90 Tagen gesendet, also loeschbar.
+  job('final', accR, txFor(accR, [C]), { status: 'submitted_failed', submittedAt: new Date(Date.now() - 91 * 86400 * 1000).toISOString(), signers: [sig(accR), sig(C)], thresholds: { low: 1, med: 1, high: 1 }, requiredWeight: 1, collectedSigners: [sig(C)], collectedWeight: 1 }),
   job('final-empty', accL, txFor(accL), { status: 'submitted_failed', signers: [], thresholds: { low: 0, med: 0, high: 0 }, requiredWeight: 1, collectedSigners: [], collectedWeight: 0 }),
 ];
 const accounts = {

@@ -1,6 +1,6 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 29.11.2026 (zuletzt Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
+Stand: 06.12.2026 (zuletzt J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
 
 Ein Review, das nur den Code liest, sieht nicht, was gewollt ist. Dieses Dokument beschreibt Schutzziele,
 Vertrauensgrenzen und die Entscheidungen, die **bewusst** so getroffen wurden. Ein Befund, der einer dieser
@@ -168,6 +168,21 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   nicht: Es hat auch, wer den Job angelegt hat, und es bleibt gültig, wenn ein Signer später entfernt wird
   (Review Runde 2, Befund C1). Das Löschen aller Jobs eines Netzes bleibt dem Admin-Endpunkt mit
   `MULTISIG_ADMIN_TOKEN` vorbehalten.
+- **Aufbewahrung gesendeter Jobs** (J1, 06.12.2026): Ein Job, dessen Transaktion im Ledger steht (`submitted_success`,
+  `submitted_failed`, auch `submittedExternally`), ist erst 90 Tage nach dem Senden löschbar
+  (`MULTISIG_SENT_RETENTION_DAYS`, `services/multisigRetention.js`, `api/multisigRetention.php`, gemeinsame Fälle
+  `test/assets/delete-retention.json`). So kann ein einzelner Signer den Nachweis, wer was signiert hat, nicht gleich
+  nach dem Senden für alle entfernen. Maßgeblich ist die Serveruhr; Zeitpunkt `submittedAt`, sonst `createdAt`, nur
+  striktes ISO 8601 mit Zeitzone. Ist keiner lesbar, ist der Job über SKM nicht löschbar (fail-closed). Vorher
+  antworten beide Backends 409 `retention_period` mit `deletableAt`; geprüft wird nach Signer und Endzustand, damit ein
+  fremder Aufrufer nichts über den Job erfährt, und vor `ledger_check_pending`. Die Challenge ist dann verbraucht wie
+  bei anderen Fehlern. Liste und Detail liefern `deletableAt` nur in der Antwort, gespeichert wird es nicht.
+  `expired`, `obsolete_seq` und `rejected` bleiben sofort löschbar (nichts im Ledger). Das automatische Aufräumen in
+  PHP (`pruneOldJobs`) hält gesendete Jobs ebenso bis zum Ende der Frist, ohne lesbaren Zeitpunkt dauerhaft; Node
+  räumt nicht auf. Der Admin-Endpunkt löscht bewusst ohne Frist (Testnet-Reset). Vor dem Löschen in der Liste
+  speichert das Frontend die ausgewählten Jobs als JSON-Datei, scheitert das, wird nichts gelöscht; ob der Browser
+  die Datei gespeichert hat, kann es nicht prüfen. Die Datei enthält nur, was die Liste ohnehin liefert (kein
+  Secret, kein Token, kein XDR).
 - **Signer-Prüfung bei Horizon-Ausfall:** Token, Ablehnen und Löschen prüfen die Signer live. Ist Horizon nicht
   erreichbar (Netz, Timeout 10 s, 5xx), antworten beide Backends 503 `horizon_unavailable`, nicht 403: Der Ausfall sagt
   nichts über die Signer, und die UI soll nicht „kein Signer“ melden. Ein Horizon-404 (Konto unbekannt) bleibt 403
