@@ -159,6 +159,7 @@
     }
   },
   "detail": {
+    "signingNetworkMismatch": "Wechsle zum Netzwerk dieses Jobs und bestätige die Signatur anschließend erneut.",
     "title": "Pending-Multisig-Job",
     "idLabel": "Job-ID",
     "accountLabel": "Quellkonto",

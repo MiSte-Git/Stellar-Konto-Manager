@@ -133,6 +133,7 @@ function submitSecretModal() {
 }
 
 beforeEach(() => {
+  window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
   vi.clearAllMocks();
   hoisted.getJobMock.mockImplementation(async () => makeJob());
   hoisted.loadAccountMock.mockImplementation(async () => horizonAccount('100'));
@@ -2130,4 +2131,34 @@ describe('Sendestatus unklar (F-2)', () => {
     expect(screen.queryByText(/Beim Senden ist ein Fehler aufgetreten/)).toBeNull();
     expect(screen.queryByRole('button', { name: 'Jetzt signieren' })).toBeNull();
   });
+});
+
+it.each([
+  ['TESTNET', 'public', 'PUBLIC', Networks.PUBLIC],
+  ['PUBLIC', 'testnet', 'TESTNET', Networks.TESTNET],
+])('SKM-01: Signieren aus %s für einen Job in %s verlangt Netzwechsel und neuen Klick', async (initial, network, matching, passphrase) => {
+  localStorage.setItem('SKM_NETWORK', initial);
+  const tx = new TransactionBuilder(new Account(SOURCE, '100'), { fee: '1000', networkPassphrase: passphrase })
+    .addOperation(Operation.payment({ destination: SIGNER_B.publicKey, asset: Asset.native(), amount: '1' }))
+    .setTimeout(86400)
+    .build();
+  const job = makeJob({ network, txHash: txHashHex(tx), txXdr: tx.toXDR() });
+  hoisted.getJobMock.mockResolvedValue(job);
+  hoisted.mergeMock.mockResolvedValue(job);
+  hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+
+  renderPage();
+  await screen.findByText(/Wechsle zum Netzwerk dieses Jobs/);
+  expect(screen.queryByRole('button', { name: 'Jetzt signieren' })).toBeNull();
+  expect(hoisted.sessionSecretMock).not.toHaveBeenCalled();
+  expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  act(() => {
+    localStorage.setItem('SKM_NETWORK', matching);
+    window.dispatchEvent(new Event('stm-network-changed'));
+  });
+  const confirm = await screen.findByRole('button', { name: 'Jetzt signieren' });
+  expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  fireEvent.click(confirm);
+  await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+  expect(hoisted.sessionSecretMock).toHaveBeenCalledWith(SOURCE, SIGNER_A.publicKey, network);
 });

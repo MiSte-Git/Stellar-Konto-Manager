@@ -557,6 +557,8 @@
       "sentBeforeJob": "Für diese Zahlung mit denselben Daten hast du von diesem Konto schon einen Multisig-Job angelegt ({{time}}). Er ist vielleicht noch offen oder schon gesendet: Prüfe ihn in der Job-Liste, bevor du erneut sendest oder einen neuen Job anlegst.",
       "sentBeforeXdr": "Diese Zahlung mit denselben Daten hast du von diesem Konto schon als XDR exportiert ({{time}}). Wurde sie anderswo signiert und gesendet, geht der Betrag mit einer neuen Zahlung doppelt raus.",
       "sentBeforeAmbiguous": "Eine Zahlung mit denselben Daten von diesem Konto hat einen unklaren Status ({{time}}). Bitte zuerst im Explorer prüfen.",
+      "reviewMuxedActivation": "Zusätzlich zur Kontoaktivierung gehen {{amount}} XLM an die angezeigte M-Adresse.",
+      "reviewChanged": "Die Zahlung hat sich seit der Prüfung geändert. Öffne die Vorschau erneut und prüfe die aktuellen Angaben.",
       "networkChanged": {
         "reset": "Netz gewechselt: Die Eingaben gehörten zum vorigen Netz und wurden geleert. Bitte die Zahlung neu eingeben.",
         "aborted": "Abgebrochen: Das Netz wurde gewechselt, seit die Zahlung vorbereitet wurde. Es wurde nichts gesendet.",

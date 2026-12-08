@@ -30,7 +30,8 @@ import { isTestnetAccount } from '../utils/stellar/accountUtils.js';
 import AddressDropdown from '../components/AddressDropdown.jsx';
 import { useTrustedWallets } from '../utils/useTrustedWallets.js';
 import { createWalletInfoMap, findWalletInfo } from '../utils/walletInfo.js';
-import { getLockEpoch, getSessionSecret, rememberAfterSuccess } from '../utils/sessionSecrets.js';
+import { toStroops, fromStroops } from '../utils/stellar/liquidityPools.js';
+import { SESSION_LOCKED_EVENT, getLockEpoch, getSessionSecret, rememberAfterSuccess } from '../utils/sessionSecrets.js';
 import {
   INPUT_HISTORY_CHANGED_EVENT,
   PAYMENT_AMOUNT_HISTORY_KEY,
@@ -264,6 +265,20 @@ function HistoryInput({
 // validate length so a malformed federation response never silently mis-fills the form.
 const FEDERATION_RESOLVE_DEBOUNCE_MS = 400;
 
+// Die Vorschau und der Builder verwenden dieselbe Operationsfolge. Der Vergleich
+// vor der Signatur prüft die tatsächlich gebauten XDR-Felder.
+function paymentOperations({ destination, baseDestination, activate, amount, asset, minReserve }) {
+  if (!activate) return [Operation.payment({ destination, amount, asset })];
+  const requested = toStroops(amount);
+  const reserve = toStroops(String(minReserve));
+  const startingBalance = fromStroops(requested < reserve ? reserve : requested);
+  const operations = [Operation.createAccount({ destination: baseDestination, startingBalance })];
+  if (destination !== baseDestination) {
+    operations.push(Operation.payment({ destination, amount: MUXED_ACTIVATION_STROOP, asset: Asset.native() }));
+  }
+  return operations;
+}
+
 function federationMemoToLocal(memoType, memoValue) {
   if (typeof memoValue !== 'string' || !memoValue) return null;
   if (memoType === 'text' || memoType === 'id') {
@@ -390,6 +405,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // Laufendes Senden aus dem Pruefdialog: Schliessen nach der Freigabe oder beim Warten am
   // Lock setzt cancelled. Dann wird nach dem Senden nichts mehr gemerkt.
   const reviewFlowRef = useRef(null);
+  const pendingMemoActionRef = useRef(null);
   const closeConfirmDialogs = useCallback(() => {
     setShowConfirmModal(false);
   }, []);
@@ -919,6 +935,19 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     closeReviewDialog();
   }, [closeReviewDialog]);
 
+  useEffect(() => {
+    const onLocked = () => {
+      cancelReview();
+      pendingMemoActionRef.current = null;
+      setMemoMismatchDialog(null);
+      closeConfirmDialogs();
+      cancelSecretFlow();
+      closeSecretModal();
+    };
+    window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
+    return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
+  }, [cancelReview, cancelSecretFlow, closeConfirmDialogs, closeSecretModal]);
+
   const txExplorers = useMemo(() => {
     const list = explorers || [];
     return {
@@ -968,7 +997,32 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
 
   // adjustAccount (nur Direktversand): Konto vor dem Bauen anpassen (Pin der Sequence einer
   // frueheren, laut Horizon nicht ausgefuehrten Transaktion, siehe guardedSubmit).
-  const buildPaymentTx = useCallback(async ({ signers, signTx = false, requireSigners = false, immediateSubmit = false, expectedNetwork = '', adjustAccount = null } = {}) => {
+  const confirmedPayment = useCallback((preflightResult) => {
+    const destination = preflightResult?.resolvedDest;
+    if (!destination || typeof preflightResult.activationRequired !== 'boolean') {
+      throw new Error(t('common:payment.send.reviewChanged'));
+    }
+    const [code, issuer] = assetKey.split(':');
+    const asset = assetKey === 'XLM' ? Asset.native() : new Asset(code, issuer);
+    const amount = normalizeAmountValue();
+    const { memo } = buildMemoObject();
+    return {
+      source: publicKey,
+      passphrase: passphraseFor(netLabel),
+      destination,
+      operations: paymentOperations({
+        destination,
+        baseDestination: StrKey.isValidMed25519PublicKey(destination) ? extractBasePublicKeyFromMuxed(destination) : destination,
+        activate: preflightResult.activationRequired,
+        amount,
+        asset,
+        minReserve: preflightResult.minReserve,
+      }),
+      memo: (memo || Memo.none()).toXDRObject().toXDR('base64'),
+    };
+  }, [assetKey, buildMemoObject, netLabel, normalizeAmountValue, publicKey, t]);
+
+  const buildPaymentTx = useCallback(async ({ signers, signTx = false, requireSigners = false, immediateSubmit = false, expectedNetwork = '', adjustAccount = null, approval, lockEpoch } = {}) => {
     const signerList = Array.isArray(signers) ? signers.filter(Boolean) : [];
     const primary = signerList[0];
     if (requireSigners && !primary) throw new Error('submitTransaction.failed:' + 'multisig.noKeysProvided');
@@ -1010,47 +1064,36 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
 
     const destExists = await destinationExists(server, resolvedAccountId, t('errors:submitTransaction.failed.destinationUnreachable'));
 
-    let tx;
     const txTimeout = immediateSubmit
       ? LOCAL_SUBMIT_TIMEOUT_SECONDS
       : Math.max(60, Number(multisigTimeoutSeconds || 0) || 86400);
-    let activated = false;
-    let muxedActivationCapture = false;
-    if (!destExists) {
-      if (assetKey !== 'XLM') {
-        throw new Error(t('common:payment.send.destUnfundedNonNative', 'Destination account is not active. Please send XLM to activate it first or switch the asset to XLM.'));
-      }
-      const desired = parseFloat(paymentAmount);
-      const minStart = Math.max(desired, (baseReserve || 0.5) * 2);
-      const startingBalance = (Math.round(minStart * 1e7) / 1e7).toFixed(7).replace(/\.0+$/, '');
-      const builder = new TransactionBuilder(account, { fee, networkPassphrase: net, memo })
-        .addOperation(Operation.createAccount({ destination: resolvedAccountId, startingBalance }));
-      if (isMuxedDestination) {
-        // createAccount can only target the base G-account, so the muxed ID would otherwise
-        // never reach the ledger. A minimal follow-up payment to the muxed destination (same
-        // tx, executes after the account exists) captures the ID via a real muxed operation.
-        builder.addOperation(Operation.payment({
-          destination: resolvedDest,
-          amount: MUXED_ACTIVATION_STROOP,
-          asset: Asset.native(),
-        }));
-        muxedActivationCapture = true;
-      }
-      tx = builder.setTimeout(txTimeout).build();
-      activated = true;
-      assetLabel = 'XLM';
-    } else {
-      tx = new TransactionBuilder(account, { fee, networkPassphrase: net, memo })
-        .addOperation(Operation.payment({ destination: resolvedDest, amount: paymentAmount, asset }))
-        .setTimeout(txTimeout)
-        .build();
+    const activated = !destExists;
+    const muxedActivationCapture = activated && isMuxedDestination;
+    if (activated && assetKey !== 'XLM') {
+      throw new Error(t('common:payment.send.destUnfundedNonNative'));
     }
+    const builder = new TransactionBuilder(account, { fee, networkPassphrase: net, memo });
+    for (const op of paymentOperations({
+      destination: resolvedDest, baseDestination: resolvedAccountId, activate: activated,
+      amount: paymentAmount, asset, minReserve: (baseReserve || 0.5) * 2,
+    })) {
+      builder.addOperation(op);
+    }
+    const tx = builder.setTimeout(txTimeout).build();
 
     // Nach allen Horizon-Aufrufen und unmittelbar vor dem Signieren erneut: zwischen
     // Bestaetigen und hier kann das Netz gewechselt haben. Gilt auch ohne Signatur
     // (Export, Job ohne lokalen Key), damit kein Ergebnis des alten Netzes herauskommt.
     assertFormNetwork(formNetwork, expectedNetwork);
     if (signTx && signerList.length) {
+      if (lockEpoch !== getLockEpoch()) throw new SendBlockedError('lockCancelled');
+      if (!approval || approval.source !== tx.source || approval.passphrase !== tx.networkPassphrase
+        || approval.destination !== resolvedDest
+        || approval.memo !== tx.memo.toXDRObject().toXDR('base64')
+        || approval.operations.length !== tx.tx.operations.length
+        || approval.operations.some((op, index) => op.toXDR('base64') !== tx.tx.operations[index].toXDR('base64'))) {
+        throw Object.assign(new Error(t('common:payment.send.reviewChanged')), { code: 'payment_review_changed' });
+      }
       try {
         attachSignatures(tx, signerList.map((kp) => toCollectedSigner(kp)));
       } catch (err) {
@@ -1066,13 +1109,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       }
     }
 
-    const amountDisplayOut = activated ? (
-      (() => {
-        const desired = parseFloat(paymentAmount);
-        const minStart = Math.max(desired, (baseReserve || 0.5) * 2);
-        return (Math.round(minStart * 1e7) / 1e7).toFixed(7).replace(/\.0+$/, '');
-      })()
-    ) : paymentAmount;
+    const amountDisplayOut = activated ? tx.operations[0].startingBalance : paymentAmount;
 
     return {
       tx,
@@ -1094,9 +1131,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // a confirmation dialog and the caller must stop (the dialog resumes via
   // pendingMemoActionRef for "send anyway", or the user re-triggers send after "apply memo").
   const [memoMismatchDialog, setMemoMismatchDialog] = useState(null);
-  const pendingMemoActionRef = useRef(null);
 
-  const checkFederationMemoMismatch = useCallback(async () => {
+  const checkFederationMemoMismatch = useCallback(async (cancelled) => {
     const v = (dest || '').trim();
     if (!v) return true;
     let resolved;
@@ -1105,7 +1141,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     } catch {
       return true; // resolution failure is reported by buildPaymentTx's own error handling
     }
-    if (!resolved?.memo) return true; // Fall C: no expected memo, nothing to confirm
+    if (cancelled() || !resolved?.memo) return true; // Fall C: no expected memo, nothing to confirm
     const mapped = federationMemoToLocal(resolved.memoType, resolved.memo);
     let currentMemoDisplay = '';
     try {
@@ -1260,9 +1296,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // passed) or is captured in pendingMemoActionRef for the memo dialog's "send anyway" to
   // resume later - callers must give `proceed` its own try/catch/finally, since it may run
   // from that later, unguarded call instead of from here.
-  const runPreSubmitChecks = useCallback(async (proceed, onHardBlock) => {
+  const runPreSubmitChecks = useCallback(async (proceed, onHardBlock, cancelled = () => false) => {
     const timedOut = () => { onHardBlock(t('common:payment.send.precheckTimeout')); return false; };
     const trustlineStatus = await withPrecheckTimeout(checkRecipientTrustlineStatus());
+    if (cancelled()) return false;
     if (trustlineStatus === PRECHECK_TIMED_OUT) return timedOut();
     if (trustlineStatus.status === 'no_trustline') {
       onHardBlock(t('common:payment.send.trustlineError.noTrustline', { asset: trustlineStatus.assetLabel }));
@@ -1274,6 +1311,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     }
 
     const memoRequiredStatus = await withPrecheckTimeout(checkRecipientMemoRequired());
+    if (cancelled()) return false;
     if (memoRequiredStatus === PRECHECK_TIMED_OUT) return timedOut();
     if (memoRequiredStatus.status === 'memo_required') {
       onHardBlock(t('common:payment.send.memoRequired.error'));
@@ -1284,7 +1322,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return false;
     }
 
-    const memoOk = await withPrecheckTimeout(checkFederationMemoMismatch());
+    const memoOk = await withPrecheckTimeout(checkFederationMemoMismatch(cancelled));
+    if (cancelled()) return false;
     if (memoOk === PRECHECK_TIMED_OUT) return timedOut();
     if (!memoOk) {
       pendingMemoActionRef.current = proceed;
@@ -1299,7 +1338,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // (guardedSubmit): exklusiv pro Netz, gesperrt bei unklarem Eintrag des Kontos, Eintrag vor
   // dem Submit, Pin der Sequence nach "nicht ausgefuehrt". sentKey/snapshot: oeffentliche
   // Daten der Zahlung fuer Anzeige und Vermerk nach einer spaeteren Klaerung.
-  const submitPayment = useCallback(async (signerKeypairs, expectedNetwork = '', { sentKey = null, snapshot = null } = {}) => {
+  const submitPayment = useCallback(async (signerKeypairs, expectedNetwork = '', { sentKey = null, snapshot = null, approval, lockEpoch } = {}) => {
     const signerList = Array.isArray(signerKeypairs) ? signerKeypairs : [signerKeypairs];
     const sendNetwork = netLabel;
     const controller = new AbortController();
@@ -1321,7 +1360,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         skipMemoRequiredCheck: true,
         buildTx: async ({ adjustAccount }) => {
           setLockWaiting(false);
-          const built = await buildPaymentTx({ signers: signerList, signTx: true, requireSigners: true, immediateSubmit: true, expectedNetwork, adjustAccount });
+          const built = await buildPaymentTx({ signers: signerList, signTx: true, requireSigners: true, immediateSubmit: true, expectedNetwork, adjustAccount, approval, lockEpoch });
           await verifyMemoRequired(server, built.tx);
           return built;
         },
@@ -1519,10 +1558,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const lpTrusts = useMemo(() => (balances || []).filter(b => b.asset_type === 'liquidity_pool_shares'), [balances]);
 
   const handlePrepareMultisig = useCallback(async (initialSigners = [], opts = {}) => {
+    const lockEpoch = opts.lockEpoch ?? getLockEpoch();
     const epoch = networkEpochRef.current;
     // Ablauf aus der Key-Abfrage (onConfirm): abgebrochen heisst nichts mehr bauen oder anlegen.
     const flow = opts.flow || null;
-    const isCancelled = () => !!flow?.cancelled;
+    const isCancelled = () => !!flow?.cancelled || lockEpoch !== getLockEpoch();
     // Eingaben beim Klick, fuer den Vermerk "schon als Job angelegt" (F5).
     const sentKeyAtStart = sentPaymentKeyRef.current;
     try {
@@ -1563,7 +1603,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         if (isCancelled()) return;
         try {
           const { tx, meta } = await buildUnsignedGuarded(
-            { signers, signTx: signers.length > 0, requireSigners: false },
+            { signers, signTx: signers.length > 0, requireSigners: false,
+              approval: signers.length ? confirmedPayment(preflight) : null, lockEpoch },
             { signal: flow?.controller.signal },
           );
           if (isCancelled()) return;
@@ -1682,7 +1723,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         }
       };
 
-      await runPreSubmitChecks(proceed, (msg) => showErrorMessage(msg));
+      await runPreSubmitChecks(proceed, showErrorMessage, isCancelled);
     } catch (err) {
       if (isCancelled()) return;
       if (err instanceof SendBlockedError) { handlePaymentError(err); return; }
@@ -1690,7 +1731,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       showErrorMessage(detail || '');
       closeConfirmDialogs();
     }
-  }, [accountInfo, buildUnsignedGuarded, runPreSubmitChecks, closeConfirmDialogs, handlePaymentError, isCurrentEpoch, markSent, masterWeight, netLabel, openSecretModal, preflight, publicKey, rememberPendingKeys, requiredThreshold, showErrorMessage, t, sendAmountFmt]);
+  }, [confirmedPayment, accountInfo, buildUnsignedGuarded, runPreSubmitChecks, closeConfirmDialogs, handlePaymentError, isCurrentEpoch, markSent, masterWeight, netLabel, openSecretModal, preflight, publicKey, rememberPendingKeys, requiredThreshold, showErrorMessage, t, sendAmountFmt]);
 
   // Review AB-1: Job ohne Key und XDR-Export aus der Auswahl laufen als eigener Ablauf: ein Start zur Zeit (kein
   // zweiter Job per Doppelklick), Navigationswaechter (unsignedBusy) und Abbruch beim Aushaengen (unsignedFlowRef).
@@ -1910,25 +1951,25 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
 
   // epoch: Stand von networkEpochRef beim Start des Ablaufs, der hier ankommt. Hat das
   // Netz inzwischen gewechselt, keinen Pruefdialog (und keine Keypairs im State) mehr.
-  const openReviewDialog = useCallback((signers, preflightResult, epoch) => {
-    if (!isCurrentEpoch(epoch)) return false;
+  const openReviewDialog = useCallback((signers, preflightResult, epoch, lockEpoch) => {
+    if (!isCurrentEpoch(epoch) || lockEpoch !== getLockEpoch()) return false;
     try {
       const { display: memoDisplay } = buildMemoObject();
       const assetLabel = sendAssetLabel(assetKey);
       const [snapCode = '', snapIssuer = ''] = assetKey === 'XLM' ? [] : assetKey.split(':');
-      const desiredAmount = Number.isFinite(preflightResult?.desired)
-        ? preflightResult.desired
-        : Number(normalizeAmountValue());
-      const adjustedAmount = (preflightResult?.activationRequired && assetKey === 'XLM' && preflightResult?.willBump)
-        ? preflightResult.adjusted
-        : null;
-      const amountEnteredDisplay = sendAmountFmt.format(desiredAmount);
-      const amountToSendDisplay = sendAmountFmt.format(adjustedAmount ?? desiredAmount);
+      const approval = confirmedPayment(preflightResult);
+      const amountEnteredDisplay = sendAmountFmt.format(normalizeAmountValue());
+      const activation = preflightResult.activationRequired;
+      const amountToSendDisplay = activation
+        ? sendAmountFmt.format(Operation.fromXDRObject(approval.operations[0]).startingBalance)
+        : amountEnteredDisplay;
       const sourceInfo = findWalletInfo(walletInfoMap, publicKey) || {};
       setReviewDialog({
         open: true,
         signers: Array.isArray(signers) ? signers.filter(Boolean) : [],
         preflight: preflightResult || null,
+        approval,
+        lockEpoch,
         snapshot: {
           source: publicKey,
           sourceFederation: sourceInfo.federation || '',
@@ -1939,7 +1980,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           amountDisplay: amountEnteredDisplay,
           amountEntered: amountEnteredDisplay,
           amountToSend: amountToSendDisplay,
-          adjustedAmount: adjustedAmount != null ? sendAmountFmt.format(adjustedAmount) : null,
+          adjustedAmount: activation ? amountToSendDisplay : null,
+          memoKind: buildMemoObject().memo?.type,
+          muxedActivation: approval.operations.length === 2,
           memo: memoDisplay || '-',
           assetLabel,
           // Natives XLM an der Identitaet, nie am Namen: ein Token namens XLM bekaeme sonst den Aktivierungshinweis
@@ -1947,7 +1990,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           assetCode: snapCode,
           assetIssuer: snapIssuer,
           network: netLabel,
-          activationNotice: !!(preflightResult?.activationRequired && assetKey === 'XLM' && preflightResult?.willBump),
+          activationNotice: activation && amountEnteredDisplay !== amountToSendDisplay,
           compromised: recipientCompromised,
           deactivated: recipientDeactivated,
         },
@@ -1959,7 +2002,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       setError(e?.message || t('errors:unknown', 'Unbekannter Fehler'));
       return false;
     }
-  }, [sendAmountFmt, assetKey, buildMemoObject, dest, isCurrentEpoch, netLabel, normalizeAmountValue, publicKey, recipientCompromised, recipientDeactivated, recipientFederationDisplay, recipientLabel, t, walletInfoMap]);
+  }, [confirmedPayment, sendAmountFmt, assetKey, buildMemoObject, dest, isCurrentEpoch, netLabel, normalizeAmountValue, publicKey, recipientCompromised, recipientDeactivated, recipientFederationDisplay, recipientLabel, t, walletInfoMap]);
 
   const openSentResultDialog = useCallback((result) => {
     if (!result) return;
@@ -1995,6 +2038,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, [loadSourceAccount]);
 
   const handleReviewConfirm = useCallback(async () => {
+    if (reviewDialog.lockEpoch !== getLockEpoch()) return;
     if (!Array.isArray(reviewDialog?.signers) || reviewDialog.signers.length < 1) {
       setReviewError(t('secretKey:errorMissing', 'Secret Key fehlt für den Versand.'));
       return;
@@ -2015,7 +2059,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       try {
         setReviewProcessing(true);
         setIsProcessing(true);
-        const result = await submitPayment(reviewDialog.signers, sendNetwork, { sentKey, snapshot: reviewDialog.snapshot });
+        const result = await submitPayment(reviewDialog.signers, sendNetwork, { sentKey, snapshot: reviewDialog.snapshot, approval: reviewDialog.approval, lockEpoch: reviewDialog.lockEpoch });
         const reviewSnapshot = reviewDialog.snapshot || {};
         const resultWithWalletInfo = {
           ...result,
@@ -2041,6 +2085,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           closeReviewDialog();
           // Outcome unknown - current balances help the user judge whether it went through.
           refreshIfSameNetwork();
+        } else if (err?.code === 'payment_review_changed') {
+          closeReviewDialog();
+          setError(err.message);
         } else if (err instanceof SendBlockedError) {
           // Warten abgebrochen, weil der Dialog geschlossen wurde: nichts gesendet, keine Meldung.
           if (flow.cancelled && err.reason === 'lockCancelled') return;
@@ -2070,7 +2117,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     // once proceed has already run; it only matters for the blocked/dialog-opened branches.
     setReviewProcessing(true);
     try {
-      await runPreSubmitChecks(proceed, (msg) => setReviewError(msg));
+      await runPreSubmitChecks(proceed, setReviewError, () => flow.cancelled);
     } finally {
       setReviewProcessing(false);
     }
@@ -2097,6 +2144,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   };
 
   const handleSendClick = useCallback(async () => {
+    const lockEpoch = getLockEpoch();
     const epoch = networkEpochRef.current;
     // Unklarer Status von diesem Konto (auch aus einem anderen Tab oder der Sammelzahlung).
     if (findAccountSendBlock(netLabel, publicKey)) {
@@ -2120,7 +2168,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     }
 
     const preflightResult = await runPreflight();
-    if (!isCurrentEpoch(epoch)) return;
+    if (!isCurrentEpoch(epoch) || lockEpoch !== getLockEpoch()) return;
     if (preflightResult?.err) {
       setError(preflightResult.err);
       return;
@@ -2133,7 +2181,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return;
     }
     const saved = await getSessionSecret(publicKey, publicKey);
-    if (!isCurrentEpoch(epoch)) return;
+    if (!isCurrentEpoch(epoch) || lockEpoch !== getLockEpoch()) return;
     if (saved) {
       // Gemerkter Key unlesbar: eigene Meldung statt der des SDK (Review-Punkt 5, c2).
       let savedKeypair;
@@ -2145,7 +2193,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       }
       try {
         pendingRememberRef.current = null; // gemerkter Key, nichts neu zu merken
-        openReviewDialog([savedKeypair], preflightResult, epoch);
+        openReviewDialog([savedKeypair], preflightResult, epoch, lockEpoch);
         return;
       } catch (err) {
         setError(err?.message || t('errors:unknown', 'Unbekannter Fehler'));
@@ -2897,8 +2945,12 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               </div>
               <div className="flex items-start justify-between gap-2">
                 <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.memo')}:</span>
-                <span {...BIDI_ISOLATE} className="font-mono text-right break-all">{reviewDialog.snapshot?.memo || '-'}</span>
+                <span {...BIDI_ISOLATE} className="font-mono text-right break-all">{reviewDialog.snapshot?.memoKind && t(`common:payment.send.memoTypes.${reviewDialog.snapshot.memoKind}`)} {reviewDialog.snapshot?.memo || '-'}</span>
               </div>
+              {reviewDialog.snapshot?.assetIssuer && <p className="font-mono break-all">{reviewDialog.snapshot.assetIssuer}</p>}
+              {reviewDialog.snapshot?.muxedActivation && (
+                <p>{t('common:payment.send.reviewMuxedActivation', { amount: sendAmountFmt.format(MUXED_ACTIVATION_STROOP) })}</p>
+              )}
               {reviewDialog.snapshot?.network && (
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-gray-600 dark:text-gray-400">{t('common:networkLabel', 'Netzwerk')}:</span>
@@ -2931,11 +2983,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.minReserve', 'Minimum (2 × base reserve)')}</div>
                   <div>{amountFmt.format(reviewDialog.preflight.minReserve)} XLM</div>
                   <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.yourAmount', 'Entered amount')}</div>
-                  <div>{sendAmountFmt.format(reviewDialog.preflight.desired)} XLM</div>
+                  <div>{reviewDialog.snapshot.amountEntered} XLM</div>
                   {reviewDialog.preflight.willBump && (
                     <>
                       <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.adjustedAmount', 'Proposed amount (to activate)')}</div>
-                      <div className="text-amber-600 dark:text-amber-400 font-medium">{sendAmountFmt.format(reviewDialog.preflight.adjusted)} XLM</div>
+                      <div className="text-amber-600 dark:text-amber-400 font-medium">{reviewDialog.snapshot.amountToSend} XLM</div>
                     </>
                   )}
                 </div>
@@ -3186,6 +3238,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                     publicKey: s.public_key || s.publicKey || s.key || '',
                     weight: Number(s.weight || 0),
                   })).filter((s) => s.publicKey && s.weight > 0);
+                  if (flow.cancelled || lockEpoch !== getLockEpoch()) return;
                   const merged = await signAndMergeResultJob({
                     jobToSign,
                     keypairs: collected.map((s) => s.keypair),
@@ -3250,14 +3303,14 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                 }
                 setPendingLocalPreflight(preflightResult);
                 pendingRememberRef.current = pendingRemember;
-                openReviewDialog(collected.map((s) => s.keypair), preflightResult, epoch);
+                openReviewDialog(collected.map((s) => s.keypair), preflightResult, epoch, lockEpoch);
                 setSecretError('');
                 closeSecretModal();
                 return;
               }
               if (isMultisig && !collectLocally) {
                 pendingRememberRef.current = pendingRemember;
-                await handlePrepareMultisig(collected.map((s) => s.keypair), { flow });
+                await handlePrepareMultisig(collected.map((s) => s.keypair), { flow, lockEpoch });
                 // Gemerkt wurde nur bei angelegtem Job; danach nichts fuer einen spaeteren Ablauf liegen lassen.
                 pendingRememberRef.current = null;
                 if (flow.cancelled) return;
@@ -3279,7 +3332,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                 return;
               }
               pendingRememberRef.current = pendingRemember;
-              openReviewDialog(collected.map((s) => s.keypair), preflight, epoch);
+              openReviewDialog(collected.map((s) => s.keypair), preflight, epoch, lockEpoch);
               setSecretError('');
               closeSecretModal();
               return;

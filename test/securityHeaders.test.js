@@ -198,12 +198,23 @@ test('api/.htaccess does not unset headers (would drop PHP-FPM headers too)', ()
   assert.equal(/^\s*Header\s+(always\s+)?unset/m.test(apiHtaccess), false);
 });
 
-test('Vite: build emits .htaccess via the shared module, preview gets the production headers', () => {
+test('Vite: build emits .htaccess via the shared module, preview gets the production headers', async (t) => {
   assert.match(viteConfig, /require\('\.\.\/services\/securityHeaders\.js'\)/);
   assert.match(viteConfig, /fileName: '\.htaccess'/);
   assert.match(viteConfig, /apply: 'build'/);
-  assert.match(viteConfig, /preview: \{\s*headers: frontendHeaders\(/);
-  assert.equal(/server: \{[^}]*headers:/.test(viteConfig), false, 'dev server stays without CSP (HMR)');
+
+  const backendOrigin = 'http://localhost:8000';
+  const originalEnv = process.env;
+  t.after(() => { process.env = originalEnv; });
+  process.env = { ...originalEnv, VITE_BACKEND_URL: backendOrigin };
+  const { default: createConfig } = await import('../frontend/vite.config.js');
+  for (const reportOnly of [false, true]) {
+    process.env.VITE_CSP_REPORT_ONLY = reportOnly ? '1' : '0';
+    const { preview } = createConfig({ command: 'serve', mode: 'production', isPreview: true });
+    assert.deepEqual(preview.headers, sh.frontendHeaders({ extraConnectSrc: [backendOrigin], reportOnly }));
+    const { server } = createConfig({ command: 'serve', mode: 'development', isPreview: false });
+    assert.equal(server.headers, undefined, 'dev server stays without CSP (HMR)');
+  }
 });
 
 test('workflows: canary starts in Report-Only and keeps the built .htaccess, deploy is manual and ships .htaccess', () => {

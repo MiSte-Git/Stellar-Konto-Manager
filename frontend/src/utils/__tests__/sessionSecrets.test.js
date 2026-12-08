@@ -45,6 +45,20 @@ describe('sessionSecrets (hardened storage)', () => {
     expect(decrypted).toBe(SECRET);
   });
 
+  it('SKM-01: liest einen gemerkten Key nur im erwarteten Netz', async () => {
+    localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    try {
+      await setSessionSecrets(ACCOUNT, { [SIGNER]: SECRET }, 'TESTNET');
+      expect(await getSessionSecret(ACCOUNT, SIGNER, 'public')).toBe('');
+      expect(await getSessionSecret(ACCOUNT, SIGNER, 'testnet')).toBe(SECRET);
+      const pending = getSessionSecret(ACCOUNT, SIGNER, 'testnet');
+      localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+      expect(await pending).toBe('');
+    } finally {
+      localStorage.removeItem('SKM_NETWORK');
+    }
+  });
+
   it('getSessionSecrets decrypts every entry in the map', async () => {
     await setSessionSecrets(ACCOUNT, { [SIGNER]: SECRET, [ACCOUNT]: SECRET });
     const map = await getSessionSecrets(ACCOUNT);

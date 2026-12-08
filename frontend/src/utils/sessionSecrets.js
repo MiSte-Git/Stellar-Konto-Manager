@@ -217,11 +217,15 @@ export function getSessionSecretCount(accountPublicKey) {
   return Object.keys(readEncryptedMap(accountPublicKey)).length;
 }
 
-export async function getSessionSecret(accountPublicKey, signerPublicKey) {
+export async function getSessionSecret(accountPublicKey, signerPublicKey, network) {
+  const net = currentNetwork();
+  if (network !== undefined && normalizeNetworkId(network) !== net) return '';
+  const epoch = _lockEpoch;
   if (!accountPublicKey || !signerPublicKey) return '';
   const encrypted = findEncryptedSignerSecret(accountPublicKey, signerPublicKey);
   if (!encrypted) return '';
-  return decryptSecret(encrypted);
+  const secret = await decryptSecret(encrypted);
+  return currentNetwork() === net && _lockEpoch === epoch ? secret : '';
 }
 
 /**

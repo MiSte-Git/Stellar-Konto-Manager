@@ -2031,7 +2031,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
     try {
       await createFirstJobAndOpenSignNow();
-      clearAllSessionSecrets();
+      sessionStorage.clear();
       let release;
       mergeGate = new Promise((r) => { release = r; });
       await enterSecretAndSubmit();
@@ -2054,7 +2054,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
 
   it('DF-2 Gegenprobe: ohne Abbrechen wird nach angenommener Signatur gemerkt', async () => {
     await createFirstJobAndOpenSignNow();
-    clearAllSessionSecrets();
+    sessionStorage.clear();
     await enterSecretAndSubmit();
     await waitFor(() => expect(mergeCalls).toHaveLength(1));
     const { getSessionSecrets } = await import('../../utils/sessionSecrets.js');
@@ -2372,4 +2372,76 @@ describe('XLM-Lookalike in Zahlung senden', () => {
     expect(assetSelect().options[0].textContent).toBe('XLM');
     expect(screen.queryByTestId('native-lookalike-notice')).toBeNull();
   });
+});
+
+describe('Bestätigter Zahlungsauftrag (SKM-07 und SKM-08)', () => {
+  async function openPaymentReview(destination) {
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: destination } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    return screen.findByRole('button', { name: 'Jetzt senden' });
+  }
+
+  it.each(['Federation-Ziel', 'Aktivierungsstatus'])('verlangt bei geändertem %s eine neue Freigabe', async (changed) => {
+    renderPage();
+    const destination = changed === 'Federation-Ziel' ? FED_NO_MEMO : DEST_PK;
+    const confirm = await openPaymentReview(destination);
+    if (changed === 'Federation-Ziel') {
+      const other = Keypair.random().publicKey();
+      hoisted.resolveOrValidateAccountMock.mockResolvedValue({ accountId: other, muxedAddress: null });
+    } else {
+      hoisted.loadAccountMock.mockImplementation(async (pk) => {
+        if (pk === DEST_PK) throw new NotFoundError('Not Found', { status: 404 });
+        return makeFundedAccount(pk);
+      });
+    }
+    const sign = vi.spyOn(Keypair.prototype, 'signDecorated');
+    try {
+      fireEvent.click(confirm);
+      await screen.findByText(/Die Zahlung hat sich seit der Prüfung geändert/);
+      expect(sign).not.toHaveBeenCalled();
+      expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+      expect(screen.queryByRole('button', { name: 'Jetzt senden' })).not.toBeInTheDocument();
+      fireEvent.click(await openPaymentReview(destination));
+      await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
+      expect(sign).toHaveBeenCalledTimes(1);
+    } finally {
+      sign.mockRestore();
+    }
+  });
+
+  it('verwirft bei Sitzungssperre die offene Freigabe und verlangt erneut einen Key', async () => {
+    renderPage();
+    const oldConfirm = await openPaymentReview(DEST_PK);
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(Date.now() + 2000);
+      act(() => {
+        window.dispatchEvent(new Event('keydown'));
+        vi.advanceTimersByTime(15 * 60 * 1000);
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(oldConfirm).not.toBeInTheDocument();
+    expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+    hoisted.getSessionSecretMock.mockResolvedValue('');
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await waitFor(() => expect(document.querySelector('input[type="password"]')).toBeInTheDocument());
+    expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+  });
+  it('zeigt nach der Sperre weiterhin das Ergebnis eines bereits gestarteten Submits', async () => {
+    let resolveSubmit;
+    hoisted.submitTransactionSafelyMock.mockImplementationOnce(() => new Promise((resolve) => {
+      resolveSubmit = resolve;
+    }));
+    renderPage();
+    fireEvent.click(await openPaymentReview(DEST_PK));
+    await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
+    act(() => { clearAllSessionSecrets(); });
+    await act(async () => { resolveSubmit({ hash: 'skm08-submit-result' }); });
+    expect(await screen.findByTestId('send-success-network')).toBeInTheDocument();
+    expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1);
+  });
+
 });

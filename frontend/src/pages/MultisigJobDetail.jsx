@@ -1,5 +1,5 @@
 import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
-import { passphraseFor } from '../config/networks.js';
+import { normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
 import { numberLocale } from '../utils/amountFormat.js';
 import { getPendingMultisigJob, mergeSignedXdr, getMultisigJobChallenge, signMultisigJobChallenge, getMultisigJobAccessToken, declineMultisigJob } from '../utils/multisigApi.js';
@@ -432,6 +432,23 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // Kein automatisches Senden ist bei fremder Quelle der Normalfall fuer offene Jobs (nicht bei
   // submit_unclear: der wurde vor ADR 0013 schon gesendet).
   const foreignNoAutoSubmit = foreignSources.length > 0 && !isFinalState && job?.status !== 'submit_unclear';
+  const [activeNetwork, setActiveNetwork] = useState(readStoredNetworkId);
+  useEffect(() => {
+    const update = () => {
+      setActiveNetwork(readStoredNetworkId());
+      forgetUnlockedKey();
+      setSecretInput('');
+      setShowSecretPrompt(false);
+      setConfirmedFor({});
+    };
+    window.addEventListener('stm-network-changed', update);
+    window.addEventListener('storage', update);
+    return () => {
+      window.removeEventListener('stm-network-changed', update);
+      window.removeEventListener('storage', update);
+    };
+  }, [forgetUnlockedKey]);
+  const jobNetworkMismatch = !!jobCheck.network && normalizeNetworkId(jobCheck.network) !== activeNetwork;
   const signingBlocked = integrityBlocked
     || ownAccountBlocked
     || (operationWarnings.unknownTypes.length > 0 && !unknownOpsConfirmed)
@@ -727,7 +744,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   }, [importXdr, importBlocked, jobId, resolveToken, t]);
 
   const signWithSecret = useCallback(async (secret, remember = false) => {
-    if (!job || signingBlocked) return;
+    if (!job || signingBlocked || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
     const lockEpoch = getLockEpoch();
     if (!canCurrentSign) {
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
@@ -821,7 +838,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
       return;
     }
-    const stored = await getSessionSecret(job?.accountId || '', currentPublicKey);
+    const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
+    if (normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
     const secret = stored || unlockedKeypairRef.current?.secret() || '';
     if (!secret) {
       setError(t('multisig:detail.signatures.noSessionSecret', 'Kein Secret Key im Browser gespeichert. Bitte Secret eingeben oder signiertes XDR importieren.'));
@@ -834,7 +852,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       // Der eingegebene Key gilt fuer genau einen Signierversuch, ob erfolgreich oder nicht.
       if (!stored) forgetUnlockedKey();
     }
-  }, [job, canCurrentSign, currentPublicKey, signingBlocked, t, signWithSecret, forgetUnlockedKey]);
+  }, [job, jobNetwork, canCurrentSign, currentPublicKey, signingBlocked, t, signWithSecret, forgetUnlockedKey]);
 
   // Ablehnen: Besitznachweis per signierter Challenge, Key aus der Session, aus dem Oeffnen
   // (nur im Speicher) oder hier eingegeben. Signiert keine Transaktion.
@@ -876,10 +894,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     setDeclineError('');
     setDeclineInput('');
     setDeclineReasonInput('');
-    const stored = await getSessionSecret(job?.accountId || '', currentPublicKey);
+    const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
     setDeclineNeedsKey(!stored && !unlockedKeypairRef.current);
     setShowDecline(true);
-  }, [job, currentPublicKey]);
+  }, [job, jobNetwork, currentPublicKey]);
 
   const declineReasonCheck = declineReasonState(declineReasonInput);
   const declineReady = !declining && declineReasonCheck.reason !== null && !(declineNeedsKey && !declineInput.trim());
@@ -909,7 +927,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setDeclineError(t('multisig:detail.decline.invalidReason'));
       return;
     }
-    const stored = await getSessionSecret(job?.accountId || '', currentPublicKey);
+    const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
     const secret = stored || unlockedKeypairRef.current?.secret() || declineInput.trim();
     let kp;
     try {
@@ -1364,7 +1382,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
             </div>
           )}
 
-          {canCurrentSign && !signingClosed && (
+          {canCurrentSign && !signingClosed && jobNetworkMismatch && (
+            <p role="status">{t('multisig:detail.signingNetworkMismatch')}</p>
+          )}
+          {canCurrentSign && !signingClosed && !jobNetworkMismatch && (
             <div className="flex items-center justify-between gap-3 border rounded-sm p-3">
               <div className="text-sm font-semibold">
                 {t('multisig:detail.secretPrompt.signNow', 'Jetzt signieren')}
@@ -1385,7 +1406,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
             </div>
           )}
 
-          {showSecretPrompt && canCurrentSign && !signingClosed && (
+          {showSecretPrompt && canCurrentSign && !signingClosed && !jobNetworkMismatch && (
             <div className="border border-amber-500 rounded-sm p-3 space-y-3 bg-amber-50 dark:bg-amber-900/40 shadow-xs">
               <div className="text-sm font-semibold text-amber-900 dark:text-amber-100">
                 {t('multisig:detail.secretPrompt.title', 'Secret eingeben, um zu signieren')}
