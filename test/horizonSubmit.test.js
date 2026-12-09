@@ -65,22 +65,22 @@ test('Server-URL mit Pfad und Schraegstrich am Ende: wie beim SDK', async () => 
 });
 
 test('2xx mit Hash und kaputtem result_xdr: Erfolg mit Hash (das SDK wirft hier, Gegenprobe)', async () => {
-  reply = { status: 200, data: { hash: 'b'.repeat(64), ledger: 9, result_xdr: '!!kein-base64-xdr!!' } };
+  reply = { status: 200, data: { hash: Buffer.from(tx.hash()).toString('hex'), ledger: 9, result_xdr: '!!kein-base64-xdr!!' } };
   await assert.rejects(server().submitTransaction(tx, { skipMemoRequiredCheck: true }), (e) => {
     assert.equal(typeof e?.response?.status, 'undefined', 'das SDK wirft ohne HTTP-Antwort, die Klassifikation sagt dann unklar');
     assert.equal(isUnclearSubmitError(e), true);
     return true;
   });
   const data = await postTransaction(server(), tx);
-  assert.equal(data.hash, 'b'.repeat(64));
+  assert.equal(data.hash, Buffer.from(tx.hash()).toString('hex'));
   assert.equal(data.ledger, 9);
-  assert.equal(isUnclearSubmitSuccess(data), false, 'Erfolg');
+  assert.equal(isUnclearSubmitSuccess(data, Buffer.from(tx.hash()).toString('hex')), false, 'Erfolg');
 });
 
 test('2xx ohne Hash bleibt unklar, auch mit lesbarem result_xdr', async () => {
   reply = { status: 200, data: { result_xdr: 'AAAAAAAAAGQAAAAAAAAAAQAAAAAAAAABAAAAAAAAAAA=' } };
   const data = await postTransaction(server(), tx);
-  assert.equal(isUnclearSubmitSuccess(data), true);
+  assert.equal(isUnclearSubmitSuccess(data, Buffer.from(tx.hash()).toString('hex')), true);
 });
 
 test('Ablehnung mit result_codes: Fehler mit response.status und response.data (Form fuer Einordnung und Ergebnis)', async () => {

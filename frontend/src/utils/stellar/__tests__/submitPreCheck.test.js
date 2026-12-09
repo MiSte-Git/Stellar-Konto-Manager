@@ -6,6 +6,7 @@ import {
   Account, AccountRequiresMemoError, Asset, Horizon, Keypair, Networks, NotFoundError, Operation, TransactionBuilder,
 } from '@stellar/stellar-sdk';
 import { isAccountRequiresMemoError, isNotFoundError, makeMemoRequiredError } from '../memoRequired.js';
+import { txHashHex } from '../txHash.js';
 import { isTransientLoadError, loadWithBackoff } from '../retryLoad.js';
 import {
   AmbiguousSubmitResultError, PreSubmitCheckError, requestTargetOf, submitTransactionSafely, verifyMemoRequired,
@@ -103,7 +104,7 @@ describe('submitTransactionSafely: Pruefung vor dem POST', () => {
   it('Laden klappt beim zweiten Versuch: der POST wird genau einmal gesendet', async () => {
     const server = {
       checkMemoRequired: vi.fn().mockRejectedValueOnce(netErr()).mockResolvedValue(undefined),
-      submitTransaction: vi.fn(async () => ({ hash: 'h', successful: true })),
+      submitTransaction: vi.fn(async (tx) => ({ hash: txHashHex(tx), successful: true })),
     };
     await submitTransactionSafely(server, paymentTx(), { sleep: noWait });
     expect(server.checkMemoRequired).toHaveBeenCalledTimes(2);
@@ -112,7 +113,7 @@ describe('submitTransactionSafely: Pruefung vor dem POST', () => {
   });
 
   it('skipMemoRequiredCheck: keine SDK-Pruefung, der POST traegt die Option', async () => {
-    const server = { checkMemoRequired: vi.fn(), submitTransaction: vi.fn(async () => ({ hash: 'h' })) };
+    const server = { checkMemoRequired: vi.fn(), submitTransaction: vi.fn(async (tx) => ({ hash: txHashHex(tx) })) };
     await submitTransactionSafely(server, paymentTx(), { skipMemoRequiredCheck: true });
     expect(server.checkMemoRequired).not.toHaveBeenCalled();
     expect(server.submitTransaction.mock.calls[0][1]).toEqual({ skipMemoRequiredCheck: true });
@@ -137,7 +138,7 @@ describe('submitTransactionSafely: Pruefung vor dem POST', () => {
   });
 
   it('Server ohne checkMemoRequired (z.B. Test-Doubles): wie bisher, POST ohne zweiten Parameter', async () => {
-    const server = { submitTransaction: vi.fn(async () => ({ hash: 'h' })) };
+    const server = { submitTransaction: vi.fn(async (tx) => ({ hash: txHashHex(tx) })) };
     await submitTransactionSafely(server, paymentTx());
     expect(server.submitTransaction.mock.calls[0]).toHaveLength(1);
   });

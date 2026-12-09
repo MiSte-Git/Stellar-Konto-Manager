@@ -82,7 +82,7 @@ $patched = str_replace("'https://horizon-testnet.stellar.org'", "'http://127.0.0
 check('sanity: Horizon-URL in der Testkopie ersetzt', $patched !== $networks);
 file_put_contents($apiDir . '/stellarNetworks.php', $patched);
 file_put_contents($sideDir . '/stub.php', "<?php file_put_contents(__DIR__ . '/submit.log', \"submit\\n\", FILE_APPEND);\n"
-    . "header('Content-Type: application/json'); echo json_encode(['hash' => 'mockhash', 'ledger' => 1]);");
+    . "header('Content-Type: application/json'); echo json_encode(['hash' => '{$jobs['fresh-unbounded']['hash']}', 'ledger' => 1]);");
 
 file_put_contents($apiDir . '/data/multisig_jobs.json', json_encode(['items' => array_map(fn($id) => [
     'id' => $id, 'accessToken' => 'tok-' . $id, 'network' => 'testnet', 'accountId' => $owner->getAccountId(),

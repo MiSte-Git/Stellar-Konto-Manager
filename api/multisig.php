@@ -258,11 +258,12 @@ function txHash(AbstractTransaction $tx, string $net): string {
 // Gleich wie Node (HORIZON_SUBMIT_TIMEOUT_MS, Standard 20 s).
 const HORIZON_SUBMIT_TIMEOUT_SECONDS = 20;
 
-// Sendet und ordnet das Ergebnis ein (F-2), gleich wie submitJobTx in server.js: 2xx mit Hash ist
+// Sendet und ordnet das Ergebnis ein (F-2), gleich wie submitJobTx in server.js: 2xx mit passendem Hash ist
 // Erfolg (Rueckgabe). Unklar (SubmitUnclearException): keine Antwort, Timeout, 408, 429, >= 500 ohne
-// result_codes, 2xx ohne Hash. Sonst Ablehnung (SubmitFailedException mit extras).
+// brauchbaren Fehlercode, 2xx ohne passenden Hash. Sonst Ablehnung (SubmitFailedException mit extras).
 function submitToNetwork(AbstractTransaction $tx, string $net): array {
     $horizon = skm_horizon_url($net);
+    $expectedHash = txHash($tx, $net);
     $xdr = $tx->toEnvelopeXdrBase64();
     $ch = curl_init($horizon . '/transactions');
     curl_setopt($ch, CURLOPT_POST, true);
@@ -279,16 +280,17 @@ function submitToNetwork(AbstractTransaction $tx, string $net): array {
     if ($respBody === false) {
         throw new SubmitUnclearException($curlErrno === CURLE_OPERATION_TIMEDOUT ? 'submit_timeout' : ($curlError !== '' ? $curlError : 'submit_no_response'));
     }
-    $data = json_decode($respBody, true);
-    if (skm_submit_response_is_unclear((int)$httpCode, $data)) {
+    $data = json_decode($respBody);
+    if (skm_submit_response_is_unclear((int)$httpCode, $data, $expectedHash)) {
         $isSuccessCode = $httpCode >= 200 && $httpCode < 300;
-        $message = $isSuccessCode ? 'submit_no_hash' : (is_array($data) ? ($data['title'] ?? $data['detail'] ?? null) : null);
+        $message = $isSuccessCode ? 'submit_unclear' : ($data->title ?? $data->detail ?? null);
         throw new SubmitUnclearException(is_string($message) && $message !== '' ? $message : 'submit_unclear');
     }
     if ($httpCode >= 200 && $httpCode < 300) {
         // F-3: nur Hash und Ledger speichern (kein envelope_xdr/result_xdr).
-        return skm_submit_success_result($data);
+        return skm_submit_success_result(['hash' => $expectedHash, 'ledger' => $data->ledger ?? null]);
     }
+    $data = json_decode($respBody, true);
     $extras = [];
     if (is_array($data) && isset($data['extras'])) $extras = $data['extras'];
     // Fehlertext zuerst title, dann detail, wie Node (submitErrorResult in services/submitResult.js).

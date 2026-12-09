@@ -76,7 +76,7 @@ test.before(async () => {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT: String(PORT), BUG_DB_DIR: dataDir, MULTISIG_DB_PATH: dbPath, SKM_TEST_HORIZON_ACCOUNTS: accountsPath,
-      SKM_TEST_SUBMIT_HASH: 'mockhash', SKM_TEST_SUBMIT_LOG: submitLog, SKM_TEST_SUBMIT_ARM_FILE: armFile, SKM_TEST_SUBMIT_ARM_DIR: dataDir,
+      SKM_TEST_SUBMIT_HASH: 'actual', SKM_TEST_SUBMIT_LOG: submitLog, SKM_TEST_SUBMIT_ARM_FILE: armFile, SKM_TEST_SUBMIT_ARM_DIR: dataDir,
     },
     stdio: 'ignore',
   });

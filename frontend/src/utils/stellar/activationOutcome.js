@@ -47,8 +47,8 @@ export function classifyFriendbotResponse(status, bodyText = '') {
  * Fehler von server.submitTransaction(createAccount) einordnen.
  * Eindeutig nur mit brauchbaren result_codes von Horizon (die Transaktion wurde geprueft bzw. ist
  * fehlgeschlagen); ohne sie (Timeout 504, Netzfehler, auch jeder 4xx) ist der Ausgang unklar.
- * Brauchbar heisst wie in isAmbiguousSubmitError (hasUsableResultCodes): transaction oder
- * inner_transaction als String oder mindestens ein String in operations. Ein leeres oder
+ * Brauchbar heisst wie in isAmbiguousSubmitError (hasUsableResultCodes): ein bekannter Ablehnungscode
+ * im passenden Transaktions- oder Operationsfeld. Ein leeres oder
  * unbrauchbares result_codes-Objekt galt vorher als Ablehnung (Nachtrag F-10).
  * @returns {'exists'|'rejected'|'ambiguous'}
  */

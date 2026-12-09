@@ -125,13 +125,17 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
 - Sperren in `api/.htaccess` (F-14): `test/apiHtaccess.test.js` startet einen lokalen Apache (`/usr/sbin/apache2` mit
   `mod_rewrite`, `mod_headers`, `mod_authz_core`, ohne PHP) gegen eine Kopie von `api/`; ohne Apache wird der Test
   übersprungen. `test/deployApiHtaccess.test.js` prüft die Abbruchregel im Deploy.
-- Unklares Sendeergebnis eines Multisig-Jobs (`submit_unclear`, Review Fable F-2): braucht einen Horizon-Timeout oder
-  5xx, gegen das echte Testnet nicht auslösbar. Abgedeckt mit Horizon-Mock in `test/multisigSubmitUnclear.test.js`
-  und `.php` (Klärung über die Ledger-Zeit aus `GET /`, Mock per `SKM_TEST_HORIZON_ROOT` bzw. Stub, R-1), die
-  Einordnung beim Senden gegen die gemeinsame Fixture `test/assets/submit-classification.json`
-  (`test/submitClassification.test.js` und `.php`, R-6; seit Bündel 2 auch „200 mit Hash und kaputtem result_xdr“ als
-  Erfolg), Senden ohne SEP-29-Prüfung gegen einen lokalen Stub (`test/multisigSubmitNoMemoCheck.test.js` und `.php`,
-  `SKM_TEST_SUBMIT_REAL_URL`, R-5) sowie im Frontend in `MultisigJobDetail.test.jsx`, `MultisigJobList.test.jsx`,
+- Unklares Sendeergebnis eines Multisig-Jobs (`submit_unclear`, Review Fable F-2). Lokale Horizon-Mocks in
+  `test/multisigSubmitUnclear.test.js` und `.php` liefern die POST-Antworten und die Ledger-Zeit für die spätere
+  Klärung (`GET /`, R-1). Die Einordnung beim Senden prüfen alle drei Laufzeiten mit
+  `test/assets/submit-classification.json`
+  (`test/submitClassification.test.js` und `.php` sowie `submitTransactionSafely.test.js` im Frontend).
+  SKM-03 und SKM-20 prüfen den Hash der direkten POST-Antwort und die Fehlercodes in allen drei Horizon-Feldern.
+  `BatchPaymentPanel.test.jsx` prüft den Abbruch nach einer unklaren Zeile, die Sperre nach erneutem Öffnen
+  und die spätere Klärung über den inneren Hash eines Fee-Bumps. `AssetSearch.ambiguous.test.jsx` prüft die
+  gespeicherte Kontosperre und den Sequence-Pin. Ein lokaler Stub prüft den Versand ohne SEP-29-Prüfung
+  (`test/multisigSubmitNoMemoCheck.test.js` und `.php`,
+  `SKM_TEST_SUBMIT_REAL_URL`, R-5). Die Anzeige prüfen `MultisigJobDetail.test.jsx`, `MultisigJobList.test.jsx`,
   `MultisigResultDialog.test.jsx` und `MultisigPrepareDialog.test.jsx`.
 - `createdBy` (Bündel 2, Punkt 4): gemeinsame Fixture `test/assets/created-by.json` (Länge 1 bis 64 in Codepoints, trim, NFC,
   `local` und leer als nicht gesetzt, Nicht-Strings, Zeilenumbruch, Tab, Bidi, unsichtbare Zeichen, Kombinationszeichen,

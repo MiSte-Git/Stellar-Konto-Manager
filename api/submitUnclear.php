@@ -26,30 +26,37 @@ const SUBMIT_UNCLEAR_FAILED_MESSAGE = 'Transaction Failed';
 /** Ausnahme von submitToNetwork(), wenn das Ergebnis unklar ist (Text im F-3-Format gespeichert). */
 class SubmitUnclearException extends \Exception {}
 
-/**
- * R-6: Eine Ablehnung braucht echte Codes: transaction oder inner_transaction als String oder mindestens
- * einen String in operations. Gleiche Regel wie hasResultCodes in services/submitUnclear.js, gemeinsame
- * Faelle in test/assets/submit-classification.json. (skm_clean_result_codes bleibt fuer das Speichern.)
- */
+/** Die gemeinsame Horizon-Codeliste enthält nur Ablehnungen. Unbekannte Codes geben nichts frei. */
 function skm_has_result_codes($codes): bool {
+    static $known = null;
+    if ($known === null) {
+        $known = json_decode((string)@file_get_contents(__DIR__ . '/horizonFailureCodes.json'), true) ?? [];
+    }
+    if (is_object($codes)) $codes = get_object_vars($codes);
     if (!is_array($codes) || array_is_list($codes)) return false;
-    if (is_string($codes['transaction'] ?? null) || is_string($codes['inner_transaction'] ?? null)) return true;
-    $ops = $codes['operations'] ?? null;
-    return is_array($ops) && count(array_filter($ops, 'is_string')) > 0;
+    foreach (['transaction', 'inner_transaction'] as $field) {
+        if (in_array($codes[$field] ?? null, $known['transaction'] ?? [], true)) return true;
+    }
+    $operations = $codes['operations'] ?? null;
+    if (!is_array($operations) || !array_is_list($operations)) return false;
+    foreach ($operations as $code) {
+        if (in_array($code, $known['operations'] ?? [], true)) return true;
+    }
+    return false;
 }
 
-/**
- * Antwort von POST /transactions: unklar sind keine Antwort ($httpCode null oder 0), 408, 429 und >= 500,
- * jeweils ohne result_codes, sowie 2xx ohne Hash. Mit result_codes und bei jedem anderen Status ist
- * es eine Ablehnung. 2xx mit Hash ist Erfolg (nicht unklar).
- */
-function skm_submit_response_is_unclear(?int $httpCode, $data): bool {
+/** Direkter POST: nur der äußere Hash der eingereichten Transaktion bestätigt den Versuch. */
+function skm_submit_response_is_unclear(?int $httpCode, $data, string $expectedHash): bool {
     if ($httpCode === null || $httpCode === 0) return true;
+    if (is_object($data)) $data = get_object_vars($data);
     if ($httpCode >= 200 && $httpCode < 300) {
-        return !(is_array($data) && is_string($data['hash'] ?? null) && $data['hash'] !== '');
+        $hash = $data['hash'] ?? null;
+        return !preg_match('/^[0-9a-f]{64}$/D', $expectedHash)
+            || !is_string($hash) || strtolower($hash) !== $expectedHash
+            || (is_array($data) && array_key_exists('successful', $data) && $data['successful'] !== true);
     }
-    $extras = is_array($data) ? ($data['extras'] ?? null) : null;
-    $codes = is_array($extras) ? ($extras['result_codes'] ?? null) : null;
+    $extras = $data['extras'] ?? null;
+    $codes = is_object($extras) ? ($extras->result_codes ?? null) : ($extras['result_codes'] ?? null);
     if (skm_has_result_codes($codes)) return false;
     return $httpCode === 408 || $httpCode === 429 || $httpCode >= 500;
 }

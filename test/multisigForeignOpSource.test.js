@@ -46,11 +46,14 @@ const create = (accountId, tx) => post(BASE, { network: 'testnet', accountId, tx
 const posts = () => requests.filter((r) => r.method === 'POST' && r.url === '/transactions').length;
 
 test.before(async () => {
-  stub = http.createServer((req, res) => {
+  stub = http.createServer(async (req, res) => {
     requests.push({ method: req.method, url: req.url });
     res.setHeader('content-type', 'application/json');
     if (req.method === 'POST' && req.url === '/transactions') {
-      res.end(JSON.stringify({ hash: 'b'.repeat(64), ledger: 7 }));
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const tx = TransactionBuilder.fromXDR(new URLSearchParams(body).get('tx'), Networks.TESTNET);
+      res.end(JSON.stringify({ hash: Buffer.from(tx.hash()).toString('hex'), ledger: 7 }));
       return;
     }
     res.statusCode = 404;

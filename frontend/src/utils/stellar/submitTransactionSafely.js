@@ -11,19 +11,9 @@ import { feeBumpHashOf, recordMatchesHash } from '../submitGuard/ambiguousResolv
 import { isAccountRequiresMemoError } from './memoRequired.js';
 import { loadWithBackoff } from './retryLoad.js';
 
-// F-10 (Review Fable): gleiche Regel wie die Backends beim Senden eines Multisig-Jobs (R-6,
-// services/submitUnclear.js, api/submitUnclear.php, gemeinsame Faelle in test/assets/submit-classification.json).
-// Eine Ablehnung braucht brauchbare result_codes: transaction oder inner_transaction als String oder mindestens
-// ein String in operations. Ohne solche Codes ist jeder Status ab 500 sowie 408, 429, Status 0 und keine
-// Antwort unklar. Vorher galten nur 500, 502, 503 und 504 als unklar, und jedes result_codes-Objekt (auch {})
-// als Ablehnung: Ein Proxy-Fehler wie 520 gab das Konto frei, obwohl die Transaktion angekommen sein konnte.
-// Auch genutzt von classifyHorizonSubmitError (utils/stellar/activationOutcome.js): eine Regel an einer Stelle.
-export function hasUsableResultCodes(codes) {
-  if (!codes || typeof codes !== 'object' || Array.isArray(codes)) return false;
-  return typeof codes.transaction === 'string'
-    || typeof codes.inner_transaction === 'string'
-    || (Array.isArray(codes.operations) && codes.operations.some((c) => typeof c === 'string'));
-}
+import { hasUsableResultCodes, matchesSubmitHash } from './submitEvidence.js';
+
+export { hasUsableResultCodes };
 
 export function isAmbiguousSubmitError(err) {
   if (hasUsableResultCodes(err?.response?.data?.extras?.result_codes)) return false;
@@ -213,8 +203,9 @@ export async function submitTransactionSafely(server, tx, { skipMemoRequiredChec
     await verifyMemoRequired(server, tx, { sleep });
     opts = { skipMemoRequiredCheck: true };
   }
+  let result;
   try {
-    return await (opts ? server.submitTransaction(tx, opts) : server.submitTransaction(tx));
+    result = await (opts ? server.submitTransaction(tx, opts) : server.submitTransaction(tx));
   } catch (err) {
     if (!isAmbiguousSubmitError(err)) throw err;
     // Zustand zum Zeitpunkt des Fehlers, bevor die Nachfragen laufen.
@@ -236,6 +227,9 @@ export async function submitTransactionSafely(server, tx, { skipMemoRequiredChec
     if (confirmed?.successful === true) return withSubmittedHash(confirmed, hash);
     throw new AmbiguousSubmitResultError(hash, err, { request, lookups });
   }
+  // Der vorhandene Sendeeintrag bleibt bis zur Klärung über seinen eigenen Hash gesperrt.
+  if (!matchesSubmitHash(result, hash)) throw new AmbiguousSubmitResultError(hash);
+  return result.hash === hash ? result : { ...result, hash };
 }
 
 /**

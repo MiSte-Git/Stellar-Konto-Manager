@@ -1,3 +1,4 @@
+import { txHashHex } from '../../utils/stellar/txHash.js';
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
@@ -40,7 +41,7 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await 
       hoisted.submitted += 1;
       hoisted.txs.push(tx);
       if (hoisted.submitImpl) return hoisted.submitImpl(tx);
-      return { hash: 'h' };
+      return { hash: tx.operations[0].type === 'createAccount' ? txHashHex(tx) : 'h' };
     },
   }),
 }));
@@ -419,6 +420,22 @@ describe('Funder-Key (17.11.)', () => {
     await act(async () => { fireEvent.click(await view.findByTestId('funder-confirm')); });
     expect(hoisted.modalProps.subtitle).toBe(tx('multisigCreate:funder.subtitle'));
     await waitFor(() => expect(view.container.textContent).toContain(tx('multisigCreate:funder.badAuth')));
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['fremder Hash', 'unbekannter Code'])('SKM-03/20: Aktivierung bei %s bleibt unklar', async (cause) => {
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    hoisted.submitImpl = async () => {
+      if (cause === 'fremder Hash') return { hash: 'ab'.repeat(32) };
+      throw Object.assign(new Error('503'), { response: { status: 503, data: { extras: { result_codes: { operations: ['op_unbekannt'] } } } } });
+    };
+    const view = renderPage();
+    await generate(view);
+    await confirmBackup(view);
+    await clickActivateOnly(view);
+    await act(async () => { fireEvent.click(await view.findByTestId('funder-confirm')); });
+    await waitFor(() => expect(view.getByTestId('create-activation')).toHaveTextContent(tx('multisigCreate:activation.statusAmbiguous')));
+    expect(hoisted.submitted).toBe(1);
     expect(hoisted.rememberMock).not.toHaveBeenCalled();
   });
 

@@ -115,10 +115,10 @@ describe('findSubmittedTransaction', () => {
 
 describe('submitTransactionSafely', () => {
   it('returns the Horizon response directly on a clean submit', async () => {
-    const submitted = { hash: 'abc123', successful: true };
+    const submitted = { hash: 'ab'.repeat(32), successful: true };
     const submitImpl = vi.fn().mockResolvedValue(submitted);
     const server = fakeServer({ submitImpl });
-    const result = await submitTransactionSafely(server, fakeTx('abc123'));
+    const result = await submitTransactionSafely(server, fakeTx('ab'.repeat(32)));
     expect(result).toBe(submitted);
   });
 
@@ -312,14 +312,22 @@ describe('Fee-Bump einer anderen Partei um unsere Transaktion (F6)', () => {
   });
 });
 
-// F-10 (Review Fable): gleiche Regel wie die Backends (R-6). Ablehnung nur mit brauchbaren result_codes
-// (transaction oder inner_transaction als String oder mindestens ein String in operations); sonst ist jeder
-// Status ab 500 sowie 408, 429, Status 0 und keine Antwort unklar. Faelle aus der gemeinsamen Fixture
-// test/assets/submit-classification.json. Die 2xx-Faelle fallen weg: isAmbiguousSubmitError bewertet nur
-// Fehler, die submitTransaction wirft; eine 2xx-Antwort ist hier nie ein Fehler (das SDK gibt sie zurueck).
+// Gemeinsame Horizon-Antworten für Browser, Node und PHP (F-10, SKM-03 und SKM-20).
 describe('isAmbiguousSubmitError: gemeinsame Fixture mit den Backends (F-10)', async () => {
   const fs = await import('node:fs');
-  const { cases } = JSON.parse(fs.readFileSync(new URL('../../../../../test/assets/submit-classification.json', import.meta.url), 'utf8'));
+  const { cases, expectedHash } = JSON.parse(fs.readFileSync(new URL('../../../../../test/assets/submit-classification.json', import.meta.url), 'utf8'));
+  it.each(cases.filter(c => c.status >= 200 && c.status < 300))('SKM-03: $name', async (c) => {
+    const post = vi.fn().mockResolvedValue(c.data);
+    const server = fakeServer({ submitImpl: post });
+    const result = submitTransactionSafely(server, fakeTx(expectedHash), { skipMemoRequiredCheck: true });
+    if (c.unclear) {
+      await expect(result).rejects.toMatchObject({ name: 'AmbiguousSubmitResultError', hash: expectedHash });
+    } else {
+      await expect(result).resolves.toMatchObject({ hash: expectedHash });
+    }
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   const errorCases = cases.filter((c) => !(typeof c.status === 'number' && c.status >= 200 && c.status < 300));
   const errorFor = (c) => (c.status === null
     ? new Error('socket hang up')

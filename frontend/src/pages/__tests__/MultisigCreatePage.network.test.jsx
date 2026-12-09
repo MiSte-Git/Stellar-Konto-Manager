@@ -1,3 +1,4 @@
+import { txHashHex } from '../../utils/stellar/txHash.js';
 import React from 'react';
 import { act, fireEvent, render, waitFor } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
@@ -31,7 +32,7 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => (await 
         hoisted.submitted += 1;
         hoisted.submittedTxs.push(tx);
         if (hoisted.submitImpl) return hoisted.submitImpl(tx);
-        return { hash: 'h' };
+        return { hash: tx.operations[0].type === 'createAccount' ? txHashHex(tx) : 'h' };
       },
     };
   },
@@ -366,7 +367,7 @@ describe('MultisigCreatePage: Schluessel nach gesendeter Aktivierung', () => {
     expect(container.textContent).toContain(pub);
     expect(container.textContent).toContain(sec);
     expect(getByTestId('create-activation-pub').textContent).toBe(pub);
-    expect(getByTestId('create-activation-hash').textContent).toBe(`${i18n.t('multisigCreate:activation.hash')}: h`);
+    expect(getByTestId('create-activation-hash').textContent).toBe(`${i18n.t('multisigCreate:activation.hash')}: ${txHashHex(hoisted.submittedTxs[0])}`);
     expect(getByTestId('create-activation').textContent).toContain(i18n.t('multisigCreate:activation.title', { network: 'Mainnet' }));
     expect(getByTestId('create-activation-backup').textContent).toBe(i18n.t('multisigCreate:activation.backupNow'));
     expect(getByTestId('create-network-notice').textContent).toBe(i18n.t('createAccount:networkChanged.keptActivated', { network: 'Mainnet' }));

@@ -796,10 +796,11 @@ async function submitTx(tx, network) {
 }
 
 // Senden eines Jobs mit Einordnung des Ergebnisses (F-2), gleich wie in api/multisig.php:
-// Erfolg mit Hash -> submitted_success; keine Antwort, Timeout, 408, 429, >= 500 ohne result_codes
-// oder 2xx ohne Hash -> submit_unclear; sonst Ablehnung (submitted_failed, beim Merge tx_bad_seq und
+// Erfolg mit passendem Hash -> submitted_success; keine Antwort, Timeout, 408, 429, >= 500 ohne Fehlernachweis
+// oder 2xx ohne passenden Hash -> submit_unclear; sonst Ablehnung (submitted_failed, beim Merge tx_bad_seq und
 // tx_too_late als obsolete_seq/expired). submittedResult immer im F-3-Format.
 async function submitJobTx(tx, network, { mapLifecycleCodes }) {
+  const expectedHash = Buffer.from(tx.hash()).toString('hex');
   let result;
   try {
     result = await submitTx(tx, network);
@@ -816,10 +817,10 @@ async function submitJobTx(tx, network, { mapLifecycleCodes }) {
     // F-3: nur Fehlertext und result_codes, nie envelope_xdr/result_xdr (die Liste ist ohne Token lesbar).
     return { status: mapped || 'submitted_failed', submittedResult: submitErrorResult(submitErr) };
   }
-  if (isUnclearSubmitSuccess(result)) {
-    return { status: SUBMIT_UNCLEAR_STATUS, submittedResult: submitErrorResult(new Error('submit_no_hash')) };
+  if (isUnclearSubmitSuccess(result, expectedHash)) {
+    return { status: SUBMIT_UNCLEAR_STATUS, submittedResult: submitErrorResult(new Error('submit_unclear')) };
   }
-  return { status: 'submitted_success', submittedResult: submitSuccessResult(result) };
+  return { status: 'submitted_success', submittedResult: submitSuccessResult({ ...result, hash: expectedHash }) };
 }
 
 // R-3: Ergebnis eines Sendens nach dem Write-ahead schreiben (Anlegen, Merge), unter dem Job-Lock des

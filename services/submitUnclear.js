@@ -23,32 +23,24 @@ const SUBMIT_UNCLEAR_MAX_RESOLVES_PER_REQUEST = 5;
 // Datensatz keine result_codes).
 const SUBMIT_UNCLEAR_FAILED_MESSAGE = 'Transaction Failed';
 
-// R-6: Eine Ablehnung braucht echte Codes: transaction oder inner_transaction als String oder mindestens einen
-// String in operations. Gleiche Regel wie skm_has_result_codes in api/submitUnclear.php, gemeinsame Faelle in
-// test/assets/submit-classification.json.
-function hasResultCodes(codes) {
-  if (!codes || typeof codes !== 'object' || Array.isArray(codes)) return false;
-  return typeof codes.transaction === 'string'
-    || typeof codes.inner_transaction === 'string'
-    || (Array.isArray(codes.operations) && codes.operations.some((c) => typeof c === 'string'));
-}
+const { hasUsableResultCodes, matchesSubmitHash } = require('../frontend/src/utils/stellar/submitEvidence.js');
 
 /**
  * Fehler aus Horizon.Server#submitTransaction (oder dem eigenen Timeout): unklar sind keine Antwort
- * (Netzfehler, Timeout, Status fehlt oder 0), 408, 429 und >= 500, jeweils ohne result_codes. Mit
- * result_codes und bei jedem anderen Status ist es eine Ablehnung.
+ * (Netzfehler, Timeout, Status fehlt oder 0), 408, 429 und >= 500, jeweils ohne bekannten Fehlercode. Mit
+ * einem solchen Code und bei jedem anderen Status ist es eine Ablehnung.
  */
 function isUnclearSubmitError(err) {
   const response = err?.response;
-  if (hasResultCodes(response?.data?.extras?.result_codes)) return false;
+  if (hasUsableResultCodes(response?.data?.extras?.result_codes)) return false;
   const status = response?.status;
   if (typeof status !== 'number' || status === 0) return true;
   return status === 408 || status === 429 || status >= 500;
 }
 
-/** 2xx ohne Hash ist unklar: Horizon hat geantwortet, sagt aber nicht, was passiert ist. */
-function isUnclearSubmitSuccess(result) {
-  return !(typeof result?.hash === 'string' && result.hash !== '');
+/** Direkter POST: Nur der Hash der eingereichten Transaktion belegt den Erfolg. */
+function isUnclearSubmitSuccess(result, expectedHash) {
+  return !matchesSubmitHash(result, expectedHash);
 }
 
 /** Konto-Sequence >= Tx-Sequence. Unbekannte oder kaputte Werte: nicht verbraucht. */

@@ -210,10 +210,11 @@ test('Helfer: unklar sind keine Antwort, Timeout, 408, 429 und >= 500 ohne resul
 });
 
 test('Helfer: 2xx ohne Hash ist unklar', () => {
-  assert.equal(isUnclearSubmitSuccess({}), true);
-  assert.equal(isUnclearSubmitSuccess(null), true);
-  assert.equal(isUnclearSubmitSuccess({ hash: '' }), true);
-  assert.equal(isUnclearSubmitSuccess({ hash: 'abc', ledger: 1 }), false);
+  const hash = 'ab'.repeat(32);
+  assert.equal(isUnclearSubmitSuccess({}, hash), true);
+  assert.equal(isUnclearSubmitSuccess(null, hash), true);
+  assert.equal(isUnclearSubmitSuccess({ hash: '' }, hash), true);
+  assert.equal(isUnclearSubmitSuccess({ hash, ledger: 1 }, hash), false);
 });
 
 test('Helfer: Klaerung faellig bei verbrauchter Sequence oder nach maxTime (Serveruhr, ohne Karenz)', () => {
@@ -299,6 +300,23 @@ test('Anlegen mit 429 und mit 2xx ohne Hash: submit_unclear', async () => {
   assert.equal(res.body.status, 'submit_unclear');
   assert.equal(typeof res.body.submittedResult.error, 'string');
 });
+
+for (const spec of [
+  { mode: 'success', data: { hash: 'fe'.repeat(32) } },
+  { status: 503, data: { extras: { result_codes: { inner_transaction: 'tx_unbekannt' } } } },
+]) {
+  test(`SKM-03/20: ${spec.status || 200} ohne Nachweis bleibt beim erneuten Lesen gesperrt`, async () => {
+    setSubmit(spec);
+    const before = submitCount();
+    const { body } = await createFor(kp());
+    assert.equal(body.status, 'submit_unclear');
+    assert.equal(stored(body.id).status, 'submit_unclear');
+    const read = await get(`${BASE}/${body.id}`, { 'x-job-token': body.accessToken });
+    assert.equal(read.body.status, 'submit_unclear');
+    assert.equal(read.body.txHash, body.txHash);
+    assert.equal(submitCount(), before + 1);
+  });
+}
 
 test('Anlegen mit 400 und result_codes: weiterhin submitted_failed', async () => {
   setSubmit({ status: 400, data: { title: 'Transaction Failed', extras: { result_codes: { transaction: 'tx_insufficient_fee' } } } });

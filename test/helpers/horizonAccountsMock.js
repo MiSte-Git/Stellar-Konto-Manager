@@ -51,11 +51,12 @@ if (process.env.SKM_TEST_NO_JOB_CREATE_LIMIT) {
 // R-3: Gibt es die Datei SKM_TEST_SUBMIT_ARM_FILE, wird SKM_TEST_SUBMIT_ARM_DIR beim Senden
 // schreibgeschuetzt (0500): Das Speichern vor dem Senden gelingt, das danach scheitert.
 if (process.env.SKM_TEST_SUBMIT_HASH) {
-  horizonSubmit.postTransaction = async function postTransaction() {
+  horizonSubmit.postTransaction = async function postTransaction(_horizon, tx) {
     if (process.env.SKM_TEST_SUBMIT_LOG) fs.appendFileSync(process.env.SKM_TEST_SUBMIT_LOG, 'submit\n');
     const arm = process.env.SKM_TEST_SUBMIT_ARM_FILE;
     if (arm && fs.existsSync(arm) && process.env.SKM_TEST_SUBMIT_ARM_DIR) fs.chmodSync(process.env.SKM_TEST_SUBMIT_ARM_DIR, 0o500);
-    return { hash: process.env.SKM_TEST_SUBMIT_HASH, ledger: 1, envelope_xdr: 'MOCK_ENVELOPE_XDR', result_xdr: 'MOCK_RESULT_XDR' };
+    const hash = process.env.SKM_TEST_SUBMIT_HASH === 'actual' ? Buffer.from(tx.hash()).toString('hex') : process.env.SKM_TEST_SUBMIT_HASH;
+    return { hash, ledger: 1, envelope_xdr: 'MOCK_ENVELOPE_XDR', result_xdr: 'MOCK_RESULT_XDR' };
   };
 }
 

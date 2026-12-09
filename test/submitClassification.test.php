@@ -19,11 +19,12 @@ function check(string $description, bool $condition): void {
     else { $failed++; echo "\xE2\x9C\x98 {$description}\n"; }
 }
 
-$cases = json_decode((string)file_get_contents(__DIR__ . '/assets/submit-classification.json'), true)['cases'] ?? [];
+$fixture = json_decode((string)file_get_contents(__DIR__ . '/assets/submit-classification.json'), false, 512, JSON_THROW_ON_ERROR);
+$cases = $fixture->cases;
 check('Fixture hat Faelle', count($cases) >= 20);
 foreach ($cases as $c) {
-    $actual = skm_submit_response_is_unclear($c['status'], $c['data']);
-    check('R-6: ' . $c['name'] . ' -> ' . ($c['unclear'] ? 'unklar' : 'eindeutig'), $actual === $c['unclear']);
+    $actual = skm_submit_response_is_unclear($c->status, $c->data, $fixture->expectedHash);
+    check('R-6: ' . $c->name . ' -> ' . ($c->unclear ? 'unklar' : 'eindeutig'), $actual === $c->unclear);
 }
 
 echo "\n{$passed} passed, {$failed} failed\n";

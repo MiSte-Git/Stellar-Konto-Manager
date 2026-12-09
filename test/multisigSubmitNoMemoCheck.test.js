@@ -39,11 +39,14 @@ const posts = () => requests.filter((r) => r.method === 'POST').length;
 const accountLoads = () => requests.filter((r) => r.method === 'GET' && r.url.startsWith('/accounts/')).length;
 
 test.before(async () => {
-  stub = http.createServer((req, res) => {
+  stub = http.createServer(async (req, res) => {
     requests.push({ method: req.method, url: req.url });
     res.setHeader('content-type', 'application/json');
     if (req.method === 'POST' && req.url === '/transactions') {
-      res.end(JSON.stringify({ hash: 'a'.repeat(64), ledger: 7 }));
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const tx = TransactionBuilder.fromXDR(new URLSearchParams(body).get('tx'), Networks.TESTNET);
+      res.end(JSON.stringify({ hash: Buffer.from(tx.hash()).toString('hex'), ledger: 7 }));
       return;
     }
     if (req.url === `/accounts/${memoDest}`) {

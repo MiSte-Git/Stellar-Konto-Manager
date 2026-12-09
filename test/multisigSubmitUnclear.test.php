@@ -72,15 +72,16 @@ $now = time();
 // --- Helfer direkt ---
 check('Helfer: Konstanten gleich wie Node', SUBMIT_UNCLEAR_MAX_RESOLVES_PER_REQUEST === 5 && SUBMIT_UNCLEAR_LEDGER_MARGIN_SECONDS === 60
     && !defined('SUBMIT_UNCLEAR_GRACE_SECONDS'));
-check('Helfer: keine Antwort ist unklar', skm_submit_response_is_unclear(null, null) === true);
+$expectedHash = str_repeat('a', 64);
+check('Helfer: keine Antwort ist unklar', skm_submit_response_is_unclear(null, null, $expectedHash) === true);
 foreach ([408, 429, 500, 502, 503, 504] as $code) {
-    check("Helfer: {$code} ohne result_codes ist unklar", skm_submit_response_is_unclear($code, ['title' => 'Timeout']) === true);
+    check("Helfer: {$code} ohne result_codes ist unklar", skm_submit_response_is_unclear($code, ['title' => 'Timeout'], $expectedHash) === true);
 }
-check('Helfer: 504 mit result_codes ist Ablehnung', skm_submit_response_is_unclear(504, ['extras' => ['result_codes' => ['transaction' => 'tx_failed']]]) === false);
-check('Helfer: 400 mit result_codes ist Ablehnung', skm_submit_response_is_unclear(400, ['extras' => ['result_codes' => ['transaction' => 'tx_bad_seq']]]) === false);
-check('Helfer: 400 ohne result_codes bleibt Ablehnung', skm_submit_response_is_unclear(400, ['title' => 'Transaction Malformed']) === false);
-check('Helfer: 2xx ohne Hash ist unklar', skm_submit_response_is_unclear(200, ['successful' => true]) === true && skm_submit_response_is_unclear(200, null) === true);
-check('Helfer: 2xx mit Hash ist nicht unklar', skm_submit_response_is_unclear(200, ['hash' => 'abc']) === false);
+check('Helfer: 504 mit result_codes ist Ablehnung', skm_submit_response_is_unclear(504, ['extras' => ['result_codes' => ['transaction' => 'tx_failed']]], $expectedHash) === false);
+check('Helfer: 400 mit result_codes ist Ablehnung', skm_submit_response_is_unclear(400, ['extras' => ['result_codes' => ['transaction' => 'tx_bad_seq']]], $expectedHash) === false);
+check('Helfer: 400 ohne result_codes bleibt Ablehnung', skm_submit_response_is_unclear(400, ['title' => 'Transaction Malformed'], $expectedHash) === false);
+check('Helfer: 2xx ohne Hash ist unklar', skm_submit_response_is_unclear(200, ['successful' => true], $expectedHash) === true && skm_submit_response_is_unclear(200, null, $expectedHash) === true);
+check('Helfer: 2xx mit Hash ist nicht unklar', skm_submit_response_is_unclear(200, ['hash' => $expectedHash], $expectedHash) === false);
 check('Helfer: faellig bei verbrauchter Sequence', skm_unclear_resolve_due(true, $now + 3600, $now) === true);
 check('Helfer: faellig nach maxTime (Serveruhr, ohne Karenz)', skm_unclear_resolve_due(false, $now - 1, $now) === true);
 check('Helfer: nicht faellig genau bei maxTime', skm_unclear_resolve_due(false, $now, $now) === false);
@@ -209,6 +210,7 @@ $apiDir = sys_get_temp_dir() . '/skm-unclear-' . bin2hex(random_bytes(4));
 $sideDir = sys_get_temp_dir() . '/skm-unclear-side-' . bin2hex(random_bytes(4));
 mkdir($apiDir . '/data', 0775, true);
 mkdir($sideDir, 0775, true);
+copy(__DIR__ . '/../api/horizonFailureCodes.json', $apiDir . '/horizonFailureCodes.json');
 foreach (glob(__DIR__ . '/../api/*.php') as $file) copy($file, $apiDir . '/' . basename($file));
 symlink(realpath(__DIR__ . '/../api/vendor'), $apiDir . '/vendor');
 $networks = (string)file_get_contents($apiDir . '/stellarNetworks.php');
@@ -326,6 +328,20 @@ try {
     $res = $create($acc['c4']);
     check('Anlegen mit 2xx ohne Hash: submit_unclear mit Fehlertext',
         ($res['body']['status'] ?? '') === 'submit_unclear' && is_string($res['body']['submittedResult']['error'] ?? null));
+
+    foreach ([
+        ['status' => 200, 'body' => ['hash' => str_repeat('fe', 32)]],
+        ['status' => 503, 'body' => ['extras' => ['result_codes' => ['inner_transaction' => 'tx_unbekannt']]]],
+    ] as $spec) {
+        $setSubmit($spec);
+        $before = $submitCount();
+        $job = $create($acc['c4'])['body'];
+        $read = request('GET', BASE_URL . '/' . $job['id'], ['x-job-token: ' . $job['accessToken']]);
+        check('SKM-03/20: ' . $spec['status'] . ' ohne Nachweis bleibt beim erneuten Lesen gesperrt',
+            $job['status'] === 'submit_unclear' && $stored($job['id'])['status'] === 'submit_unclear'
+            && $read['body']['status'] === 'submit_unclear' && $read['body']['txHash'] === $job['txHash']
+            && $submitCount() === $before + 1);
+    }
 
     $setSubmit(['status' => 400, 'body' => ['title' => 'Transaction Failed', 'extras' => ['result_codes' => ['transaction' => 'tx_insufficient_fee']]]]);
     $res = $create($acc['c5']);
@@ -464,6 +480,7 @@ try {
     @unlink($apiDir . '/vendor');
     foreach (glob($apiDir . '/data/{,.}*', GLOB_BRACE) as $file) { if (is_file($file)) unlink($file); }
     foreach (glob($sideDir . '/{,.}*', GLOB_BRACE) as $file) { if (is_file($file)) unlink($file); }
+    unlink($apiDir . '/horizonFailureCodes.json');
     foreach (glob($apiDir . '/*.php') as $file) unlink($file);
     @rmdir($apiDir . '/data');
     @rmdir($apiDir);

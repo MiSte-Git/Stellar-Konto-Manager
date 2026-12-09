@@ -215,6 +215,45 @@ describe('BatchPaymentPanel', () => {
     expect(hoisted.submitMock).not.toHaveBeenCalled();
   });
 
+  it.each(['fremder Hash', '503 mit unbekanntem Code'])('SKM-03/20: %s stoppt den Lauf bis zur Klärung des ursprünglichen Hashes', async (cause) => {
+    const { submitTransactionSafely } = await vi.importActual('../../../utils/stellar/submitTransactionSafely.js');
+    const post = vi.fn().mockResolvedValue({ hash: 'ff'.repeat(32) });
+    if (cause.startsWith('503')) {
+      post.mockRejectedValue(Object.assign(new Error('503'), {
+        response: { status: 503, data: { extras: { result_codes: { transaction: 'tx_unbekannt' } } } },
+      }));
+      // Der erste GET findet den Hash, aber noch kein eindeutiges Ledger-Ergebnis.
+      hoisted.txLookupMock.mockImplementationOnce(async hash => ({ hash }));
+    }
+    hoisted.submitMock.mockImplementation((server, tx, options) =>
+      submitTransactionSafely({ ...server, submitTransaction: post }, tx, options));
+    const a = rowA();
+    const b = rowB({ source: SENDER2.publicKey() });
+    saveBatchRows('PUBLIC', [a, b]);
+    const first = renderDialog();
+    await checkAndWait(2);
+    fireEvent.click(screen.getByRole('button', { name: '2 Zahlungen senden' }));
+    await screen.findByText(/gestoppt wegen unklarem Status/);
+    expect(post).toHaveBeenCalledTimes(1);
+    const hash = hashOf(post.mock.calls[0][0]);
+    expect(readSentEntry('PUBLIC', fpOf(a, DEST_A))).toMatchObject({ status: 'ambiguous', hash });
+    expect(readSentEntry('PUBLIC', fpOf(b, DEST_B))).toBeNull();
+
+    first.unmount();
+    renderDialog();
+    await checkAndWait(1);
+    await screen.findByText(/Gesperrt: Der Status/);
+    expect(screen.getAllByRole('checkbox')[0]).toBeDisabled();
+    expect(readSentEntry('PUBLIC', fpOf(a, DEST_A))).toMatchObject({ status: 'ambiguous', hash });
+    hoisted.txLookupMock.mockResolvedValue({ hash: 'ef'.repeat(32), inner_transaction: { hash }, successful: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück zur Liste' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Prüfen' }));
+    await screen.findByText(/bereits gesendet/);
+    expect(hoisted.txLookupMock).toHaveBeenCalledWith(hash);
+    expect(readSentEntry('PUBLIC', fpOf(a, DEST_A))).toMatchObject({ status: 'success', hash });
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
   it('marks a payment as unclear before submitting, stops after an ambiguous result and blocks it', async () => {
     const a = rowA(); const b = rowB();
     let entryDuringSubmit = null;

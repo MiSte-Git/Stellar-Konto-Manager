@@ -14,13 +14,12 @@ const { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } = req
 const PORT = 3982;
 const BASE = `http://127.0.0.1:${PORT}/api/multisig/jobs`;
 const owner = Keypair.random();
-const HASH = 'd'.repeat(64);
 
 let server;
 let stub;
 let dataDir;
 let dbPath;
-let reply = { status: 200, data: { hash: HASH, ledger: 12, result_xdr: '!!kein-base64-xdr!!' } };
+let reply;
 let posts = 0;
 
 const signedPayment = () => {
@@ -31,8 +30,8 @@ const signedPayment = () => {
   tx.sign(owner);
   return tx;
 };
-const create = async () => {
-  const r = await fetch(BASE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ network: 'testnet', accountId: owner.publicKey(), txXdr: signedPayment().toXDR() }) });
+const create = async (tx = signedPayment()) => {
+  const r = await fetch(BASE, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ network: 'testnet', accountId: owner.publicKey(), txXdr: tx.toXDR() }) });
   return { status: r.status, body: await r.json() };
 };
 const stored = (id) => JSON.parse(fs.readFileSync(dbPath, 'utf8')).items.find((j) => j.id === id);
@@ -75,10 +74,13 @@ test.after(() => {
 });
 
 test('200 mit Hash und kaputtem result_xdr: submitted_success, Hash und Ledger gespeichert, kein result_xdr in der Antwort', async () => {
-  const res = await create();
+  const tx = signedPayment();
+  const expectedHash = Buffer.from(tx.hash()).toString('hex');
+  reply = { status: 200, data: { hash: expectedHash, ledger: 12, result_xdr: '!!kein-base64-xdr!!' } };
+  const res = await create(tx);
   assert.equal(res.status, 200);
   assert.equal(res.body.status, 'submitted_success');
-  assert.equal(res.body.submittedResult.hash, HASH);
+  assert.equal(res.body.submittedResult.hash, expectedHash);
   assert.equal(res.body.submittedResult.ledger, 12);
   assert.equal(JSON.stringify(res.body).includes('result_xdr'), false);
   const saved = stored(res.body.id);

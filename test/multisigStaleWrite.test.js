@@ -92,7 +92,7 @@ test.before(async () => {
     cwd: path.join(__dirname, '..'),
     env: {
       ...process.env, PORT: String(PORT), BUG_DB_DIR: dataDir, MULTISIG_DB_PATH: dbPath, SKM_TEST_HORIZON_ACCOUNTS: accountsPath,
-      SKM_TEST_NO_JOB_CREATE_LIMIT: '1', SKM_TEST_SUBMIT_HASH: 'ab'.repeat(32), SKM_TEST_SUBMIT_LOG: submitLog,
+      SKM_TEST_NO_JOB_CREATE_LIMIT: '1', SKM_TEST_SUBMIT_HASH: 'actual', SKM_TEST_SUBMIT_LOG: submitLog,
     },
     stdio: 'ignore',
   });

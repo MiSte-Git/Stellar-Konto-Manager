@@ -82,7 +82,12 @@ file_put_contents($sideDir . '/stub.php', '<?php
 $path = parse_url($_SERVER["REQUEST_URI"] ?? "/", PHP_URL_PATH);
 file_put_contents(__DIR__ . "/requests.log", ($_SERVER["REQUEST_METHOD"] ?? "") . " " . $path . "\n", FILE_APPEND);
 header("Content-Type: application/json");
-if (($_SERVER["REQUEST_METHOD"] ?? "") === "POST" && $path === "/transactions") { echo json_encode(["hash" => str_repeat("a", 64), "ledger" => 7]); return; }
+if (($_SERVER["REQUEST_METHOD"] ?? "") === "POST" && $path === "/transactions") {
+    require ' . var_export(__DIR__ . '/../api/vendor/autoload.php', true) . ';
+    $tx = \Soneso\StellarSDK\AbstractTransaction::fromEnvelopeBase64XdrString($_POST["tx"]);
+    echo json_encode(["hash" => bin2hex($tx->hash(\Soneso\StellarSDK\Network::testnet())), "ledger" => 7]);
+    return;
+}
 if ($path === "/accounts/' . $memoDest . '") { echo json_encode(["id" => "' . $memoDest . '", "account_id" => "' . $memoDest . '", "sequence" => "1", "data" => ["config.memo_required" => "MQ=="]]); return; }
 if ($path === "/accounts/' . $brokenDest . '") { http_response_code(500); echo "{}"; return; }
 http_response_code(404); echo "{}";');

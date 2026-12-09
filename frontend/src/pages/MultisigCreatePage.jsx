@@ -15,6 +15,8 @@ import { getMultisigSafetyCheck } from '../utils/getMultisigSafetyCheck.js';
 import { useRecentWalletOptions } from '../utils/useRecentWalletOptions.js';
 import { resolveFeePerOp } from '../utils/stellar/fees.js';
 import { txHashHex } from '../utils/stellar/txHash.js';
+import { matchesSubmitHash } from '../utils/stellar/submitEvidence.js';
+import { AmbiguousSubmitResultError } from '../utils/stellar/submitTransactionSafely.js';
 import { classifyFriendbotResponse, classifyHorizonSubmitError, isAccountNotFoundError } from '../utils/stellar/activationOutcome.js';
 import { copyText } from '../utils/clipboard.js';
 import { useNavigationGuard } from '../utils/navigationGuard.js';
@@ -617,9 +619,9 @@ export default function MultisigCreatePage() {
     // Ab hier kann das Konto existieren: vor dem Absenden merken (unklarer Ausgang zaehlt wie gesendet).
     const hash = txHashHex(tx);
     const prev = markActivationSent(destPub, hash);
-    let res;
     try {
-      res = await server.submitTransaction(tx);
+      const res = await server.submitTransaction(tx);
+      if (!matchesSubmitHash(res, hash)) throw new AmbiguousSubmitResultError(hash);
     } catch (e) {
       const kind = classifyHorizonSubmitError(e);
       markActivationOutcome(destPub, kind, { prev });
@@ -627,9 +629,8 @@ export default function MultisigCreatePage() {
       if (kind === 'exists') return { hash: '', existed: true };
       throw e;
     }
-    const finalHash = res?.hash || res?.id || hash;
-    markActivationOutcome(destPub, 'success', { hash: finalHash, prev });
-    return { hash: finalHash, existed: false };
+    markActivationOutcome(destPub, 'success', { hash, prev });
+    return { hash, existed: false };
   }
 
   // abortMessage: Text, falls das Netz vor dem Signieren gewechselt hat (nach einer schon

@@ -1,3 +1,4 @@
+import { txHashHex } from '../../../utils/stellar/txHash.js';
 import React from 'react';
 import { act, render, screen, within, waitFor, fireEvent } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
@@ -196,7 +197,7 @@ beforeEach(() => {
   window.localStorage.setItem('SKM_LAST_ACCOUNT', ACCOUNT.publicKey);
 
   hoisted.loadAccountMock.mockReset().mockImplementation(async () => makeFundedAccount(ACCOUNT.publicKey));
-  hoisted.submitTransactionMock.mockReset().mockResolvedValue({ hash: 'submittedhash123' });
+  hoisted.submitTransactionMock.mockReset().mockImplementation(async tx => ({ hash: txHashHex(tx) }));
   hoisted.loadTrustlinesMock.mockReset().mockImplementation(async () => [PRESENT_TRUSTLINE]);
   hoisted.resolveOrValidateAccountMock.mockClear();
   hoisted.offersRecords.value = [];
@@ -235,7 +236,7 @@ describe('AssetSearch - Limit-Order erstellen (manageSellOffer)', () => {
     submitSecretModal();
 
     await screen.findByText(/Limit-Order wurde platziert\. Transaktion:/);
-    expect(screen.getByText(/submittedhash123/)).toBeInTheDocument();
+    expect(screen.getByText(new RegExp(txHashHex(hoisted.submitTransactionMock.mock.calls[0][0])))).toBeInTheDocument();
 
     expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1);
     const submittedTx = hoisted.submitTransactionMock.mock.calls[0][0];
@@ -1013,7 +1014,7 @@ describe('AssetSearch - gemerkter Session-Key', () => {
     submitSecretModal();
     await waitFor(() => expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1));
     view.unmount();
-    await act(async () => { finish({ hash: 'submittedhash123' }); await new Promise((r) => setTimeout(r, 50)); });
+    await act(async () => { finish({ hash: txHashHex(hoisted.submitTransactionMock.mock.calls[0][0]) }); await new Promise((r) => setTimeout(r, 50)); });
     await Promise.allSettled(hoisted.pendingRemember.splice(0));
     expect(hasSessionSecrets(ACCOUNT.publicKey)).toBe(false);
   });
@@ -1455,7 +1456,7 @@ describe('AssetSearch - Kursverlauf in der Token-Ansicht (Review KT)', () => {
     // Die neue Trustline-Pruefung nach dem Senden zurueckhalten, damit der Ladehinweis sicher erscheint
     let submitted = false;
     let release;
-    hoisted.submitTransactionMock.mockImplementation(async () => { submitted = true; return { hash: 'submittedhash123' }; });
+    hoisted.submitTransactionMock.mockImplementation(async tx => { submitted = true; return { hash: txHashHex(tx) }; });
     hoisted.loadTrustlinesMock.mockImplementation(async () => (submitted && !release
       ? new Promise((resolve) => { release = () => resolve([PRESENT_TRUSTLINE]); })
       : [PRESENT_TRUSTLINE]));

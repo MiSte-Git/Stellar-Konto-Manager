@@ -174,7 +174,7 @@ beforeEach(() => {
   window.localStorage.setItem('SKM_LAST_ACCOUNT', ACCOUNT.publicKey);
 
   hoisted.loadAccountMock.mockReset().mockImplementation(async () => makeFundedAccount(ACCOUNT.publicKey));
-  hoisted.submitTransactionMock.mockReset().mockResolvedValue({ hash: 'submittedhash123' });
+  hoisted.submitTransactionMock.mockReset().mockImplementation(async tx => ({ hash: txHashHex(tx) }));
   hoisted.loadTrustlinesMock.mockReset().mockImplementation(async () => [PRESENT_TRUSTLINE]);
   hoisted.resolveOrValidateAccountMock.mockClear();
   hoisted.offersRecords.value = [];
@@ -213,6 +213,28 @@ async function sendLimitOrder(limitSection) {
 describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', () => {
   // Wie ein Neuladen der Seite: der Arbeitsspeicher des Sendeschutzes (bekannte unklare Eintraege).
   beforeEach(() => { resetAccountSendGuardMemory(); });
+
+  it.each(['fremder Hash', '503 mit leerem Operationscode'])('SKM-03/20: %s erhält Kontosperre und Sequence-Pin', async (cause) => {
+    if (cause === 'fremder Hash') {
+      hoisted.submitTransactionMock.mockResolvedValue({ hash: H('a') });
+    } else {
+      hoisted.submitTransactionMock.mockRejectedValue(Object.assign(new Error('503'), {
+        response: { status: 503, data: { extras: { result_codes: { operations: [' '] } } } },
+      }));
+    }
+    writeSentEntry('PUBLIC', 'fpPin', {
+      hash: H('d'), at: Date.now(), status: 'notApplied', pin: true, maxTime: 2000, seq: '101', source: ACCOUNT.publicKey,
+    });
+    const limitSection = await openLimitOrder();
+    await sendLimitOrder(limitSection);
+    await screen.findByTestId('send-ambiguous', {}, { timeout: 20000 });
+    resetAccountSendGuardMemory();
+    const [[submitted]] = hoisted.submitTransactionMock.mock.calls;
+    expect(readAccountEntry('PUBLIC', ACCOUNT.publicKey)).toMatchObject({ status: 'ambiguous', hash: txHashHex(submitted) });
+    expect(readSentEntry('PUBLIC', 'fpPin')).toMatchObject({ pin: true, seq: '101' });
+    expect(within(limitSection).getByRole('button', { name: 'Limit-Order platzieren' })).toBeDisabled();
+    expect(hoisted.submitTransactionMock).toHaveBeenCalledTimes(1);
+  }, 40000);
 
   it('unklar: Eintrag vor dem Submit, Kasten mit Hash, Aktionen gesperrt, kein Knopf zum Freigeben', async () => {
     hoisted.submitTransactionMock.mockReset().mockRejectedValue(new TypeError('Failed to fetch'));
@@ -346,7 +368,7 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
     let atSubmit = null;
     hoisted.submitTransactionMock.mockReset().mockImplementation(async (tx) => {
       atSubmit = { entry: readAccountEntry('PUBLIC', ACCOUNT.publicKey), hash: txHashHex(tx) };
-      return { hash: 'submittedhash123' };
+      return { hash: txHashHex(tx) };
     });
     const limitSection = await openLimitOrder();
     await sendLimitOrder(limitSection);
@@ -373,7 +395,7 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
   it('B2c: Token-Ansicht ist waehrend des Sendens nicht schliessbar (X, Escape), danach wieder (Gegenprobe vorher frei)', async () => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
-    hoisted.submitTransactionMock.mockReset().mockImplementation(async () => { await gate; return { hash: 'submittedhash123' }; });
+    hoisted.submitTransactionMock.mockReset().mockImplementation(async tx => { await gate; return { hash: txHashHex(tx) }; });
     const limitSection = await openLimitOrder();
     const dialog = screen.getByTestId('trading-asset-dialog');
     const x = within(dialog).getAllByTestId('dialog-x')[0];
@@ -433,7 +455,7 @@ describe('AssetSearch - unklarer Sendestatus (Sendeschutz wie Zahlung senden)', 
   it('Doppelklick auf "Senden" im Signatur-Dialog (zweiter Aufruf vor dem Neuzeichnen): genau ein Submit', async () => {
     let release;
     const gate = new Promise((resolve) => { release = resolve; });
-    hoisted.submitTransactionMock.mockReset().mockImplementation(async () => { await gate; return { hash: 'submittedhash123' }; });
+    hoisted.submitTransactionMock.mockReset().mockImplementation(async tx => { await gate; return { hash: txHashHex(tx) }; });
     const limitSection = await openLimitOrder();
     fireEvent.click(within(limitSection).getByRole('button', { name: 'Limit-Order platzieren' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Weiter zur Signatur' }));
