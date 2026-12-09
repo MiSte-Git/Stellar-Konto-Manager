@@ -219,27 +219,38 @@ function ask(question) {
   });
 }
 
-// Stand des letzten vollstaendigen E2E-Laufs (scripts/run-e2e.js schreibt e2e/.last-run.json).
+// Historischer Stand, nur als Information beim ausdruecklichen Bypass.
 function e2eStatusLine(root) {
   const file = path.join(root, "e2e", ".last-run.json");
   if (!fs.existsSync(file)) return "E2E-Tests: noch nie gelaufen (npm run test:e2e).";
   try {
     const last = JSON.parse(fs.readFileSync(file, "utf8"));
+    if (last.mode !== "testnet") return "Letzter E2E-Lauf ohne dokumentierten Testnet-Modus.";
     const head = git(root, ["rev-parse", "--short", "HEAD"]).trim();
     const behind = last.commit ? git(root, ["rev-list", "--count", `${last.commit}..HEAD`]).trim() : "?";
     const same = last.commit === head && !last.dirty;
     const state = last.ok ? "gruen" : "FEHLGESCHLAGEN";
     const age = new Date(last.at).toLocaleString("de-CH");
-    return `E2E-Tests: zuletzt ${state} am ${age} auf ${last.commit || "?"}${last.dirty ? " (mit lokalen Aenderungen)" : ""}, ${same ? "entspricht dem aktuellen Stand" : `${behind} Commit(s) hinter dem aktuellen Stand`}.`;
+    return `Letzter Testnet-Lauf: ${state} am ${age} auf ${last.commit || "?"}${last.dirty ? " (mit lokalen Aenderungen)" : ""}, ${same ? "entspricht dem aktuellen Stand" : `${behind} Commit(s) hinter dem aktuellen Stand`}.`;
   } catch {
     return "E2E-Tests: letzter Lauf nicht lesbar.";
   }
 }
 
-function runE2e(root) {
+function requireTestnetE2e(root) {
+  if (process.env.SKIP_E2E === "1") {
+    console.warn("[deploy] SKIP_E2E=1: Deploy ohne Testnet-Freigabe. " + e2eStatusLine(root));
+    return "bypassed";
+  }
   console.log("\n[deploy] Starte E2E-Tests gegen das Testnet (ca. 1-3 Minuten) ...");
-  const result = spawnSync(process.execPath, ["scripts/run-e2e.js"], { cwd: root, stdio: "inherit" });
-  return result.status === 0;
+  const result = spawnSync(process.execPath, ["scripts/run-e2e.js", "--require-testnet"], {
+    cwd: root, stdio: "inherit",
+  });
+  if (result.error || result.status !== 0) {
+    fail("Abbruch: Testnet-Freigabe fehlgeschlagen (Details oben, Bericht: npx playwright show-report e2e/.results/report). Notfall: SKIP_E2E=1.");
+  }
+  console.log("[deploy] Testnet-Freigabe bestanden.");
+  return "passed";
 }
 
 async function fetchOk(url, method = "GET") {
@@ -493,7 +504,7 @@ function localTimestamp(date = new Date()) {
 function writeLog(root, entry) {
   const line =
     `${localTimestamp()}  target=prod  commit=${entry.commit.slice(0, 7)}  ` +
-    `frontend=${entry.frontend}  vendor=${entry.vendor}  api=${entry.api}\n`;
+    `frontend=${entry.frontend}  e2e=${entry.e2e}  vendor=${entry.vendor}  api=${entry.api}\n`;
   fs.appendFileSync(path.join(root, LOG_FILE), line);
   console.log(`[deploy] Log: ${line.trim()}`);
 }
@@ -583,18 +594,12 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
     const frontendCodeChanged = frontendChanges.some(
       (line) => !BUILD_META_FILES.has(itemizedPath(line))
     );
-    if (frontendCodeChanged) {
-      // E2E laeuft automatisch (ca. 1-3 Minuten). Notausgang: SKIP_E2E=1 npm run deploy ...
-      if (process.env.SKIP_E2E === "1") {
-        console.log("[deploy] SKIP_E2E=1: E2E-Tests uebersprungen. " + e2eStatusLine(root));
-      } else if (!runE2e(root)) {
-        fail("Abbruch: E2E-Tests fehlgeschlagen (Details oben, Bericht: npx playwright show-report e2e/.results/report). Notfall: SKIP_E2E=1.");
-      }
-    }
+    const e2e = frontendCodeChanged ? requireTestnetE2e(root) : "not-required";
     verifyDistHashes(distDir);
 
     const entry = {
       commit,
+      e2e,
       frontend: "skipped",
       vendor: vendorPlan.action === "skip" ? vendorLogValue("unchanged", vendorPlan.localHash) : vendorLogValue("skipped", vendorPlan.localHash),
       api: apiChanges.length === 0 ? "unchanged" : "skipped",
@@ -637,6 +642,7 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
 
 module.exports = {
   createDeploy,
+  requireTestnetE2e,
   checkApiUpload,
   checkGit,
   describeHeadMismatch,

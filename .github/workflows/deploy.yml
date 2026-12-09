@@ -1,7 +1,7 @@
 name: CI • Pages Preview/Staging • cyon Deploy
 
 # Nur manueller Start (Actions > Run workflow). Ein Push auf main laedt
-# nichts mehr hoch; Produktion wird manuell per FileZilla deployt.
+# nichts mehr hoch; Pages und cyon werden erst beim manuellen Start beliefert.
 on:
   workflow_dispatch:
 
@@ -40,18 +40,24 @@ jobs:
         run: |
           cd frontend
           npm run build
-          # dist/.htaccess muss vom Build kommen (SPA-Rewrite und Security-Header).
-          # Fehlt sie, bricht der Job ab statt ohne Header zu deployen.
-          test -f dist/.htaccess || (echo ".htaccess fehlt im Build" && exit 1)
-          if grep -q '__[A-Z_]*__' dist/.htaccess; then echo "Platzhalter in .htaccess nicht ersetzt" && exit 1; fi
           cd ..
           node scripts/gen-build-info.mjs
           node scripts/hash-dist.mjs
+          node scripts/verify-cyon-artifact.mjs frontend/dist
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/dist
+
+      - name: Upload cyon web build
+        if: github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@v4
+        with:
+          name: cyon-web
+          path: frontend/dist/
+          include-hidden-files: true
+          if-no-files-found: error
 
   deploy_pages:
     if: github.ref == 'refs/heads/main'
@@ -71,11 +77,20 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     steps:
-      - name: Download artifact
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Download cyon web build
         uses: actions/download-artifact@v4
         with:
-          name: github-pages
+          name: cyon-web
           path: dist
+
+      - name: Verify SFTP source
+        run: node scripts/verify-cyon-artifact.mjs dist
 
       - name: Deploy to cyon via SFTP
         uses: wlixcc/SFTP-Deploy-Action@v1.2.4
@@ -87,8 +102,6 @@ jobs:
           local_path: "dist/*"
           remote_path: ${{ secrets.CYON_REMOTE_PATH }}
           sftp_only: true
-          exclude: ".git*,**/.DS_Store"
-          args: "-r"
 
       # dist/* erfasst keine Dotfiles - .htaccess deshalb separat hochladen
       - name: Deploy .htaccess to cyon via SFTP

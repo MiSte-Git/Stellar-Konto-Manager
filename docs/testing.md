@@ -22,6 +22,9 @@ danach direkt bei Horizon. Sie sind die Wiederholung der manuellen Online-Tests.
   abschwächen.
 - **Start:** `npm run test:e2e` (alle Specs, schreibt `e2e/.last-run.json`) oder `npm run test:e2e -- sendLock`
   (nur passende Specs, zählt nicht als Stand für den Deploy). Einmalig `npx playwright install chromium`.
+- **Offline:** `E2E_OFFLINE=1 npm run test:e2e` führt Kontoschutz und Einstellungen ohne Testnet-Fixtures aus.
+  Modus, ausgewertete Specs und Ergebnis stehen für Offline-Gesamtläufe in `e2e/.results/last-offline-run.json`.
+  Testnet-Gesamtläufe halten diese Angaben separat in `e2e/.last-run.json` fest.
 - **Backend:** Die App im Test spricht nur das lokale Backend an (Dev-Proxy bzw. eigene Instanz der Multisig-Specs,
   `e2e/setup/multisigBackend.mjs`). `scripts/run-e2e.js` entfernt deshalb `VITE_BACKEND_URL`, das der Deploy für den
   Build auf das Produktions-Backend setzt. Sonst gingen API-Anfragen der Tests an Produktion, und das Umleiten der
@@ -34,9 +37,12 @@ danach direkt bei Horizon. Sie sind die Wiederholung der manuellen Online-Tests.
   der erst im zweiten Versuch besteht, ist „flaky“: meist Netz oder Friendbot, bei Wiederholung im Verlauf prüfen.
 - **Netz:** Horizon und Friendbot müssen erreichbar sein. Bei Friendbot-Problemen den Lauf später wiederholen,
   kein Fehler der App.
-- **Deploy:** Bei Frontend-Änderungen startet der Deploy die E2E-Tests automatisch (Testnet, ca. 1–3 Minuten).
-  Bei Rot bricht der Deploy ab. Notausgang für Notfälle (z. B. Friendbot down): `SKIP_E2E=1 npm run deploy ...`;
-  der Deploy zeigt dann den Stand des letzten Laufs. Das ersetzt die frühere Frage „durchgeklickt?“.
+- **Deploy:** Bei Frontend-Änderungen startet der Deploy die Testnet-Suite automatisch. Voraussetzung für die
+  Freigabe ist der Bericht aus diesem Lauf mit mindestens einem Test pro Spec und einem bestandenen letzten
+  Versuch für jeden Test. Ein Offline-Modus, fehlende Fixtures, ein fehlender Bericht oder übersprungene Tests
+  stoppen den Deploy. Für Notfälle wie einen Ausfall von Friendbot erlaubt `SKIP_E2E=1 npm run deploy` den Deploy
+  ohne Testnet-Freigabe. Die Konsole zeigt den letzten dokumentierten Testnet-Lauf als historischen Stand und
+  `deploy.log` hält die Ausnahme als `e2e=bypassed` fest.
 
 ### Abdeckung
 

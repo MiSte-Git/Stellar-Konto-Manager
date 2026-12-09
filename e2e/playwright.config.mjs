@@ -19,7 +19,7 @@ export default defineConfig({
   outputDir: path.join(RESULTS, 'artifacts'),
   reporter: [
     ['list'],
-    ['json', { outputFile: path.join(RESULTS, 'results.json') }],
+    ['json', { outputFile: process.env.SKM_E2E_JSON_FILE || path.join(RESULTS, 'results.json') }],
     ['html', { open: 'never', outputFolder: path.join(RESULTS, 'report') }],
   ],
   use: {

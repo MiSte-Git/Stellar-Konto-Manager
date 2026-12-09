@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Startet die Testnet-E2E-Tests (Playwright) und schreibt das Ergebnis nach e2e/.last-run.json.
-// Der Deploy liest die Datei und zeigt, wann die E2E-Tests zuletzt liefen (docs/testing.md).
+// Startet Playwright und protokolliert volle Testnet- und Offline-Läufe getrennt.
 //
 //   npm run test:e2e                 alle Specs
 //   npm run test:e2e -- sendLock     nur passende Specs (Argumente gehen an Playwright)
@@ -24,8 +23,7 @@ function git(args) {
 
 
 // Liest den JSON-Bericht von Playwright und liefert eine Zeile je Test (letzter Versuch zaehlt).
-function collectTests(node, trail, out) {
-  const title = node.title && !/\.spec\.mjs$/.test(node.title) ? [...trail, node.title] : trail;
+function collectTests(node, out) {
   for (const spec of node.specs || []) {
     for (const t of spec.tests || []) {
       const results = t.results || [];
@@ -37,36 +35,46 @@ function collectTests(node, trail, out) {
         file: spec.file,
         name: spec.title,
         status: t.status === "expected" ? "ok" : t.status === "flaky" ? "flaky" : t.status === "skipped" ? "skipped" : "FEHLER",
+        passed: t.expectedStatus === "passed" && last.status === "passed" && ["expected", "flaky"].includes(t.status),
         seconds,
         attempts: results.length,
         errorLine,
       });
     }
   }
-  for (const child of node.suites || []) collectTests(child, title, out);
+  for (const child of node.suites || []) collectTests(child, out);
 }
 
-function summarize(ok, commit, startedAt) {
-  let tests = [];
+function readReport(file) {
   try {
-    const report = JSON.parse(fs.readFileSync(jsonFile, "utf8"));
-    for (const suite of report.suites || []) collectTests(suite, [], tests);
+    const report = JSON.parse(fs.readFileSync(file, "utf8"));
+    const tests = [];
+    for (const suite of report.suites) collectTests(suite, tests);
+    return { tests, hasErrors: report.errors.length !== 0 };
   } catch {
-    console.log("\n[e2e] Kein JSON-Bericht gefunden, keine Zusammenfassung moeglich.");
-    return;
+    return null;
   }
+}
+
+function missingSpecs(specs) {
+  const expected = fs.globSync("**/*.spec.mjs", { cwd: path.join(root, "e2e", "specs") });
+  return expected.map((file) => file.split(path.sep).join("/")).filter((file) => !specs.includes(file));
+}
+
+function summarize(tests, ok, mode, commit, startedAt) {
   const stamp = new Date().toISOString();
   const lines = tests.map((t) =>
     `${stamp}\t${commit || "?"}\t${t.status}\t${t.seconds.toFixed(1)}s\t${t.attempts}x\t${t.file}\t${t.name}${t.errorLine ? `\t${t.errorLine}` : ""}`
   );
-  fs.mkdirSync(resultsDir, { recursive: true });
   fs.appendFileSync(historyFile, lines.join("\n") + (lines.length ? "\n" : ""));
 
   const failed = tests.filter((t) => t.status === "FEHLER");
   const flaky = tests.filter((t) => t.status === "flaky");
+  const skipped = tests.filter((t) => t.status === "skipped");
   const total = Math.round((Date.now() - startedAt) / 1000);
-  console.log("\n[e2e] ===== Zusammenfassung =====");
-  console.log(`[e2e] ${ok ? "GRUEN" : "ROT"}: ${tests.length - failed.length} von ${tests.length} Tests ok` +
+  console.log(`\n[e2e] ===== Zusammenfassung (${mode}) =====`);
+  console.log(`[e2e] ${ok ? "GRUEN" : "ROT"}: ${tests.filter((t) => t.passed).length} von ${tests.length} Tests bestanden` +
+    `${skipped.length ? `, ${skipped.length} uebersprungen` : ""}` +
     `${flaky.length ? `, ${flaky.length} erst im zweiten Versuch (flaky)` : ""}, Gesamtdauer ${Math.floor(total / 60)} min ${total % 60} s.`);
   const slowest = [...tests].sort((a, b) => b.seconds - a.seconds).slice(0, 3);
   if (slowest.length) {
@@ -87,32 +95,59 @@ function summarize(ok, commit, startedAt) {
 
 function main() {
   const extra = process.argv.slice(2);
+  const requireTestnet = extra[0] === "--require-testnet";
+  if (requireTestnet) extra.shift();
+  const mode = process.env.E2E_OFFLINE ? "offline" : "testnet";
+  if (requireTestnet && (mode !== "testnet" || extra.length)) {
+    console.error("[e2e] Der Deploy verlangt die volle Testnet-Suite. E2E_OFFLINE und Playwright-Filter müssen dafür entfallen.");
+    return 1;
+  }
+  const fullTestnet = mode === "testnet" && extra.length === 0;
   const started = Date.now();
-  // Alten Bericht entfernen, damit nach einem Abbruch keine veraltete Zusammenfassung erscheint.
-  try { fs.rmSync(jsonFile, { force: true }); } catch { /* noop */ }
-  const npx = process.platform === "win32" ? "npx.cmd" : "npx";
+  fs.mkdirSync(resultsDir, { recursive: true });
+  const runDir = fs.mkdtempSync(path.join(resultsDir, "run-"));
+  const reportFile = path.join(runDir, "results.json");
   // Der Deploy (start-build.js --deploy) setzt VITE_BACKEND_URL auf das Produktions-Backend. Geerbt wuerde der
   // Vite-Dev-Server der E2E-Tests jede API-Anfrage an Produktion schicken. Die Tests laufen immer gegen das
   // lokale Backend bzw. den Dev-Proxy.
-  const env = { ...process.env };
+  const env = { ...process.env, SKM_E2E_JSON_FILE: reportFile };
   delete env.VITE_BACKEND_URL;
-  const res = spawnSync(npx, ["playwright", "test", "-c", "e2e/playwright.config.mjs", ...extra], {
-    cwd: root,
-    env,
-    stdio: "inherit",
-    shell: process.platform === "win32",
-  });
-  const ok = res.status === 0;
-  summarize(ok, git("rev-parse --short HEAD"), started);
-  const dirty = git("status --porcelain -- frontend/src api e2e").length > 0;
-  // Nur Gesamtlaeufe gelten als Stand fuer den Deploy, Teillaeufe (Filter) nicht.
-  if (extra.length === 0) {
-    fs.writeFileSync(
-      resultFile,
-      JSON.stringify({ ok, at: new Date().toISOString(), commit: git("rev-parse --short HEAD"), dirty, seconds: Math.round((Date.now() - started) / 1000) }, null, 2)
-    );
+  const args = ["playwright", "test", "-c", "e2e/playwright.config.mjs"];
+  if (fullTestnet) args.push("--forbid-only");
+  const windows = process.platform === "win32";
+  try {
+    fs.rmSync(jsonFile, { force: true });
+    const res = spawnSync(windows ? "npx.cmd" : "npx", [...args, ...extra], {
+      cwd: root, env, stdio: "inherit", shell: windows,
+    });
+    if (res.error) console.error(`[e2e] Playwright konnte nicht starten: ${res.error.message}`);
+    const report = readReport(reportFile);
+    const tests = report?.tests || [];
+    const specs = [...new Set(tests.map((test) => test.file))].sort();
+    let ok = !res.error && res.status === 0;
+    if (fullTestnet) {
+      const missing = missingSpecs(specs);
+      ok = ok && report !== null && !report.hasErrors && tests.length > 0 &&
+        missing.length === 0 && tests.every((test) => test.passed);
+      if (missing.length) console.error(`[e2e] Fehlende Testnet-Specs: ${missing.join(", ")}`);
+    }
+    const commit = git("rev-parse --short HEAD");
+    if (report) {
+      fs.renameSync(reportFile, jsonFile);
+      summarize(tests, ok, mode, commit, started);
+    } else {
+      console.error("[e2e] Kein auswertbarer JSON-Bericht aus diesem Lauf.");
+    }
+    if (extra.length === 0) {
+      const dirty = git("status --porcelain -- frontend/src api e2e").length > 0;
+      const statusFile = mode === "offline" ? path.join(resultsDir, "last-offline-run.json") : resultFile;
+      const seconds = Math.round((Date.now() - started) / 1000);
+      fs.writeFileSync(statusFile, JSON.stringify({ mode, ok, specs, at: new Date().toISOString(), commit, dirty, seconds }, null, 2));
+    }
+    return ok ? 0 : res.status || 1;
+  } finally {
+    fs.rmSync(runDir, { recursive: true, force: true });
   }
-  process.exit(res.status === null ? 1 : res.status);
 }
 
-main();
+process.exitCode = main();
