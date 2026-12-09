@@ -140,13 +140,53 @@ function ensureDataDirWritable(string $dir): void {
     }
 }
 
+class JobStorageReadException extends \RuntimeException {}
+
 function loadJobs(string $jobFile): array {
-    if (!file_exists($jobFile)) return [];
-    $txt = file_get_contents($jobFile);
-    $data = json_decode($txt, true);
-    $items = is_array($data) && is_array($data['items'] ?? null) ? $data['items'] : [];
-    // J2: ungueltige Gruende von Ablehnungen (Altwerte) beim Lesen verwerfen, gleich wie loadMultisigDb in Node.
+    clearstatcache(true, $jobFile);
+    if (!@is_file($jobFile)) {
+        // is_file allein unterscheidet fehlende Rechte, defekte Links und Erststart nicht.
+        $dir = dirname($jobFile);
+        if (!@is_dir($dir) && !@mkdir($dir, 0775, true) && !@is_dir($dir)) {
+            throw new JobStorageReadException('jobs_directory_unavailable');
+        }
+        $entries = @scandir($dir, SCANDIR_SORT_NONE);
+        if ($entries !== false && !in_array(basename($jobFile), $entries, true)) return [];
+        throw new JobStorageReadException('jobs_file_unavailable');
+    }
+    $txt = @file_get_contents($jobFile);
+    if ($txt === false) {
+        throw new JobStorageReadException('jobs_read_failed: ' . (error_get_last()['message'] ?? 'read error'));
+    }
+    // Objekte mit numerischen Schlüsseln und {} würden beim assoziativen Dekodieren
+    // wie Listen aussehen. Zuerst die JSON-Typen prüfen, dann Jobs wie bisher einlesen.
+    $data = json_decode($txt);
+    if (json_last_error() !== JSON_ERROR_NONE) {
+        throw new JobStorageReadException('jobs_invalid_json: ' . json_last_error_msg());
+    }
+    if (!is_object($data) || !is_array($data->items ?? null)) {
+        throw new JobStorageReadException('jobs_invalid_structure');
+    }
+    unset($data);
+    $items = json_decode($txt, true)['items'];
+    // J2: ungueltige Gruende von Ablehnungen (Altwerte) beim Lesen verwerfen, gleich wie loadMultisigItems in Node.
     return array_map(fn($j) => is_array($j) ? skm_with_sanitized_created_by(skm_with_sanitized_declines($j)) : $j, $items);
+}
+
+// Nur für Lesewege außerhalb des Locks. Mutationen lassen die Ausnahme bis zum
+// bestehenden Fehlerpfad der Route laufen, nachdem withJobsLock den Lock freigegeben hat.
+function failJobRead(JobStorageReadException $error, string $code): never {
+    error_log('[multisig] ' . $code . ': ' . $error->getMessage());
+    sendError($code);
+    exit;
+}
+
+function loadJobsForRequest(string $jobFile, string $code): array {
+    try {
+        return loadJobs($jobFile);
+    } catch (JobStorageReadException $error) {
+        failJobRead($error, $code);
+    }
 }
 
 // Writes the job file atomically (tmp file + rename) and throws if the write
@@ -576,7 +616,7 @@ function skm_ledger_check_pending(array $storedJob, ?AbstractTransaction $tx, ?b
     return skm_is_external_check_candidate($storedJob) && $tx instanceof \Soneso\StellarSDK\Transaction && $consumed !== false;
 }
 
-function resolveUnclearJobs(string $jobFile, array $jobs): array {
+function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode): array {
     $nowUnix = time();
     // Gespeicherter Status je Job (summarizeJob rechnet ihn fuer offene Jobs neu), nur bei Bedarf geladen.
     $storedById = null;
@@ -589,7 +629,7 @@ function resolveUnclearJobs(string $jobFile, array $jobs): array {
             if (!in_array($j['status'] ?? '', EXTERNAL_CHECK_STATUSES, true)) continue;
             if ($storedById === null) {
                 $storedById = [];
-                foreach (loadJobs($jobFile) as $it) $storedById[(string)($it['id'] ?? '')] = $it;
+                foreach (loadJobsForRequest($jobFile, $readErrorCode) as $it) $storedById[(string)($it['id'] ?? '')] = $it;
             }
             $stored = $storedById[$id] ?? null;
             if (!skm_is_external_check_candidate($stored)) continue;
@@ -676,6 +716,8 @@ function resolveUnclearJobs(string $jobFile, array $jobs): array {
             unset($it);
             return $items;
         });
+    } catch (JobStorageReadException $error) {
+        failJobRead($error, $readErrorCode);
     } catch (\Throwable $e) {
         error_log('[multisig] jobs.resolve_unclear failed: ' . $e->getMessage());
         return $jobs;
@@ -882,7 +924,7 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
         return sendJson(['ok' => false, 'error' => 'accountId_or_signer_required'], 400);
     }
 
-    $items = loadJobs($jobFile);
+    $items = loadJobsForRequest($jobFile, 'multisig.jobs.list_failed');
     $items = array_filter($items, function ($j) use ($net, $accountId, $signer) {
         if ($net && ($j['network'] ?? '') !== $net) return false;
         if ($accountId && ($j['accountId'] ?? '') !== $accountId) return false;
@@ -911,7 +953,7 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
 
     $page = array_map('summarizeJob', $page);
     // F-2: vor dem Statusfilter, damit ?status= den geklaerten Stand sieht.
-    $page = resolveUnclearJobs($jobFile, $page);
+    $page = resolveUnclearJobs($jobFile, $page, 'multisig.jobs.list_failed');
     // Filtered against the freshly recomputed status, not the stored one
     // (server.js's annotateJobsLifecycleStatus() runs before its equivalent
     // filter for the same reason) - a job that just became expired/
@@ -938,19 +980,19 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
 // GET /api/multisig/jobs/:id
 if ($method === 'GET' && ($m = matchRoute($path, '/api/multisig/jobs/:id'))) {
     $id = $m['id'] ?? '';
-    $items = loadJobs($jobFile);
+    $items = loadJobsForRequest($jobFile, 'multisig.jobs.get_failed');
     foreach ($items as $j) {
         if (($j['id'] ?? '') === $id) {
             if (!hasValidJobToken($j)) return sendJson(['ok' => false, 'error' => 'forbidden'], 403);
-            $resolved = resolveUnclearJobs($jobFile, [summarizeJob($j)]);
+            $resolved = resolveUnclearJobs($jobFile, [summarizeJob($j)], 'multisig.jobs.get_failed');
             return sendJson(skm_with_deletable_at($resolved[0], time()));
         }
     }
     return sendJson(['ok' => false, 'error' => 'not_found'], 404);
 }
 
-function findJobById(string $jobFile, string $id): ?array {
-    foreach (loadJobs($jobFile) as $j) {
+function findJobById(string $jobFile, string $id, string $readErrorCode): ?array {
+    foreach (loadJobsForRequest($jobFile, $readErrorCode) as $j) {
         if (($j['id'] ?? '') === $id) return $j;
     }
     return null;
@@ -984,7 +1026,7 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/challe
         return sendJson(['ok' => false, 'error' => 'too_many_requests', 'retryAfter' => $retryAfter], 429);
     }
     $id = $m['id'] ?? '';
-    if (!findJobById($jobFile, $id)) return sendJson(['ok' => false, 'error' => 'not_found'], 404);
+    if (!findJobById($jobFile, $id, 'multisig.jobs.challenge_failed')) return sendJson(['ok' => false, 'error' => 'not_found'], 404);
 
     $body = jsonBody();
     $signerPk = parseSignerPublicKey(is_string($body['signer'] ?? null) ? $body['signer'] : '');
@@ -1010,7 +1052,7 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/challe
 // private key.)
 if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/token'))) {
     $id = $m['id'] ?? '';
-    $job = findJobById($jobFile, $id);
+    $job = findJobById($jobFile, $id, 'multisig.jobs.token_failed');
     if (!$job) return sendJson(['ok' => false, 'error' => 'not_found'], 404);
 
     $body = jsonBody();
@@ -1053,7 +1095,7 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/token'
 // kann nicht mehr ablehnen. Gleiche Reihenfolge der Pruefungen wie in server.js.
 if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/decline'))) {
     $id = $m['id'] ?? '';
-    $job = findJobById($jobFile, $id);
+    $job = findJobById($jobFile, $id, 'multisig.jobs.decline_failed');
     if (!$job) return sendJson(['ok' => false, 'error' => 'not_found'], 404);
 
     $body = jsonBody();
@@ -1147,7 +1189,7 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/declin
 // server.js.
 if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/delete'))) {
     $id = $m['id'] ?? '';
-    $job = findJobById($jobFile, $id);
+    $job = findJobById($jobFile, $id, 'multisig.jobs.delete_failed');
     if (!$job) return sendJson(['ok' => false, 'error' => 'not_found'], 404);
 
     $body = jsonBody();

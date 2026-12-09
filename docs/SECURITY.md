@@ -223,18 +223,15 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   nichts über die Signer, und die UI soll nicht „kein Signer“ melden. Ein Horizon-404 (Konto unbekannt) bleibt 403
   `forbidden`. Der Timeout verhindert, dass ein hängendes Horizon den Job-Lock (Node) belegt.
 - **Speicherfehler und kaputtes JSON:** Schlägt das Schreiben der Jobdatei fehl, melden Anlegen, Merge, Ablehnen und
-  Löschen in beiden Backends 500 und nie Erfolg. Node ändert die Jobliste im Speicher erst, wenn die Datei geschrieben ist
-  (`updateMultisigDb`, `services/multisigJobStore.js`, als Mutator in der Schreibwarteschlange von
-  `services/jsonFileStore.js`, gleich wie `withJobsLock` in PHP): Der Mutator bekommt eine Kopie der Liste, bei einem Fehler
-  bleiben Speicher und Datei auf dem alten Stand, einen Teil-Rollback gibt es nicht mehr (Review B3-2, B3-3: Ein paralleles
-  Speichern schrieb früher die Änderung eines anderen Weges mit auf die Platte, obwohl dieser 500 meldete; der Rollback
-  stellte einen veränderten Job wieder her oder einen gelöschten Job ans Ende; der Ablauf anderer Jobs beim Anlegen
-  blieb ungespeichert im Speicher). Merge arbeitet auf einer Kopie des Jobs. Auch bei Fehlern rund um den Dateilock
-  laufen Speicher und Datei nicht auseinander (Review N2-2, `services/jsonFileStore.js`): Fehlt die Datei, legt Node vor dem
-  Lock nur eine leere Hülle an (`flag: 'wx'`), die Daten kommen nur über Temp-Datei und `rename` unter dem Lock auf die
-  Platte (vorher schrieb Node sie dort ohne Lock und meldete danach den Lock-Fehler); ein Fehler beim Freigeben des Locks
-  nach dem `rename` wird geloggt, nicht gemeldet (die Daten stehen). Gelesen und geschrieben wird erst, wenn die Jobdatei
-  beim Start geladen ist (Review N2-3: vorher schrieb ein früher Request auf die leere Liste, die Datei verlor alle Jobs).
+  Löschen in beiden Backends HTTP 500. Node liest die Datei beim ersten Zugriff nach dem Start und bei späteren
+  Zugriffen frisch. Eine fehlende Datei erlaubt die Anlage des ersten Jobs. Bei fehlenden Leserechten, defektem
+  Symlink, ungültigem JSON oder einer äußeren Struktur ohne JSON-Liste in `items` bricht die Operation ab.
+  Die Datei bleibt bytegenau erhalten. Nach Wiederherstellung genügt die nächste Anfrage (SKM-04).
+  Node führt Lesen, Mutator und Schreiben in seiner Schreibwarteschlange unter demselben Dateilock aus
+  (`services/multisigJobStore.js`, `services/jsonFileStore.js`), PHP unter `flock` in `withJobsLock`.
+  Der erste Schreibversuch kann den Lock schon bei fehlender Jobdatei nehmen. Erst das atomare `rename`
+  der fertigen Temp-Datei veröffentlicht den neuen Bestand. Ein Fehler bei der anschließenden Lock-Freigabe
+  wird in Node geloggt (Reviews B3-2/B3-3 und N2-2/N2-3).
   Merge und Ablehnen schreiben nur, wenn der gespeicherte Status noch dem gelesenen gleicht, sonst 409 mit dem aktuellen
   Status (`replaceJobIfUnchanged`, Review N2-4): Der Job-Lock schützt nicht vor dem Ablaufwächter, den jedes Anlegen und
   jeder Merge über alle Jobs laufen lässt, und der Merge überschrieb ein so gesetztes `expired` mit dem alten Stand. PHP

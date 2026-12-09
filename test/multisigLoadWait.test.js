@@ -1,7 +1,5 @@
-// Review Buendel 2, N2-3 (Node): Die Jobdatei wird beim Start geladen. Bis das fertig ist, warten alle Multisig-Routen
-// und jedes Schreiben. Vorher schrieb ein frueher Request seine Aenderung auf die noch leere Liste im Speicher, die Datei
-// verlor alle Jobs. Das Laden wird hier per test/helpers/slowMultisigLoad.js um 1,5 s verzoegert, der Request kommt
-// sofort nach dem Start des Servers. PHP liest die Datei je Request unter Lock, dort gibt es keinen Ladezustand.
+// N2-3 / SKM-04: Der erste Zugriff nach dem Start wartet auf die Jobdatei. Ein verzögerter
+// Lesevorgang darf weder eine leere Liste liefern noch gespeicherte Jobs beim Anlegen verlieren.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { spawn } = require('child_process');
@@ -48,7 +46,7 @@ test.before(() => {
 test.after(() => { fs.rmSync(dataDir, { recursive: true, force: true }); });
 
 // Startet server.js mit verzoegertem Laden und wartet nur, bis der Port antwortet (eine Route ausserhalb von
-// /api/multisig), nicht bis das Laden fertig ist.
+// /api/multisig), ohne vorher auf die Jobdatei zuzugreifen.
 async function startServer() {
   const startedAt = Date.now();
   const server = spawn(process.execPath, [
@@ -72,12 +70,14 @@ test('N2-3: Anlegen waehrend des Ladens wartet; die Datei behaelt alle Jobs und 
   fs.writeFileSync(dbPath, JSON.stringify({ items: [storedJob('alt-1'), storedJob('alt-2')] }));
   const { server, startedAt } = await startServer();
   try {
-    assert.ok(Date.now() - startedAt < LOAD_DELAY_MS, 'Sanity: der Request kommt, waehrend noch geladen wird');
+    assert.ok(Date.now() - startedAt < LOAD_DELAY_MS, 'Sanity: die Bereitschaftsprobe wartet nicht auf den Dateizugriff');
+    const requestedAt = Date.now();
     const r = await fetch(BASE, {
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ network: 'testnet', accountId: owner.publicKey(), txXdr: tx().toXDR() }),
     });
     const body = await r.json();
+    assert.ok(Date.now() - requestedAt >= LOAD_DELAY_MS);
     assert.equal(r.status, 200);
     const ids = JSON.parse(fs.readFileSync(dbPath, 'utf8')).items.map((j) => j.id);
     assert.deepEqual(ids, [body.id, 'alt-1', 'alt-2']);
@@ -88,8 +88,10 @@ test('N2-3: die Liste waehrend des Ladens liefert die gespeicherten Jobs, nicht 
   fs.writeFileSync(dbPath, JSON.stringify({ items: [storedJob('alt-1')] }));
   const { server, startedAt } = await startServer();
   try {
-    assert.ok(Date.now() - startedAt < LOAD_DELAY_MS, 'Sanity: der Request kommt, waehrend noch geladen wird');
+    assert.ok(Date.now() - startedAt < LOAD_DELAY_MS, 'Sanity: die Bereitschaftsprobe wartet nicht auf den Dateizugriff');
+    const requestedAt = Date.now();
     const items = await (await fetch(`${BASE}?network=testnet&accountId=${owner.publicKey()}`)).json();
+    assert.ok(Date.now() - requestedAt >= LOAD_DELAY_MS);
     assert.deepEqual(items.map((j) => j.id), ['alt-1']);
   } finally { server.kill(); }
 });

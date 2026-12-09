@@ -160,12 +160,14 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
     und der Ablauf anderer Jobs steht weder im Speicher noch in der Datei; dazu die bestehenden Fälle in
     `test/multisigStorageFail.test.js` (Anlegen, Merge, Ablehnen, Löschen). Gegenprobe (Kopie außerhalb des Repos,
     06.12.2026): Speicher vor dem Schreiben setzen, Merge in place und Wächter vorab im Speicher machen je die Tests rot.
+  - SKM-04: `test/multisigStorageFail.test.js` und `.php` prüfen Liste und Jobanlage mit denselben beschädigten
+    Dateien aus `test/assets/multisig-job-storage.json`. Weitere Fälle prüfen einen Lesefehler, einen defekten Symlink,
+    die erste Anlage und die Wiederherstellung im laufenden Betrieb. Nach abgelehnter Anlage müssen die Bytes identisch sein.
   - Fix-Runde Review Bündel 2 (N2-2 bis N2-4, N2-8):
     - Lock-Fehler (N2-2): `test/jsonFileStore.test.js` ersetzt `proper-lockfile` je Test: `release()` wirft nach dem
       `rename` (Schreiben gilt, Fehler geloggt, Store meldet `ok` und Speicher gleich Platte), Datei fehlt und der Lock
-      scheitert (nur leere Hülle auf der Platte, keine Temp-Datei, Store `ok: false` ohne Änderung), leere Hülle wird beim
-      nächsten Schreiben gefüllt.
-    - Laden beim Start (N2-3): `test/multisigLoadWait.test.js` verzögert das Lesen der Jobdatei um 1,5 s
+      scheitert (der Job-Store meldet `ok: false`, die Jobdatei fehlt weiterhin).
+    - Erster Zugriff nach dem Start (N2-3): `test/multisigLoadWait.test.js` verzögert das Lesen der Jobdatei um 1,5 s
       (`test/helpers/slowMultisigLoad.js`, `SKM_TEST_MULTISIG_LOAD_DELAY_MS`) und schickt sofort nach dem Start ein
       Anlegen bzw. eine Liste: Die Datei behält alle Jobs, die Liste liefert die gespeicherten.
     - Veralteter Stand (N2-4): `test/multisigStaleWrite.test.js`: Horizon antwortet für das Job-Konto erst nach 5 s

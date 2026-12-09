@@ -164,6 +164,57 @@ try {
     chmod($apiDir . '/data', 0775);
     $res = request('POST', BASE_URL . '/merge-job/merge-signed-xdr', ['x-job-token: tok-merge-job'], ['signedXdr' => $signedXdr]);
     check('Merge nach behobenem Speicherfehler: 200 und Signatur gespeichert', $res['status'] === 200 && $storedWeight() === 1);
+
+    $original = file_get_contents($jobsFile);
+    $read = fn() => request('GET', BASE_URL . '?network=testnet&accountId=' . $owner->getAccountId());
+    $create = fn() => request('POST', BASE_URL, [], ['network' => 'testnet', 'accountId' => $owner->getAccountId(), 'txXdr' => $createXdr]);
+    $blocked = function (string $case) use ($read, $create): void {
+        foreach ([[$read, 'multisig.jobs.list_failed'], [$create, 'multisig.jobs.save_failed']] as [$call, $error]) {
+            $res = $call();
+            check("SKM-04 $case $error", $res['status'] === 500 && $res['body'] === ['ok' => false, 'error' => $error]);
+        }
+    };
+    foreach (json_decode(file_get_contents(__DIR__ . '/assets/multisig-job-storage.json'), true, 512, JSON_THROW_ON_ERROR) as $case) {
+        $raw = $case['bytes'] ?? base64_decode($case['base64'], true);
+        file_put_contents($jobsFile, $raw);
+        $blocked($case['name']);
+        check('SKM-04 Originalbytes: ' . $case['name'], file_get_contents($jobsFile) === $raw);
+    }
+    file_put_contents($jobsFile, $original);
+    chmod($jobsFile, 0000);
+    // Kann der Testprozess trotz chmod lesen, simuliere den Lesefehler mit einer Linkschleife.
+    $simulate = @file_get_contents($jobsFile) !== false;
+    if ($simulate) {
+        rename($jobsFile, $jobsFile . '.original');
+        symlink($jobsFile, $jobsFile);
+    }
+    check('SKM-04 Lesefehler wirksam', @file_get_contents($jobsFile) === false);
+    $blocked('Lesefehler');
+    if ($simulate) {
+        check('SKM-04 Linkschleife erhalten', is_link($jobsFile) && readlink($jobsFile) === $jobsFile);
+        unlink($jobsFile);
+        rename($jobsFile . '.original', $jobsFile);
+    }
+    chmod($jobsFile, 0600);
+    check('SKM-04 Lesefehler: Originalbytes', file_get_contents($jobsFile) === $original);
+    unlink($jobsFile);
+    symlink('fehlendes-ziel', $jobsFile);
+    $blocked('defekter Symlink');
+    check('SKM-04 defekter Symlink erhalten', is_link($jobsFile) && readlink($jobsFile) === 'fehlendes-ziel');
+    unlink($jobsFile);
+    file_put_contents($jobsFile, $original);
+    $previous = $storedIds();
+    $res = $read();
+    check('SKM-04 wiederhergestellter Bestand lesbar', $res['status'] === 200 && array_column($res['body'], 'id') === $previous);
+    $res = $create();
+    check('SKM-04 Anlage erhält den Altbestand', $res['status'] === 200 && $storedIds() === [$res['body']['id'], ...$previous]);
+    $extended = json_decode(file_get_contents($jobsFile), true);
+    check('SKM-04 vorhandene Jobdaten vollständig erhalten', array_slice($extended['items'], 1) === json_decode($original, true)['items']);
+    unlink($jobsFile);
+    $res = $read();
+    check('SKM-04 fehlende Datei ergibt leeren Bestand', $res['status'] === 200 && $res['body'] === []);
+    $res = $create();
+    check('SKM-04 Erstbestand angelegt', $res['status'] === 200 && $storedIds() === [$res['body']['id']]);
 } finally {
     @chmod($apiDir . '/data', 0775);
     proc_terminate($server);

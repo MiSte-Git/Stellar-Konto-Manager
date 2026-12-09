@@ -18,7 +18,7 @@ const serverSource = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'u
 
 const routeIndex = serverSource.indexOf("app.get('/api/multisig/jobs',");
 const guardIndexPrecise = serverSource.indexOf('accountId_or_signer_required');
-const dataLoadIndex = serverSource.indexOf('multisigDb.items.slice()', routeIndex);
+const dataLoadIndex = serverSource.indexOf('await loadMultisigItems()', routeIndex);
 
 test('GET /jobs route exists', () => {
   assert.ok(routeIndex > -1, 'sanity: the route handler exists');
@@ -41,6 +41,6 @@ test('the guard responds with HTTP 400, not a filtered/empty success response', 
 });
 
 test('the guard runs before any job data is read - no data is ever touched for an unscoped request', () => {
-  assert.ok(dataLoadIndex > -1, 'sanity: the route still reads multisigDb.items');
-  assert.ok(guardIndexPrecise < dataLoadIndex, 'the guard must precede multisigDb.items.slice()');
+  assert.ok(dataLoadIndex > -1, 'sanity: the route still loads the job file');
+  assert.ok(guardIndexPrecise < dataLoadIndex, 'the guard must precede await loadMultisigItems()');
 });

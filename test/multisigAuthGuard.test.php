@@ -83,7 +83,7 @@ $getListBlock = ($getListRouteIdx !== false && $getByIdRouteIdx !== false)
     : '';
 
 $scopeGuardIdx = strpos($getListBlock, 'accountId_or_signer_required');
-$loadJobsIdx = strpos($getListBlock, 'loadJobs($jobFile)');
+$loadJobsIdx = strpos($getListBlock, 'loadJobsForRequest($jobFile,');
 check('GET /jobs rejects with accountId_or_signer_required when neither filter is given', $scopeGuardIdx !== false);
 check('GET /jobs loads the job file at all (sanity)', $loadJobsIdx !== false);
 check(

@@ -1,0 +1,10 @@
+[
+  { "name": "abgeschnittenes JSON", "bytes": "{\"items\":[{\"id\":\"alt\"}" },
+  { "name": "leere Datei", "bytes": "" },
+  { "name": "Liste an der Wurzel", "bytes": "[]" },
+  { "name": "items fehlt", "bytes": "{}" },
+  { "name": "items ist null", "bytes": "{\"items\":null}" },
+  { "name": "items ist ein leeres Objekt", "bytes": "{\"items\":{}}" },
+  { "name": "items ist ein Objekt mit Zahlenschlüssel", "bytes": "{\"items\":{\"0\":{\"id\":\"alt\"}}}" },
+  { "name": "ungültiges UTF-8 in einer Zeichenkette", "base64": "eyJpdGVtcyI6W3siaWQiOiJiYWT/In1dfQ==" }
+]

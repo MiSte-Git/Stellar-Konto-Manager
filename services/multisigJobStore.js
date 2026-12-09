@@ -12,11 +12,23 @@
 // updateJsonFileLocked) und reicht ihm `write(data)`. Es ist austauschbar, damit Tests einen Schreibfehler an
 // einer bestimmten Stelle ausloesen koennen.
 
+class JobReadError extends Error {}
+
+// Auch bei einer sonst optionalen Statusaktualisierung muss die Route einen
+// Lesefehler melden. Schreibfehler behalten das bestehende Ergebnis { ok: false }.
+async function readForMutation(getItems) {
+  try {
+    return await getItems();
+  } catch (cause) {
+    throw new JobReadError('multisigdb.load.failed', { cause });
+  }
+}
+
 /**
  * @param {object} opts
  * @param {string} opts.filePath
- * @param {() => object[]} opts.getItems   aktuelle Liste (Speicher)
- * @param {(items: object[]) => void} opts.setItems   ersetzt den Speicher, nur nach erfolgreichem Schreiben
+ * @param {() => object[]|Promise<object[]>} opts.getItems   aktuelle Liste unter Dateilock laden
+ * @param {(items: object[]) => void} [opts.setItems]   ersetzt einen optionalen Speicher, nur nach erfolgreichem Schreiben
  * @param {(job: object) => object} opts.sanitize   Bereinigung je Job beim Schreiben (idempotent)
  * @param {(filePath: string, task: Function) => Promise<any>} opts.update
  * @param {() => Promise<void>} [opts.prepare]   z. B. Datenordner anlegen
@@ -32,14 +44,16 @@ function createMultisigJobStore({ filePath, getItems, setItems, sanitize, update
     try {
       if (prepare) await prepare();
       return await update(filePath, async (write) => {
-        const result = mutator(getItems().slice()) || {};
+        const current = await readForMutation(getItems);
+        const result = mutator(current.slice()) || {};
         if (!Array.isArray(result.items)) return { ok: true, value: result.value };
         const items = result.items.map(sanitize);
         await write({ items });
-        setItems(items);
+        setItems?.(items);
         return { ok: true, value: result.value };
       });
     } catch (e) {
+      if (e instanceof JobReadError) throw e;
       log('multisigdb.save.failed', e);
       return { ok: false };
     }

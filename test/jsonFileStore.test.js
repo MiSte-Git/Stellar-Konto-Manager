@@ -132,7 +132,20 @@ test('N2-2: Store, Datei fehlt und der Lock scheitert: ok false, Speicher und Pl
       assert.deepEqual(await store.updateJobs((items) => ({ items: [...items, { id: 'NEU' }] })), { ok: false });
     });
     assert.deepEqual(memory.map((j) => j.id), ['X']);
-    assert.equal(await fs.readFile(file, 'utf8'), '');
+    await assert.rejects(fs.readFile(file), { code: 'ENOENT' });
+  });
+});
+
+test('SKM-04: Schon der erste Mutator liest unter Lock und legt keine Platzhalterdatei an', async () => {
+  await withTmpDir(async (dir) => {
+    const file = path.join(dir, 'jobs.json');
+    await updateJsonFileLocked(file, async write => {
+      await assert.rejects(fs.lstat(file), { code: 'ENOENT' });
+      await assert.rejects(lockfile.lock(file, { realpath: false, retries: 0 }), { code: 'ELOCKED' });
+      await write({ items: [{ id: 'neu' }] });
+    });
+    assert.deepEqual(await fs.readdir(dir), ['jobs.json']);
+    assert.deepEqual(JSON.parse(await fs.readFile(file)), { items: [{ id: 'neu' }] });
   });
 });
 

@@ -138,9 +138,6 @@ app.use(createCorsMiddleware({
 // Pruefungen gezaehlt, auch vor dem Lesen des Bodys: Der Limiter steht deshalb vor express.json(), ein kaputter
 // Body zaehlt mit. Nur dieser Pfad, nicht die Routen unter /api/multisig/jobs/:id. Der globale Limiter gilt zusaetzlich.
 app.post('/api/multisig/jobs', createJobCreateLimiter());
-// N2-3: Lesen und Schreiben der Jobs erst nach dem Laden der Jobdatei (siehe multisigDbLoaded). Nach dem Limiter, damit
-// auch waehrend des Ladens vor allen Pruefungen gezaehlt wird.
-app.use('/api/multisig', (req, res, next) => { multisigDbLoaded.then(() => next(), next); });
 app.use(express.json()); // built into Express 4.16+ (finding #16), no separate body-parser dependency needed
 
 // Uses the default in-memory MemoryStore. server.js is documented (README)
@@ -275,7 +272,6 @@ const BUG_DB_PATH = process.env.BUG_DB_PATH || path.join(DATA_DIR, 'bugreports.j
 const MULTISIG_DB_PATH = process.env.MULTISIG_DB_PATH || path.join(DATA_DIR, 'multisig_jobs.json');
 console.log('Bug DB path resolved to:', BUG_DB_PATH);
 let bugDb = { lastId: 0, items: [] };
-let multisigDb = { items: [] };
 async function ensureDbDir() {
   try {
     await fs.mkdir(path.dirname(BUG_DB_PATH), { recursive: true });
@@ -304,44 +300,45 @@ async function saveBugDb() {
     console.error('bugdb.save.failed', e?.message || e);
   }
 }
-async function loadMultisigDb() {
-  await ensureDbDir();
+// SKM-04: Jede Anfrage liest ihren eigenen Stand. Ein Ladefehler hinterlässt
+// keinen leeren Cache, und eine reparierte Datei ist ab der nächsten Anfrage nutzbar.
+async function loadMultisigItems() {
+  let entry;
   try {
-    const txt = await fs.readFile(MULTISIG_DB_PATH, 'utf8');
-    const data = JSON.parse(txt);
-    if (data && Array.isArray(data.items)) {
-      // J2: ungueltige Gruende von Ablehnungen (Altwerte) beim Lesen verwerfen, gleich wie loadJobs in PHP.
-      multisigDb = { items: data.items.map((j) => withSanitizedCreatedBy(withSanitizedDeclines(j))) };
-    }
-  } catch {
-    // first run – no file yet
+    entry = await fs.lstat(MULTISIG_DB_PATH);
+  } catch (error) {
+    if (error.code !== 'ENOENT') throw error;
+    await fs.mkdir(path.dirname(MULTISIG_DB_PATH), { recursive: true });
+    return [];
   }
+  // Ein vorhandener Link ohne erreichbares Ziel ist kein Erstbestand.
+  if (entry.isSymbolicLink()) entry = await fs.stat(MULTISIG_DB_PATH);
+  if (!entry.isFile()) throw new Error('jobs_not_regular_file');
+  const bytes = await fs.readFile(MULTISIG_DB_PATH);
+  const text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    // JSON.parse kann einen Ausschnitt der Jobdatei in die Fehlermeldung aufnehmen.
+    throw new Error('jobs_invalid_json');
+  }
+  if (!Array.isArray(data?.items)) throw new Error('jobs_invalid_structure');
+  return data.items.map(j => withSanitizedCreatedBy(withSanitizedDeclines(j)));
 }
-// Buendel 2 (B3-2, B3-3): Jede Aenderung der Jobliste geht durch updateMultisigDb. Der Mutator laeuft in der
-// Schreibwarteschlange (services/jsonFileStore.js), bekommt eine Kopie der aktuellen Liste und liefert
-// { items, value }: items ist die neue Liste (fehlt es, wird nichts geschrieben), value geht an den Aufrufer zurueck.
-// Der Speicher (multisigDb) wird erst nach erfolgreichem Schreiben ersetzt. Scheitert das Schreiben, bleiben Speicher
-// und Datei auf dem alten Stand, ein Teil-Rollback gibt es nicht mehr; Rueckgabe { ok: false }. Gleich wie withJobsLock
-// in api/multisig.php. Der Mutator ist synchron und fasst das Objekt eines Jobs nie an, er ersetzt es durch eine Kopie.
-// R-7: submittedResult aller Jobs wird beim Schreiben bereinigt (idempotent), damit auch Altjobs envelope_xdr und
-// result_xdr verlieren, gleich wie saveJobs in api/multisig.php; J2: dazu ungueltige Gruende von Ablehnungen.
+
+// Der Mutator liest unter Dateilock und in der Schreibwarteschlange. Horizon-Aufrufe
+// bleiben außerhalb. R-7/J2: Altwerte bei jedem erfolgreichen Schreiben bereinigen.
 const updateMultisigDb = createMultisigJobStore({
   filePath: MULTISIG_DB_PATH,
-  getItems: () => multisigDb.items,
-  setItems: (items) => { multisigDb = { items }; },
+  getItems: loadMultisigItems,
   sanitize: (j) => withSanitizedCreatedBy(withSanitizedDeclines(withSanitizedSubmitResult(j))),
   update: updateJsonFileLocked,
-  // N2-3: erst schreiben, wenn die Jobdatei geladen ist. Sonst saehe ein frueher Mutator die leere Liste und schriebe
-  // nur seine Aenderung, die Datei verloere alle Jobs.
-  prepare: async () => { await multisigDbLoaded; await ensureDbDir(); },
+  prepare: () => fs.mkdir(path.dirname(MULTISIG_DB_PATH), { recursive: true }),
   log: (msg, e) => console.error(msg, e?.message || e),
 }).updateJobs;
 
 void loadBugDb();
-// Review Buendel 2, N2-3: Das Laden laeuft beim Start einmal, nicht in der Schreibwarteschlange. Bis es fertig ist,
-// warten alle Multisig-Routen (Middleware unten) und jedes Schreiben (prepare oben). loadMultisigDb wirft nie (fehlende
-// oder kaputte Datei: leere Liste wie bisher).
-const multisigDbLoaded = loadMultisigDb();
 
 const allowedStatus = new Set(['open', 'in_progress', 'closed', 'rejected']);
 const allowedPriority = new Set(['low', 'normal', 'high', 'urgent']);
@@ -916,9 +913,9 @@ function isLedgerCheckPending(storedJob, tx, consumed) {
     && consumed !== false;
 }
 
-async function resolveUnclearJobs(items) {
+async function resolveUnclearJobs(items, storedItems) {
   const nowUnix = Math.floor(Date.now() / 1000);
-  const storedById = new Map(multisigDb.items.map((x) => [x.id, x]));
+  const storedById = new Map(storedItems.map((x) => [x.id, x]));
   // R-1: Ledger-Zeit hoechstens einmal je Netz und Anfrage (Promise, damit auch ein Fehler gemerkt bleibt).
   const ledgerClosedAtByNet = new Map();
   const ledgerClosedAt = (net) => {
@@ -1132,7 +1129,8 @@ app.get('/api/multisig/jobs', jobListLimiter, async (req, res) => {
     if (!accountId && !signer) {
       return res.status(400).json({ ok: false, error: 'accountId_or_signer_required' });
     }
-    let items = multisigDb.items.slice();
+    const storedItems = await loadMultisigItems();
+    let items = storedItems;
     if (network) {
       const net = normalizeNetwork(network);
       if (net) items = items.filter((j) => j.network === net);
@@ -1152,7 +1150,7 @@ app.get('/api/multisig/jobs', jobListLimiter, async (req, res) => {
     // current viability, not a possibly-stale stored status.
     items = await annotateJobsLifecycleStatus(items);
     // F-2: vor dem Statusfilter, damit ?status= den geklaerten Stand sieht.
-    items = await resolveUnclearJobs(items);
+    items = await resolveUnclearJobs(items, storedItems);
     if (status && multisigStatus.has(String(status))) {
       items = items.filter((j) => j.status === status);
     }
@@ -1171,11 +1169,11 @@ app.get('/api/multisig/jobs', jobListLimiter, async (req, res) => {
 app.get('/api/multisig/jobs/:id', async (req, res) => {
   try {
     const { id } = req.params;
-    const job = multisigDb.items.find((j) => j.id === id);
+    const job = await findMultisigJob(id);
     if (!job) return res.status(404).json({ ok: false, error: 'not_found' });
     if (!hasValidJobToken(job, req)) return res.status(403).json({ ok: false, error: 'forbidden' });
     const [annotated] = await annotateJobsLifecycleStatus([job]);
-    const [resolved] = await resolveUnclearJobs([annotated]);
+    const [resolved] = await resolveUnclearJobs([annotated], [job]);
     res.json(withMissingSigners(resolved));
   } catch (e) {
     console.error('multisig.jobs.get.failed', e);
@@ -1197,8 +1195,9 @@ function withMissingSigners(job) {
   return withDeletableAt({ ...withSanitizedSubmitResult(job), missingSigners, missingWeight }, Math.floor(Date.now() / 1000));
 }
 
-function findMultisigJob(id) {
-  return multisigDb.items.find((j) => j.id === id);
+async function findMultisigJob(id) {
+  const items = await loadMultisigItems();
+  return items.find((j) => j.id === id);
 }
 
 // Nur Strings: ein Array mit einem gueltigen Key oder eine Zahl ergibt null (400 invalid_signer),
@@ -1220,10 +1219,10 @@ function parseSignerPublicKey(raw) {
 // sign this nonce with the matching private key. Eigenes Rate-Limit je IP (C2), gleich
 // wie in api/multisig.php; der globale Limiter gilt zusaetzlich.
 const challengeLimiter = createChallengeLimiter();
-app.post('/api/multisig/jobs/:id/challenge', challengeLimiter, (req, res) => {
+app.post('/api/multisig/jobs/:id/challenge', challengeLimiter, async (req, res) => {
   try {
     const { id } = req.params;
-    const job = findMultisigJob(id);
+    const job = await findMultisigJob(id);
     if (!job) return res.status(404).json({ ok: false, error: 'not_found' });
 
     const signerPk = parseSignerPublicKey(req.body?.signer);
@@ -1250,7 +1249,7 @@ app.post('/api/multisig/jobs/:id/challenge', challengeLimiter, (req, res) => {
 app.post('/api/multisig/jobs/:id/token', async (req, res) => {
   try {
     const { id } = req.params;
-    const job = findMultisigJob(id);
+    const job = await findMultisigJob(id);
     if (!job) return res.status(404).json({ ok: false, error: 'not_found' });
 
     const signerPk = parseSignerPublicKey(req.body?.signer);
@@ -1292,7 +1291,7 @@ app.post('/api/multisig/jobs/:id/token', async (req, res) => {
 app.post('/api/multisig/jobs/:id/decline', (req, res) => withMultisigJobLock(req.params.id, async () => {
   try {
     const { id } = req.params;
-    const job = findMultisigJob(id);
+    const job = await findMultisigJob(id);
     if (!job) return res.status(404).json({ ok: false, error: 'not_found' });
 
     const signerPk = parseSignerPublicKey(req.body?.signer);
@@ -1368,7 +1367,7 @@ app.post('/api/multisig/jobs/:id/decline', (req, res) => withMultisigJobLock(req
 app.post('/api/multisig/jobs/:id/delete', (req, res) => withMultisigJobLock(req.params.id, async () => {
   try {
     const { id } = req.params;
-    const job = findMultisigJob(id);
+    const job = await findMultisigJob(id);
     if (!job) return res.status(404).json({ ok: false, error: 'not_found' });
 
     const signerPk = parseSignerPublicKey(req.body?.signer);
@@ -1426,7 +1425,7 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
   try {
     const { id } = req.params;
     const { signedXdr } = req.body || {};
-    const stored = multisigDb.items.find((j) => j.id === id);
+    const stored = await findMultisigJob(id);
     if (!stored) return res.status(404).json({ ok: false, error: 'not_found' });
     if (!hasValidJobToken(stored, req)) return res.status(403).json({ ok: false, error: 'forbidden' });
     // Buendel 2 (B3-3): gearbeitet wird auf einer Kopie, das gespeicherte Objekt bleibt bis zum erfolgreichen

@@ -32,31 +32,16 @@ async function withWriteQueue(filePath, task) {
   }
 }
 
-// Review Buendel 2, N2-2: Speicher und Platte duerfen nie auseinanderlaufen. Deshalb gilt:
-// - Fehlt die Datei, wird vor dem Lock nur eine leere Huelle angelegt (flag wx, proper-lockfile braucht eine
-//   vorhandene Datei). Die echten Daten kommen nur ueber Temp-Datei und rename unter dem Lock auf die Platte.
-//   Vorher schrieb diese Stelle die Daten selbst ohne Lock; scheiterte danach der Lock, stand die Aenderung auf der
-//   Platte, gemeldet wurde ein Fehler. Eine leere Datei lesen loadMultisigDb und loadBugDb wie eine fehlende.
-// - Ein Fehler von release() nach erfolgreichem rename wird geloggt, nicht geworfen: Die Daten stehen dann schon auf
-//   der Platte. Vorher meldete das Schreiben einen Fehler, der Aufrufer liess den Speicher auf dem alten Stand.
-//   Scheitert das Schreiben selbst, geht dessen Fehler an den Aufrufer, ein Fehler von release() verdeckt ihn nicht.
-async function writeJsonFileLockedInner(filePath, data) {
-  try {
-    await fs.writeFile(filePath, '', { encoding: 'utf8', flag: 'wx' });
-  } catch (e) {
-    if (e?.code !== 'EEXIST') throw e;
-  }
+// Bei Jobs umfasst der Lock auch das Lesen im Mutator. realpath: false erlaubt
+// den ersten Lock, bevor es eine Jobdatei gibt.
+async function withFileLock(filePath, realpath, task) {
   const release = await lockfile.lock(filePath, {
+    realpath,
     retries: { retries: 10, minTimeout: 50, maxTimeout: 500 },
     stale: 10_000,
   });
-  const tmpPath = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
   try {
-    await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
-    await fs.rename(tmpPath, filePath);
-  } catch (e) {
-    await fs.unlink(tmpPath).catch(() => {});
-    throw e;
+    return await task();
   } finally {
     try {
       await release();
@@ -66,19 +51,33 @@ async function writeJsonFileLockedInner(filePath, data) {
   }
 }
 
-function writeJsonFileLocked(filePath, data) {
-  return withWriteQueue(filePath, () => writeJsonFileLockedInner(filePath, data));
+async function writeAtomically(filePath, data) {
+  const tmpPath = `${filePath}.tmp.${process.pid}.${crypto.randomBytes(4).toString('hex')}`;
+  try {
+    await fs.writeFile(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+    await fs.rename(tmpPath, filePath);
+  } catch (e) {
+    await fs.unlink(tmpPath).catch(() => {});
+    throw e;
+  }
 }
 
-/**
- * Lesen-Aendern-Schreiben in der Schreibwarteschlange (Buendel 2, B3-2): `task` laeuft, wenn alle frueheren
- * Schreibvorgaenge dieser Datei fertig sind, und bekommt `write(data)` (schreibt ohne sich erneut einzureihen).
- * Dadurch sieht `task` immer den Stand nach dem letzten erfolgreichen Schreiben, und kein anderer Schreiber
- * kommt dazwischen. `task` darf nie selbst writeJsonFileLocked oder updateJsonFileLocked aufrufen (Deadlock)
- * und soll nicht auf Netz warten, die Warteschlange steht sonst still.
- */
+function writeJsonFileLocked(filePath, data) {
+  return withWriteQueue(filePath, async () => {
+    // Der Bugtracker verwendet weiterhin seinen bisherigen Lock auf dem realen Pfad.
+    try {
+      await fs.writeFile(filePath, '', { encoding: 'utf8', flag: 'wx' });
+    } catch (e) {
+      if (e?.code !== 'EEXIST') throw e;
+    }
+    return withFileLock(filePath, true, () => writeAtomically(filePath, data));
+  });
+}
+
+// task liest den aktuellen Bestand unter demselben Lock, unter dem write ihn ersetzt.
 function updateJsonFileLocked(filePath, task) {
-  return withWriteQueue(filePath, () => task((data) => writeJsonFileLockedInner(filePath, data)));
+  return withWriteQueue(filePath, () => withFileLock(filePath, false, () =>
+    task((data) => writeAtomically(filePath, data))));
 }
 
 module.exports = { writeJsonFileLocked, updateJsonFileLocked };
