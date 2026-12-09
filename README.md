@@ -196,6 +196,16 @@ SKM funktioniert vollständig im Stellar-Testnet. Damit lässt sich alles gefahr
 
   Ausschlüsse stehen in `scripts/deploy/frontend.rsync-filter` (u. a. `api/`, `.ftpquota`) und `scripts/deploy/api.rsync-filter` (`_config.php`, `data/*` außer `data/.htaccess`, `vendor/`, `vendor_next/`, `vendor_old/`; `vendor/` läuft nur über den eigenen Schritt). Manuell bleibt nur `api/_config.php`, `SKM_Canary` deckt das Skript nicht ab.
 
+- Manueller Canary-Deploy über `.github/workflows/deploy-canary.yml`. Für die SSH-Hostprüfung braucht der Workflow
+  das Repository-Secret `CYON_CANARY_HOST_KEY` mit genau zwei durch ein Leerzeichen getrennten Feldern
+  (Schlüsseltyp und Base64-Teil des öffentlichen Server-Hostkeys, ohne Hostnamen oder Kommentar). Die Felder
+  gehören zum Server aus `CYON_HOST` auf Port 22. Öffentlichen Hostkey und SHA256-Fingerprint über das
+  angemeldete cyon-Kundenportal oder einen authentifizierten Supportkontakt beziehen. Den Key lokal mit
+  `ssh-keygen -lf hostkey.pub` gegen den unabhängig bestätigten Fingerprint prüfen. Den verifizierten Wert
+  unter **Settings → Secrets and variables → Actions → New repository secret** hinterlegen. Bei einer
+  Rotation den neuen Key auf demselben Weg prüfen und das Secret aktualisieren. rsync und der anschliessende
+  Smoke-Test verwenden die gleiche strikte Hostprüfung.
+
 - Produktions-CSP lokal testen, Arbeitsverzeichnis: `frontend/` (Backend parallel mit `npm start` im Root):
   ```bash
   npm run preview:csp                          # Build + vite preview mit Produktions-Headern

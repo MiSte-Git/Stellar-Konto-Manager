@@ -57,6 +57,41 @@ jobs:
           # im Manifest landen)
           if [ -f ../scripts/hash-dist.mjs ]; then (cd .. && node scripts/hash-dist.mjs); fi
 
+      - name: Prepare Canary SSH host verification
+        shell: bash
+        env:
+          CYON_HOST: ${{ secrets.CYON_HOST }}
+          CYON_USER: ${{ secrets.CYON_USER }}
+          CYON_CANARY_HOST_KEY: ${{ secrets.CYON_CANARY_HOST_KEY }}
+        run: |
+          if [[ ! "$CYON_HOST" =~ ^[A-Za-z0-9][A-Za-z0-9.-]*$ || ! "$CYON_USER" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
+            echo '::error::CYON_HOST oder CYON_USER fehlt oder ist ungültig.' >&2
+            exit 1
+          fi
+          if [[ ! "$CYON_CANARY_HOST_KEY" =~ ^[A-Za-z0-9-]+\ [A-Za-z0-9+/]+={0,2}$ ]]; then
+            echo '::error::CYON_CANARY_HOST_KEY muss einen verifizierten öffentlichen SSH-Hostkey enthalten.' >&2
+            exit 1
+          fi
+          umask 077
+          known_hosts="$RUNNER_TEMP/skm-canary-known-hosts"
+          printf '%s %s\n' "$CYON_HOST" "$CYON_CANARY_HOST_KEY" > "$known_hosts"
+          if ! ssh-keygen -l -f "$known_hosts" >/dev/null 2>&1; then
+            echo '::error::CYON_CANARY_HOST_KEY ist kein gültiger öffentlicher SSH-Hostkey.' >&2
+            exit 1
+          fi
+          {
+            printf 'Host skm-canary\n  HostName %s\n  User %s\n' "$CYON_HOST" "$CYON_USER"
+            cat <<'SSH_CONFIG'
+            Port 22
+            BatchMode yes
+            StrictHostKeyChecking yes
+            UserKnownHostsFile "${RUNNER_TEMP}/skm-canary-known-hosts"
+            GlobalKnownHostsFile none
+            VerifyHostKeyDNS no
+            UpdateHostKeys no
+          SSH_CONFIG
+          } > "$RUNNER_TEMP/skm-canary-ssh-config"
+
       - name: Setup SSH
         uses: webfactory/ssh-agent@v0.9.0
         with:
@@ -65,21 +100,13 @@ jobs:
       - name: Show runner IP
         run: curl -s https://api.ipify.org
 
-      - name: Trust cyon host key
-        run: |
-          mkdir -p ~/.ssh
-          set -x
-          nc -zv -w 10 "${{ secrets.CYON_HOST }}" 22 || echo "Port 22 nicht erreichbar"
-          ssh-keyscan -v -T 10 -H "${{ secrets.CYON_HOST }}" >> ~/.ssh/known_hosts
-          echo "ssh-keyscan exit code: $?"
-
       - name: Deploy via rsync
         run: |
-          rsync -avz --delete \
+          rsync -avz --delete -e "ssh -F \"$RUNNER_TEMP/skm-canary-ssh-config\"" \
             frontend/dist/ \
-            "${{ secrets.CYON_USER }}@${{ secrets.CYON_HOST }}:${{ env.REMOTE_PATH }}"
+            "skm-canary:$REMOTE_PATH"
 
       - name: Remote smoke test (index.html & build-info.json)
         run: |
-          ssh "${{ secrets.CYON_USER }}@${{ secrets.CYON_HOST }}" \
+          ssh -F "$RUNNER_TEMP/skm-canary-ssh-config" skm-canary \
             "test -f ${REMOTE_PATH}index.html && (test -f ${REMOTE_PATH}build-info.json || true)"
