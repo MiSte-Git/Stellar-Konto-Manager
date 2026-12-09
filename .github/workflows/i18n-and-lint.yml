@@ -7,6 +7,15 @@ on:
       - 'frontend/**'
       - 'frontend/src/locales/**'
       - 'scripts/**'
+      - 'test/securityHeaders.test.js'
+      - 'services/securityHeaders.js'
+      - 'server.js'
+      - 'api/securityHeaders.php'
+      - 'api/cors.php'
+      - 'api/.htaccess'
+      - '.github/workflows/deploy.yml'
+      - '.github/workflows/deploy-canary.yml'
+      - '.github/workflows/i18n-and-lint.yml'      
   push:
     branches:
       - main
@@ -15,6 +24,15 @@ on:
       - 'frontend/**'
       - 'frontend/src/locales/**'
       - 'scripts/**'
+      - 'test/securityHeaders.test.js'
+      - 'services/securityHeaders.js'
+      - 'server.js'
+      - 'api/securityHeaders.php'
+      - 'api/cors.php'
+      - 'api/.htaccess'
+      - '.github/workflows/deploy.yml'
+      - '.github/workflows/deploy-canary.yml'
+      - '.github/workflows/i18n-and-lint.yml'
 
 permissions:
   contents: read
@@ -38,6 +56,9 @@ jobs:
       - name: Install deps (frontend)
         working-directory: frontend
         run: npm ci
+        
+      - name: Security-Header und CSP prüfen
+        run: node --test test/securityHeaders.test.js        
 
       - name: ESLint
         working-directory: frontend
