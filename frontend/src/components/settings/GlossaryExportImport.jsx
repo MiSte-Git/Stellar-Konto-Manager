@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import ExcelJS from 'exceljs';
+import { loadLanguageResources } from '../../i18n.js';
 import { glossaryGroups } from '../../utils/glossary.ts';
 
 const LANGS = ['de', 'en', 'es', 'fi', 'fr', 'hr', 'it', 'nl', 'ru'];
@@ -71,6 +72,7 @@ export default function GlossaryExportImport() {
   // ── EXPORT ──────────────────────────────────────────────────────────
   const handleExport = React.useCallback(async () => {
     try {
+      await loadLanguageResources(lang);
       const bundle = i18n.getResourceBundle(lang, 'glossary');
       if (!bundle) { setImportError(t('settings:maintenance.noData')); return; }
 
@@ -189,6 +191,7 @@ export default function GlossaryExportImport() {
         }
 
         // Classify: updated vs new terms
+        await loadLanguageResources(lang);
         const bundle = i18n.getResourceBundle(lang, 'glossary') || {};
         const { updated, added } = classifyImportedRows(dataRows, bundle);
 
@@ -207,9 +210,10 @@ export default function GlossaryExportImport() {
   }, [t, lang, i18n]);
 
   // ── BUILD JSON & DOWNLOAD ──────────────────────────────────────────
-  const handleDownloadJson = React.useCallback(() => {
+  const handleDownloadJson = React.useCallback(async () => {
     if (!importData) return;
     try {
+      await loadLanguageResources(lang);
       const bundle = i18n.getResourceBundle(lang, 'glossary') || {};
       const result = {};
 

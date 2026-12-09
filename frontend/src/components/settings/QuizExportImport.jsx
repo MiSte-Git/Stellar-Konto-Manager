@@ -1,6 +1,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import ExcelJS from 'exceljs';
+import { loadLanguageResources } from '../../i18n.js';
 
 const LANGS = ['de', 'en', 'es', 'fi', 'fr', 'hr', 'it', 'nl', 'ru'];
 const LESSON_IDS = ['l1','l2','l3','l4','l5','l6','l7','l8','l9','l10','l11','l12'];
@@ -72,6 +73,7 @@ export default function QuizExportImport() {
   // ── EXPORT ──────────────────────────────────────────────────────────
   const handleExport = React.useCallback(async () => {
     try {
+      await loadLanguageResources(lang);
       const bundle = i18n.getResourceBundle(lang, 'quiz');
       if (!bundle) { setImportError(t('settings:maintenance.noData')); return; }
 
@@ -296,6 +298,7 @@ export default function QuizExportImport() {
         }
 
         // Classify: new vs updated questions
+        await loadLanguageResources(lang);
         const bundle = i18n.getResourceBundle(lang, 'quiz') || {};
         const { updated, added } = classifyImportedRows(dataRows, bundle);
 
@@ -328,10 +331,11 @@ export default function QuizExportImport() {
   }, [t, lang, i18n]);
 
   // ── BUILD JSON & DOWNLOAD ──────────────────────────────────────────
-  const handleDownloadJson = React.useCallback(() => {
+  const handleDownloadJson = React.useCallback(async () => {
     if (!importData) return;
     try {
       // Get the existing bundle to preserve non-lesson sections
+      await loadLanguageResources(lang);
       const bundle = i18n.getResourceBundle(lang, 'quiz') || {};
       const result = {};
 

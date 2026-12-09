@@ -92,6 +92,14 @@ export default defineConfig(({ mode }) => {
     },
     build: {
       chunkSizeWarningLimit: 5000,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const language = id.match(/\/src\/locales\/([a-z]{2})\/[^/]+\.json$/)?.[1]
+            if (language) return `locale-${language}`
+          },
+        },
+      },
     },
     test: {
       environment: 'jsdom',
