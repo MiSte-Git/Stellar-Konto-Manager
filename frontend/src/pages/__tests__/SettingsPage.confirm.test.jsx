@@ -24,6 +24,7 @@ describe('SettingsPage: eigener Bestaetigungsdialog statt window.confirm', () =>
   it('Eingabeverlauf loeschen: nutzt den Dialog, kein window.confirm, Abbruch loescht nichts', async () => {
     const nativeConfirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
     renderPage();
+    fireEvent.click(screen.getByRole('tab', { name: i18n.t('settings:tabs.data') }));
     const btn = await screen.findByText(i18n.t('settings:inputHistory.clearAll'));
     const no = autoAnswerConfirmDialog(false);
     fireEvent.click(btn);

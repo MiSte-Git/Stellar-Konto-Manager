@@ -8,7 +8,10 @@ test('Eingabeverlaeufe loeschen: Abbrechen behaelt, Ja loescht gezielt', async (
     localStorage.setItem('stm.hist.recipients', '["GTEST"]');
     localStorage.setItem('stm.decimalsMode', '4');
   });
-  await page.goto('/settings');
+  // Bereich direkt ueber die URL (Schritt 5: ?tab=), ohne Konto-Kopfzeile
+  await page.goto('/settings?tab=data');
+  await expect(page.getByRole('tab', { name: 'Daten' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByPlaceholder('Gib deinen Public Key oder eine Föderationsadresse ein')).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Alle Textfeld-Verläufe löschen' }).click();
   await page.getByRole('button', { name: 'Abbrechen' }).click();
@@ -27,7 +30,7 @@ test('Scam-Simulator-Statistik zuruecksetzen loescht nur den Scam-Teil', async (
     localStorage.setItem('skm.learn.progress.v1', JSON.stringify({ 'scam-simulator': { played: 3 }, quiz: { done: 2 } }));
   });
   await page.goto('/settings');
-  await page.getByRole('button', { name: 'Scam-Simulator' }).last().click();
+  await page.getByRole('tab', { name: 'Lernen' }).click();
   await page.getByRole('button', { name: 'Zurücksetzen' }).click();
   await page.getByRole('button', { name: 'Abbrechen' }).click();
   expect(await page.evaluate(() => localStorage.getItem('skm.learn.progress.v1'))).toContain('scam-simulator');

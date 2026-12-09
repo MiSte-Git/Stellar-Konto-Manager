@@ -27,7 +27,8 @@
   "prefetchDays": "Vorlauf (Tage)",
   "back": "Zurück",
   "aria": {
-    "back": "Zur vorherigen Seite zurückkehren"
+    "back": "Zur vorherigen Seite zurückkehren",
+    "tabs": "Bereiche der Einstellungen"
   },
   "tabs": {
     "general": "Allgemein",
@@ -37,7 +38,10 @@
     "quiz": "Quiz",
     "explorer": "Explorer",
     "glossary": "Glossar",
-    "scamSimulator": "Scam-Simulator"
+    "scamSimulator": "Scam-Simulator",
+    "data": "Daten",
+    "networkExplorer": "Netzwerk & Explorer",
+    "learn": "Lernen"
   },
   "sections": {
     "general": "Allgemeine Einstellungen",
@@ -46,7 +50,10 @@
     "network": "Netzwerk",
     "quiz": "Quiz-Einstellungen",
     "explorer": "Stellar Explorer",
-    "glossary": "Glossar-Pflege"
+    "glossary": "Glossar-Pflege",
+    "data": "Daten im Browser",
+    "networkExplorer": "Netzwerk und Explorer",
+    "learn": "Lernen: Quiz, Glossar und Scam-Simulator"
   },
   "fees": {
     "title": "Transaktionsgebühr",

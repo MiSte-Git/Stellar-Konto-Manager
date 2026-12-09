@@ -34,7 +34,8 @@ export const MAIN_MENU_NAV = [
  * den Wallet-Kopf (Kontowahl, Testnet-Checkbox, Saldo, Zeile "Quelle") aus. Das
  * geladene Konto bleibt im Hintergrund erhalten.
  */
-export const ACCOUNT_FREE_PAGES = Object.freeze(['createAccount', 'feedback', 'batchPayment']);
+// Seiten ohne Konto-Kopfzeile (Einstellungen seit Schritt 5, 07.12.: die Seite braucht kein geladenes Konto).
+export const ACCOUNT_FREE_PAGES = Object.freeze(['createAccount', 'feedback', 'batchPayment', 'settings']);
 
 /** @type {MainNavItem[]} */
 export const MAINPAGE_EXTRA_NAV = [

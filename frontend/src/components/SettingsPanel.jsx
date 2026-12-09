@@ -11,7 +11,10 @@ export default function SettingsPanel({
   showDisplay = true,
   showNetwork = true,
   showTrustedWallets = true,
+  // bare: ohne eigenen Rahmen und mit h3 statt h2, wenn die Einstellungsseite den Rahmen und die h2 stellt.
+  bare = false,
 }) {
+  const Heading = bare ? 'h3' : 'h2';
   const { t } = useTranslation(['settings', 'common']);
   const { data, wallets, setWallets, resetToDefault, exportFile, importFile, error } = useTrustedWallets();
   const { decimalsMode, setDecimalsMode, fullHorizonUrl, setFullHorizonUrl, autoUseFullHorizon, setAutoUseFullHorizon } = useSettings();
@@ -74,13 +77,13 @@ export default function SettingsPanel({
   const infoUpdatedAt = data?.updatedAt || '';
 
   return (
-    <div className="rounded-2xl border p-6 space-y-8 w-full">
+    <div className={bare ? 'space-y-8 w-full' : 'rounded-2xl border p-6 space-y-8 w-full'}>
       {/* Display / Global settings */}
       {showDisplay && (
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold">
+          <Heading className="text-lg font-semibold">
             {t('settings:display.title', 'Display')}
-          </h2>
+          </Heading>
           <p className="text-sm text-gray-600 dark:text-gray-300">
             {t('settings:display.desc', 'Global display preferences.')}
           </p>
@@ -111,7 +114,7 @@ export default function SettingsPanel({
       {/* Network / Horizon settings */}
       {showNetwork && (
         <section className="space-y-3">
-          <h2 className="text-lg font-semibold">{t('settings:network.title', 'Netzwerk')}</h2>
+          <Heading className="text-lg font-semibold">{t('settings:network.title', 'Netzwerk')}</Heading>
           <p className="text-sm text-gray-600 dark:text-gray-300">{t('settings:network.desc', 'Optional: Full-History-Horizon für tiefe Historie')}</p>
           <div className="flex flex-col sm:flex-row gap-3 items-start">
             <label className="text-sm sm:w-56">{t('settings:network.fullUrl', 'Full-History Horizon URL')}</label>
@@ -133,9 +136,9 @@ export default function SettingsPanel({
       {showTrustedWallets && (
         <section className="space-y-5">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">
+            <Heading className="text-lg font-semibold">
               {t('settings:trustedWallets.title', 'Trusted wallets (QSI)')}
-            </h2>
+            </Heading>
             <div className="text-sm text-gray-600 dark:text-gray-300">
               <span className="mr-3">
                 {t('settings:trustedWallets.info.count', 'Entries: {{n}}', { n: infoCount })}
