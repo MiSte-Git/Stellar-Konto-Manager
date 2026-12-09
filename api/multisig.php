@@ -31,6 +31,7 @@ require_once __DIR__ . '/stellarNetworks.php';
 require_once __DIR__ . '/addressKind.php';
 require __DIR__ . '/txSignatures.php';
 require __DIR__ . '/multisigJobsGuard.php';
+require __DIR__ . '/signerCache.php';
 require __DIR__ . '/multisigLifecycle.php';
 require __DIR__ . '/multisigDecline.php';
 require __DIR__ . '/multisigCreatedBy.php';
@@ -427,46 +428,12 @@ function signersCacheFilePath(): string {
     return __DIR__ . '/data/signers_cache_v2.json';
 }
 
-function loadSignersCache(string $cacheFile): array {
-    if (!file_exists($cacheFile)) return [];
-    $txt = @file_get_contents($cacheFile);
-    if ($txt === false) return [];
-    $data = json_decode($txt, true);
-    return is_array($data) ? $data : [];
-}
-
-function saveSignersCache(string $cacheFile, array $cache): void {
-    // Best-effort cache write; a failure here must never break the request.
-    @file_put_contents($cacheFile, json_encode($cache));
-}
-
 // Same data as fetchAccountSigners(), but reused for a short TTL so that listing
 // several jobs of the same account does not trigger a Horizon call per job.
-function fetchAccountSignersCached(string $accountId, string $net, int $ttlSeconds = 30): array {
+function fetchAccountSignersCached(string $accountId, string $net): array {
     static $memo = [];
-    $key = $net . ':' . $accountId;
-    if (isset($memo[$key])) return $memo[$key];
-
-    $cacheFile = signersCacheFilePath();
-    $cache = loadSignersCache($cacheFile);
-    $entry = $cache[$key] ?? null;
-    if (is_array($entry) && isset($entry['fetchedAt']) && (time() - (int)$entry['fetchedAt']) < $ttlSeconds) {
-        $memo[$key] = $entry['data'];
-        return $entry['data'];
-    }
-
-    $data = fetchAccountSigners($accountId, $net);
-    $memo[$key] = $data;
-    // Failed lookups are never written to the cache: a cached failure would
-    // otherwise be served for the full TTL, turning one transient Horizon
-    // hiccup into 30 seconds of "this account has no signers" - which the
-    // merge route must treat as a hard error (see there). The in-request memo
-    // above still holds it so a single request stays self-consistent.
-    if (($data['ok'] ?? true) !== false) {
-        $cache[$key] = ['data' => $data, 'fetchedAt' => time()];
-        saveSignersCache($cacheFile, $cache);
-    }
-    return $data;
+    return skm_cached_signers($memo, signersCacheFilePath(), $net . ':' . $accountId,
+        fn() => fetchAccountSigners($accountId, $net), 'time');
 }
 
 function matchRoute(string $uri, string $pattern): ?array {

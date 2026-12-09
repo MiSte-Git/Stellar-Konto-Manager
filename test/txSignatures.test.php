@@ -200,11 +200,14 @@ check(
 // The failure marker only helps if the cache layer honors it: a cached
 // failure would otherwise be served for the full TTL, re-triggering the
 // empty-list abort for 30s after a single transient Horizon hiccup.
-$cacheWriteIdx = strpos($multisigSource, "if ((\$data['ok'] ?? true) !== false) {");
-$cacheSaveIdx = $cacheWriteIdx !== false ? strpos($multisigSource, 'saveSignersCache($cacheFile, $cache);', $cacheWriteIdx) : false;
+$cacheSource = file_get_contents(__DIR__ . '/../api/signerCache.php');
+$cacheWriteIdx = strpos($cacheSource, "if ((\$data['ok'] ?? true) !== false) {");
+$cacheSaveIdx = $cacheWriteIdx !== false
+    ? strpos($cacheSource, 'skm_write_signer_cache_entry($file, $key, $entry, $clock);', $cacheWriteIdx) : false;
 check(
     'regression guard: fetchAccountSignersCached() skips the cache write for failed lookups',
-    $cacheWriteIdx !== false && $cacheSaveIdx !== false
+    strpos($multisigSource, 'skm_cached_signers($memo, signersCacheFilePath(),') !== false
+    && $cacheWriteIdx !== false && $cacheSaveIdx !== false
 );
 
 // --- operationThresholdCategory / requiredWeightForOperations --------------

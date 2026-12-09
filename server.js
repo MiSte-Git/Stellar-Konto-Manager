@@ -14,6 +14,7 @@ const { requireAllowedOrigin, requireJsonContentType } = require('./services/req
 const { createApiSecurityHeadersMiddleware } = require('./services/securityHeaders.js');
 const { handleFederationRequest, HOP_HEADER: FEDERATION_HOP_HEADER } = require('./services/federationService.js');
 const { updateJsonFileLocked } = require('./services/jsonFileStore.js');
+const { createSignerCache } = require('./services/signerCache.js');
 const { createMultisigJobStore, replaceJobIfUnchanged } = require('./services/multisigJobStore.js');
 // Als Modul, nicht destrukturiert: Tests ersetzen postTransaction (test/helpers/horizonAccountsMock.js).
 const horizonSubmit = require('./services/horizonSubmit.js');
@@ -680,28 +681,17 @@ function horizonServerForNet(net) {
 // job.signers is empty, because the lifecycle check needs the account's live
 // sequence number regardless of whether the stored signer snapshot is
 // already populated.
-const ACCOUNT_META_CACHE_TTL_MS = 30000;
-const accountMetaCache = new Map();
-
-async function fetchAccountMetaCached(net, accountId) {
-  const key = `${net}:${accountId}`;
-  const cached = accountMetaCache.get(key);
-  if (cached && (Date.now() - cached.fetchedAt) < ACCOUNT_META_CACHE_TTL_MS) {
-    return cached.data;
-  }
-  let data;
+const fetchAccountMetaCached = createSignerCache(async (net, accountId) => {
   try {
     const account = await loadAccount(horizonServerForNet(net), accountId);
-    data = { ok: true, ...extractSignerMeta(account) };
+    return { ok: true, ...extractSignerMeta(account) };
   } catch (e) {
     // Never cache a failed lookup (same rationale as the PHP version): a
     // transient Horizon hiccup would otherwise be served as "this account
     // has no signers" for the full TTL. notFound wie in api/multisig.php (Horizon 404 = Konto unbekannt).
     return { ok: false, signers: [], thresholds: { low: 0, med: 0, high: 0 }, sequence: null, notFound: isAccountNotFound(e) };
   }
-  accountMetaCache.set(key, { data, fetchedAt: Date.now() });
-  return data;
-}
+});
 
 // Gespeichertes XDR eines Jobs fuer Lesen, Klaerung und Ablehnen. Liest wie parseTx in api/multisig.php auch
 // einen Fee-Bump (Altjob von vor #15); Anlegen und Merge nehmen keinen an (parseTxAndHash). Nicht lesbar: null.

@@ -635,7 +635,7 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 | „Ausblenden“ eines Jobs wirkt nur lokal (`localStorage`) | Reiner Komfort, ohne Wirkung auf Server oder andere Signer. |
 | Alter offener Tab bekommt 403, bis er neu geladen wird | Folge der Zweckbindung; alte Clients signieren ohne Präfix. Gewollt. |
 | Alter offener Tab ohne Nonce im Body bekommt 400 `challenge_missing_or_expired`, bis er neu geladen wird | Folge der Bindung an die Nonce; alte Clients schicken das Feld `challenge` nicht mit. Gewollt. |
-| PHP cacht Signer bis 30 s | Weniger Horizon-Anfragen. Ein gerade entfernter Signer kann höchstens so lange noch als Signer gelten. |
+| PHP und Node cachen Signer 30 s ab erfolgreichem Horizon-Abruf | Je Backend höchstens 512 Konto-Netz-Paare. Das deckt zwei Jobseiten mit je bis zu 200 Konten ab. Node räumt beim Abruf auf, PHP beim Speichern der Cache-Datei unter Dateilock. Abgelaufene Einträge fallen zuerst weg, bei Überlauf die ältesten Abrufe. Cache-Treffer verlängern die Frist nicht. Horizon wird ausserhalb des Cache-Dateilocks abgefragt. |
 | Node-Rate-Limits liegen im Speicher je Prozess | Node ist das lokale Entwicklungs-Backend. |
 | Federation-Rückwärtssuche bleibt | Wird abgesichert statt entfernt. |
 | Kein eigener Federation-Server | Vorerst nicht angeboten. |
