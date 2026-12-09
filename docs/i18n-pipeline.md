@@ -92,6 +92,14 @@ Empfohlene Reihenfolge, wenn beides vorkommt:
 4. `node scripts/i18n_ci_check.js`
 5. Stichprobe in EN und einer weiteren Sprache lesen.
 
+## Locale-Backup bei Pushes
+
+Der Workflow `i18n and Lint` startet den Backup-Job für Pushes auf `main` und `content/update-*` nach einem
+erfolgreichen Prüfjob. Er erstellt ein Archiv, wenn sich `frontend/src/locales/` oder `scripts/backup_locales.sh`
+zwischen den beiden Git-Ständen geändert hat. Beim ersten Push eines Zweigs dient der leere Git-Baum als
+Vergleichsbasis. Ein Vergleich ohne Änderungen endet erfolgreich ohne Artefakt. Git-, Backup- und Upload-Fehler
+erscheinen als fehlgeschlagene Schritte.
+
 ## Schutzmechanismen und ihr Grund
 
 Jeder Mechanismus geht auf einen beobachteten Fehler zurück. Nicht entfernen, ohne den Grund zu kennen.
