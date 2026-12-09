@@ -127,6 +127,8 @@ def translate_text_deepl(text: str, target_lang: str, api_key: str, api_url: str
         "target_lang": target_lang.upper(),  # z. B. EN, DE, FR
         "source_lang": "DE" if target_lang.upper() == "EN" else "EN",
     }
+    if body["source_lang"] == "EN":
+        body["formality"] = "prefer_less"
     data = json.dumps(body).encode("utf-8")
 
     max_retries = 5

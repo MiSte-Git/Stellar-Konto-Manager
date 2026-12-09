@@ -559,6 +559,7 @@ class DeepLSourceLangTests(unittest.TestCase):
             result = usd.translate_text_deepl("(leer)", "en", "fake-key")
         self.assertEqual(captured["body"].get("source_lang"), "DE")
         self.assertEqual(captured["body"].get("target_lang"), "EN")
+        self.assertNotIn("formality", captured["body"])
         self.assertEqual(result, "(blank)")
 
     def test_phase_b_pins_source_lang_en(self):
@@ -567,7 +568,31 @@ class DeepLSourceLangTests(unittest.TestCase):
             result = usd.translate_text_deepl("(empty)", "es", "fake-key")
         self.assertEqual(captured["body"].get("source_lang"), "EN")
         self.assertEqual(captured["body"].get("target_lang"), "ES")
+        self.assertEqual(captured["body"].get("formality"), "prefer_less")
         self.assertEqual(result, "(vacío)")
+
+    def test_informal_translation_preserves_terms_and_variables(self):
+        source = {"hint": "Prüfe das Memo für {{account}}."}
+        for lang, translated, expected, formality in (
+            ("en", "Check the __KEEP_TERM_1__ for __KEEP_VAR_1__.", "Check the Memo for {{account}}.", None),
+            ("fr", "Vérifie le __KEEP_TERM_1__ de __KEEP_VAR_1__.", "Vérifie le Memo de {{account}}.", "prefer_less"),
+        ):
+            with self.subTest(lang=lang):
+                captured: dict = {}
+                failed_paths: set = set()
+                with mock.patch("time.sleep"), mock.patch(
+                    "urllib.request.urlopen", side_effect=self._fake_urlopen_capturing(captured, translated)
+                ):
+                    source = usd.merge_keys_missing_or_changed(
+                        source, {}, lang, "deepl", None, "fake-key",
+                        changed_paths=set(), forced_paths=set(), counters={}, failed_paths=failed_paths,
+                    )
+                self.assertEqual(failed_paths, set())
+                self.assertEqual(source, {"hint": expected})
+                sent_text = captured["body"]["text"][0]
+                self.assertIn("__KEEP_TERM_1__", sent_text)
+                self.assertIn("__KEEP_VAR_1__", sent_text)
+                self.assertEqual(captured["body"].get("formality"), formality)
 
 
 class DottedFlatKeyPathTests(unittest.TestCase):

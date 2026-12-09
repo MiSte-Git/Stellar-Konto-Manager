@@ -131,8 +131,10 @@ Jeder Mechanismus geht auf einen beobachteten Fehler zurück. Nicht entfernen, o
 - **Weiterer Vorteil:** EN ist ein lesbarer Zwischenstand. Ein Fehler wird dort einmal korrigiert und wirkt in allen
   Sprachen.
 - **Nachteile:** Ein Fehler in EN geht in alle Sprachen über, deshalb EN nach jedem Lauf stichprobenartig lesen.
-  Was es im Englischen nicht gibt, geht verloren, vor allem Du/Sie. Die Pipeline setzt derzeit **keinen**
-  `formality`-Parameter. Welche Anredeform in NL, ES, FR, IT, RU entsteht, entscheidet also DeepL. Offener Punkt.
+  Im englischen Zwischentext geht die Unterscheidung zwischen Du und Sie verloren.
+- **Anrede bei DeepL:** In Phase B (`EN → Zielsprache`) bevorzugt `formality: prefer_less` die informelle Anrede
+  in NL, ES, FR, IT und RU. Für FI und HR verwendet DeepL die Standardeinstellung. Phase A (`DE → EN`)
+  verwendet die Standardeinstellung. [DeepL-API-Referenz](https://developers.deepl.com/api-reference/translate/request-translation)
 - **Status:** beruht auf Beobachtung, nicht auf einer Messung. Prüfbar mit einer Stichprobe (20 bis 30 Texte, direkt
   und über EN, in Sprachen vergleichen, die man selbst beurteilen kann).
 
