@@ -43,8 +43,16 @@ function request(string $method, string $url, array $headers = [], ?array $body 
     curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+    $responseHeaders = [];
+    curl_setopt($ch, CURLOPT_HEADERFUNCTION, function ($curl, string $line) use (&$responseHeaders): int {
+        if (str_contains($line, ':')) {
+            [$name, $value] = explode(':', $line, 2);
+            $responseHeaders[strtolower($name)] = trim($value);
+        }
+        return strlen($line);
+    });
     $raw = curl_exec($ch);
-    return ['status' => (int)curl_getinfo($ch, CURLINFO_HTTP_CODE), 'body' => json_decode((string)$raw, true) ?? []];
+    return ['status' => (int)curl_getinfo($ch, CURLINFO_HTTP_CODE), 'body' => json_decode((string)$raw, true) ?? [], 'headers' => $responseHeaders];
 }
 
 $owner = KeyPair::random();
@@ -166,6 +174,19 @@ try {
     check('Merge nach behobenem Speicherfehler: 200 und Signatur gespeichert', $res['status'] === 200 && $storedWeight() === 1);
 
     $original = file_get_contents($jobsFile);
+    $listUrl = BASE_URL . '?network=testnet&accountId=' . $owner->getAccountId();
+    $origin = ['Origin: http://localhost:5173'];
+    $firstPage = request('GET', $listUrl . '&limit=1&offset=0', $origin);
+    $secondPage = request('GET', $listUrl . '&limit=1&offset=1', $origin);
+    check('SKM-06 Liste liefert mit limit und offset beide Jobs auf getrennten Seiten',
+        $firstPage['status'] === 200 && $secondPage['status'] === 200
+        && array_column($firstPage['body'], 'id') === ['merge-job']
+        && array_column($secondPage['body'], 'id') === ['final-job']);
+    check('SKM-06 Browser darf den Gesamtzähler auch bei erlaubter fremder Origin lesen',
+        ($secondPage['headers']['access-control-allow-origin'] ?? '') === 'http://localhost:5173'
+        && ($secondPage['headers']['access-control-expose-headers'] ?? '') === 'X-Total-Count'
+        && ($firstPage['headers']['x-total-count'] ?? '') === '2'
+        && ($secondPage['headers']['x-total-count'] ?? '') === '2');
     $read = fn() => request('GET', BASE_URL . '?network=testnet&accountId=' . $owner->getAccountId());
     $create = fn() => request('POST', BASE_URL, [], ['network' => 'testnet', 'accountId' => $owner->getAccountId(), 'txXdr' => $createXdr]);
     $blocked = function (string $case) use ($read, $create): void {

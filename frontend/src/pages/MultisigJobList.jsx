@@ -1,7 +1,7 @@
-import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
-import { apiUrl } from '../utils/apiBase.js';
 import { FINAL_JOB_STATUSES, needsSignatureFrom } from '../utils/multisig/jobSigningState.js';
+import { useMultisigJobList } from '../utils/multisig/useMultisigJobList.js';
 import { readHiddenJobIds, writeHiddenJobIds } from '../utils/multisig/hiddenJobs.js';
 import { deleteMultisigJob, getMultisigJobChallenge, signMultisigJobChallenge } from '../utils/multisigApi.js';
 import { getSessionSecret } from '../utils/sessionSecrets.js';
@@ -48,9 +48,6 @@ function downloadJobsJson(jobs, netLabel, accountId, suffix = '') {
 
 function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
-  const [jobs, setJobs] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [onlyPendingForMe, setOnlyPendingForMe] = useState(false);
   const [includeSignerJobs, setIncludeSignerJobs] = useState(true);
   // Ausblenden (nur lokal) und Loeschen abgeschlossener Jobs (Auswahl).
@@ -75,8 +72,6 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   // Grund des Abbruchs: 'user' (Abbrechen, Ergebnis zeigen) oder 'switch' (Kontowechsel, Netzwechsel, Verlassen der
   // Seite: das Ergebnis gehoert nicht mehr zu dieser Ansicht, Review B1-1).
   useEffect(() => () => { deleteAbortRef.current?.abort('switch'); }, []);
-  // Nur die Antwort des letzten loadJobs zaehlt; eine spaetere Antwort fuer ein frueheres Konto wird verworfen.
-  const loadSeqRef = useRef(0);
 
   const netLabel = (() => {
     try { return (typeof window !== 'undefined' && window.localStorage?.getItem('SKM_NETWORK') === 'TESTNET') ? 'testnet' : 'public'; } catch { return 'public'; }
@@ -88,52 +83,13 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     try { return (window.localStorage?.getItem('SKM_LAST_ACCOUNT') || '').trim(); } catch { return ''; }
   })();
 
-  const loadJobs = useCallback(async () => {
-    if (!accountId) {
-      loadSeqRef.current += 1;
-      setJobs([]);
-      setError('');
-      return;
-    }
-    const seq = loadSeqRef.current + 1;
-    loadSeqRef.current = seq;
-    setLoading(true);
-    setError('');
-    try {
-      const queries = [
-        apiUrl(`multisig/jobs?network=${encodeURIComponent(netLabel)}&accountId=${encodeURIComponent(accountId)}`)
-      ];
-      // "Nur Auftraege, die ich noch signieren muss" schliesst fremde Konten mit ein, bei denen
-      // ich Signer bin: genau dort fehlt meine Signatur meistens.
-      if (includeSignerJobs || onlyPendingForMe) {
-        queries.push(apiUrl(`multisig/jobs?network=${encodeURIComponent(netLabel)}&signer=${encodeURIComponent(accountId)}`));
-      }
-      const results = await Promise.all(queries.map(async (url) => {
-        const r = await fetch(url);
-        const data = await r.json().catch(() => ([]));
-        if (!r.ok) throw new Error(data?.error || 'multisig.jobs.list_failed');
-        return Array.isArray(data) ? data : [];
-      }));
-      const merged = [];
-      const seen = new Set();
-      results.flat().forEach((j) => {
-        const id = j?.id || j?.jobId;
-        if (!id || seen.has(id)) return;
-        seen.add(id);
-        merged.push(j);
-      });
-      if (seq !== loadSeqRef.current) return;
-      setJobs(merged);
-    } catch (e) {
-      if (seq !== loadSeqRef.current) return;
-      setError(e?.message || 'multisig.jobs.list_failed');
-    } finally {
-      if (seq === loadSeqRef.current) setLoading(false);
-    }
-  }, [netLabel, accountId, includeSignerJobs, onlyPendingForMe]);
-
-  // refreshKey: nach dem Schliessen eines Jobs neu laden (Status kann sich geaendert haben).
-  useEffect(() => { void loadJobs(); }, [loadJobs, refreshKey]);
+  const { jobs, loading, loaded, hasMore, error, refresh, loadMore } = useMultisigJobList({
+    network: netLabel,
+    accountId,
+    // Auch bei fremden Konten kann meine Unterschrift fehlen.
+    includeSigner: includeSignerJobs || onlyPendingForMe,
+    refreshKey,
+  });
   useEffect(() => {
     setHiddenIds(readHiddenJobIds(netLabel, accountId));
     // Ein laufendes Loeschen gehoert zum vorherigen Konto oder Netz: vor dem naechsten Job beenden.
@@ -322,7 +278,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     setDeletePanel(null);
     setSelected(new Set());
     setDeleteResult({ deleted, failed, stopped, cancelled });
-    await loadJobs();
+    refresh();
   };
   // Abbrechen: vor dem Loeschen schliesst es das Feld, waehrend des Loeschens beendet es den Lauf vor dem naechsten
   // Job (ein schon gesendeter Job wird noch gezaehlt).
@@ -428,7 +384,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
             </label>
           )}
           <button className={BTN} onClick={onBack}>{t('common:option.back', 'Zurück')}</button>
-          <button className={BTN} onClick={loadJobs} disabled={loading}>{t('common:refresh', 'Refresh')}</button>
+          <button className={BTN} onClick={refresh} disabled={loading}>{t('common:refresh', 'Refresh')}</button>
           <button className={BTN} onClick={handleExport} disabled={!jobsToShow || jobsToShow.length === 0 || loading}>
             {t('multisig:list.export', 'Exportieren')}
           </button>
@@ -525,15 +481,28 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
         </div>
       )}
       {error && (
-        <div className="text-sm text-red-600 dark:text-red-400" role="alert" data-testid="job-list-error">
-          <div>{isNetworkError(error) ? t('multisig:list.loadFailedNetwork') : t('multisig:list.loadFailed')}</div>
-          {error !== 'multisig.jobs.list_failed' && (
-            <div className="text-xs opacity-80">{t('multisig:list.errorDetail', { detail: error })}</div>
-          )}
+        <div className="space-y-1 text-sm text-red-600 dark:text-red-400" data-testid="job-list-error">
+          <div role="alert">
+            <div>{error.append ? t('multisig:list.loadMoreFailed')
+              : error.timedOut ? t('multisig:list.loadTimedOut')
+                : isNetworkError(error.message) ? t('multisig:list.loadFailedNetwork') : t('multisig:list.loadFailed')}</div>
+            {loaded && !error.append && <div>{t('multisig:list.stale')}</div>}
+            {isNetworkError(error.message) && (
+              <div className="text-xs opacity-80">{t('multisig:list.errorDetail', { detail: error.message })}</div>
+            )}
+          </div>
+          <button type="button" className={BTN} onClick={error.append ? loadMore : refresh} disabled={loading}>
+            {t('multisig:list.retryLoad')}
+          </button>
         </div>
       )}
-      {loading && <div className="text-sm text-gray-600">{t('common:common.loading')}</div>}
-      {(!jobsToShow || jobsToShow.length === 0) && !loading && (
+      {loading && <div role="status" className="text-sm text-gray-600">{t('common:common.loading')}</div>}
+      {loaded && (onlyPendingForMe || (!showHidden && hiddenIds.size > 0)) && (
+        <div role="status" className="text-sm text-gray-600">
+          {t('multisig:list.filteredProgress', { count: jobs.length })}
+        </div>
+      )}
+      {loaded && !jobsToShow.length && !hasMore && !error && !loading && (
         <div className="text-sm text-gray-600">{t('multisig:list.empty')}</div>
       )}
       {jobsToShow && jobsToShow.length > 0 && (
@@ -638,6 +607,11 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
             </tbody>
           </table>
         </div>
+      )}
+      {hasMore && !error && (
+        <button type="button" className={BTN} onClick={loadMore} disabled={loading}>
+          {t('multisig:list.loadMore')}
+        </button>
       )}
     </div>
   );

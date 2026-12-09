@@ -974,6 +974,7 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
         return skm_with_deletable_at($c, $nowSeconds);
     }, $page);
     header('X-Total-Count: ' . $total);
+    header('Access-Control-Expose-Headers: X-Total-Count');
     return sendJson($out);
 }
 

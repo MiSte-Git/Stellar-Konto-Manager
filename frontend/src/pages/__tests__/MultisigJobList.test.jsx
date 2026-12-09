@@ -53,6 +53,191 @@ describe('needsSignatureFrom', () => {
   });
 });
 
+describe('MultisigJobList: Abruf und Pagination', () => {
+  const firstPage = Array.from({ length: 100 }, (_, i) => job(`erledigt-${i}`, { status: 'expired' }));
+  const json = (rows, total) => new Response(JSON.stringify(rows), {
+    headers: total == null ? {} : { 'X-Total-Count': String(total) },
+  });
+  const params = (url) => new URL(url, window.location.origin).searchParams;
+  const more = () => screen.getByRole('button', { name: i18n.t('multisig:list.loadMore') });
+  const retry = () => screen.getByRole('button', { name: i18n.t('multisig:list.retryLoad') });
+  const jobCheckbox = (id) => ({ name: i18n.t('multisig:list.select', { id }) });
+  const findJob = (id) => screen.findByRole('checkbox', jobCheckbox(id));
+  const queryJob = (id) => screen.queryByRole('checkbox', jobCheckbox(id));
+  const empty = () => screen.queryByText(i18n.t('multisig:list.empty'));
+  const list = (publicKey = ME) => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobList publicKey={publicKey} />
+    </I18nextProvider>
+  );
+  let fetchMock;
+
+  beforeEach(() => { fetchMock = vi.spyOn(window, 'fetch'); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+
+  it('findet den offenen 101. Job trotz null sichtbarer Treffer auf Seite eins', async () => {
+    fetchMock.mockImplementation(async (url) => {
+      const query = params(url);
+      if (query.has('accountId')) return json([], 0);
+      return query.get('offset') === '100' ? json([job('offen-101')], 101) : json(firstPage, 101);
+    });
+    render(list());
+    fireEvent.click(screen.getByRole('checkbox', { name: i18n.t('multisig:list.filter.mine') }));
+    await screen.findByText(i18n.t('multisig:list.filteredProgress', { count: 100 }));
+    expect(empty()).toBeNull();
+    expect(screen.queryAllByTestId('job-row')).toHaveLength(0);
+    fireEvent.click(more());
+    expect(await findJob('offen-101')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: i18n.t('multisig:list.loadMore') })).toBeNull();
+    expect(fetchMock.mock.calls.map(([url]) => params(url).get('offset'))).toEqual(['0', '0', '100']);
+  });
+
+  it('dedupliziert Konto- und Signertreffer sowie überlappende Seiten mit getrennten Offsets', async () => {
+    fetchMock.mockImplementation(async (url) => {
+      const query = params(url);
+      const offset = Number(query.get('offset'));
+      if (query.has('signer')) {
+        return offset === 0 ? json([job('gemeinsam')], 2) : json([job('signer-alt')], 2);
+      }
+      if (offset === 0) return json([job('gemeinsam'), job('eigen-neu')], 5);
+      if (offset === 2) return json([job('eigen-neu'), job('eigen-mitte')], 5);
+      if (offset === 4) return json([job('eigen-alt')], 5);
+      throw new Error('Unerwarteter Offset');
+    });
+    render(list());
+    await findJob('gemeinsam');
+    fireEvent.click(more());
+    await findJob('signer-alt');
+    expect(screen.getAllByTestId('job-row')).toHaveLength(4);
+    fireEvent.click(more());
+    await findJob('eigen-alt');
+    expect(screen.getAllByTestId('job-row')).toHaveLength(5);
+    expect(fetchMock.mock.calls.map(([url]) => params(url).get('offset'))).toEqual(['0', '0', '2', '1', '4']);
+  });
+
+  it('verwirft die verspätete Seite des vorherigen Kontos', async () => {
+    let finishOldPage;
+    let oldSignal;
+    fetchMock.mockImplementation(async (url, { signal } = {}) => {
+      const query = params(url);
+      if (query.has('signer')) return json([], 0);
+      if (query.get('accountId') === OTHER) return json([job('neues-konto')], 1);
+      if (query.get('offset') === '1') {
+        oldSignal = signal;
+        return new Promise((resolve) => { finishOldPage = resolve; });
+      }
+      return json([job('altes-konto')], 2);
+    });
+    const { rerender } = render(list());
+    await findJob('altes-konto');
+    fireEvent.click(more());
+    rerender(list(OTHER));
+    expect(await findJob('neues-konto')).toBeInTheDocument();
+    expect(oldSignal.aborted).toBe(true);
+    await act(async () => { finishOldPage(json([job('spaeter-treffer')], 2)); });
+    expect(queryJob('spaeter-treffer')).toBeNull();
+    expect(queryJob('altes-konto')).toBeNull();
+    expect(screen.getAllByTestId('job-row')).toHaveLength(1);
+  });
+
+  it('wertet die vollständige Node-Liste ohne Gesamtzähler aus', async () => {
+    fetchMock.mockImplementation(async (url) => params(url).has('signer')
+      ? json([...firstPage, job('node-101')]) : json([]));
+    render(list());
+    fireEvent.click(screen.getByRole('checkbox', { name: i18n.t('multisig:list.filter.mine') }));
+    expect(await findJob('node-101')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: i18n.t('multisig:list.loadMore') })).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('zeigt nach einer gültigen leeren Liste den Leerzustand', async () => {
+    fetchMock.mockImplementation(async () => json([]));
+    render(list());
+    expect(await screen.findByText(i18n.t('multisig:list.empty'))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('zeigt den Leerzustand bei aktiver Filterung erst am Ende der letzten Seite', async () => {
+    fetchMock.mockImplementation(async (url) => {
+      const query = params(url);
+      if (query.has('accountId')) return json([], 0);
+      return query.get('offset') === '0' ? json([firstPage[0]], 2) : json([firstPage[1]], 2);
+    });
+    render(list());
+    fireEvent.click(screen.getByRole('checkbox', { name: i18n.t('multisig:list.filter.mine') }));
+    await screen.findByText(i18n.t('multisig:list.filteredProgress', { count: 1 }));
+    expect(empty()).toBeNull();
+    fireEvent.click(more());
+    expect(await screen.findByText(i18n.t('multisig:list.empty'))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('multisig:list.filteredProgress', { count: 2 }))).toBeInTheDocument();
+  });
+
+  it.each([
+    ['HTML bei HTTP 200', () => new Response('<html>Fehler</html>')],
+    ['JSON-Objekt', () => json({ items: [] })],
+    ['Liste mit ungültiger Zeile', () => json([{}])],
+    ['Job mit ungültiger Signer-Liste', () => json([job('ungueltig', { signers: {} })])],
+    ['HTTP-Fehler mit gültigem Array', () => new Response('[]', { status: 503 })],
+  ])('zeigt bei %s einen Fehler und erlaubt einen neuen Abruf', async (_name, failedResponse) => {
+    fetchMock.mockImplementation(async () => failedResponse());
+    render(list());
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('multisig:list.loadFailed'));
+    expect(empty()).toBeNull();
+    fetchMock.mockImplementation(async () => json([]));
+    fireEvent.click(retry());
+    expect(await screen.findByText(i18n.t('multisig:list.empty'))).toBeInTheDocument();
+  });
+
+  it('beendet einen hängenden Body-Abruf bei Zeitüberschreitung', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(async (_url, { signal } = {}) => ({
+      ok: true,
+      json: () => new Promise((_resolve, reject) => {
+        signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      }),
+    }));
+    render(list());
+    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('multisig:list.loadTimedOut'));
+    expect(empty()).toBeNull();
+  });
+
+  it('behält Jobs bei einem Seitenfehler und wiederholt den fehlgeschlagenen Offset', async () => {
+    let fail = true;
+    fetchMock.mockImplementation(async (url) => {
+      const query = params(url);
+      if (query.has('signer')) return json([]);
+      if (query.get('offset') === '0') return json([job('vorhanden')], 2);
+      return fail ? new Response('', { status: 503 }) : json([job('nachgeladen')], 2);
+    });
+    render(list());
+    await findJob('vorhanden');
+    fireEvent.click(more());
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('multisig:list.loadMoreFailed'));
+    expect(queryJob('vorhanden')).toBeInTheDocument();
+    expect(empty()).toBeNull();
+    fail = false;
+    fireEvent.click(retry());
+    expect(await findJob('nachgeladen')).toBeInTheDocument();
+    expect(fetchMock.mock.calls.map(([url]) => params(url).get('offset'))).toEqual(['0', '0', '1', '1']);
+  });
+
+  it('kennzeichnet alte Daten nach fehlgeschlagener Aktualisierung und entfernt den Hinweis nach Erfolg', async () => {
+    fetchMock.mockImplementation(async () => json([job('alter-stand')]));
+    render(list());
+    await findJob('alter-stand');
+    fetchMock.mockImplementation(async () => new Response('', { status: 500 }));
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common:refresh') }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('multisig:list.stale'));
+    expect(queryJob('alter-stand')).toBeInTheDocument();
+    fetchMock.mockImplementation(async () => json([]));
+    fireEvent.click(retry());
+    expect(await screen.findByText(i18n.t('multisig:list.empty'))).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(queryJob('alter-stand')).toBeNull();
+  });
+});
+
 describe('MultisigJobList: Filter', () => {
   const urls = [];
   beforeEach(() => {
