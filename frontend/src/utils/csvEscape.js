@@ -12,9 +12,13 @@
 const FORMULA_START = /^(?:\s*[=+\-@]|[\t\r])/;
 const NEEDS_QUOTES = /[,;\t"\n\r]/;
 
+export function needsFormulaEscape(value) {
+  return FORMULA_START.test(value);
+}
+
 export function csvEscape(value, delimiter = ',') {
   let s = String(value ?? '');
-  if (FORMULA_START.test(s)) {
+  if (needsFormulaEscape(s)) {
     s = "'" + s;
   }
   if (NEEDS_QUOTES.test(s) || s.includes(delimiter)) {

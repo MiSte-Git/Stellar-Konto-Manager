@@ -1,9 +1,15 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import ExcelJS from 'exceljs';
+import { downloadMaintenanceCsv, parseMaintenanceCsv } from '../../utils/maintenanceCsv.js';
 import { loadLanguageResources } from '../../i18n.js';
 
 const LANGS = ['de', 'en', 'es', 'fi', 'fr', 'hr', 'it', 'nl', 'ru'];
+const CSV_COLUMNS = [
+  'LektionID', 'LektionTitel', 'FrageID', 'Frage', 'Typ', 'Hinweis',
+  'Antwort_A', 'Antwort_B', 'Antwort_C', 'Antwort_D', 'Korrekte_Antwort', 'Feedback_A',
+  'Feedback_B', 'Feedback_C', 'Feedback_D',
+];
+const REQUIRED_CSV_COLUMNS = ['LektionID', 'FrageID', 'Frage', 'Typ', 'Antwort_A', 'Antwort_B', 'Korrekte_Antwort', 'Feedback_A', 'Feedback_B'];
 const LESSON_IDS = ['l1','l2','l3','l4','l5','l6','l7','l8','l9','l10','l11','l12'];
 const OPTION_LETTERS = ['a','b','c','d'];
 
@@ -13,32 +19,6 @@ const PRESERVED_SECTIONS = ['entry','ui','meta','landing','achievements','result
 function detectQuestionType(qData) {
   if (qData && ('true' in qData || 'false' in qData)) return 'true-false';
   return 'multiple';
-}
-
-/** Check if a row object has all values empty or whitespace-only. */
-function isEmptyRow(row) {
-  return Object.values(row).every(v => !String(v ?? '').trim());
-}
-
-/** Convert an ExcelJS worksheet to an array of objects (like XLSX.utils.sheet_to_json). */
-function sheetToObjects(ws) {
-  const rows = [];
-  const headers = [];
-  ws.eachRow((row, rowNumber) => {
-    const values = row.values; // 1-indexed, values[0] is undefined
-    if (rowNumber === 1) {
-      for (let i = 1; i < values.length; i++) {
-        headers.push(String(values[i] ?? ''));
-      }
-      return;
-    }
-    const obj = {};
-    for (let i = 0; i < headers.length; i++) {
-      obj[headers[i]] = values[i + 1] != null ? String(values[i + 1]) : '';
-    }
-    rows.push(obj);
-  });
-  return rows;
 }
 
 /**
@@ -144,36 +124,11 @@ export default function QuizExportImport() {
 
       if (rows.length === 0) { setImportError(t('settings:maintenance.noData')); return; }
 
-      const wb = new ExcelJS.Workbook();
-      const ws = wb.addWorksheet('Quiz');
-      ws.columns = [
-        { header: 'LektionID', key: 'LektionID', width: 10 },
-        { header: 'LektionTitel', key: 'LektionTitel', width: 30 },
-        { header: 'FrageID', key: 'FrageID', width: 8 },
-        { header: 'Frage', key: 'Frage', width: 50 },
-        { header: 'Typ', key: 'Typ', width: 12 },
-        { header: 'Hinweis', key: 'Hinweis', width: 40 },
-        { header: 'Antwort_A', key: 'Antwort_A', width: 40 },
-        { header: 'Antwort_B', key: 'Antwort_B', width: 40 },
-        { header: 'Antwort_C', key: 'Antwort_C', width: 40 },
-        { header: 'Antwort_D', key: 'Antwort_D', width: 40 },
-        { header: 'Korrekte_Antwort', key: 'Korrekte_Antwort', width: 16 },
-        { header: 'Feedback_A', key: 'Feedback_A', width: 40 },
-        { header: 'Feedback_B', key: 'Feedback_B', width: 40 },
-        { header: 'Feedback_C', key: 'Feedback_C', width: 40 },
-        { header: 'Feedback_D', key: 'Feedback_D', width: 40 },
-      ];
-      ws.addRows(rows);
-
-      const buffer = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
       const today = new Date().toISOString().split('T')[0];
-      a.download = `quiz_${lang}_${today}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
+      if (!downloadMaintenanceCsv(`quiz_${lang}_${today}.csv`, CSV_COLUMNS, rows)) {
+        setImportError(t('settings:maintenance.csvDownloadFailed'));
+        return;
+      }
       setImportError('');
     } catch (err) {
       setImportError(String(err?.message || err));
@@ -188,35 +143,21 @@ export default function QuizExportImport() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext !== 'xlsx') {
-      setImportError(t('settings:maintenance.invalidFile'));
+    // Das gleiche Eingabefile kann auch nach einer Korrektur erneut gewählt werden.
+    e.target.value = '';
+    if (!/\.csv$/i.test(file.name)) {
+      setImportError(t('settings:maintenance.invalidCsv'));
       return;
     }
 
-    // Reset so the same file can be re-selected
-    e.target.value = '';
-
     const reader = new FileReader();
-    reader.onload = async (ev) => {
+    reader.onerror = () => setImportError(t('settings:maintenance.invalidCsv'));
+    reader.onload = async () => {
       try {
-        const wb = new ExcelJS.Workbook();
-        await wb.xlsx.load(ev.target.result);
-        const ws = wb.worksheets[0];
-        if (!ws) { setImportError(t('settings:maintenance.noData')); return; }
-
-        const allRows = sheetToObjects(ws);
-
-        // Separate empty rows from data rows
-        let skippedEmpty = 0;
-        const dataRows = [];
-        for (const row of allRows) {
-          if (isEmptyRow(row)) {
-            skippedEmpty++;
-          } else {
-            dataRows.push(row);
-          }
-        }
+        const parsed = parseMaintenanceCsv(reader.result, CSV_COLUMNS, REQUIRED_CSV_COLUMNS);
+        if (!parsed) { setImportError(t('settings:maintenance.invalidCsv')); return; }
+        const { data, skippedEmpty } = parsed;
+        const dataRows = data.map(({ row }) => row);
 
         if (dataRows.length === 0) {
           setImportError(t('settings:maintenance.noData'));
@@ -285,9 +226,7 @@ export default function QuizExportImport() {
           }
 
           if (rowErrors.length > 0) {
-            const originalIdx = allRows.indexOf(row);
-            const excelRow = originalIdx + 2;
-            errors.push(`${t('settings:maintenance.row', { row: excelRow })}${context}: ${rowErrors.join('; ')}`);
+            errors.push(`${t('settings:maintenance.row', { row: data[i].line })}${context}: ${rowErrors.join('; ')}`);
           }
           lessonSet.add(lid || '?');
         }
@@ -540,18 +479,18 @@ export default function QuizExportImport() {
         onClick={handleExport}
         className="px-4 py-2 rounded-sm text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors"
       >
-        {t('settings:maintenance.exportExcel')}
+        {t('settings:maintenance.exportCsv')}
       </button>
 
       {/* Import section */}
       <div className="space-y-2">
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-          {t('settings:maintenance.importFile')}
+          {t('settings:maintenance.importCsv')}
         </label>
         <input
           ref={fileRef}
           type="file"
-          accept=".xlsx"
+          accept=".csv,text/csv"
           onChange={handleFile}
           className="block text-sm text-gray-600 dark:text-gray-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-sm file:border-0 file:text-sm file:font-medium file:bg-gray-200 file:text-gray-800 dark:file:bg-gray-700 dark:file:text-gray-200 hover:file:bg-gray-300 dark:hover:file:bg-gray-600"
         />

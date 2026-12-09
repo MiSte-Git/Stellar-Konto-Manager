@@ -1,10 +1,14 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
-import ExcelJS from 'exceljs';
+import { downloadMaintenanceCsv, parseMaintenanceCsv } from '../../utils/maintenanceCsv.js';
 import { loadLanguageResources } from '../../i18n.js';
 import { glossaryGroups } from '../../utils/glossary.ts';
 
 const LANGS = ['de', 'en', 'es', 'fi', 'fr', 'hr', 'it', 'nl', 'ru'];
+const CSV_COLUMNS = [
+  'Slug', 'Titel', 'Original', 'Kurz', 'Beschreibung', 'Kategorie', 'Verwandte_Begriffe',
+];
+const REQUIRED_CSV_COLUMNS = ['Slug', 'Titel', 'Kurz', 'Beschreibung'];
 
 // Metadata keys that are not glossary entries
 const META_KEYS = ['pageTitle', 'pageIntro', 'searchLabel', 'searchPlaceholder', 'searchHint', 'noResults', 'groups', 'missingKey'];
@@ -15,11 +19,6 @@ for (const group of glossaryGroups) {
   for (const slug of group.slugs) {
     slugToGroup[slug] = group.id;
   }
-}
-
-/** Check if a row object has all values empty or whitespace-only. */
-function isEmptyRow(row) {
-  return Object.values(row).every(v => !String(v ?? '').trim());
 }
 
 /**
@@ -38,27 +37,6 @@ function classifyImportedRows(rows, bundle) {
     }
   }
   return { updated, added };
-}
-
-/** Convert an ExcelJS worksheet to an array of objects (like XLSX.utils.sheet_to_json). */
-function sheetToObjects(ws) {
-  const rows = [];
-  const headers = [];
-  ws.eachRow((row, rowNumber) => {
-    const values = row.values; // 1-indexed, values[0] is undefined
-    if (rowNumber === 1) {
-      for (let i = 1; i < values.length; i++) {
-        headers.push(String(values[i] ?? ''));
-      }
-      return;
-    }
-    const obj = {};
-    for (let i = 0; i < headers.length; i++) {
-      obj[headers[i]] = values[i + 1] != null ? String(values[i + 1]) : '';
-    }
-    rows.push(obj);
-  });
-  return rows;
 }
 
 export default function GlossaryExportImport() {
@@ -97,28 +75,11 @@ export default function GlossaryExportImport() {
       // Sort by category then slug
       rows.sort((a, b) => (a.Kategorie || '').localeCompare(b.Kategorie || '') || a.Slug.localeCompare(b.Slug));
 
-      const wb = new ExcelJS.Workbook();
-      const ws = wb.addWorksheet('Glossary');
-      ws.columns = [
-        { header: 'Slug', key: 'Slug', width: 25 },
-        { header: 'Titel', key: 'Titel', width: 25 },
-        { header: 'Original', key: 'Original', width: 25 },
-        { header: 'Kurz', key: 'Kurz', width: 50 },
-        { header: 'Beschreibung', key: 'Beschreibung', width: 60 },
-        { header: 'Kategorie', key: 'Kategorie', width: 20 },
-        { header: 'Verwandte_Begriffe', key: 'Verwandte_Begriffe', width: 30 },
-      ];
-      ws.addRows(rows);
-
-      const buffer = await wb.xlsx.writeBuffer();
-      const blob = new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
       const today = new Date().toISOString().split('T')[0];
-      a.download = `glossary_${lang}_${today}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
+      if (!downloadMaintenanceCsv(`glossary_${lang}_${today}.csv`, CSV_COLUMNS, rows)) {
+        setImportError(t('settings:maintenance.csvDownloadFailed'));
+        return;
+      }
       setImportError('');
     } catch (err) {
       setImportError(String(err?.message || err));
@@ -133,36 +94,21 @@ export default function GlossaryExportImport() {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    const ext = file.name.split('.').pop()?.toLowerCase();
-    if (ext !== 'xlsx') {
-      setImportError(t('settings:maintenance.invalidFile'));
-      e.target.value = '';
+    // Das gleiche Eingabefile kann auch nach einer Korrektur erneut gewählt werden.
+    e.target.value = '';
+    if (!/\.csv$/i.test(file.name)) {
+      setImportError(t('settings:maintenance.invalidCsv'));
       return;
     }
 
-    // Reset so the same file can be re-selected (also works on error paths below)
-    e.target.value = '';
-
     const reader = new FileReader();
-    reader.onload = async (ev) => {
+    reader.onerror = () => setImportError(t('settings:maintenance.invalidCsv'));
+    reader.onload = async () => {
       try {
-        const wb = new ExcelJS.Workbook();
-        await wb.xlsx.load(ev.target.result);
-        const ws = wb.worksheets[0];
-        if (!ws) { setImportError(t('settings:maintenance.noData')); return; }
-
-        const allRows = sheetToObjects(ws);
-
-        // Separate empty rows from data rows
-        let skippedEmpty = 0;
-        const dataRows = [];
-        for (const row of allRows) {
-          if (isEmptyRow(row)) {
-            skippedEmpty++;
-          } else {
-            dataRows.push(row);
-          }
-        }
+        const parsed = parseMaintenanceCsv(reader.result, CSV_COLUMNS, REQUIRED_CSV_COLUMNS);
+        if (!parsed) { setImportError(t('settings:maintenance.invalidCsv')); return; }
+        const { data, skippedEmpty } = parsed;
+        const dataRows = data.map(({ row }) => row);
 
         if (dataRows.length === 0) {
           setImportError(t('settings:maintenance.noData'));
@@ -179,9 +125,7 @@ export default function GlossaryExportImport() {
           if (!String(row.Kurz || '').trim()) missing.push('Kurz');
           if (!String(row.Beschreibung || '').trim()) missing.push('Beschreibung');
           if (missing.length > 0) {
-            const originalIdx = allRows.indexOf(row);
-            const excelRow = originalIdx + 2; // +1 header, +1 for 1-based
-            errors.push(`${t('settings:maintenance.row', { row: excelRow })}: ${t('settings:maintenance.requiredFields', { fields: missing.join(', ') })}`);
+            errors.push(`${t('settings:maintenance.row', { row: data[i].line })}: ${t('settings:maintenance.requiredFields', { fields: missing.join(', ') })}`);
           }
         }
 
@@ -290,18 +234,18 @@ export default function GlossaryExportImport() {
         onClick={handleExport}
         className="px-4 py-2 rounded-sm text-sm font-medium bg-blue-600 hover:bg-blue-700 text-white transition-colors"
       >
-        {t('settings:maintenance.exportExcel')}
+        {t('settings:maintenance.exportCsv')}
       </button>
 
       {/* Import section */}
       <div className="space-y-2">
         <label className="block text-sm font-medium text-gray-700 dark:text-gray-300">
-          {t('settings:maintenance.importFile')}
+          {t('settings:maintenance.importCsv')}
         </label>
         <input
           ref={fileRef}
           type="file"
-          accept=".xlsx"
+          accept=".csv,text/csv"
           onChange={handleFile}
           className="block text-sm text-gray-600 dark:text-gray-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-sm file:border-0 file:text-sm file:font-medium file:bg-gray-200 file:text-gray-800 dark:file:bg-gray-700 dark:file:text-gray-200 hover:file:bg-gray-300 dark:hover:file:bg-gray-600"
         />

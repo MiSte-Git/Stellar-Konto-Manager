@@ -95,29 +95,4 @@ export function exportFileName(kind, network, at = Date.now()) {
   return `skm-sammelzahlung-${kind === 'result' ? 'ergebnis-' : ''}${net}-${stamp}.csv`;
 }
 
-// Wartezeit bis zur Freigabe der Blob-URL: Manche Browser starten den Download erst nach dem Klick-Ereignis (CE-5).
-export const REVOKE_DELAY_MS = 10000;
-
-/** Download im Browser. Liefert false, wenn der Browser keinen Download anbietet; Link und URL werden immer aufgeraeumt. */
-export function downloadCsvText(filename, text) {
-  let url = null;
-  let a = null;
-  try {
-    const blob = new Blob([text], { type: 'text/csv;charset=utf-8' });
-    url = URL.createObjectURL(blob);
-    a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    const done = url;
-    url = null;
-    setTimeout(() => { try { URL.revokeObjectURL(done); } catch { /* nichts zu tun */ } }, REVOKE_DELAY_MS);
-    return true;
-  } catch {
-    return false;
-  } finally {
-    try { a?.remove(); } catch { /* nichts zu tun */ }
-    if (url) { try { URL.revokeObjectURL(url); } catch { /* nichts zu tun */ } }
-  }
-}
+export { downloadCsvText, REVOKE_DELAY_MS } from '../csv.js';

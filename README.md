@@ -58,6 +58,7 @@ Local-first Stellar Wallet & Account Manager: Trustlines, Zahlungen, Muxed Accou
 ### E. Lernbereich / Glossar / Quiz
 - Learn-Seiten mit Diagrammen (z. B. Multisig Single vs Multi Signer).
 - Glossary mit Originalbegriffen in Klammern, SmallGlossaryLink.
+- Die Pflege von Glossar und Quiz in den Einstellungen nutzt UTF-8-CSV mit Semikolon und vorhandenen Spaltenüberschriften. Vorhandene XLSX-Dateien lassen sich im Tabellenprogramm als UTF-8-CSV speichern. Nach dem Import stehen die Vorschau und der zusammengeführte JSON-Download bereit.
 - Quiz mit zufälliger Antwortreihenfolge und Fortschrittsspeicherung.
 
 ### F. Bugtracker
