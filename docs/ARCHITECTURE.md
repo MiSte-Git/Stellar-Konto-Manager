@@ -72,8 +72,23 @@ Zwei Varianten mit gleichem Verhalten ([ADR 0003](adr/0003-dual-backend-paritaet
 | CORS, Header | `corsConfig.js`, `securityHeaders.js` | `cors.php`, `securityHeaders.php` |
 | Netze | `stellarNetworks.js` | `stellarNetworks.php` |
 
-Daten liegen als JSON-Dateien: Node unter `data/`, PHP unter `api/data/` (`multisig_jobs.json`, `challenges.json`,
-`signers_cache_v2.json`, Bugreports). Beide Ordner sind per `.htaccess` gesperrt und nicht in git.
+- **Lokale Entwicklung mit Node.** Bugreports samt Kontakt-E-Mail liegen standardmässig in
+  `data/bugreports.json`. Die Datei enthält die Berichte und den zuletzt vergebenen ID-Zähler `lastId`.
+  Multisig-Jobs liegen separat in `data/multisig_jobs.json`. Für eine vollständige Sicherung des lokalen
+  Bestands beide JSON-Dateien am tatsächlich konfigurierten Speicherort sichern. Zur Wiederherstellung die
+  Dateien bei gestopptem Node-Backend zurückkopieren und das Backend starten. Die Berichte sind anschliessend
+  über den angemeldeten Bugtracker-Admin abrufbar.
+- **Produktion mit PHP.** `api/bugreport.php` schreibt und liest Bugreports samt Kontakt-E-Mail per PDO in MySQL.
+  `api/_config.php` bestimmt den Datenbankzugang und über `DB_TABLE_BUGREPORTS` die Tabelle, standardmässig
+  `bugreports`. Die vollständige produktive Sicherung umfasst die Dateien unter `api/data/` (darunter
+  `multisig_jobs.json`, `challenges.json` und `signers_cache_v2.json`) und einen MySQL-Dump der
+  konfigurierten Bugreport-Tabelle mit Definition und Daten.
+  Zugangskonfiguration separat geschützt aufbewahren. Für die Wiederherstellung die JSON-Dateien an ihren
+  Speicherort zurückspielen und den Dump in die konfigurierte Datenbank importieren. Der angemeldete
+  Bugtracker-Admin liest die wiederhergestellten Meldungen aus dieser Tabelle.
+
+`data/` und `api/data/` sind per `.htaccess` gegen direkten HTTP-Zugriff gesperrt. Die Laufzeitdaten liegen
+ausserhalb der Versionsverwaltung.
 
 ## Ablauf Multisig-Job
 

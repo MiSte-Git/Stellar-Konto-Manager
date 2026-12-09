@@ -13,7 +13,7 @@ const { createCorsMiddleware } = require('./services/corsConfig.js');
 const { requireAllowedOrigin, requireJsonContentType } = require('./services/requestGuard.js');
 const { createApiSecurityHeadersMiddleware } = require('./services/securityHeaders.js');
 const { handleFederationRequest, HOP_HEADER: FEDERATION_HOP_HEADER } = require('./services/federationService.js');
-const { writeJsonFileLocked, updateJsonFileLocked } = require('./services/jsonFileStore.js');
+const { updateJsonFileLocked } = require('./services/jsonFileStore.js');
 const { createMultisigJobStore, replaceJobIfUnchanged } = require('./services/multisigJobStore.js');
 // Als Modul, nicht destrukturiert: Tests ersetzen postTransaction (test/helpers/horizonAccountsMock.js).
 const horizonSubmit = require('./services/horizonSubmit.js');
@@ -271,34 +271,47 @@ const DATA_DIR = process.env.BUG_DB_DIR || path.join(process.cwd(), 'data');
 const BUG_DB_PATH = process.env.BUG_DB_PATH || path.join(DATA_DIR, 'bugreports.json');
 const MULTISIG_DB_PATH = process.env.MULTISIG_DB_PATH || path.join(DATA_DIR, 'multisig_jobs.json');
 console.log('Bug DB path resolved to:', BUG_DB_PATH);
-let bugDb = { lastId: 0, items: [] };
-async function ensureDbDir() {
+let bugDb;
+async function readBugDb() {
+  let entry;
   try {
-    await fs.mkdir(path.dirname(BUG_DB_PATH), { recursive: true });
-  } catch (e) {
-    console.error('bugdb.ensureDir.failed', e?.message || e);
+    entry = await fs.lstat(BUG_DB_PATH);
+  } catch (error) {
+    if (error.code === 'ENOENT') return { lastId: 0, items: [] };
+    throw error;
   }
-}
-async function loadBugDb() {
-  await ensureDbDir();
+  if (entry.isSymbolicLink()) entry = await fs.stat(BUG_DB_PATH);
+  if (!entry.isFile()) throw new Error('bugdb_not_regular_file');
+  const text = await fs.readFile(BUG_DB_PATH, 'utf8');
+  let data;
   try {
-    const txt = await fs.readFile(BUG_DB_PATH, 'utf8');
-    const data = JSON.parse(txt);
-    if (data && Array.isArray(data.items)) {
-      const lastId = Number(data.lastId) || data.items.reduce((m, it) => Math.max(m, Number(it.id) || 0), 0);
-      bugDb = { lastId, items: data.items };
-    }
+    data = JSON.parse(text);
   } catch {
-    // first run – no file yet
+    throw new Error('bugdb_invalid_json');
   }
+  if (!Array.isArray(data?.items)) throw new Error('bugdb_invalid_structure');
+  const lastId = Number(data.lastId) || data.items.reduce((m, it) => Math.max(m, Number(it.id) || 0), 0);
+  return { lastId, items: data.items };
 }
-async function saveBugDb() {
-  try {
-    await ensureDbDir();
-    await writeJsonFileLocked(BUG_DB_PATH, bugDb);
-  } catch (e) {
-    console.error('bugdb.save.failed', e?.message || e);
-  }
+
+const bugDbReady = readBugDb().then(
+  (data) => { bugDb = data; },
+  (error) => { console.error('bugdb.load.failed', error?.message || error); },
+);
+
+// Lesen, Validieren und Schreiben gehören zum selben Lock. GET sieht den
+// neuen Bestand erst nach dem atomaren Dateitausch.
+async function updateBugDb(buildNext) {
+  await bugDbReady;
+  await fs.mkdir(path.dirname(BUG_DB_PATH), { recursive: true });
+  return updateJsonFileLocked(BUG_DB_PATH, async (write) => {
+    const { next, value } = buildNext(await readBugDb());
+    if (next) {
+      await write(next);
+      bugDb = next;
+    }
+    return value;
+  });
 }
 // SKM-04: Jede Anfrage liest ihren eigenen Stand. Ein Ladefehler hinterlässt
 // keinen leeren Cache, und eine reparierte Datei ist ab der nächsten Anfrage nutzbar.
@@ -337,8 +350,6 @@ const updateMultisigDb = createMultisigJobStore({
   prepare: () => fs.mkdir(path.dirname(MULTISIG_DB_PATH), { recursive: true }),
   log: (msg, e) => console.error(msg, e?.message || e),
 }).updateJobs;
-
-void loadBugDb();
 
 const allowedStatus = new Set(['open', 'in_progress', 'closed', 'rejected']);
 const allowedPriority = new Set(['low', 'normal', 'high', 'urgent']);
@@ -417,8 +428,7 @@ app.post('/api/bugreport', async (req, res) => {
     const rejectionReasonSnake = req.body && typeof req.body.rejection_reason === 'string' ? clamp(req.body.rejection_reason) : null;
     const normalizedRejectionReasonFinal = normalizedRejectionReason ?? rejectionReasonSnake;
 
-    const item = {
-      id: ++bugDb.lastId,
+    const report = {
       ts: typeof ts === 'string' ? ts : nowIso,
       url: clamp(url),
       userAgent: clamp(userAgent),
@@ -435,9 +445,11 @@ app.post('/api/bugreport', async (req, res) => {
       page: allowedPage.has(page) ? page : 'other',
       contactEmail: emailValid,
     };
-    bugDb.items.unshift(item);
-    await saveBugDb();
-    res.json({ ok: true, id: item.id });
+    const id = await updateBugDb((current) => {
+      const id = current.lastId + 1;
+      return { next: { lastId: id, items: [{ id, ...report }, ...current.items] }, value: id };
+    });
+    res.json({ ok: true, id });
   } catch (e) {
     console.error('bugreport.post.failed', e?.message || e);
     res.status(500).json({ ok: false, error: 'bugReport.saveFailed' });
@@ -452,7 +464,8 @@ app.get('/api/bugreport', async (req, res) => {
     if (!requireAdminSession(req, res)) return;
 
     let { limit = '20', offset = '0', status, priority, category, page, q, sort, dir } = req.query;
-    let items = bugDb.items.slice();
+    await bugDbReady;
+    let items = (bugDb ?? await readBugDb()).items.slice();
     if (status && allowedStatus.has(String(status))) items = items.filter((r) => r.status === status);
     if (priority && allowedPriority.has(String(priority))) items = items.filter((r) => r.priority === priority);
     if (category && allowedCategory.has(String(category))) items = items.filter((r) => r.category === category);
@@ -517,24 +530,27 @@ app.patch('/api/bugreport/:id', requireAllowedOrigin, requireJsonContentType, as
   try {
     if (!requireAdminSession(req, res)) return;
     const id = parseInt(String(req.params.id), 10);
-    const item = bugDb.items.find((r) => r.id === id);
-    if (!item) return res.status(404).json({ ok: false, error: 'bugReport.notFound' });
     const { status, priority, contactEmail, rejectionReason, comment } = req.body || {};
+    const failure = await updateBugDb((current) => {
+      const index = current.items.findIndex((r) => r.id === id);
+      if (index < 0) return { value: { status: 404, error: 'bugReport.notFound' } };
+      const item = { ...current.items[index] };
 
-    if (allowedStatus.has(status)) item.status = status;
-    if (allowedPriority.has(priority)) item.priority = priority;
-    if (typeof contactEmail === 'string' || contactEmail === null) item.contactEmail = contactEmail;
-    if (typeof rejectionReason === 'string' || rejectionReason === null) item.rejectionReason = rejectionReason;
-    if (typeof comment === 'string' || comment === null) item.comment = (typeof comment === 'string' ? comment.trim() : null);
+      if (allowedStatus.has(status)) item.status = status;
+      if (allowedPriority.has(priority)) item.priority = priority;
+      if (typeof contactEmail === 'string' || contactEmail === null) item.contactEmail = contactEmail;
+      if (typeof rejectionReason === 'string' || rejectionReason === null) item.rejectionReason = rejectionReason;
+      if (typeof comment === 'string' || comment === null) item.comment = (typeof comment === 'string' ? comment.trim() : null);
 
-    if (String(item.status) === 'rejected') {
-      const reason = String(item.rejectionReason || '').trim();
-      if (!reason) {
-        return res.status(400).json({ ok: false, error: 'bugReport.rejectionReason.required' });
+      if (item.status === 'rejected' && !String(item.rejectionReason || '').trim()) {
+        return { value: { status: 400, error: 'bugReport.rejectionReason.required' } };
       }
-    }
+      const items = current.items.slice();
+      items[index] = item;
+      return { next: { lastId: current.lastId, items } };
+    });
 
-    await saveBugDb();
+    if (failure) return res.status(failure.status).json({ ok: false, error: failure.error });
     res.json({ ok: true });
   } catch (e) {
     console.error('bugreport.patch.failed', e?.message || e);

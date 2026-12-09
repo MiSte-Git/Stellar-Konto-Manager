@@ -64,7 +64,7 @@ async function writeAtomically(filePath, data) {
 
 function writeJsonFileLocked(filePath, data) {
   return withWriteQueue(filePath, async () => {
-    // Der Bugtracker verwendet weiterhin seinen bisherigen Lock auf dem realen Pfad.
+    // Vollständiger Ersatz ohne Lesen unter dem Lock. Der Lock folgt dem realen Pfad.
     try {
       await fs.writeFile(filePath, '', { encoding: 'utf8', flag: 'wx' });
     } catch (e) {
