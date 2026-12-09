@@ -1,3 +1,4 @@
+import { memoInputValue } from '../../utils/paymentMemo.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import AmountInput from '../AmountInput.jsx';
@@ -82,8 +83,9 @@ function AddressCompare({ address }) {
 // Memo mit Typ, z.B. "12345 (ID)". Ohne Typ waeren Text-Memo und Memo ID nicht zu
 // unterscheiden; Boersen verlangen oft ausdruecklich eine Memo ID.
 function memoDisplay(row, t) {
-  if (row.memoType === 'none' || !String(row.memoVal || '').trim()) return '';
-  return `${String(row.memoVal).trim()} (${t(`batchPayment:memoTypes.${row.memoType}`)})`;
+  const value = memoInputValue(row.memoType, row.memoVal);
+  if (row.memoType === 'none' || !value) return '';
+  return `${value} (${t(`batchPayment:memoTypes.${row.memoType}`)})`;
 }
 
 // Markierungen aus der eigenen Vertrauensliste. Geprueft werden Eingabe (auch
@@ -129,7 +131,7 @@ function PaymentDetails({ item, t, labelOf, flagsOf, nativeLabel = 'XLM' }) {
         <span className="font-semibold">{formatAmount(normalizeAmount(item.row.amount), numberLocale(i18n), { fallback: item.row.amount })} {assetDisplay(item.row.assetKey, { nativeLabel })}</span>
         {isNativeLookalike(lookalikeAsset(item.row.assetKey)) && <span className="ml-1 inline-block align-middle"><FakeNativeBadge /></span>}
         <span className="ml-3 text-gray-600 dark:text-gray-400">{t('batchPayment:fields.memo')}:</span>{' '}
-        <span className="break-all">{memoDisplay(item.row, t) || '–'}</span>
+        <span className="whitespace-pre-wrap break-all">{memoDisplay(item.row, t) || '–'}</span>
       </div>
     </div>
   );
@@ -397,7 +399,12 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
     return next;
   });
 
-  const errorText = useCallback((code, params) => t(`batchPayment:errors.${code}`, params || {}), [t]);
+  const errorText = useCallback((code, params) => {
+    if (code === 'federationMemoMismatch') {
+      return t(`batchPayment:errors.${code}`, { memo: `${params.memo} (${t(`batchPayment:memoTypes.${params.memoType}`)})` });
+    }
+    return t(`batchPayment:errors.${code}`, params || {});
+  }, [t]);
 
   // Anhalten: wirkt nur vor dem Protokolleintrag der naechsten Zahlung; eine Zahlung, die schon an das Netz geht,
   // und ihre Klaerung laufen zu Ende (die Anfrage wird nie abgebrochen). Der Knopf ist waehrend der Key-Abfrage
@@ -1407,7 +1414,7 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
                     <div className="flex-1 min-w-0">
                       <PaymentDetails item={item} t={t} labelOf={labelOf} flagsOf={editFlagsOf} nativeLabel={batchNativeLabel} />
                       <div className="text-xs mt-1">
-                        {phase === 'review' && item.code && <span className="text-red-600">{errorText(item.code, item.params)}</span>}
+                        {phase === 'review' && item.code && <span className="text-red-600 whitespace-pre-wrap">{errorText(item.code, item.params)}</span>}
                         {phase === 'review' && !item.code && item.recent?.status === 'ambiguous' && (
                           <>
                             <span className="text-red-600">{t('batchPayment:review.recentAmbiguous')}</span>

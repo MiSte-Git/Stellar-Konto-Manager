@@ -1,3 +1,4 @@
+import { memoInputValue } from './paymentMemo.js';
 // Gemeinsame Normalisierung einer Zahlung fuer Vergleiche (Sammelzahlung und "Zahlung senden").
 // Nur Vergleichsschluessel fuer Hinweise und Sperren, nichts wird daraus gebaut oder gesendet.
 import { MuxedAccount, StrKey } from '@stellar/stellar-sdk';
@@ -5,7 +6,7 @@ import { normalizeAmount } from './batchPayment/batchPaymentStore.js';
 
 // Memo in kanonischer Form, so wie es in der Transaktion steht.
 export function canonicalMemo(memoType, memoVal) {
-  const value = String(memoVal || '').trim();
+  const value = memoInputValue(memoType, memoVal);
   if (!value || memoType === 'none') return ['none', ''];
   if (memoType === 'id') {
     try { return ['id', BigInt(value).toString()]; } catch { return ['id', value]; }
@@ -31,9 +32,9 @@ export function routingFingerprint({ network, row, destination }) {
     // Ein zusaetzliches Memo an die M-Adresse macht es zu einer anderen Zahlung
     // (z.B. zwei Monatsraten mit gleichem Betrag, aber anderem Memo-Text).
     memo = canonicalMemo(row.memoType, row.memoVal);
-  } else if (row.memoType === 'id' && String(row.memoVal || '').trim()) {
+  } else if (row.memoType === 'id' && memoInputValue(row.memoType, row.memoVal)) {
     base = dest;
-    try { id = BigInt(String(row.memoVal).trim()).toString(); } catch { return null; }
+    try { id = BigInt(memoInputValue(row.memoType, row.memoVal)).toString(); } catch { return null; }
     memo = ['none', ''];
   } else {
     return null;

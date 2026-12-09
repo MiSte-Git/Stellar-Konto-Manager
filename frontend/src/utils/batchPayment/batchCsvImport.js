@@ -13,6 +13,7 @@
 // sonst rutschen Werte in falsche Spalten (Review CI-1). Eine unbekannte Spalte mit Inhalt ist ein Dateifehler,
 // nie still ignoriert: sie koennte Asset oder Memo tragen (Review CI-2, z. B. asset_code aus einem Export).
 // Zellen ueber MAX_FIELD_LENGTH oder mit Steuer- und Formatzeichen werden abgelehnt (CI-7, CI-8).
+import { memoInputValue } from '../paymentMemo.js';
 import { containsSecretKey } from '../secretKeyDetection.js';
 import { createEmptyRow, looksLikeThousandsSeparator, MEMO_TYPES } from './batchPaymentStore.js';
 import { validateRowInput } from './batchPaymentLogic.js';
@@ -132,7 +133,7 @@ const BAD_CHARS_RE = /[\p{Cc}\p{Cf}]/u;
 function parseMemoType(raw, memoVal) {
   const v = String(raw || '').trim().toLowerCase();
   const mapped = v in MEMO_TYPE_ALIASES ? MEMO_TYPE_ALIASES[v] : v;
-  if (mapped === '') return String(memoVal || '').trim() ? 'text' : 'none';
+  if (mapped === '') return memoVal ? 'text' : 'none';
   return MEMO_TYPES.includes(mapped) ? mapped : null;
 }
 
@@ -199,20 +200,21 @@ export function parseBatchCsv(bytes) {
     const amountCode = amountProblem(amount) || (looksLikeThousandsSeparator(amount) ? 'importAmountAmbiguous' : null);
     if (amountCode) { errors.push({ line: rec.line, code: amountCode }); continue; }
     const memoVal = get('memoVal');
+    if (BAD_CHARS_RE.test(memoVal)) { errors.push({ line: rec.line, code: 'importInvalidCharacters' }); continue; }
     // Rueckstand des Formelschutzes eines Exports ('=, '+, '-, '@, auch mit Leerzeichen dazwischen wie csvEscape
     // FORMULA_START): nicht still mit Apostroph senden (CI-2.5, CE-1).
     if (/^'\s*[=+\-@]/.test(memoVal.trim())) { errors.push({ line: rec.line, code: 'importMemoFormulaPrefix' }); continue; }
     const memoType = parseMemoType(get('memoType'), memoVal);
     if (!memoType) { errors.push({ line: rec.line, code: 'importMemoTypeInvalid' }); continue; }
+    if (memoType === 'none' && memoVal) { errors.push({ line: rec.line, code: 'importMemoWithoutType' }); continue; }
     const row = createEmptyRow({
       source: get('source').trim(),
       dest: get('dest').trim(),
       assetKey: map.assetCode !== undefined ? parseAsset('', get('assetCode'), get('assetIssuer')) : parseAsset(get('asset')),
       amount,
       memoType,
-      memoVal: memoType === 'none' ? '' : memoVal.trim(),
+      memoVal: memoInputValue(memoType, memoVal),
     });
-    if (memoType === 'none' && memoVal.trim()) { errors.push({ line: rec.line, code: 'importMemoWithoutType' }); continue; }
     const code = validateRowInput(row);
     if (code) { errors.push({ line: rec.line, code }); continue; }
     rows.push({ line: rec.line, row });

@@ -1,7 +1,7 @@
 import React from 'react';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { Account, Keypair, MuxedAccount } from '@stellar/stellar-sdk';
+import { Account, Keypair, MuxedAccount, TransactionBuilder } from '@stellar/stellar-sdk';
 import { Buffer } from 'buffer';
 import i18n from '../../../i18n.js';
 import BatchPaymentPanel from '../BatchPaymentPanel.jsx';
@@ -2223,4 +2223,31 @@ describe('BatchPaymentPanel: Kontostand, Review SZ-4, SZ-5, SZ-7, SZ-10', () => 
     const field = screen.getByLabelText(i18n.t('batchPayment:fields.source'));
     expect(field.getAttribute('aria-describedby')).toContain(balance.id);
   });
+});
+
+it.each([true, false])('prüft das typisierte Federation-Memo vor dem Batch-Versand (%s)', async (mismatch) => {
+  const memo = mismatch ? '42' : ' Ä42 ';
+  vi.mocked(resolveOrValidateAccount).mockResolvedValueOnce({ accountId: DEST_A, memoType: mismatch ? 'id' : 'text', memo });
+  const sign = vi.spyOn(Keypair.prototype, 'signDecorated');
+  try {
+    saveBatchRows('PUBLIC', [rowA({ dest: 'friend*example.com', memoType: 'text', memoVal: memo })]);
+    renderDialog();
+    await checkAndWait(mismatch ? 0 : 1);
+    if (mismatch) {
+      await screen.findByText(/Federation-Server erwartet/);
+      expect(screen.getByRole('button', { name: '0 Zahlungen senden' })).toBeDisabled();
+      expect(sign).not.toHaveBeenCalled();
+      expect(hoisted.submitMock).not.toHaveBeenCalled();
+    } else {
+      expect(document.body.textContent).toContain(memo + ' (Text)');
+      fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
+      await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledOnce());
+      const [, tx] = hoisted.submitMock.mock.calls[0];
+      const decoded = TransactionBuilder.fromXDR(tx.toXDR(), tx.networkPassphrase);
+      expect(decoded.memo.type).toBe('text');
+      expect(Buffer.from(decoded.memo.value)).toEqual(Buffer.from(memo));
+    }
+  } finally {
+    sign.mockRestore();
+  }
 });

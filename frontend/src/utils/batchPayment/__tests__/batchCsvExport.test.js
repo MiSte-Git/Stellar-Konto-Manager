@@ -52,9 +52,9 @@ describe('buildListCsv', () => {
     expect(back.errors.map((e) => e.code)).toEqual(['importMemoFormulaPrefix']);
   });
 
-  it('Leerzeichen am Rand des Memos: der Import uebernimmt es getrimmt, wie buildMemo beim Senden', () => {
+  it('Leerzeichen am Rand des Memos: der Import erhält den vollständigen Text für den XDR-Bau', () => {
     const back = parseBatchCsv(enc(buildListCsv([createEmptyRow({ source: A, dest: B, amount: '1', memoVal: '  Miete  ' })]).text));
-    expect(back.rows.map((x) => x.row.memoVal)).toEqual(['Miete']);
+    expect(back.rows.map((x) => x.row.memoVal)).toEqual(['  Miete  ']);
   });
 
   it('Zeilenumbruch im Memo: der Import lehnt die Zeile ab, statt sie zu veraendern', () => {
@@ -72,7 +72,7 @@ describe('buildListCsv', () => {
       expect(back.errors.map((e) => e.code)).toEqual(['importMemoFormulaPrefix']);
     }
     const plain = parseBatchCsv(enc(buildListCsv([createEmptyRow({ source: A, dest: B, amount: '1', memoVal: ' x' })]).text));
-    expect(plain.rows.map((x) => x.row.memoVal)).toEqual(['x']);
+    expect(plain.rows.map((x) => x.row.memoVal)).toEqual([' x']);
   });
 
   it('Formelschutz in jeder Zelle der Liste', () => {

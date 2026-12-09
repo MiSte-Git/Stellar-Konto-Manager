@@ -1,3 +1,4 @@
+import { memoInputValue } from '../../utils/paymentMemo.js';
 import React, { useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { parseBatchCsv } from '../../utils/batchPayment/batchCsvImport.js';
@@ -5,7 +6,7 @@ import { MAX_ROWS, normalizeAmount } from '../../utils/batchPayment/batchPayment
 
 // Gleiche Eingabe (nicht das aufgeloeste Ziel): nur fuer den Hinweis in der Vorschau. Der Schutz gegen doppelte
 // Zahlungen bleibt die Pruefung (Fingerprint nach Aufloesen), Review CI-11.
-const dupKey = (row) => [row.source, row.dest, row.assetKey, normalizeAmount(row.amount) || row.amount, row.memoType, String(row.memoVal || '').trim()].join('|');
+const dupKey = (row) => [row.source, row.dest, row.assetKey, normalizeAmount(row.amount) || row.amount, row.memoType, memoInputValue(row.memoType, row.memoVal)].join('|');
 
 /**
  * CSV-Import fuer die Sammelzahlung: Datei waehlen, Vorschau mit Fehlerliste, dann an die Liste anhaengen oder sie

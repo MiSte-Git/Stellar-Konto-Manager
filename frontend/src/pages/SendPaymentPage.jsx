@@ -9,7 +9,7 @@ import { btnClass } from '../components/ui/buttonStyles.js';
 import { useStallRelease } from '../components/ui/useStallRelease.js';
 import { getHorizonServerForNetwork, resolveOrValidateAccount, isValidAccountId, extractBasePublicKeyFromMuxed, reverseFederationLookup } from '../utils/stellar/stellarUtils';
 import { Asset, Operation, TransactionBuilder, Memo, StrKey } from '@stellar/stellar-sdk';
-import { Buffer } from 'buffer';
+import { buildMemo, federationMemoToLocal, memoInputValue, memoMatches } from '../utils/paymentMemo.js';
 import SecretKeyModal from '../components/SecretKeyModal';
 import MultisigSigningOptions from '../components/multisig/MultisigSigningOptions.jsx';
 import MultisigResultDialog from '../components/multisig/MultisigResultDialog.jsx';
@@ -260,9 +260,6 @@ function HistoryInput({
   );
 }
 
-// Maps a SEP-2 federation memo (memo_type/memo) onto SKM's local memo form model.
-// 'hash' memos are base64 per SEP-2 but SKM's hash field expects hex — convert and
-// validate length so a malformed federation response never silently mis-fills the form.
 const FEDERATION_RESOLVE_DEBOUNCE_MS = 400;
 
 // Die Vorschau und der Builder verwenden dieselbe Operationsfolge. Der Vergleich
@@ -279,21 +276,14 @@ function paymentOperations({ destination, baseDestination, activate, amount, ass
   return operations;
 }
 
-function federationMemoToLocal(memoType, memoValue) {
-  if (typeof memoValue !== 'string' || !memoValue) return null;
-  if (memoType === 'text' || memoType === 'id') {
-    return { memoType, memoVal: memoValue };
-  }
-  if (memoType === 'hash') {
-    try {
-      const hex = Buffer.from(memoValue, 'base64').toString('hex');
-      if (!/^[0-9a-fA-F]{64}$/.test(hex)) return null;
-      return { memoType: 'hash', memoVal: hex };
-    } catch {
-      return null;
-    }
-  }
-  return null;
+// Auch nach dem Warten auf die Sendesperre gilt die zuletzt geprüfte
+// Federation-Vorgabe. Eine ausdrückliche Ausnahme gilt nur für diese Vorgabe.
+function sameFederationRequirement(before, after) {
+  if (before?.memoType !== after?.memoType) return false;
+  if (before?.memo === after?.memo) return true;
+  const previous = federationMemoToLocal(before?.memoType, before?.memo);
+  const current = federationMemoToLocal(after?.memoType, after?.memo);
+  return !!previous && memoMatches(buildMemo(previous.memoType, previous.memoVal), current);
 }
 
 function normalizeRecipientHistoryValue(raw) {
@@ -488,7 +478,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const [balances, setBalances] = useState(null); // array from account.balances
   const [accountInfo, setAccountInfo] = useState(null); // horizon account
   const [offersCount, setOffersCount] = useState(0);
-  const [baseReserve, setBaseReserve] = useState(0.5); // default fallback
+  const [baseReserveStroops, setBaseReserveStroops] = useState(5000000n);
+  const minReserve = fromStroops(2n * baseReserveStroops);
+  const baseReserve = Number(fromStroops(baseReserveStroops)); // Nur für die Saldenübersicht.
   const [showReserveInfo, setShowReserveInfo] = useState(false);
 
   const [netLabel, setNetLabel] = useState(() => {
@@ -612,35 +604,14 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     const intPart = intPartRaw.replace(/^0+(?=\d)/, '') || '0';
     const fracPart = fracPartRaw.replace(/0+$/, '');
     const normalized = fracPart ? `${intPart}.${fracPart}` : intPart;
-    if (parseFloat(normalized) <= 0) throw new Error(t('common:payment.send.amountPositive'));
+    if (toStroops(normalized) === 0n) throw new Error(t('common:payment.send.amountPositive'));
     return normalized;
   }, [amount, t]);
 
   const buildMemoObject = useCallback(() => {
-    const value = (memoVal || '').trim();
-    if (!value || memoType === 'none') {
-      return { memo: undefined, display: '' };
-    }
     try {
-      switch (memoType) {
-        case 'text':
-          return { memo: Memo.text(value), display: value };
-        case 'id':
-          return { memo: Memo.id(value), display: value };
-        case 'hash': {
-          // Hex-String statt Buffer (wie buildMemo in der Sammelzahlung): gleich in jeder Umgebung.
-          const hex = value.replace(/^0x/i, '');
-          if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('invalid');
-          return { memo: Memo.hash(hex), display: value };
-        }
-        case 'return': {
-          const hex = value.replace(/^0x/i, '');
-          if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('invalid');
-          return { memo: Memo.return(hex), display: value };
-        }
-        default:
-          return { memo: undefined, display: '' };
-      }
+      const memo = buildMemo(memoType, memoVal);
+      return { memo, display: memo ? memoInputValue(memoType, memoVal) : '' };
     } catch {
       throw new Error(t('errors:query.invalidMemo'));
     }
@@ -700,7 +671,6 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       recipient: payload.recipient,
       recipientFederation: payload.recipientFederation || '',
       recipientLabel: payload.recipientLabel || '',
-      amount: Number(payload.amountDisplay),
       amountDisplay: payload.amountDisplay,
       asset: payload.asset,
       memo: payload.memo,
@@ -745,15 +715,14 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         setPreflightIfCurrent(nextState);
         return nextState;
       }
-      let desiredNum = 0;
+      let desired;
       try {
-        desiredNum = Number(normalizeAmountValue());
+        desired = normalizeAmountValue();
       } catch (e) {
         nextState = { ...nextState, loading: false, err: e?.message || t('common:payment.send.amountInvalid') };
         setPreflightIfCurrent(nextState);
         return nextState;
       }
-      const minReserve = (baseReserve || 0.5) * 2;
       let destExists;
       try {
         destExists = await destinationExists(server, resolvedAccountId, t('errors:submitTransaction.failed.destinationUnreachable'));
@@ -770,24 +739,25 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             destExists,
             activationRequired: true,
             minReserve,
-            desired: desiredNum,
-            adjusted: desiredNum,
+            desired,
+            adjusted: desired,
             willBump: false,
             resolvedDest
           };
           setPreflightIfCurrent(nextState);
           return nextState;
         }
-        const adjusted = Math.max(desiredNum, minReserve);
+        const willBump = toStroops(desired) < toStroops(minReserve);
+        const adjusted = willBump ? minReserve : desired;
         nextState = {
           loading: false,
           err: '',
           destExists,
           activationRequired: true,
           minReserve,
-          desired: desiredNum,
+          desired,
           adjusted,
-          willBump: adjusted > desiredNum,
+          willBump,
           resolvedDest
         };
         setPreflightIfCurrent(nextState);
@@ -799,8 +769,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         destExists,
         activationRequired: false,
         minReserve,
-        desired: desiredNum,
-        adjusted: desiredNum,
+        desired,
+        adjusted: desired,
         willBump: false,
         resolvedDest
       };
@@ -811,7 +781,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       setPreflightIfCurrent(nextState);
       return nextState;
     }
-  }, [assetKey, baseReserve, dest, isCurrentEpoch, normalizeAmountValue, server, t]);
+  }, [assetKey, minReserve, dest, isCurrentEpoch, normalizeAmountValue, server, t]);
 
   const formatNetworkLabel = useCallback((net) => {
     const v = String(net || '').toUpperCase();
@@ -1022,7 +992,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     };
   }, [assetKey, buildMemoObject, netLabel, normalizeAmountValue, publicKey, t]);
 
-  const buildPaymentTx = useCallback(async ({ signers, signTx = false, requireSigners = false, immediateSubmit = false, expectedNetwork = '', adjustAccount = null, approval, lockEpoch } = {}) => {
+  const buildPaymentTx = useCallback(async ({ signers, signTx = false, requireSigners = false, immediateSubmit = false, expectedNetwork = '', adjustAccount = null, checkedRecipient, approval, lockEpoch } = {}) => {
     const signerList = Array.isArray(signers) ? signers.filter(Boolean) : [];
     const primary = signerList[0];
     if (requireSigners && !primary) throw new Error('submitTransaction.failed:' + 'multisig.noKeysProvided');
@@ -1043,13 +1013,17 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     let resolvedDest;
     let resolvedAccountId;
     let isMuxedDestination;
+    let resolved;
     try {
-      const resolved = await resolveOrValidateAccount(dest);
+      resolved = await resolveOrValidateAccount(dest);
       resolvedAccountId = resolved.accountId;
       resolvedDest = resolved.muxedAddress || resolved.accountId;
       isMuxedDestination = !!resolved.muxedAddress;
     } catch (resolveError) {
       throw new Error(t(resolveError?.message || 'resolveOrValidatePublicKey.invalid'));
+    }
+    if (!sameFederationRequirement(checkedRecipient, resolved)) {
+      throw Object.assign(new Error(t('common:payment.send.reviewChanged')), { code: 'payment_review_changed' });
     }
     const paymentAmount = normalizeAmountValue();
     let asset;
@@ -1075,7 +1049,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     const builder = new TransactionBuilder(account, { fee, networkPassphrase: net, memo });
     for (const op of paymentOperations({
       destination: resolvedDest, baseDestination: resolvedAccountId, activate: activated,
-      amount: paymentAmount, asset, minReserve: (baseReserve || 0.5) * 2,
+      amount: paymentAmount, asset, minReserve,
     })) {
       builder.addOperation(op);
     }
@@ -1122,41 +1096,41 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         muxedActivationCapture,
       },
     };
-  }, [assertFormNetwork, assetKey, baseReserve, buildMemoObject, dest, multisigTimeoutSeconds, netLabel, normalizeAmountValue, publicKey, requiredThreshold, server, signersForModal, t]);
+  }, [assertFormNetwork, assetKey, minReserve, buildMemoObject, dest, multisigTimeoutSeconds, netLabel, normalizeAmountValue, publicKey, requiredThreshold, server, signersForModal, t]);
 
   // Send-time guard against sending without a memo a federation server expects (SEP-2).
   // Re-resolves `dest` fresh (same call buildPaymentTx itself makes) rather than trusting
   // the resolve-effect's state, so a debounced/stale effect can't let a mismatch slip
-  // through. Returns true when it's fine to proceed immediately; false when it has opened
-  // a confirmation dialog and the caller must stop (the dialog resumes via
-  // pendingMemoActionRef for "send anyway", or the user re-triggers send after "apply memo").
+  // through. Pass the checked requirement to the builder, including on an explicit override.
   const [memoMismatchDialog, setMemoMismatchDialog] = useState(null);
 
   const checkFederationMemoMismatch = useCallback(async (cancelled) => {
     const v = (dest || '').trim();
-    if (!v) return true;
     let resolved;
     try {
       resolved = await resolveOrValidateAccount(v);
     } catch {
-      return true; // resolution failure is reported by buildPaymentTx's own error handling
+      // Der Builder löst erneut auf. Eine dann auftauchende Memo-Vorgabe verlangt eine neue Prüfung.
+      return { resolved: null, matches: true };
     }
-    if (cancelled() || !resolved?.memo) return true; // Fall C: no expected memo, nothing to confirm
+    if (cancelled() || (resolved.memo == null && resolved.memoType == null)) return { resolved, matches: true };
     const mapped = federationMemoToLocal(resolved.memoType, resolved.memo);
-    let currentMemoDisplay = '';
+    let currentMemo;
+    let currentMemoDisplay;
     try {
-      currentMemoDisplay = buildMemoObject().display || '';
+      ({ memo: currentMemo, display: currentMemoDisplay } = buildMemoObject());
     } catch {
-      return true; // an invalid memo is already reported by buildMemoObject's own caller
+      return { resolved, matches: true }; // Der Builder meldet das ungültige Formular-Memo vor der Signatur.
     }
-    if (mapped && currentMemoDisplay.trim() === mapped.memoVal.trim()) return true;
+    if (memoMatches(currentMemo, mapped)) return { resolved, matches: true };
     setMemoMismatchDialog({
       mappable: !!mapped,
       expectedMemo: mapped ? mapped.memoVal : '',
       expectedMemoType: mapped ? mapped.memoType : null,
       currentMemo: currentMemoDisplay,
+      currentMemoType: currentMemo?.type,
     });
-    return false;
+    return { resolved, matches: false };
   }, [dest, buildMemoObject]);
 
   const closeMemoMismatchDialog = useCallback(() => {
@@ -1322,15 +1296,15 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return false;
     }
 
-    const memoOk = await withPrecheckTimeout(checkFederationMemoMismatch(cancelled));
+    const memoCheck = await withPrecheckTimeout(checkFederationMemoMismatch(cancelled));
     if (cancelled()) return false;
-    if (memoOk === PRECHECK_TIMED_OUT) return timedOut();
-    if (!memoOk) {
-      pendingMemoActionRef.current = proceed;
+    if (memoCheck === PRECHECK_TIMED_OUT) return timedOut();
+    if (!memoCheck.matches) {
+      pendingMemoActionRef.current = () => proceed(memoCheck.resolved);
       return false;
     }
 
-    await proceed();
+    await proceed(memoCheck.resolved);
     return true;
   }, [checkRecipientTrustlineStatus, checkRecipientMemoRequired, checkFederationMemoMismatch, t]);
 
@@ -1338,7 +1312,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // (guardedSubmit): exklusiv pro Netz, gesperrt bei unklarem Eintrag des Kontos, Eintrag vor
   // dem Submit, Pin der Sequence nach "nicht ausgefuehrt". sentKey/snapshot: oeffentliche
   // Daten der Zahlung fuer Anzeige und Vermerk nach einer spaeteren Klaerung.
-  const submitPayment = useCallback(async (signerKeypairs, expectedNetwork = '', { sentKey = null, snapshot = null, approval, lockEpoch } = {}) => {
+  const submitPayment = useCallback(async (signerKeypairs, expectedNetwork = '', { sentKey = null, snapshot = null, checkedRecipient, approval, lockEpoch } = {}) => {
     const signerList = Array.isArray(signerKeypairs) ? signerKeypairs : [signerKeypairs];
     const sendNetwork = netLabel;
     const controller = new AbortController();
@@ -1360,7 +1334,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         skipMemoRequiredCheck: true,
         buildTx: async ({ adjustAccount }) => {
           setLockWaiting(false);
-          const built = await buildPaymentTx({ signers: signerList, signTx: true, requireSigners: true, immediateSubmit: true, expectedNetwork, adjustAccount, approval, lockEpoch });
+          const built = await buildPaymentTx({ signers: signerList, signTx: true, requireSigners: true, immediateSubmit: true, expectedNetwork, adjustAccount, checkedRecipient, approval, lockEpoch });
           await verifyMemoRequired(server, built.tx);
           return built;
         },
@@ -1445,9 +1419,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         return;
       }
 
-      const proceed = async () => {
+      const proceed = async (checkedRecipient) => {
         try {
-          const { tx, meta } = await buildUnsignedGuarded({ signTx: false, requireSigners: false }, { signal: flow?.controller.signal });
+          const { tx, meta } = await buildUnsignedGuarded({ checkedRecipient, signTx: false, requireSigners: false }, { signal: flow?.controller.signal });
           if (isCancelled()) return;
           const hashHex = txHashHex(tx);
           const xdr = tx.toXDR();
@@ -1517,8 +1491,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     // latest ledger base reserve
     try {
       const ledgers = await server.ledgers().order('desc').limit(1).call();
-      const br = parseFloat((ledgers?.records?.[0]?.base_reserve_in_stroops || '5000000')) / 1e7;
-      if (!Number.isNaN(br) && !isCancelled()) setBaseReserve(br);
+      const br = String(ledgers?.records?.[0]?.base_reserve_in_stroops ?? '5000000');
+      if (/^\d+$/.test(br) && BigInt(br) > 0n && !isCancelled()) setBaseReserveStroops(BigInt(br));
     } catch { /* keep default */ }
   }, [publicKey, server]);
 
@@ -1599,11 +1573,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         // master=0 -> Job ohne lokale Signatur erstellen
       }
 
-      const proceed = async () => {
+      const proceed = async (checkedRecipient) => {
         if (isCancelled()) return;
         try {
           const { tx, meta } = await buildUnsignedGuarded(
-            { signers, signTx: signers.length > 0, requireSigners: false,
+            { checkedRecipient, signers, signTx: signers.length > 0, requireSigners: false,
               approval: signers.length ? confirmedPayment(preflight) : null, lockEpoch },
             { signal: flow?.controller.signal },
           );
@@ -1792,6 +1766,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // switched away from a federation address). Uses a functional update on memoVal so a
   // same-tick keystroke from the user can never be clobbered by a slow-returning lookup.
   const applyFederationMemo = useCallback((mapped) => {
+    // Bei gleichem Text und neuem Typ löst setMemoVal keinen Effekt aus.
+    if (mapped && autoFilledMemoRef.current === mapped.memoVal && memoValRef.current === mapped.memoVal) {
+      pendingAutoFillMemoTypeRef.current = undefined;
+      setMemoType(mapped.memoType);
+      setFederationMemoApplied(true);
+      return;
+    }
     setMemoVal((prev) => {
       const safeToTouch = autoFilledMemoRef.current !== null && prev === autoFilledMemoRef.current;
       if (!safeToTouch) {
@@ -1954,7 +1935,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const openReviewDialog = useCallback((signers, preflightResult, epoch, lockEpoch) => {
     if (!isCurrentEpoch(epoch) || lockEpoch !== getLockEpoch()) return false;
     try {
-      const { display: memoDisplay } = buildMemoObject();
+      const { memo, display: memoDisplay } = buildMemoObject();
       const assetLabel = sendAssetLabel(assetKey);
       const [snapCode = '', snapIssuer = ''] = assetKey === 'XLM' ? [] : assetKey.split(':');
       const approval = confirmedPayment(preflightResult);
@@ -1981,7 +1962,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           amountEntered: amountEnteredDisplay,
           amountToSend: amountToSendDisplay,
           adjustedAmount: activation ? amountToSendDisplay : null,
-          memoKind: buildMemoObject().memo?.type,
+          memoKind: memo?.type,
           muxedActivation: approval.operations.length === 2,
           memo: memoDisplay || '-',
           assetLabel,
@@ -2054,12 +2035,12 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     };
     const flow = { cancelled: false };
     reviewFlowRef.current = flow;
-    const proceed = async () => {
+    const proceed = async (checkedRecipient) => {
       if (flow.cancelled) return;
       try {
         setReviewProcessing(true);
         setIsProcessing(true);
-        const result = await submitPayment(reviewDialog.signers, sendNetwork, { sentKey, snapshot: reviewDialog.snapshot, approval: reviewDialog.approval, lockEpoch: reviewDialog.lockEpoch });
+        const result = await submitPayment(reviewDialog.signers, sendNetwork, { checkedRecipient, sentKey, snapshot: reviewDialog.snapshot, approval: reviewDialog.approval, lockEpoch: reviewDialog.lockEpoch });
         const reviewSnapshot = reviewDialog.snapshot || {};
         const resultWithWalletInfo = {
           ...result,
@@ -2346,6 +2327,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     return opts;
   }, [trustlines, t]);
   const lookalikeNoticeId = React.useId();
+  const assetId = useId();
+  const memoTypeId = useId();
+  const memoValueId = useId();
   const selectedLookalike = useMemo(() => {
     if (assetKey === 'XLM') return null;
     const [code, issuer] = String(assetKey || '').split(':');
@@ -2692,8 +2676,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           />
           </div>
           <div className="flex flex-col min-w-0">
-          <label className="text-sm">{t('common:payment.send.asset')}</label>
-          <select className="border rounded-sm w-full px-2 py-1 text-base md:text-sm" value={assetKey} onChange={(e)=>{ clearSuccess(); setAssetKey(e.target.value); }} aria-describedby={selectedLookalike ? lookalikeNoticeId : undefined}>
+          <label htmlFor={assetId} className="text-sm">{t('common:payment.send.asset')}</label>
+          <select id={assetId} className="border rounded-sm w-full px-2 py-1 text-base md:text-sm" value={assetKey} onChange={(e)=>{ clearSuccess(); setAssetKey(e.target.value); }} aria-describedby={selectedLookalike ? lookalikeNoticeId : undefined}>
           {assetOptions.map(o => <option key={o.key} value={o.key} title={o.title || o.key}>{o.label}</option>)}
           </select>
           {selectedLookalike && <NativeLookalikeNotice assets={[selectedLookalike]} className="mt-1" id={lookalikeNoticeId} />}
@@ -2738,8 +2722,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-2">
             <div>
-              <label className="block text-sm">{t('common:payment.send.memoType')}</label>
-              <select className="border rounded-sm w-full px-2 py-1 text-base md:text-sm" value={memoType} onChange={(e)=>{ clearSuccess(); markMemoManuallyEdited(); setMemoType(e.target.value); }}>
+              <label htmlFor={memoTypeId} className="block text-sm">{t('common:payment.send.memoType')}</label>
+              <select id={memoTypeId} className="border rounded-sm w-full px-2 py-1 text-base md:text-sm" value={memoType} onChange={(e)=>{ clearSuccess(); markMemoManuallyEdited(); setMemoType(e.target.value); }}>
                 <option value="none">{t('common:payment.send.memoTypes.none')}</option>
                 <option value="text">{t('common:payment.send.memoTypes.text')}</option>
                 <option value="id">{t('common:payment.send.memoTypes.id')}</option>
@@ -2749,8 +2733,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               <div className="text-xs text-gray-600 dark:text-gray-400 mt-1">{t(`payment.send.memoTypes.info.${memoType}`)}</div>
             </div>
             <div>
-              <label className="block text-sm">{t('common:payment.send.memo')}</label>
+              <label htmlFor={memoValueId} className="block text-sm">{t('common:payment.send.memo')}</label>
               <HistoryInput
+                inputProps={{ id: memoValueId }}
                 value={memoVal}
                 suggestions={historyMemos}
                 className="border rounded-sm w-full pr-9 px-2 py-1 text-base md:text-sm"
@@ -2771,7 +2756,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               {inputWasFederation && federationMemoApplied && (
                 <div className="text-xs text-amber-700 dark:text-amber-400 mt-1">{t('common:payment.send.memoFederationHint')}</div>
               )}
-              {destMemoRequired && !StrKey.isValidMed25519PublicKey(trimmedRecipient) && (memoType === 'none' || !(memoVal || '').trim()) && (
+              {destMemoRequired && !StrKey.isValidMed25519PublicKey(trimmedRecipient) && (memoType === 'none' || !memoInputValue(memoType, memoVal)) && (
                 <div role="alert" className="text-xs text-red-700 dark:text-red-400 mt-1">{t('common:payment.send.memoRequired.hint')}</div>
               )}
             </div>
@@ -2780,7 +2765,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           {renderSentBefore('mt-2')}
           <button
             className="mt-3 px-4 py-2 rounded-sm bg-blue-600 text-white disabled:opacity-50"
-            disabled={!dest || !amount || (Number(amount) || 0) <= 0 || sendBlocked}
+            disabled={!dest || !amount || !/[1-9]/.test(canonicalAmount(amount)) || sendBlocked}
             onClick={handleSendClick}
           >
             {t('common:payment.send.sendButton')}
@@ -2819,7 +2804,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           </div>
           <div className="flex items-start justify-between gap-2">
             <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.memo')}:</span>
-            <span {...BIDI_ISOLATE} className="font-mono text-right break-all">{memoType==='none' || !memoVal ? '-' : memoVal}</span>
+            <span {...BIDI_ISOLATE} className="font-mono text-right break-all whitespace-pre-wrap">{memoType === 'none' || !memoVal ? '-' : `${t(`common:payment.send.memoTypes.${memoType}`)} ${memoVal}`}</span>
           </div>
           {netLabel && (
             <div className="flex items-start justify-between gap-2">
@@ -2852,7 +2837,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             <div className="mb-1">{t('common:payment.send.activateConfirm.info', 'The destination account is not active yet. A minimum amount is required to activate it.')}</div>
             <div className="grid grid-cols-2 gap-x-3 gap-y-1">
               <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.minReserve', 'Minimum (2 × base reserve)')}</div>
-              <div>{amountFmt.format(preflight.minReserve)} XLM</div>
+              <div>{sendAmountFmt.format(preflight.minReserve)} XLM</div>
               <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.yourAmount', 'Entered amount')}</div>
               <div>{sendAmountFmt.format(preflight.desired)} XLM</div>
               {preflight.willBump && (
@@ -2945,7 +2930,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               </div>
               <div className="flex items-start justify-between gap-2">
                 <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.memo')}:</span>
-                <span {...BIDI_ISOLATE} className="font-mono text-right break-all">{reviewDialog.snapshot?.memoKind && t(`common:payment.send.memoTypes.${reviewDialog.snapshot.memoKind}`)} {reviewDialog.snapshot?.memo || '-'}</span>
+                <span {...BIDI_ISOLATE} className="font-mono text-right break-all whitespace-pre-wrap">{reviewDialog.snapshot?.memoKind && t(`common:payment.send.memoTypes.${reviewDialog.snapshot.memoKind}`)} {reviewDialog.snapshot?.memo || '-'}</span>
               </div>
               {reviewDialog.snapshot?.assetIssuer && <p className="font-mono break-all">{reviewDialog.snapshot.assetIssuer}</p>}
               {reviewDialog.snapshot?.muxedActivation && (
@@ -2981,7 +2966,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                 <div className="font-semibold mb-1">{t('common:payment.send.activateConfirm.title', 'Account activation required')}</div>
                 <div className="grid grid-cols-2 gap-x-3 gap-y-1">
                   <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.minReserve', 'Minimum (2 × base reserve)')}</div>
-                  <div>{amountFmt.format(reviewDialog.preflight.minReserve)} XLM</div>
+                  <div>{sendAmountFmt.format(reviewDialog.preflight.minReserve)} XLM</div>
                   <div className="text-gray-600 dark:text-gray-400">{t('common:payment.send.activateConfirm.yourAmount', 'Entered amount')}</div>
                   <div>{reviewDialog.snapshot.amountEntered} XLM</div>
                   {reviewDialog.preflight.willBump && (
@@ -3055,14 +3040,14 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           )}
         >
 
-            <p className="text-sm text-gray-700 dark:text-gray-300 mb-3">
+            <p className="text-sm text-gray-700 dark:text-gray-300 mb-3 whitespace-pre-wrap">
               {memoMismatchDialog.mappable
                 ? t('common:payment.send.memoMismatch.textMappable', 'The federation server expects the memo "{{expected}}", but your current memo is "{{current}}".', {
-                    expected: memoMismatchDialog.expectedMemo,
-                    current: memoMismatchDialog.currentMemo || t('common:payment.send.memoMismatch.empty', '(empty)'),
+                    expected: `${t(`common:payment.send.memoTypes.${memoMismatchDialog.expectedMemoType}`)}: ${memoMismatchDialog.expectedMemo}`,
+                    current: memoMismatchDialog.currentMemoType ? `${t(`common:payment.send.memoTypes.${memoMismatchDialog.currentMemoType}`)}: ${memoMismatchDialog.currentMemo}` : t('common:payment.send.memoMismatch.empty', '(empty)'),
                   })
                 : t('common:payment.send.memoMismatch.textUnmappable', 'The federation server expects a memo that could not be applied automatically. Your current memo is "{{current}}".', {
-                    current: memoMismatchDialog.currentMemo || t('common:payment.send.memoMismatch.empty', '(empty)'),
+                    current: memoMismatchDialog.currentMemoType ? `${t(`common:payment.send.memoTypes.${memoMismatchDialog.currentMemoType}`)}: ${memoMismatchDialog.currentMemo}` : t('common:payment.send.memoMismatch.empty', '(empty)'),
                   })}
             </p>
 

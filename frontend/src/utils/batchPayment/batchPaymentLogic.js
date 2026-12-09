@@ -8,7 +8,8 @@
 // Bewusst nicht unterstuetzt (Zeile wird blockiert, Hinweis auf "Zahlung senden"):
 // - Multisig-Konten als Sender (Sammelzahlung signiert nur mit dem Master Key des Senders)
 // - nicht aktivierte Empfaenger (Aktivierung per createAccount nur ueber "Zahlung senden")
-import { Asset, Keypair, Memo, Operation, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Asset, Keypair, Operation, StrKey, TransactionBuilder } from '@stellar/stellar-sdk';
+import { buildMemo, federationMemoToLocal, memoMatches } from '../paymentMemo.js';
 import { Buffer } from 'buffer';
 import { resolveOrValidateAccount } from '../stellar/stellarUtils.js';
 import { accountRequiresMemo } from '../stellar/memoRequired.js';
@@ -55,43 +56,7 @@ export function parseAssetKey(assetKey) {
   return { native: false, code, issuer };
 }
 
-export function buildMemo(memoType, memoVal) {
-  const value = String(memoVal || '').trim();
-  if (!value || memoType === 'none') return undefined;
-  switch (memoType) {
-    case 'text': return Memo.text(value);
-    case 'id': return Memo.id(value);
-    case 'hash':
-    case 'return': {
-      const hex = value.replace(/^0x/i, '');
-      if (!/^[0-9a-fA-F]{64}$/.test(hex)) throw new Error('memoInvalid');
-      // Hex-String statt Buffer: Das SDK erkennt nur seinen eigenen Buffer; ein Buffer aus dem Polyfill-Paket
-      // galt dort (z. B. in Vitest) als ungueltig. Den Hex-String nimmt es in jeder Umgebung gleich an.
-      return memoType === 'hash' ? Memo.hash(hex) : Memo.return(hex);
-    }
-    default: return undefined;
-  }
-}
-
-// SEP-2: memo_type/memo vom Federation-Server in die Form-Darstellung (hash: base64 -> hex).
-function federationMemoToLocal(memoType, memoValue) {
-  if (typeof memoValue !== 'string' || !memoValue) return null;
-  if (memoType === 'text' || memoType === 'id') return { memoType, memoVal: memoValue };
-  if (memoType === 'hash') {
-    const hex = Buffer.from(memoValue, 'base64').toString('hex');
-    return /^[0-9a-f]{64}$/.test(hex) ? { memoType: 'hash', memoVal: hex } : null;
-  }
-  return null;
-}
-
-function memoMatches(memoType, memoVal, expectedType, expectedVal) {
-  const t = memoType === 'none' || !String(memoVal || '').trim() ? 'none' : memoType;
-  if (t !== expectedType) return false;
-  let a = String(memoVal || '').trim();
-  let b = String(expectedVal || '').trim();
-  if (t === 'hash') { a = a.replace(/^0x/i, '').toLowerCase(); b = b.toLowerCase(); }
-  return a === b;
-}
+export { buildMemo };
 
 // Reine Eingabepruefung ohne Netzwerk. Liefert einen Fehlercode oder null.
 export function validateRowInput(row) {
@@ -141,11 +106,11 @@ export async function checkRowOnNetwork({ server, row }) {
   const destination = resolved.muxedAddress || resolved.accountId;
   if (resolved.accountId === String(row.source).trim()) return { code: 'sameAccount' };
 
-  if (resolved.memo != null && resolved.memoType) {
+  if (resolved.memo != null || resolved.memoType != null) {
     const expected = federationMemoToLocal(resolved.memoType, resolved.memo);
     if (!expected) return { code: 'federationMemoUnsupported' };
-    if (!memoMatches(row.memoType, row.memoVal, expected.memoType, expected.memoVal)) {
-      return { code: 'federationMemoMismatch', params: { memo: expected.memoVal } };
+    if (!memoMatches(buildMemo(row.memoType, row.memoVal), expected)) {
+      return { code: 'federationMemoMismatch', params: { memo: expected.memoVal, memoType: expected.memoType } };
     }
   }
 

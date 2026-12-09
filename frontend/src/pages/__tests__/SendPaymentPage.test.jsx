@@ -1,7 +1,8 @@
 import React from 'react';
+import { Buffer } from 'buffer';
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { Account, AccountRequiresMemoError, Keypair, MuxedAccount, NotFoundError } from '@stellar/stellar-sdk';
+import { Account, AccountRequiresMemoError, Keypair, MuxedAccount, TransactionBuilder, NotFoundError } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import SendPaymentPage from '../SendPaymentPage.jsx';
 import { clearSentPaymentsForTests, clearSendPaymentDraft, readSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
@@ -53,6 +54,7 @@ const hoisted = vi.hoisted(() => ({
   submitTransactionSafelyMock: vi.fn(),
   serverNetworkMock: vi.fn(),
   feeStatsHook: { fn: null },
+  reserveStroops: { value: 5000000 },
   rememberImpl: { fn: null },
 }));
 
@@ -64,7 +66,7 @@ vi.mock('../../utils/stellar/stellarUtils.js', async (importOriginal) => {
     checkMemoRequired: (tx) => sdk.Horizon.Server.prototype.checkMemoRequired.call({ loadAccount: hoisted.loadAccountMock }, tx),
     feeStats: vi.fn(async () => { hoisted.feeStatsHook.fn?.(); return { fee_charged: { mode: '100' } }; }),
     offers: () => ({ forAccount: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) }),
-    ledgers: () => ({ order: () => ({ limit: () => ({ call: async () => ({ records: [] }) }) }) }),
+    ledgers: () => ({ order: () => ({ limit: () => ({ call: async () => ({ records: [{ base_reserve_in_stroops: hoisted.reserveStroops.value }] }) }) }) }),
   });
   return {
     ...(await importOriginal()),
@@ -144,6 +146,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   hoisted.rememberImpl.fn = null;
   hoisted.feeStatsHook.fn = null;
+  hoisted.reserveStroops.value = 5000000;
   window.localStorage.clear();
   // Gemerkte Secret Keys liegen im sessionStorage und ueberlebten sonst den Test, der sie gemerkt hat (Vorbelegung im
   // naechsten Test, moegliche Ursache fuer Wackler je nach Reihenfolge).
@@ -450,8 +453,8 @@ describe('federation memo mismatch confirmation before sending (M1+M2)', () => {
   it('blocks the send and shows the mismatch dialog instead of submitting', async () => {
     await fillFormWithMismatch();
     await screen.findByText('Federation-Memo prüfen');
-    expect(screen.getByText(/erwartet das Memo "999"/)).toBeInTheDocument();
-    expect(screen.getByText(/dein aktuelles Memo ist "111"/)).toBeInTheDocument();
+    expect(screen.getByText(/erwartet das Memo "Memo ID: 999"/)).toBeInTheDocument();
+    expect(screen.getByText(/dein aktuelles Memo ist "Memo ID: 111"/)).toBeInTheDocument();
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
   });
 
@@ -2444,4 +2447,111 @@ describe('Bestätigter Zahlungsauftrag (SKM-07 und SKM-08)', () => {
     expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1);
   });
 
+});
+
+describe('Zahlungsfreigabe SKM-09 bis SKM-11', () => {
+  it('verknüpft die sichtbaren Beschriftungen mit den Eingabefeldern', () => {
+    renderPage();
+    for (const [role, name] of [['combobox', 'Asset'], ['combobox', 'Memo Typ'], ['textbox', 'Memo']]) {
+      const field = screen.getByRole(role, { name });
+      const label = screen.getByText(name, { selector: 'label' });
+      expect(label.control).toBe(field);
+      const clicked = vi.fn();
+      field.addEventListener('click', clicked);
+      fireEvent.click(label);
+      expect(clicked).toHaveBeenCalledOnce();
+    }
+  });
+
+  it.each([
+    ['9999999999,0000001', false, '9.999.999.999,0000001', '9999999999.0000001'],
+    ['1000000000,0000001', true, '1.000.000.000,0000001', '1000000000.0000001'],
+    ['12,34', false, '12,34', '12.3400000'],
+    ['0,9999999', true, '1', '1.0000000'],
+    ['1', true, '1', '1.0000000'],
+    ['1,0000001', true, '1,0000001', '1.0000001'],
+    ['0,0000001', true, '0,0000002', '0.0000002', 1],
+  ])('zeigt und baut den exakten Betrag %s', async (input, activation, display, exact, reserveStroops = 5000000) => {
+    hoisted.reserveStroops.value = reserveStroops;
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      if (activation && pk === DEST_PK) throw new NotFoundError('Not Found', { status: 404 });
+      const account = makeFundedAccount(pk);
+      account.balances[0].balance = '20000000000.0000000';
+      return account;
+    });
+    renderPage();
+    if (reserveStroops === 1) {
+      await waitFor(() => expect(document.body.textContent).toContain('0,0000002 XLM sind'));
+    }
+    fireEvent.change(amountInput(), { target: { value: input } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    const dialog = await screen.findByTestId('send-review-dialog');
+    const shown = within(dialog).getByText('Betrag:').nextElementSibling.textContent.trim();
+    expect(shown.endsWith(display + ' XLM')).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Jetzt senden' }));
+    await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledOnce());
+    const [, tx] = hoisted.submitTransactionSafelyMock.mock.calls[0];
+    const [op] = TransactionBuilder.fromXDR(tx.toXDR(), tx.networkPassphrase).operations;
+    expect(activation ? op.startingBalance : op.amount).toBe(exact);
+  });
+
+  it.each([true, false])('prüft Typ und Textbytes vor der Signatur (Abweichung %s)', async (mismatch) => {
+    const memo = mismatch ? '42' : ' Ä42 ';
+    hoisted.resolveOrValidateAccountMock.mockResolvedValue({ accountId: DEST_PK, memoType: mismatch ? 'id' : 'text', memo });
+    renderPage();
+    fireEvent.change(destInput(), { target: { value: FED_WITH_MEMO } });
+    await waitFor(() => expect(memoInput().value).toBe(memo));
+    if (mismatch) fireEvent.change(memoTypeSelect(), { target: { value: 'text' } });
+    fireEvent.change(amountInput(), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    const dialog = await screen.findByTestId('send-review-dialog');
+    expect(dialog.textContent).toContain('Text ' + memo);
+    const sign = vi.spyOn(Keypair.prototype, 'signDecorated');
+    try {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Jetzt senden' }));
+      if (mismatch) {
+        await screen.findByTestId('send-memo-mismatch-dialog');
+        expect(sign).not.toHaveBeenCalled();
+        expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+      } else {
+        await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledOnce());
+        const [, tx] = hoisted.submitTransactionSafelyMock.mock.calls[0];
+        const decoded = TransactionBuilder.fromXDR(tx.toXDR(), tx.networkPassphrase);
+        expect(decoded.memo.type).toBe('text');
+        expect(Buffer.from(decoded.memo.value)).toEqual(Buffer.from(memo));
+      }
+    } finally { sign.mockRestore(); }
+  });
+});
+
+it('verlangt nach geändertem Federation-Memo beim XDR-Bau eine neue Freigabe', async () => {
+  renderPage();
+  fireEvent.change(destInput(), { target: { value: FED_WITH_MEMO } });
+  await waitFor(() => expect(memoInput().value).toBe('999'));
+  fireEvent.change(amountInput(), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+  const confirm = await screen.findByRole('button', { name: 'Jetzt senden' });
+  hoisted.feeStatsHook.fn = () => hoisted.resolveOrValidateAccountMock.mockResolvedValue({
+    accountId: DEST_PK, memo: '999', memoType: 'text',
+  });
+  const sign = vi.spyOn(Keypair.prototype, 'signDecorated');
+  try {
+    fireEvent.click(confirm);
+    await screen.findByText(/Die Zahlung hat sich seit der Prüfung geändert/);
+    expect(sign).not.toHaveBeenCalled();
+    expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+  } finally { sign.mockRestore(); }
+});
+
+it('übernimmt beim Empfängerwechsel auch einen neuen Memo-Typ bei gleichem Wert', async () => {
+  hoisted.resolveOrValidateAccountMock.mockImplementation(async (dest) => ({
+    accountId: DEST_PK, memo: '42', memoType: dest === FED_WITH_MEMO ? 'id' : 'text',
+  }));
+  renderPage();
+  fireEvent.change(destInput(), { target: { value: FED_WITH_MEMO } });
+  await waitFor(() => expect(memoTypeSelect().value).toBe('id'));
+  fireEvent.change(destInput(), { target: { value: FED_NO_MEMO } });
+  await waitFor(() => expect(memoTypeSelect().value).toBe('text'));
+  expect(memoInput().value).toBe('42');
 });

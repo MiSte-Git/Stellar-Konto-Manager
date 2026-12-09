@@ -91,6 +91,19 @@ describe('checkRowOnNetwork', () => {
     expect((await checkRowOnNetwork({ server, row: row({ memoVal: '' }) })).code).toBe('memoRequired');
     expect((await checkRowOnNetwork({ server, row: row() })).code).toBeNull();
   });
+  it.each([
+    ['text', ' A ', 'text', 'A', false],
+    ['text', ' A ', 'text', ' A ', true],
+    ['id', '18446744073709551615', 'id', '018446744073709551615', true],
+    ['id', '18446744073709551615', 'id', '18446744073709551614', false],
+    ['hash', Buffer.alloc(32, 171).toString('base64'), 'hash', '0x' + 'AB'.repeat(32), true],
+    ['hash', Buffer.alloc(32, 171).toString('base64'), 'return', 'ab'.repeat(32), false],
+  ])('vergleicht Federation-%s %s mit %s %s', async (type, value, memoType, memoVal, matches) => {
+    hoisted.resolveMock.mockResolvedValue({ accountId: DST, memoType: type, memo: value });
+    const result = await checkRowOnNetwork({ server: serverWith({ [DST]: horizonAccount(DST) }), row: row({ memoType, memoVal }) });
+    expect(result.code).toBe(matches ? null : 'federationMemoMismatch');
+  });
+
   it('blocks a memo that differs from what the federation server expects', async () => {
     hoisted.resolveMock.mockResolvedValue({ accountId: DST, muxedAddress: null, memo: '999', memoType: 'id' });
     const server = serverWith({ [DST]: horizonAccount(DST) });
