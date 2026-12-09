@@ -245,9 +245,9 @@ export function getUsableSignerKeys(accountPublicKey) {
 
 // network (optional): das Netz, in dem der Ablauf begann. Ist das globale Netz beim Speichern
 // ein anderes, wird nichts gespeichert (false), damit ein Key nie unter dem falschen Netz landet.
-export async function setSessionSecrets(accountPublicKey, secretsMap, network) {
-  if (!accountPublicKey) return false;
-  const epoch = _lockEpoch;
+// lockEpoch: die Epoche vor dem Lesen der vorhandenen Keys oder bei einem direkten Aufruf die aktuelle.
+export async function setSessionSecrets(accountPublicKey, secretsMap, network, lockEpoch = _lockEpoch) {
+  if (!accountPublicKey || lockEpoch !== _lockEpoch) return false;
   const net = currentNetwork();
   if (network !== undefined && normalizeNetworkId(network) !== net) return false;
   const entries = Object.entries(secretsMap || {}).filter(([pk, sec]) => pk && sec);
@@ -262,7 +262,7 @@ export async function setSessionSecrets(accountPublicKey, secretsMap, network) {
       entries.map(async ([pk, sec]) => [pk, await encryptSecret(sec)])
     );
     // Das Verschluesseln ist asynchron: Netz zwischenzeitlich gewechselt oder gesperrt, dann nichts speichern.
-    if (currentNetwork() !== net || _lockEpoch !== epoch) return false;
+    if (currentNetwork() !== net || _lockEpoch !== lockEpoch) return false;
     sessionStorage.setItem(mapKey, JSON.stringify(Object.fromEntries(encryptedEntries)));
     emitSecretChanged(accountPublicKey);
     return true;
@@ -274,9 +274,10 @@ export async function setSessionSecrets(accountPublicKey, secretsMap, network) {
   }
 }
 
-export async function rememberSessionSecrets(accountPublicKey, collected, network) {
-  if (!accountPublicKey) return false;
-  if (network !== undefined && normalizeNetworkId(network) !== currentNetwork()) return false;
+export async function rememberSessionSecrets(accountPublicKey, collected, network, lockEpoch = _lockEpoch) {
+  if (!accountPublicKey || lockEpoch !== _lockEpoch) return false;
+  const net = currentNetwork();
+  if (network !== undefined && normalizeNetworkId(network) !== net) return false;
   const next = {};
   for (const entry of (collected || [])) {
     const kp = entry?.keypair;
@@ -286,7 +287,8 @@ export async function rememberSessionSecrets(accountPublicKey, collected, networ
   }
   if (!Object.keys(next).length) return false;
   const current = await getSessionSecrets(accountPublicKey);
-  return setSessionSecrets(accountPublicKey, { ...current, ...next }, network);
+  // SKM-02: Das Lesen entschlüsselt asynchron. Zum Schreiben gilt weiterhin dieselbe Sperr-Epoche.
+  return setSessionSecrets(accountPublicKey, { ...current, ...next }, net, lockEpoch);
 }
 
 /**
@@ -327,9 +329,8 @@ export async function getRememberedSecretsFor(accountPublicKey, signerKeys, netw
  */
 export async function rememberAfterSuccess(accountPublicKey, collected, remember, network, lockEpoch) {
   if (!remember) return false;
-  if (lockEpoch !== undefined && lockEpoch !== _lockEpoch) return false;
   try {
-    return !!(await rememberSessionSecrets(accountPublicKey, collected, network));
+    return await rememberSessionSecrets(accountPublicKey, collected, network, lockEpoch);
   } catch (e) {
     if (e instanceof InsecureCryptoContextError) return 'insecure';
     return false;

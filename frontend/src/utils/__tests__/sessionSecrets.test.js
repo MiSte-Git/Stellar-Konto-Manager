@@ -409,6 +409,59 @@ describe('sessionSecrets (Sperr-Epoche, Review M-1)', () => {
     expect(hasSessionSecrets(ACCOUNT)).toBe(false);
   });
 
+  it.each([
+    ['mit expliziter Epoche', true, false],
+    ['ohne explizite Epoche', false, false],
+    ['mit erneutem Merken nach der Sperre', true, true],
+  ])('SKM-02: Sperre beim Lesen der alten Keys %s', async (_label, passEpoch, rememberAgain) => {
+    await setSessionSecrets(ACCOUNT, { [ACCOUNT]: SECRET });
+    const decrypt = crypto.subtle.decrypt.bind(crypto.subtle);
+    const readStarted = Promise.withResolvers();
+    const releaseRead = Promise.withResolvers();
+    const decryptSpy = vi.spyOn(crypto.subtle, 'decrypt').mockImplementationOnce(async (...args) => {
+      const plaintext = await decrypt(...args);
+      readStarted.resolve();
+      await releaseRead.promise;
+      return plaintext;
+    });
+    const epoch = passEpoch ? getLockEpoch() : undefined;
+    const pending = rememberAfterSuccess(ACCOUNT, collected(), true, 'PUBLIC', epoch);
+    try {
+      await readStarted.promise;
+      clearAllSessionSecrets();
+      const storageKey = `stm.session.secrets.PUBLIC.${ACCOUNT}`;
+      expect(sessionStorage.getItem(storageKey)).toBeNull();
+      if (rememberAgain) {
+        const anotherSigner = [{ keypair: fakeKeypair(ACCOUNT, SECRET) }];
+        expect(await rememberAfterSuccess(ACCOUNT, anotherSigner, true, 'PUBLIC', getLockEpoch())).toBe(true);
+      }
+      const expectedStorage = sessionStorage.getItem(storageKey);
+      releaseRead.resolve();
+      expect(await pending).toBe(false);
+      expect(sessionStorage.getItem(storageKey)).toBe(expectedStorage);
+      expect(await getSessionSecrets(ACCOUNT)).toEqual(rememberAgain ? { [ACCOUNT]: SECRET } : {});
+    } finally {
+      releaseRead.resolve();
+      decryptSpy.mockRestore();
+    }
+  });
+
+  it('SKM-02: Gegenprobe ohne Sperre behält alte und neue Signer', async () => {
+    await setSessionSecrets(ACCOUNT, { [ACCOUNT]: SECRET });
+    expect(await rememberAfterSuccess(ACCOUNT, collected(), true, 'PUBLIC', getLockEpoch())).toBe(true);
+    expect(await getSessionSecrets(ACCOUNT)).toEqual({ [ACCOUNT]: SECRET, [SIGNER]: SECRET });
+  });
+
+  it('Merken ohne Netzargument hält beim Lesen am ursprünglichen Netz fest', async () => {
+    await setSessionSecrets(ACCOUNT, { [ACCOUNT]: SECRET });
+    const pending = rememberAfterSuccess(ACCOUNT, collected(), true);
+    localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    expect(await pending).toBe(false);
+    expect(await getSessionSecrets(ACCOUNT)).toEqual({});
+    localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    expect(await getSessionSecrets(ACCOUNT)).toEqual({ [ACCOUNT]: SECRET });
+  });
+
   it('Gegenprobe: ohne Sperre wird mit derselben Epoche gemerkt', async () => {
     const epoch = getLockEpoch();
     expect(await rememberAfterSuccess(ACCOUNT, collected(), true, 'PUBLIC', epoch)).toBe(true);

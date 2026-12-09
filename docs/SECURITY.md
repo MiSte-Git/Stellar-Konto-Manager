@@ -1,6 +1,6 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 06.12.2026 (zuletzt Fix des Opus-Reviews zu Bündel 2, N2-1 bis N2-8; davor Bündel 2: Node-Parität und createdBy; davor Fix des Opus-Reviews zu J1 und J2, J-1 bis J-10; davor J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
+Stand: 09.12.2026 (zuletzt Sperr-Epoche beim Merken, SKM-02; davor 06.12.2026 Fix des Opus-Reviews zu Bündel 2, N2-1 bis N2-8; davor Bündel 2: Node-Parität und createdBy; davor Fix des Opus-Reviews zu J1 und J2, J-1 bis J-10; davor J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
 
 Ein Review, das nur den Code liest, sieht nicht, was gewollt ist. Dieses Dokument beschreibt Schutzziele,
 Vertrauensgrenzen und die Entscheidungen, die **bewusst** so getroffen wurden. Ein Befund, der einer dieser
@@ -96,6 +96,8 @@ Folgen daraus:
   M-2, 17.11.2026). Ein Ablauf, der vor der Sperre bestätigt wurde und danach Erfolg hat, merkt nichts; eine laufende
   Vorbelegung wird verworfen; ein offener Key-Dialog und die Key-Felder im Job-Detail werden geleert. Vorher schrieb ein
   erfolgreicher Ablauf die Keys nach dem Sperren neu, voll nutzbar.
+  Beim Merken gelten die Sperr-Epoche der Bestätigung und das Netz durchgehend. SKM prüft beides vor und nach dem
+  Entschlüsseln vorhandener Einträge sowie unmittelbar vor dem Schreiben der neu verschlüsselten Einträge (SKM-02).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in
   `frontend/src/utils/secretKeyDetection.js`, mit Prüfsumme, auch über Trennzeichen). Die Eingabe-Historie
   (`utils/inputHistory.js`, alle `TEXT_INPUT_HISTORY_KEYS`: Empfänger, Beträge, Memos, `recentWallets`) lässt beim
