@@ -15,7 +15,6 @@ on:
       - 'api/cors.php'
       - 'api/.htaccess'
       - '.github/workflows/deploy.yml'
-      - '.github/workflows/deploy-canary.yml'
       - '.github/workflows/i18n-and-lint.yml'      
   push:
     branches:
@@ -33,7 +32,6 @@ on:
       - 'api/cors.php'
       - 'api/.htaccess'
       - '.github/workflows/deploy.yml'
-      - '.github/workflows/deploy-canary.yml'
       - '.github/workflows/i18n-and-lint.yml'
 
 permissions:

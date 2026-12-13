@@ -6,9 +6,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs');
-const os = require('node:os');
 const path = require('path');
-const { spawnSync } = require('node:child_process');
 
 const root = path.join(__dirname, '..');
 const read = (rel) => fs.readFileSync(path.join(root, rel), 'utf8');
@@ -21,7 +19,6 @@ const viteConfig = read('frontend/vite.config.js');
 const phpHeaders = read('api/securityHeaders.php');
 const corsPhp = read('api/cors.php');
 const apiHtaccess = read('api/.htaccess');
-const canaryWorkflow = read('.github/workflows/deploy-canary.yml');
 const deployWorkflow = read('.github/workflows/deploy.yml');
 
 function directives(csp) {
@@ -219,61 +216,13 @@ test('Vite: build emits .htaccess via the shared module, preview gets the produc
   }
 });
 
-test('workflows: canary starts in Report-Only and keeps the built .htaccess, deploy is manual and never ships to cyon', () => {
-  assert.match(canaryWorkflow, /VITE_CSP_REPORT_ONLY: '1'/);
-  assert.equal(/sed [^\n]*\.htaccess\.template[^\n]*> \.\/dist\/\.htaccess/.test(canaryWorkflow), false, 'no sed overwrite of the generated file');
+test('workflows: deploy is manual and never ships to cyon, no canary workflow', () => {
   assert.match(deployWorkflow, /on:\s*\n\s*workflow_dispatch:/);
   assert.equal(/^\s*(push|pull_request):/m.test(deployWorkflow), false);
   // Review SF-4: Produktion nur ueber npm run deploy (Tests, Testnet-Freigabe), kein zweiter Weg ohne Gates.
   assert.doesNotMatch(deployWorkflow, /cyon|SFTP|CYON_/i);
-});
-
-test('canary: both SSH clients use the dedicated strict configuration', () => {
-  assert.doesNotMatch(canaryWorkflow, /ssh-keyscan/);
-  assert.match(canaryWorkflow, /rsync -avz --delete -e .*ssh -F .*skm-canary-ssh-config/);
-  assert.match(canaryWorkflow, /ssh -F "\$RUNNER_TEMP\/skm-canary-ssh-config" skm-canary/);
-});
-
-test('canary: verified host key is bound to the configured host, missing or invalid keys fail', {
-  skip: process.platform === 'win32' && 'Runs the Ubuntu workflow step with Bash and OpenSSH.',
-}, (t) => {
-  const match = canaryWorkflow.match(/^      - name: Prepare Canary SSH host verification\n[\s\S]*?^        run: \|\n((?:^ {10}.*\n|^\n)+)/m);
-  assert.ok(match, 'Canary-Schritt zur Hostprüfung fehlt');
-  const shell = match[1].replace(/^ {10}/gm, '');
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'skm-canary-ssh-'));
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const key = path.join(dir, 'test-host-key');
-  const generated = spawnSync('ssh-keygen', ['-q', '-t', 'ed25519', '-N', '', '-f', key], { encoding: 'utf8' });
-  assert.ifError(generated.error);
-  assert.equal(generated.status, 0, generated.stderr);
-  const hostKey = fs.readFileSync(`${key}.pub`, 'utf8').split(' ').slice(0, 2).join(' ');
-  const config = path.join(dir, 'skm-canary-ssh-config');
-  const baseEnv = { ...process.env, CYON_HOST: 'canary.example.invalid', CYON_USER: 'testuser', RUNNER_TEMP: dir };
-  const prepare = (value) => {
-    const result = spawnSync('bash', ['-eo', 'pipefail', '-c', shell], {
-      env: { ...baseEnv, CYON_CANARY_HOST_KEY: value }, encoding: 'utf8',
-    });
-    assert.ifError(result.error);
-    return result;
-  };
-
-  for (const value of ['', 'ssh-ed25519 AAAAAA==', `${hostKey}\n${hostKey}`]) {
-    const result = prepare(value);
-    assert.equal(result.status, 1);
-    assert.match(result.stderr, /CYON_CANARY_HOST_KEY/);
-    assert.equal(fs.existsSync(config), false);
-  }
-  const prepared = prepare(hostKey);
-  assert.equal(prepared.status, 0, prepared.stderr);
-  assert.equal(prepared.stdout, '');
-  assert.equal(fs.readFileSync(path.join(dir, 'skm-canary-known-hosts'), 'utf8'), `canary.example.invalid ${hostKey}\n`);
-  const ssh = spawnSync('ssh', ['-G', '-F', config, 'skm-canary'], { env: baseEnv, encoding: 'utf8' });
-  assert.ifError(ssh.error);
-  assert.equal(ssh.status, 0, ssh.stderr);
-  assert.match(ssh.stdout, /^hostname canary\.example\.invalid$/m);
-  assert.match(ssh.stdout, /^stricthostkeychecking (?:yes|true)$/m);
-  assert.match(ssh.stdout, /^globalknownhostsfile none$/m);
-  assert.match(ssh.stdout, /^userknownhostsfile .*skm-canary-known-hosts"?$/m);
+  // Canary entfernt (Michael 13.12.2026): kein Deploy-Weg ausser npm run deploy.
+  assert.equal(fs.existsSync(path.join(root, '.github/workflows/deploy-canary.yml')), false);
 });
 
 test('no stale root .htaccess (old /StellarTrustlineManager/ base) is tracked', () => {
