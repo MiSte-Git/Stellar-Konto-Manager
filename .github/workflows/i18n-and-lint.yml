@@ -94,8 +94,25 @@ jobs:
             content_backups/ack_required_en.txt
           if-no-files-found: ignore
 
+  # Das Backup haengt nur an der Integritaet der Sprachdateien, nicht an fehlenden Uebersetzungen: solange der
+  # i18n-Lauf aussteht, ist lint-and-i18n rot, ein Backup soll trotzdem entstehen (Review SF-5).
+  locales-valid:
+    name: Sprachdateien gueltig
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: JSON und Dateien je Sprache pruefen
+        run: node scripts/check_locales_json.mjs
+
   backup-locales:
-    needs: lint-and-i18n
+    needs: locales-valid
     if: github.event_name == 'push'
     runs-on: ubuntu-latest
     steps:

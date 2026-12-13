@@ -58,8 +58,11 @@ function fixture(t) {
   };
 }
 
-test('Locale-Backup wartet im Push-Workflow auf den erfolgreichen Prüfjob', () => {
-  assert.match(workflow, /^  backup-locales:\n    needs: lint-and-i18n\n    if: github\.event_name == 'push'$/m);
+test('Locale-Backup wartet im Push-Workflow auf die Integritaetspruefung, nicht auf fehlende Uebersetzungen (SF-5)', () => {
+  assert.match(workflow, /^  backup-locales:\n    needs: locales-valid\n    if: github\.event_name == 'push'$/m);
+  assert.match(workflow, /^  locales-valid:\n[\s\S]*?run: node scripts\/check_locales_json\.mjs$/m);
+  const job = workflow.slice(workflow.indexOf('  locales-valid:'), workflow.indexOf('  backup-locales:'));
+  assert.doesNotMatch(job, /i18n_ci_check/);
   assert.match(workflow, /if: steps\.backup\.outputs\.created == 'true'/);
   assert.doesNotMatch(backupStep(), /\$\{\{/);
 });
@@ -107,4 +110,31 @@ test('ein Fehler des Backup-Skripts schlägt den Schritt fehl', posixFixture, (t
   assert.equal(result.status, 23, result.stdout + result.stderr);
   assert.match(result.stderr, /Simulierter Archivfehler/);
   assert.equal(fs.existsSync(f.output), false);
+});
+
+// Review SF-5: Integritaetspruefung der Sprachdateien, Grundlage fuer das Backup.
+function localeFixture(t, files) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skm-locales-valid-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [rel, text] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), text);
+  }
+  return spawnSync(process.execPath, [path.join(__dirname, '../scripts/check_locales_json.mjs'), root], { encoding: 'utf8' });
+}
+
+test('check_locales_json: gueltige Dateien, auch mit fehlenden Schluesseln, bestehen', (t) => {
+  const r = localeFixture(t, { 'de/common.json': '{"a":"A","b":"B"}', 'en/common.json': '{"a":"A"}' });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('check_locales_json: kaputtes JSON, Wurzel ohne Objekt und fehlende Datei schlagen fehl', (t) => {
+  const r = localeFixture(t, {
+    'de/common.json': '{"a":"A"}', 'de/menu.json': '{}',
+    'en/common.json': '{"a":', 'fr/common.json': '[]', 'fr/menu.json': '{}',
+  });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /en\/common\.json: /);
+  assert.match(r.stderr, /en\/menu\.json: Datei fehlt/);
+  assert.match(r.stderr, /fr\/common\.json: Wurzel ist kein Objekt/);
 });

@@ -219,12 +219,13 @@ test('Vite: build emits .htaccess via the shared module, preview gets the produc
   }
 });
 
-test('workflows: canary starts in Report-Only and keeps the built .htaccess, deploy is manual and ships .htaccess', () => {
+test('workflows: canary starts in Report-Only and keeps the built .htaccess, deploy is manual and never ships to cyon', () => {
   assert.match(canaryWorkflow, /VITE_CSP_REPORT_ONLY: '1'/);
   assert.equal(/sed [^\n]*\.htaccess\.template[^\n]*> \.\/dist\/\.htaccess/.test(canaryWorkflow), false, 'no sed overwrite of the generated file');
   assert.match(deployWorkflow, /on:\s*\n\s*workflow_dispatch:/);
   assert.equal(/^\s*(push|pull_request):/m.test(deployWorkflow), false);
-  assert.match(deployWorkflow, /local_path: "dist\/\.htaccess"/);
+  // Review SF-4: Produktion nur ueber npm run deploy (Tests, Testnet-Freigabe), kein zweiter Weg ohne Gates.
+  assert.doesNotMatch(deployWorkflow, /cyon|SFTP|CYON_/i);
 });
 
 test('canary: both SSH clients use the dedicated strict configuration', () => {

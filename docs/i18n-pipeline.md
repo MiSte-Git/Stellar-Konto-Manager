@@ -94,8 +94,10 @@ Empfohlene Reihenfolge, wenn beides vorkommt:
 
 ## Locale-Backup bei Pushes
 
-Der Workflow `i18n and Lint` startet den Backup-Job für Pushes auf `main` und `content/update-*` nach einem
-erfolgreichen Prüfjob. Er erstellt ein Archiv, wenn sich `frontend/src/locales/` oder `scripts/backup_locales.sh`
+Der Workflow `i18n and Lint` startet den Backup-Job für Pushes auf `main` und `content/update-*` nach dem Job
+`locales-valid` (`scripts/check_locales_json.mjs`: jede Sprachdatei ist gültiges JSON mit Objekt als Wurzel, jede
+Sprache hat dieselben Dateien wie `de`). Fehlende Übersetzungen einzelner Schlüssel halten das Backup nicht auf; die
+meldet weiter `i18n_ci_check.js` im Prüfjob, der bis zum nächsten Übersetzungslauf rot sein kann (Review SF-5). Er erstellt ein Archiv, wenn sich `frontend/src/locales/` oder `scripts/backup_locales.sh`
 zwischen den beiden Git-Ständen geändert hat. Beim ersten Push eines Zweigs dient der leere Git-Baum als
 Vergleichsbasis. Ein Vergleich ohne Änderungen endet erfolgreich ohne Artefakt. Git-, Backup- und Upload-Fehler
 erscheinen als fehlgeschlagene Schritte.
