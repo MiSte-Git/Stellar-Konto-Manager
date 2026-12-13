@@ -443,6 +443,8 @@
         "hint": "Dieses Empfängerkonto verlangt ein Memo (SEP-29). Ohne Memo kann der Empfänger, z. B. eine Börse, die Zahlung nicht zuordnen.",
         "error": "Das Empfängerkonto verlangt ein Memo (SEP-29). Bitte das Memo eintragen, das dir der Empfänger genannt hat, und erneut senden."
       },
+      "memoBlank": "Das Memo besteht nur aus Leerzeichen. Bitte das Memo eintragen oder den Memo-Typ auf kein Memo stellen.",
+      "memoEdgeWhitespace": "Das Memo beginnt oder endet mit Leerzeichen (in der Prüfung als ␠ angezeigt). Es wird genau so gesendet. Nur behalten, wenn der Empfänger es so verlangt.",
       "memoTypes": {
         "none": "Memo (kein Memo)",
         "text": "Memo Text",
@@ -503,6 +505,7 @@
           "network": "Ursache: Netzwerkfehler, keine Antwort von Horizon (z. B. Verbindung unterbrochen oder Blocker).",
           "timeout": "Ursache: Zeitüberschreitung, Horizon hat nicht rechtzeitig geantwortet.",
           "server": "Ursache: Serverantwort HTTP {{status}} ohne Ergebnis der Transaktion.",
+          "unverified": "Ursache: Horizon hat geantwortet, aber nicht nachweisbar für diese Transaktion (fehlender oder fremder Hash {{hash}}).",
           "unknown": "Ursache unbekannt: Das Senden wurde unterbrochen (z. B. Seite neu geladen) oder läuft gerade in einem anderen Tab."
         },
         "missing": "Der gespeicherte Eintrag fehlt (z. B. Website-Daten gelöscht). SKM nutzt die Angaben aus diesem Tab, hat den Eintrag wiederhergestellt und prüft bei Horizon.",

@@ -328,6 +328,17 @@ describe('isAmbiguousSubmitError: gemeinsame Fixture mit den Backends (F-10)', a
     expect(post).toHaveBeenCalledTimes(1);
   });
 
+  // Review SF-8: 2xx mit fehlendem oder fremdem Hash traegt eine eigene Ursache, nicht Netzwerkfehler.
+  it('SF-8: 2xx mit fremdem Hash nennt die Ursache und den empfangenen Hash', async () => {
+    const other = (expectedHash[0] === 'e' ? 'f' : 'e') + expectedHash.slice(1);
+    const server = fakeServer({ submitImpl: vi.fn().mockResolvedValue({ hash: other, successful: true }) });
+    const err = await submitTransactionSafely(server, fakeTx(expectedHash), { skipMemoRequiredCheck: true }).catch((e) => e);
+    expect(err).toMatchObject({ name: 'AmbiguousSubmitResultError', hash: expectedHash });
+    expect(err.cause).toMatchObject({ name: 'UnverifiedSubmitResponseError', receivedHash: other });
+    const missing = await submitTransactionSafely(fakeServer({ submitImpl: vi.fn().mockResolvedValue({ successful: true }) }), fakeTx(expectedHash), { skipMemoRequiredCheck: true }).catch((e) => e);
+    expect(missing.cause).toMatchObject({ name: 'UnverifiedSubmitResponseError', receivedHash: '' });
+  });
+
   const errorCases = cases.filter((c) => !(typeof c.status === 'number' && c.status >= 200 && c.status < 300));
   const errorFor = (c) => (c.status === null
     ? new Error('socket hang up')

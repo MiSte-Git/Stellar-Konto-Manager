@@ -122,6 +122,22 @@ export class AmbiguousSubmitResultError extends Error {
   }
 }
 
+// Ursache eines unklaren Ausgangs, wenn Horizon (oder ein Vermittler) mit Erfolg antwortet, der Hash aber fehlt oder
+// nicht zu unserer Transaktion passt (SKM-03). Nicht als Netzwerkfehler anzeigen (Review SF-8).
+export class UnverifiedSubmitResponseError extends Error {
+  constructor(receivedHash) {
+    super('submitTransaction.unverifiedResponse');
+    this.name = 'UnverifiedSubmitResponseError';
+    this.receivedHash = typeof receivedHash === 'string' && /^[0-9a-f]{64}$/i.test(receivedHash) ? receivedHash.toLowerCase() : '';
+  }
+}
+
+// Kurzform eines empfangenen Hashs fuer die Anzeige, leer ohne gueltigen Hash.
+export function shortReceivedHash(err) {
+  const h = err?.receivedHash || '';
+  return h ? `${h.slice(0, 8)}…${h.slice(-8)}` : '';
+}
+
 // Horizon fuehrt auch fehlgeschlagene Transaktionen im Ledger (Gebuehr bezahlt, Operationen
 // nicht ausgefuehrt, successful === false). Wird eine solche Transaktion nach einem
 // mehrdeutigen Submit-Fehler gefunden, ist das Ergebnis eindeutig: fehlgeschlagen.
@@ -228,7 +244,7 @@ export async function submitTransactionSafely(server, tx, { skipMemoRequiredChec
     throw new AmbiguousSubmitResultError(hash, err, { request, lookups });
   }
   // Der vorhandene Sendeeintrag bleibt bis zur Klärung über seinen eigenen Hash gesperrt.
-  if (!matchesSubmitHash(result, hash)) throw new AmbiguousSubmitResultError(hash);
+  if (!matchesSubmitHash(result, hash)) throw new AmbiguousSubmitResultError(hash, new UnverifiedSubmitResponseError(result?.hash));
   return result.hash === hash ? result : { ...result, hash };
 }
 

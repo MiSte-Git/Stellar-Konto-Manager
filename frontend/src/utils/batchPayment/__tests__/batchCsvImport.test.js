@@ -130,6 +130,18 @@ describe('parseBatchCsv', () => {
     expect(r.rows.map((x) => x.line)).toEqual([10]);
   });
 
+  it('Review SF-1: Memo nur aus Leerzeichen ist ein Zeilenfehler, mit und ohne Memo-Typ; Rand-Leerzeichen bleiben', () => {
+    const csv = [
+      'source,dest,amount,memo_type,memo',
+      `${A},${B},10,, `,
+      `${A},${B},11,text,   `,
+      `${A},${B},12,, x `,
+    ].join('\n');
+    const r = parseBatchCsv(enc(csv));
+    expect(r.errors).toEqual([{ line: 2, code: 'memoBlank' }, { line: 3, code: 'memoBlank' }]);
+    expect(r.rows.map((x) => [x.line, x.row.memoType, x.row.memoVal])).toEqual([[4, 'text', ' x ']]);
+  });
+
   it('Secret Key in irgendeiner Spalte: Zeile nie uebernommen, Inhalt nicht im Ergebnis', () => {
     const r = parseBatchCsv(enc(`Sender;Empfänger;Betrag;Memo\n${A};${B};1;${SECRET}\n`));
     expect(r.rows).toEqual([]);

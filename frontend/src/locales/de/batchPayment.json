@@ -95,6 +95,8 @@
     "assetInvalid": "Asset ungültig.",
     "amountInvalid": "Bitte einen gültigen Betrag grösser 0 eingeben (max. 7 Nachkommastellen).",
     "memoInvalid": "Memo passt nicht zum Memo Typ.",
+    "memoBlank": "Das Memo besteht nur aus Leerzeichen. Bitte ein Memo eintragen oder den Memo-Typ leer lassen.",
+    "unverifiedResponse": "Antwort ohne passenden Transaktions-Hash ({{hash}})",
     "sourceNotFound": "Sender-Konto existiert nicht.",
     "sourceLoadFailed": "Sender-Konto konnte nicht geladen werden.",
     "sourceMultisig": "Sender ist ein Multisig-Konto. Bitte über Zahlung senden ausführen.",

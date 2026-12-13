@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiUrl } from '../apiBase.js';
 
 const PAGE_SIZE = 100;
-const LOAD_TIMEOUT_MS = 20_000;
+// PHP laedt je Seite bis zu 100 Jobs mit Live-Signern und klaert danach unklare Jobs ueber Horizon; bei kaltem
+// Signer-Cache kann das deutlich ueber 20 s dauern (Review SF-6).
+const LOAD_TIMEOUT_MS = 60_000;
 const EMPTY_JOBS = [];
 
 function readJob(job) {
@@ -18,8 +20,14 @@ function readJob(job) {
   return job.id === id ? job : { ...job, id };
 }
 
-async function fetchPage({ query, offset }, signal) {
-  const response = await fetch(apiUrl(`multisig/jobs?${query}&limit=${PAGE_SIZE}&offset=${offset}`), {
+// Die Liste hat sich zwischen zwei Seiten verschoben (Job geloescht oder neu): von vorn laden (Review SF-7).
+const LIST_SHIFTED = 'job_list_shifted';
+
+// anchorId: letzter Job der vorigen Seite dieser Abfrage. Die Folgeseite beginnt einen Eintrag frueher und muss mit
+// ihm anfangen, sonst haette der Offset nach einer Loeschung einen Job uebersprungen (Review SF-7).
+async function fetchPage({ query, offset, anchorId }, signal) {
+  const from = anchorId ? offset - 1 : offset;
+  const response = await fetch(apiUrl(`multisig/jobs?${query}&limit=${PAGE_SIZE}&offset=${from}`), {
     signal,
     cache: 'no-store',
   });
@@ -30,15 +38,22 @@ async function fetchPage({ query, offset }, signal) {
 
   // PHP zählt pro Abfrage. Node liefert auf der ersten Seite die ganze Liste ohne Header.
   const header = response.headers?.get('X-Total-Count');
-  if (header == null && offset === 0) return { jobs, next: null };
+  // Ohne Zaehler gilt eine Liste nur dann als vollstaendig, wenn sie nicht genau eine volle Seite ist: PHP liefert
+  // hoechstens PAGE_SIZE, eine volle Seite ohne Header kann abgeschnitten sein (Proxy verwirft ihn), Review SF-7.
+  // Node liefert die ganze Liste, seit SF-7 mit Zaehler.
+  if (header == null && offset === 0 && jobs.length !== PAGE_SIZE) return { jobs, next: null };
   const total = Number(header);
   if (!/^\d+$/.test(header ?? '') || !Number.isSafeInteger(total)) {
     throw new Error('invalid_job_list');
   }
+  if (anchorId && jobs[0]?.id !== anchorId) throw new Error(LIST_SHIFTED);
   // Jede gelieferte Zeile zählt für den Offset, auch wenn wir ihre ID schon kennen.
-  const nextOffset = offset + jobs.length;
-  if (!jobs.length && offset < total) throw new Error('invalid_job_list');
-  return { jobs, next: nextOffset < total ? { query, offset: nextOffset } : null };
+  const nextOffset = from + jobs.length;
+  if (!jobs.length && from < total) throw new Error('invalid_job_list');
+  // Folgeseite ohne Fortschritt (nur der Anker) bei offenem Rest: Antwort passt nicht zum Zaehler.
+  if (anchorId && nextOffset <= offset && nextOffset < total) throw new Error('invalid_job_list');
+  const last = jobs[jobs.length - 1]?.id;
+  return { jobs, next: nextOffset < total && last ? { query, offset: nextOffset, anchorId: last } : null };
 }
 
 export function useMultisigJobList({ network, accountId, includeSigner, refreshKey }) {
@@ -69,6 +84,7 @@ export function useMultisigJobList({ network, accountId, includeSigner, refreshK
       error: prev?.scope === firstPages ? prev.error : null,
     }));
 
+    let restart = false;
     try {
       const results = await Promise.all(pages.map((page) => fetchPage(page, signal)));
       if (active.current !== controller) return;
@@ -89,13 +105,19 @@ export function useMultisigJobList({ network, accountId, includeSigner, refreshK
       });
     } catch (cause) {
       if (active.current !== controller) return;
-      const error = { append, timedOut: signal.reason === 'timeout', message: cause?.message };
-      setState((prev) => ({ ...prev, loading: false, error }));
+      if (append && cause?.message === LIST_SHIFTED && !signal.aborted) {
+        restart = true;
+      } else {
+        const error = { append, timedOut: signal.reason === 'timeout', message: cause?.message };
+        setState((prev) => ({ ...prev, loading: false, error }));
+      }
     } finally {
       clearTimeout(timer);
       if (active.current === controller) active.current = null;
       controller.abort();
     }
+    // Verschobene Liste: ganz neu laden statt anhaengen, damit kein Job fehlt.
+    if (restart) setRefreshCount((count) => count + 1);
   }, [firstPages]);
 
   useEffect(() => {

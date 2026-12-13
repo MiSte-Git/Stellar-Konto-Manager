@@ -6,6 +6,7 @@ import { ambiguousClearAt } from '../../utils/submitGuard/ambiguousResolve.js';
 import { copyText } from '../../utils/clipboard.js';
 import { AmbiguousStatus } from '../AmbiguousSubmitStatus.jsx';
 import { diagnosticsLines, formatClearTime, safeDiagText } from '../../utils/submitGuard/ambiguousDisplay.js';
+import { causeText } from './ambiguousCauseText.js';
 
 const smallBtnCls = 'px-2 py-1 rounded-sm border border-blue-200 text-blue-700 dark:border-blue-800 dark:text-blue-100 hover:bg-blue-50 dark:hover:bg-blue-900 text-xs disabled:opacity-50';
 const K = 'common:payment.send.ambiguousResult';
@@ -25,14 +26,6 @@ function bodyText(block, t) {
   if (entry.recheck) return t(`${K}.bodyRecheck.${entry.recheck}`);
   if (entry.cause && !entry.unreadable) return t(`${K}.bodyBlocked`);
   return t(`${K}.bodyMaybe`);
-}
-
-function causeText(entry, t) {
-  const cause = entry?.cause;
-  if (cause?.kind === 'network') return t(`${K}.cause.network`);
-  if (cause?.kind === 'timeout') return t(`${K}.cause.timeout`);
-  if (cause?.kind === 'server') return t(`${K}.cause.server`, { status: cause.status || '?' });
-  return t(`${K}.cause.unknown`);
 }
 
 function formatTime(ms, language) {

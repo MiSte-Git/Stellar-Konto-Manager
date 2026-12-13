@@ -70,17 +70,21 @@ describe('MultisigJobList: Abruf und Pagination', () => {
       <MultisigJobList publicKey={publicKey} />
     </I18nextProvider>
   );
+  // Server wie PHP: Liste je Abfrage, Seite per Offset (hier pageSize statt 100), Zaehler im Header.
+  const serve = (lists, pageSize = 100) => async (url) => {
+    const query = params(url);
+    const rows = (query.has('signer') ? lists.signer : lists.account) || [];
+    const offset = Number(query.get('offset'));
+    return json(rows.slice(offset, offset + pageSize), rows.length);
+  };
+  const offsets = () => fetchMock.mock.calls.map(([url]) => params(url).get('offset'));
   let fetchMock;
 
   beforeEach(() => { fetchMock = vi.spyOn(window, 'fetch'); });
   afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
   it('findet den offenen 101. Job trotz null sichtbarer Treffer auf Seite eins', async () => {
-    fetchMock.mockImplementation(async (url) => {
-      const query = params(url);
-      if (query.has('accountId')) return json([], 0);
-      return query.get('offset') === '100' ? json([job('offen-101')], 101) : json(firstPage, 101);
-    });
+    fetchMock.mockImplementation(serve({ account: [], signer: [...firstPage, job('offen-101')] }));
     render(list());
     fireEvent.click(screen.getByRole('checkbox', { name: i18n.t('multisig:list.filter.mine') }));
     await screen.findByText(i18n.t('multisig:list.filteredProgress', { count: 100 }));
@@ -89,30 +93,51 @@ describe('MultisigJobList: Abruf und Pagination', () => {
     fireEvent.click(more());
     expect(await findJob('offen-101')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: i18n.t('multisig:list.loadMore') })).toBeNull();
-    expect(fetchMock.mock.calls.map(([url]) => params(url).get('offset'))).toEqual(['0', '0', '100']);
+    // Folgeseite beginnt beim letzten bekannten Job (Review SF-7).
+    expect(offsets()).toEqual(['0', '0', '99']);
   });
 
   it('dedupliziert Konto- und Signertreffer sowie überlappende Seiten mit getrennten Offsets', async () => {
-    fetchMock.mockImplementation(async (url) => {
-      const query = params(url);
-      const offset = Number(query.get('offset'));
-      if (query.has('signer')) {
-        return offset === 0 ? json([job('gemeinsam')], 2) : json([job('signer-alt')], 2);
-      }
-      if (offset === 0) return json([job('gemeinsam'), job('eigen-neu')], 5);
-      if (offset === 2) return json([job('eigen-neu'), job('eigen-mitte')], 5);
-      if (offset === 4) return json([job('eigen-alt')], 5);
-      throw new Error('Unerwarteter Offset');
-    });
+    fetchMock.mockImplementation(serve({
+      signer: [job('gemeinsam'), job('signer-mitte'), job('signer-alt')],
+      account: [job('gemeinsam'), job('eigen-neu'), job('eigen-mitte'), job('eigen-alt')],
+    }, 2));
     render(list());
-    await findJob('gemeinsam');
+    await findJob('signer-mitte');
+    expect(screen.getAllByTestId('job-row')).toHaveLength(3);
     fireEvent.click(more());
     await findJob('signer-alt');
-    expect(screen.getAllByTestId('job-row')).toHaveLength(4);
+    await findJob('eigen-mitte');
+    expect(screen.getAllByTestId('job-row')).toHaveLength(5);
     fireEvent.click(more());
     await findJob('eigen-alt');
-    expect(screen.getAllByTestId('job-row')).toHaveLength(5);
-    expect(fetchMock.mock.calls.map(([url]) => params(url).get('offset'))).toEqual(['0', '0', '2', '1', '4']);
+    expect(screen.getAllByTestId('job-row')).toHaveLength(6);
+    // Konto: 0, 1, 2; Signer: 0, 1 (je Folgeseite ab dem letzten bekannten Job).
+    expect(offsets()).toEqual(['0', '0', '1', '1', '2']);
+  });
+
+  it('SF-7: Loeschung zwischen zwei Seiten laedt von vorn, kein Job wird uebersprungen', async () => {
+    const rows = Array.from({ length: 5 }, (_, i) => job(`j-${i}`));
+    let current = rows;
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: current }, 2)(url)));
+    render(list());
+    await findJob('j-1');
+    current = rows.filter((r) => r.id !== 'j-0');
+    fireEvent.click(more());
+    expect(await findJob('j-2')).toBeInTheDocument();
+    expect(queryJob('j-0')).toBeNull();
+    // Nach dem Neuladen: alle uebrigen Jobs erreichbar, keiner fehlt.
+    fireEvent.click(more());
+    await findJob('j-3');
+    fireEvent.click(more());
+    expect(await findJob('j-4')).toBeInTheDocument();
+    expect(screen.getAllByTestId('job-row')).toHaveLength(4);
+  });
+
+  it('SF-7: volle Seite ohne Gesamtzaehler gilt als Fehler, nicht als vollstaendige Liste', async () => {
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([]) : json(firstPage)));
+    render(list());
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('multisig:list.loadFailed'));
   });
 
   it('verwirft die verspätete Seite des vorherigen Kontos', async () => {
@@ -122,7 +147,7 @@ describe('MultisigJobList: Abruf und Pagination', () => {
       const query = params(url);
       if (query.has('signer')) return json([], 0);
       if (query.get('accountId') === OTHER) return json([job('neues-konto')], 1);
-      if (query.get('offset') === '1') {
+      if (fetchMock.mock.calls.filter(([u]) => params(u).get('accountId') === ME).length > 1) {
         oldSignal = signal;
         return new Promise((resolve) => { finishOldPage = resolve; });
       }
@@ -134,7 +159,7 @@ describe('MultisigJobList: Abruf und Pagination', () => {
     rerender(list(OTHER));
     expect(await findJob('neues-konto')).toBeInTheDocument();
     expect(oldSignal.aborted).toBe(true);
-    await act(async () => { finishOldPage(json([job('spaeter-treffer')], 2)); });
+    await act(async () => { finishOldPage(json([job('altes-konto'), job('spaeter-treffer')], 2)); });
     expect(queryJob('spaeter-treffer')).toBeNull();
     expect(queryJob('altes-konto')).toBeNull();
     expect(screen.getAllByTestId('job-row')).toHaveLength(1);
@@ -158,18 +183,14 @@ describe('MultisigJobList: Abruf und Pagination', () => {
   });
 
   it('zeigt den Leerzustand bei aktiver Filterung erst am Ende der letzten Seite', async () => {
-    fetchMock.mockImplementation(async (url) => {
-      const query = params(url);
-      if (query.has('accountId')) return json([], 0);
-      return query.get('offset') === '0' ? json([firstPage[0]], 2) : json([firstPage[1]], 2);
-    });
+    fetchMock.mockImplementation(serve({ account: [], signer: firstPage.slice(0, 3) }, 2));
     render(list());
     fireEvent.click(screen.getByRole('checkbox', { name: i18n.t('multisig:list.filter.mine') }));
-    await screen.findByText(i18n.t('multisig:list.filteredProgress', { count: 1 }));
+    await screen.findByText(i18n.t('multisig:list.filteredProgress', { count: 2 }));
     expect(empty()).toBeNull();
     fireEvent.click(more());
     expect(await screen.findByText(i18n.t('multisig:list.empty'))).toBeInTheDocument();
-    expect(screen.getByText(i18n.t('multisig:list.filteredProgress', { count: 2 }))).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('multisig:list.filteredProgress', { count: 3 }))).toBeInTheDocument();
   });
 
   it.each([
@@ -197,7 +218,9 @@ describe('MultisigJobList: Abruf und Pagination', () => {
       }),
     }));
     render(list());
-    await act(async () => { await vi.advanceTimersByTimeAsync(20_000); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(59_000); });
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1_000); });
     expect(screen.getByRole('alert')).toHaveTextContent(i18n.t('multisig:list.loadTimedOut'));
     expect(empty()).toBeNull();
   });
@@ -207,8 +230,8 @@ describe('MultisigJobList: Abruf und Pagination', () => {
     fetchMock.mockImplementation(async (url) => {
       const query = params(url);
       if (query.has('signer')) return json([]);
-      if (query.get('offset') === '0') return json([job('vorhanden')], 2);
-      return fail ? new Response('', { status: 503 }) : json([job('nachgeladen')], 2);
+      if (fetchMock.mock.calls.filter(([u]) => params(u).has('accountId')).length === 1) return json([job('vorhanden')], 2);
+      return fail ? new Response('', { status: 503 }) : json([job('vorhanden'), job('nachgeladen')], 2);
     });
     render(list());
     await findJob('vorhanden');
@@ -219,7 +242,7 @@ describe('MultisigJobList: Abruf und Pagination', () => {
     fail = false;
     fireEvent.click(retry());
     expect(await findJob('nachgeladen')).toBeInTheDocument();
-    expect(fetchMock.mock.calls.map(([url]) => params(url).get('offset'))).toEqual(['0', '0', '1', '1']);
+    expect(offsets()).toEqual(['0', '0', '0', '0']);
   });
 
   it('kennzeichnet alte Daten nach fehlgeschlagener Aktualisierung und entfernt den Hinweis nach Erfolg', async () => {

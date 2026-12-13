@@ -73,8 +73,8 @@ export function validateRowInput(row) {
   if (!normalizeAmount(row.amount)) return 'amountInvalid';
   try {
     buildMemo(row.memoType, row.memoVal);
-  } catch {
-    return 'memoInvalid';
+  } catch (e) {
+    return e?.message === 'memoBlank' ? 'memoBlank' : 'memoInvalid';
   }
   return null;
 }

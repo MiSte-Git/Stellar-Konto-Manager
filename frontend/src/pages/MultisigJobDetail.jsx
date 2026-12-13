@@ -433,9 +433,16 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // submit_unclear: der wurde vor ADR 0013 schon gesendet).
   const foreignNoAutoSubmit = foreignSources.length > 0 && !isFinalState && job?.status !== 'submit_unclear';
   const [activeNetwork, setActiveNetwork] = useState(readStoredNetworkId);
+  const activeNetworkRef = useRef(activeNetwork);
   useEffect(() => {
-    const update = () => {
-      setActiveNetwork(readStoredNetworkId());
+    // Nur ein echter Netzwechsel verwirft Key, Eingabe und Bestaetigungen (SKM-01). storage-Ereignisse anderer
+    // Schluessel (Kurs-Cache, Sende-Lock, andere Tabs) und Ereignisse ohne Wechsel lassen sie stehen (Review SF-2).
+    const update = (e) => {
+      if (e?.type === 'storage' && e.key != null && e.key !== 'SKM_NETWORK') return;
+      const next = readStoredNetworkId();
+      if (next === activeNetworkRef.current) return;
+      activeNetworkRef.current = next;
+      setActiveNetwork(next);
       forgetUnlockedKey();
       setSecretInput('');
       setShowSecretPrompt(false);

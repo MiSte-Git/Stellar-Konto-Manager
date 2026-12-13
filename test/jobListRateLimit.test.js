@@ -87,6 +87,16 @@ test('server.js: globaler und Federation-Limiter zaehlen IPv6 je /64 wie PHP (De
   assert.match(src, /const federationLimiter = rateLimit\(\{[^}]*ipv6Subnet: 64,/);
 });
 
+// Review SF-7: Node liefert die ganze Liste mit Zaehler, damit das Frontend sie als vollstaendig erkennt. Eigene IP,
+// damit das Budget des folgenden Tests unberuehrt bleibt.
+test('server.js: Liste liefert X-Total-Count wie PHP', async () => {
+  const r = await fetch(`http://127.0.0.1:${PORT}/api/multisig/jobs?network=testnet&accountId=GABC`, { headers: { 'x-forwarded-for': '203.0.113.77' } });
+  assert.equal(r.status, 200);
+  assert.deepEqual(await r.json(), []);
+  assert.equal(r.headers.get('x-total-count'), '0');
+  assert.equal(r.headers.get('access-control-expose-headers'), 'X-Total-Count');
+});
+
 test('server.js: Liste ist begrenzt, gezaehlt wird vor der Pruefung auf accountId oder signer', async () => {
   const listUrl = `http://127.0.0.1:${PORT}/api/multisig/jobs`;
   for (let i = 0; i < area.max; i += 1) {

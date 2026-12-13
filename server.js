@@ -1165,6 +1165,10 @@ app.get('/api/multisig/jobs', jobListLimiter, async (req, res) => {
     // job's token straight out of the list, defeating the per-job token check
     // below. Clients fetch the token per job via GET /:id/token instead, which
     // verifies the requester's public key against the account's live signers.
+    // Node liefert die ganze Liste; der Zaehler sagt dem Frontend, dass sie vollstaendig ist (Review SF-7, Paritaet
+    // mit PHP, das hoechstens eine Seite liefert).
+    res.set('X-Total-Count', String(items.length));
+    res.set('Access-Control-Expose-Headers', 'X-Total-Count');
     res.json(items.map(({ txXdrCurrent, txXdrOriginal, accessToken, ...meta }) => withMissingSigners(meta)));
   } catch (e) {
     console.error('multisig.jobs.list.failed', e);

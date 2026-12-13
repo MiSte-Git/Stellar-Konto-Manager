@@ -306,9 +306,15 @@ export async function findAnyTransaction({ server, hashes, attempts = 3, delayMs
 /**
  * Ursache eines unklaren Submits fuer die Anzeige: 'network' (keine Antwort, z.B. Failed to
  * fetch), 'timeout' (Zeitueberschreitung des Clients oder HTTP 408/504) oder 'server'
- * (andere HTTP-Antwort ohne Ergebnis, z.B. 500/502/503/429). status: HTTP-Status oder null.
+ * (andere HTTP-Antwort ohne Ergebnis, z.B. 500/502/503/429) oder 'unverified' (Antwort ohne passenden Hash).
+ * status: HTTP-Status oder null.
  */
 export function classifySubmitCause(err) {
+  // Antwort ohne passenden Hash (Review SF-8): eigene Ursache, received ist die Kurzform des empfangenen Hashs.
+  if (err?.name === 'UnverifiedSubmitResponseError') {
+    const h = err.receivedHash || '';
+    return { kind: 'unverified', status: null, received: h ? `${h.slice(0, 8)}…${h.slice(-8)}` : '' };
+  }
   const status = Number(err?.response?.status) || null;
   const code = String(err?.code || '');
   const text = `${err?.name || ''} ${err?.message || ''}`.toLowerCase();

@@ -8,10 +8,34 @@ export function memoInputValue(type, raw) {
   return type === 'text' ? value : value.trim();
 }
 
+// Leerraum am Rand eines Text-Memos geht mit in die Transaktion. Damit er nicht unsichtbar mitgeht, zeigen
+// Hinweis und Pruefdialog ihn an (Review SF-1).
+export function memoHasEdgeWhitespace(type, raw) {
+  if (type !== 'text') return false;
+  const value = String(raw ?? '');
+  return value.trim() !== '' && value !== value.trim();
+}
+
+// Anzeige eines Memo-Werts: Leerraum am Rand eines Text-Memos als sichtbares Zeichen (U+2420).
+export function formatMemoValue(type, raw) {
+  const value = memoInputValue(type, raw);
+  if (type !== 'text') return value;
+  const start = value.length - value.trimStart().length;
+  const end = value.length - value.trimEnd().length;
+  if (!start && !end) return value;
+  if (value.trim() === '') return '\u2420'.repeat(value.length);
+  return '\u2420'.repeat(start) + value.trim() + '\u2420'.repeat(end);
+}
+
+// Text-Memos behalten ihre Bytes (Federation-Vorgaben bytegenau, SKM-09). Ein Text nur aus Leerraum ist aber kein
+// Memo, sonst gilt die Memo-Pflicht (SEP-29) als erfuellt (Review SF-1): ungueltig, nicht leer und nicht gueltig.
 export function buildMemo(type, raw) {
   const value = memoInputValue(type, raw);
   if (type === 'none' || value === '') return undefined;
-  if (type === 'text') return Memo.text(value);
+  if (type === 'text') {
+    if (value.trim() === '') throw new Error('memoBlank');
+    return Memo.text(value);
+  }
   if (type === 'id' && /^\d+$/.test(value) && BigInt(value) <= 0xffffffffffffffffn) {
     return Memo.id(BigInt(value).toString());
   }

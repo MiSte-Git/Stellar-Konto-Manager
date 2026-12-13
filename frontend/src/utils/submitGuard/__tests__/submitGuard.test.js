@@ -11,7 +11,7 @@ import {
 } from '../ambiguousResolve.js';
 import { SendBlockedError, guardedSubmit } from '../guardedSubmit.js';
 import { readSentEntry, sentEntryKey, writeSentEntry } from '../../batchPayment/batchPaymentStore.js';
-import { AmbiguousSubmitResultError, SubmittedTransactionFailedError } from '../../stellar/submitTransactionSafely.js';
+import { AmbiguousSubmitResultError, SubmittedTransactionFailedError, UnverifiedSubmitResponseError } from '../../stellar/submitTransactionSafely.js';
 import { txHashHex } from '../../stellar/txHash.js';
 
 const SRC = Keypair.random();
@@ -222,6 +222,12 @@ describe('classifySubmitCause', () => {
     expect(classifySubmitCause(Object.assign(new Error('timeout of 60000ms exceeded'), { code: 'ECONNABORTED' }))).toEqual({ kind: 'timeout', status: null });
     expect(classifySubmitCause({ response: { status: 504 } })).toEqual({ kind: 'timeout', status: 504 });
     expect(classifySubmitCause({ response: { status: 503 } })).toEqual({ kind: 'server', status: 503 });
+  });
+  it('SF-8: Antwort ohne passenden Hash ist kein Netzwerkfehler', () => {
+    expect(classifySubmitCause(new UnverifiedSubmitResponseError('cd'.repeat(32))))
+      .toEqual({ kind: 'unverified', status: null, received: 'cdcdcdcd…cdcdcdcd' });
+    expect(classifySubmitCause(new UnverifiedSubmitResponseError(undefined)))
+      .toEqual({ kind: 'unverified', status: null, received: '' });
   });
 });
 

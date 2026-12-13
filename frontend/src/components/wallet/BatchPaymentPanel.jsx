@@ -1,4 +1,4 @@
-import { memoInputValue } from '../../utils/paymentMemo.js';
+import { formatMemoValue, memoInputValue } from '../../utils/paymentMemo.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import AmountInput from '../AmountInput.jsx';
@@ -11,7 +11,7 @@ import { getHorizonServerForNetwork } from '../../utils/stellar/stellarUtils.js'
 import { NETWORK_CHANGED_EVENT, networkFromEvent } from '../../utils/globalNetwork.js';
 import { resolveFeePerOp } from '../../utils/stellar/fees.js';
 import {
-  submitTransactionSafely, AmbiguousSubmitResultError, SubmittedTransactionFailedError,
+  submitTransactionSafely, AmbiguousSubmitResultError, SubmittedTransactionFailedError, shortReceivedHash,
 } from '../../utils/stellar/submitTransactionSafely.js';
 import { txHashHex } from '../../utils/stellar/txHash.js';
 import { buildExplorerUrl } from '../../utils/stellar/accountUtils.js';
@@ -85,7 +85,7 @@ function AddressCompare({ address }) {
 function memoDisplay(row, t) {
   const value = memoInputValue(row.memoType, row.memoVal);
   if (row.memoType === 'none' || !value) return '';
-  return `${value} (${t(`batchPayment:memoTypes.${row.memoType}`)})`;
+  return `${formatMemoValue(row.memoType, row.memoVal)} (${t(`batchPayment:memoTypes.${row.memoType}`)})`;
 }
 
 // Markierungen aus der eigenen Vertrauensliste. Geprueft werden Eingabe (auch
@@ -1034,7 +1034,9 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
               // Ursache anzeigen (HTTP-Status oder Netzfehler), damit nachvollziehbar ist,
               // warum der Ausgang offen blieb. Enthaelt keine Secrets.
               const cause = err.cause;
-              const causeText = cause?.response?.status
+              const causeText = cause?.name === 'UnverifiedSubmitResponseError'
+                ? errorText('unverifiedResponse', { hash: shortReceivedHash(cause) || '–' })
+                : cause?.response?.status
                 ? `HTTP ${cause.response.status}${cause.response.statusText ? ` ${cause.response.statusText}` : ''}`
                 : String(cause?.message || cause || '').slice(0, 200);
               const counts = requestCountRef.current;

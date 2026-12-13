@@ -1019,6 +1019,41 @@ describe('Fremdes Quellkonto einer Operation', () => {
     expect(hoisted.mergeMock).not.toHaveBeenCalled();
   });
 
+  // Review SF-2: storage-Ereignisse anderer Schluessel (Kurs-Cache, Sende-Lock, andere Tabs) lassen Eingabe und
+  // Bestaetigungen stehen; nur ein echter Netzwechsel verwirft sie.
+  it('SF-2: fremde storage-Ereignisse leeren Secret und Bestaetigung nicht, ein Netzwechsel schon', async () => {
+    hoisted.getJobMock.mockImplementation(async () => jobFor(paymentTx(OTHER_SOURCE)));
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN }));
+    fireEvent.click(signButton());
+    await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
+    fireEvent.change(document.querySelector('input[type="password"]'), { target: { value: SIGNER_A.secret } });
+    act(() => {
+      window.localStorage.setItem('SKM_XLM_PRICE_TEST', '1');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_XLM_PRICE_TEST' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK' }));
+      window.dispatchEvent(new Event('stm-network-changed'));
+    });
+    expect(document.querySelector('input[type="password"]').value).toBe(SIGNER_A.secret);
+    expect(screen.getByRole('checkbox', { name: FOREIGN })).toBeChecked();
+    try {
+      act(() => {
+        window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+        window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK' }));
+      });
+      await waitFor(() => expect(document.querySelector('input[type="password"]')).toBeNull());
+      act(() => {
+        window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+        window.dispatchEvent(new Event('stm-network-changed'));
+      });
+      expect(await screen.findByRole('checkbox', { name: FOREIGN })).not.toBeChecked();
+      expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+      window.localStorage.removeItem('SKM_XLM_PRICE_TEST');
+    }
+  });
+
   it('sperrt auch den XDR-Import, mit Hinweis, und gibt ihn nach Bestaetigung frei', async () => {
     hoisted.getJobMock.mockImplementation(async () => jobFor(paymentTx(OTHER_SOURCE)));
     renderPage();

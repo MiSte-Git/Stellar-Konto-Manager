@@ -6,7 +6,7 @@ import { Account, AccountRequiresMemoError, Keypair, MuxedAccount, TransactionBu
 import i18n from '../../i18n.js';
 import SendPaymentPage from '../SendPaymentPage.jsx';
 import { clearSentPaymentsForTests, clearSendPaymentDraft, readSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
-import { clearAllSessionSecrets } from '../../utils/sessionSecrets.js';
+import { SESSION_LOCKED_EVENT, clearAllSessionSecrets } from '../../utils/sessionSecrets.js';
 import { hasNavigationGuard } from '../../utils/navigationGuard.js';
 
 // Covers three fixes to the federation-memo-autofill flow (fix 1):
@@ -1186,6 +1186,36 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
     await screen.findByText(MEMO_REQUIRED_HINT);
     fireEvent.change(memoInput(), { target: { value: 'kunde-123' } });
     await waitFor(() => expect(screen.queryByText(MEMO_REQUIRED_HINT)).not.toBeInTheDocument());
+  });
+
+  // Review SF-1: ein Text-Memo nur aus Leerraum gilt nicht als Memo (vor SKM-09 getrimmt, danach als Memo gesendet).
+  it.each([' ', '  ', '\u00a0', '\t'])('Memo nur aus Leerraum (%j): Hinweis bleibt, nichts signiert und nichts gesendet', async (blank) => {
+    renderPage();
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    await screen.findByText(MEMO_REQUIRED_HINT);
+    fireEvent.change(memoInput(), { target: { value: blank } });
+    expect(screen.getByText(MEMO_REQUIRED_HINT)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    expect((await screen.findAllByText(/Das Memo besteht nur aus Leerzeichen/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('Transaktion bestätigen')).not.toBeInTheDocument();
+    expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+  });
+
+  it('Leerraum am Rand eines eingegebenen Memos: Hinweis am Feld, Anzeige mit ␠, gesendet genau wie eingegeben', async () => {
+    renderPage();
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.change(memoInput(), { target: { value: ' kunde-123 ' } });
+    await screen.findByText(/beginnt oder endet mit Leerzeichen/);
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    const dialog = await screen.findByTestId('send-review-dialog');
+    expect(dialog.textContent).toContain('\u2420kunde-123\u2420');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Jetzt senden' }));
+    await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
+    const [, tx] = hoisted.submitTransactionSafelyMock.mock.calls[0];
+    const decoded = TransactionBuilder.fromXDR(tx.toXDR(), tx.networkPassphrase);
+    expect(Buffer.from(decoded.memo.value)).toEqual(Buffer.from(' kunde-123 '));
   });
 
   it('sperrt den Versand ohne Memo', async () => {
@@ -2433,6 +2463,58 @@ describe('Bestätigter Zahlungsauftrag (SKM-07 und SKM-08)', () => {
     await waitFor(() => expect(document.querySelector('input[type="password"]')).toBeInTheDocument());
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
   });
+  // Review SF-3: die zweite Linie hinter dem Sperr-Listener. Ein vorher registrierter Listener unterdrueckt das
+  // Sperr-Ereignis fuer die Seite, die Epoche steigt trotzdem; dann muessen die Epochen-Pruefungen allein greifen.
+  function suppressLockListener() {
+    const stop = (e) => e.stopImmediatePropagation();
+    window.addEventListener(SESSION_LOCKED_EVENT, stop);
+    return () => window.removeEventListener(SESSION_LOCKED_EVENT, stop);
+  }
+
+  it('SF-3: Sperre ohne Listener bei offenem Pruefdialog, Jetzt senden signiert nicht und fragt Horizon nicht', async () => {
+    const restore = suppressLockListener();
+    const sign = vi.spyOn(Keypair.prototype, 'signDecorated');
+    try {
+      renderPage();
+      const confirm = await openPaymentReview(DEST_PK);
+      act(() => { clearAllSessionSecrets(); });
+      expect(confirm).toBeInTheDocument();
+      const loadsBefore = hoisted.loadAccountMock.mock.calls.length;
+      fireEvent.click(confirm);
+      await new Promise((r) => setTimeout(r, 50));
+      expect(hoisted.loadAccountMock.mock.calls.length).toBe(loadsBefore);
+      expect(sign).not.toHaveBeenCalled();
+      expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+    } finally {
+      sign.mockRestore();
+      restore();
+    }
+  });
+
+  it('SF-3: Sperre ohne Listener waehrend der Bau auf Horizon wartet, keine Signatur und kein Submit', async () => {
+    const restore = suppressLockListener();
+    const sign = vi.spyOn(Keypair.prototype, 'signDecorated');
+    try {
+      renderPage();
+      const confirm = await openPaymentReview(DEST_PK);
+      const original = hoisted.loadAccountMock.getMockImplementation();
+      let release;
+      const gate = new Promise((r) => { release = r; });
+      let waiting = 0;
+      hoisted.loadAccountMock.mockImplementation(async (pk) => { waiting += 1; await gate; return original(pk); });
+      fireEvent.click(confirm);
+      await waitFor(() => expect(waiting).toBeGreaterThan(0));
+      act(() => { clearAllSessionSecrets(); });
+      await act(async () => { release(); await new Promise((r) => setTimeout(r, 50)); });
+      await new Promise((r) => setTimeout(r, 50));
+      expect(sign).not.toHaveBeenCalled();
+      expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+    } finally {
+      sign.mockRestore();
+      restore();
+    }
+  });
+
   it('zeigt nach der Sperre weiterhin das Ergebnis eines bereits gestarteten Submits', async () => {
     let resolveSubmit;
     hoisted.submitTransactionSafelyMock.mockImplementationOnce(() => new Promise((resolve) => {
@@ -2506,7 +2588,8 @@ describe('Zahlungsfreigabe SKM-09 bis SKM-11', () => {
     fireEvent.change(amountInput(), { target: { value: '2' } });
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     const dialog = await screen.findByTestId('send-review-dialog');
-    expect(dialog.textContent).toContain('Text ' + memo);
+    // Rand-Leerzeichen erscheinen im Pruefdialog als ␠ (Review SF-1), gesendet wird bytegenau.
+    expect(dialog.textContent).toContain('Text ' + memo.replace(/^ | $/g, '\u2420'));
     const sign = vi.spyOn(Keypair.prototype, 'signDecorated');
     try {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Jetzt senden' }));

@@ -9,7 +9,7 @@ import { btnClass } from '../components/ui/buttonStyles.js';
 import { useStallRelease } from '../components/ui/useStallRelease.js';
 import { getHorizonServerForNetwork, resolveOrValidateAccount, isValidAccountId, extractBasePublicKeyFromMuxed, reverseFederationLookup } from '../utils/stellar/stellarUtils';
 import { Asset, Operation, TransactionBuilder, Memo, StrKey } from '@stellar/stellar-sdk';
-import { buildMemo, federationMemoToLocal, memoInputValue, memoMatches } from '../utils/paymentMemo.js';
+import { buildMemo, federationMemoToLocal, formatMemoValue, memoHasEdgeWhitespace, memoInputValue, memoMatches } from '../utils/paymentMemo.js';
 import SecretKeyModal from '../components/SecretKeyModal';
 import MultisigSigningOptions from '../components/multisig/MultisigSigningOptions.jsx';
 import MultisigResultDialog from '../components/multisig/MultisigResultDialog.jsx';
@@ -611,8 +611,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const buildMemoObject = useCallback(() => {
     try {
       const memo = buildMemo(memoType, memoVal);
-      return { memo, display: memo ? memoInputValue(memoType, memoVal) : '' };
-    } catch {
+      return { memo, display: memo ? formatMemoValue(memoType, memoVal) : '' };
+    } catch (e) {
+      if (e?.message === 'memoBlank') throw new Error(t('common:payment.send.memoBlank'));
       throw new Error(t('errors:query.invalidMemo'));
     }
   }, [memoType, memoVal, t]);
@@ -2756,8 +2757,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               {inputWasFederation && federationMemoApplied && (
                 <div className="text-xs text-amber-700 dark:text-amber-400 mt-1">{t('common:payment.send.memoFederationHint')}</div>
               )}
-              {destMemoRequired && !StrKey.isValidMed25519PublicKey(trimmedRecipient) && (memoType === 'none' || !memoInputValue(memoType, memoVal)) && (
+              {destMemoRequired && !StrKey.isValidMed25519PublicKey(trimmedRecipient) && (memoType === 'none' || !memoInputValue(memoType, memoVal).trim()) && (
                 <div role="alert" className="text-xs text-red-700 dark:text-red-400 mt-1">{t('common:payment.send.memoRequired.hint')}</div>
+              )}
+              {memoHasEdgeWhitespace(memoType, memoVal) && (
+                <div className="text-xs text-amber-700 dark:text-amber-400 mt-1">{t('common:payment.send.memoEdgeWhitespace')}</div>
               )}
             </div>
           </div>

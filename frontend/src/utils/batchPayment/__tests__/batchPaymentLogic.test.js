@@ -2,7 +2,7 @@ import { Account, Keypair, MuxedAccount, Networks, Operation, TransactionBuilder
 import { Buffer } from 'buffer';
 import {
   AMBIGUOUS_LEDGER_BUFFER_SECONDS, ambiguousClearAt, assetDisplay, routingFingerprint, toStroops, buildSignedRowTx, checkRowOnNetwork, checkSourceAccount, computeSourceTotals, describeSubmitError,
-  paymentFingerprint, resolveAmbiguous, validateRowInput,
+  buildMemo, paymentFingerprint, resolveAmbiguous, validateRowInput,
   AMBIGUOUS_STRICT_RECHECK_MS, findAnyTransaction, findRecentMatchingPayment, isBadSeqError, pinnedSendAccount, resolveAmbiguousDetailed,
 } from '../batchPaymentLogic.js';
 import { createEmptyRow } from '../batchPaymentStore.js';
@@ -56,6 +56,14 @@ describe('validateRowInput', () => {
     expect(validateRowInput(row({ assetKey: 'FOO:bad' }))).toBe('assetInvalid');
     expect(validateRowInput(row({ memoType: 'hash', memoVal: 'xyz' }))).toBe('memoInvalid');
     expect(validateRowInput(row({ memoType: 'id', memoVal: 'abc' }))).toBe('memoInvalid');
+  });
+  // Review SF-1: Text nur aus Leerraum ist kein Memo und kein gueltiges Text-Memo.
+  it.each([' ', '   ', '\u00a0', '\t'])('rejects a text memo of only whitespace (%j)', (blank) => {
+    expect(validateRowInput(row({ memoType: 'text', memoVal: blank }))).toBe('memoBlank');
+  });
+  it('keeps whitespace around a text memo', () => {
+    expect(validateRowInput(row({ memoType: 'text', memoVal: ' r1 ' }))).toBeNull();
+    expect(buildMemo('text', ' r1 ').value).toBe(' r1 ');
   });
 });
 
