@@ -125,6 +125,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const [hasUnlockedKey, setHasUnlockedKey] = useState(false);
   const unlockedKeypairRef = useRef(null);
   const pendingUnlockRememberRef = useRef(null);
+  // Siehe unten bei networkGenRef; als Ref, damit Ablaeufe, die weiter oben stehen, ihn ohne Abhaengigkeit nutzen.
+  const startFlowGuardRef = useRef(() => () => false);
+  const startFlowGuard = (opts) => startFlowGuardRef.current(opts);
   const forgetUnlockedKey = useCallback(() => {
     unlockedKeypairRef.current = null;
     setHasUnlockedKey(false);
@@ -142,8 +145,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     return () => { unlockedKeypairRef.current = null; };
   }, [jobId, currentPublicKey]);
   useEffect(() => {
-    window.addEventListener(SESSION_LOCKED_EVENT, forgetUnlockedKey);
-    return () => window.removeEventListener(SESSION_LOCKED_EVENT, forgetUnlockedKey);
+    // Review SFY-6: Sperren verwirft auch ausstehendes Merken und das mit einem Key geholte Token. Laufende Ablaeufe
+    // pruefen die Sperr-Epoche selbst (startFlowGuard) und schalten danach nichts mehr frei.
+    const onLocked = () => {
+      forgetUnlockedKey();
+      pendingUnlockRememberRef.current = null;
+      fetchedTokenRef.current = null;
+    };
+    window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
+    return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
   }, [forgetUnlockedKey]);
 
   // Fehler beim Zugriff auf den Job (Challenge, Token, Abruf) als lesbarer Text.
@@ -200,9 +210,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     }
     if (tokenPromiseRef.current?.key === tokenKey) return tokenPromiseRef.current.promise;
     const promise = (async () => {
-      // Review SFX-6: Wechsel waehrend Key-Lesen, Challenge oder Token-Abruf: nichts signieren, nichts cachen.
-      const gen = networkGenRef.current;
-      const stale = () => gen !== networkGenRef.current;
+      // Review SFX-6, SFY-3, SFY-6: Wechsel (auch noch ohne Ereignis) oder Sperre waehrend Key-Lesen, Challenge oder
+      // Token-Abruf: nichts signieren, nichts cachen. Ohne Scope: der Promise gilt fuer tokenKey (Job und Konto) und
+      // wird geteilt; jeder Aufrufer prueft seinen Scope selbst. Sonst bricht ein zweiter Mount (StrictMode) ihn ab.
+      const stale = startFlowGuard({ withScope: false });
       const secret = await getSessionSecret(currentPublicKey, currentPublicKey);
       if (stale()) throw networkChangedError();
       if (!secret) {
@@ -280,21 +291,22 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       return;
     }
     const scope = scopeRef.current;
-    const gen = networkGenRef.current;
     const key = tokenKey;
     const lockEpoch = getLockEpoch();
+    const stale = startFlowGuard();
     setUnlocking(true);
     try {
-      const token = await requestToken(kp.secret(), () => gen !== networkGenRef.current);
+      const token = await requestToken(kp.secret(), stale);
       if (scope !== scopeRef.current) return;
-      // Netzwechsel waehrend des Token-Abrufs, auch mit Rueckkehr: Key nicht freischalten (Review SFR-3).
-      if (gen !== networkGenRef.current) return;
+      // Netzwechsel waehrend des Token-Abrufs, auch mit Rueckkehr oder noch ohne Ereignis, oder Sperre: Key nicht
+      // freischalten, Token nicht uebernehmen (Review SFR-3, SFY-3, SFY-6).
+      if (stale()) return;
       fetchedTokenRef.current = { key, token };
       // Der Key bleibt zuerst nur im Speicher dieser Ansicht. Gemerkt wird erst, wenn der Job geladen ist, und nur
       // im Netz des Jobs (Review M-4: ein Testnet-Job, auf Mainnet geoeffnet, darf keinen Mainnet-Eintrag erzeugen).
       unlockedKeypairRef.current = kp;
       setHasUnlockedKey(true);
-      pendingUnlockRememberRef.current = unlockRemember ? { kp, scope, lockEpoch } : null;
+      pendingUnlockRememberRef.current = unlockRemember ? { kp, scope, lockEpoch, isStale: stale } : null;
       setUnlockInput('');
       setNeedsUnlock(false);
       await fetchJob();
@@ -312,9 +324,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     if (!pending || !job) return;
     pendingUnlockRememberRef.current = null;
     if (pending.scope !== scopeRef.current) return;
+    // Review SFY-2: Wechsel oder Sperre seit dem Oeffnen, auch waehrend des Verschluesselns: nichts merken.
+    if (pending.isStale?.()) return;
     let cancelled = false;
     (async () => {
-      const res = await rememberAfterSuccess(currentPublicKey, [{ keypair: pending.kp }], true, parseJobNetwork(job.network), pending.lockEpoch);
+      const res = await rememberAfterSuccess(currentPublicKey, [{ keypair: pending.kp }], true, parseJobNetwork(job.network), pending.lockEpoch, { isStale: pending.isStale });
       if (cancelled || pending.scope !== scopeRef.current) return;
       if (res === true) {
         if (unlockedKeypairRef.current === pending.kp) forgetUnlockedKey();
@@ -460,6 +474,17 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // ist. Ein Vergleich nur der aktuellen Netz-ID uebersieht einen Wechsel mit Rueckkehr.
   const networkGenRef = useRef(0);
   const [networkGen, setNetworkGen] = useState(0);
+  // Review SFY-1/2/3/6: ein Waechter je Ablauf. Haelt beim Start Generation (zugestellte Wechsel), das gespeicherte
+  // Netz (Wechsel in einem anderen Tab, bevor das Ereignis ankommt), die Sperr-Epoche und den Scope (Job, Konto)
+  // fest. Wahr heisst: seither veraendert, nichts mehr signieren, senden, cachen, freischalten oder merken.
+  startFlowGuardRef.current = ({ withScope = true } = {}) => {
+    const gen = networkGenRef.current;
+    const net = readStoredNetworkId();
+    const epoch = getLockEpoch();
+    const scope = scopeRef.current;
+    return () => gen !== networkGenRef.current || readStoredNetworkId() !== net
+      || getLockEpoch() !== epoch || (withScope && scope !== scopeRef.current);
+  };
   useEffect(() => {
     // Nur ein echter Netzwechsel verwirft Key, Eingaben und Bestaetigungen (SKM-01). storage-Ereignisse anderer
     // Schluessel (Kurs-Cache, Sende-Lock, andere Tabs) und Ereignisse ohne Wechsel lassen sie stehen (Review SF-2).
@@ -706,6 +731,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const executeRevoke = useCallback(async (collected, remember = false) => {
     if (!revokePrep || revokeInFlightRef.current) return;
     const lockEpoch = getLockEpoch();
+    // Review SFY-2: Merken nach dem Widerruf nur ohne Wechsel und Sperre seit dem Start, bis in den Schreibvorgang.
+    const stale = startFlowGuard();
     revokeInFlightRef.current = true;
     try {
       setRevoking(true);
@@ -743,7 +770,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setRevokePrep(null);
       // Widerruf gesendet: Keys merken, wenn der Haken gesetzt war (nur im Netz des Jobs).
       if (!mountedRef.current) return;
-      const rememberResult = await rememberAfterSuccess(revokePrep.sourceAccountId, collected, remember, revokePrep.network, lockEpoch);
+      const rememberResult = stale() ? false
+        : await rememberAfterSuccess(revokePrep.sourceAccountId, collected, remember, revokePrep.network, lockEpoch, { isStale: stale });
       await fetchJob();
       setInfo(t('multisig:detail.revoke.success', { hash }));
       if (rememberResult === 'insecure') setError(t('secretKey:remember.insecureContextError'));
@@ -867,7 +895,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       // angenommen, auch wenn das danach ausgeloeste Senden scheitert oder unklar ist.
       const isJobSigner = (job.signers || []).some((sg) => sg.publicKey === kp.publicKey() && Number(sg.weight || 0) > 0);
       // Review SFX-6: Netzwechsel nach dem Merge (auch hin und zurueck): Signatur steht, Key wird nicht gemerkt.
-      const genStale = () => gen !== networkGenRef.current;
+      const genStale = () => gen !== networkGenRef.current || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()
+        || getLockEpoch() !== lockEpoch;
       if (isJobSigner && mountedRef.current && !genStale()
         && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], remember, jobNetwork, lockEpoch, { isStale: genStale }) === 'insecure') {
         setError(t('secretKey:remember.insecureContextError'));
@@ -965,10 +994,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     setDeclineError('');
     setDeclineInput('');
     setDeclineReasonInput('');
-    const gen = networkGenRef.current;
+    const stale = startFlowGuard();
     const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
-    // Review SFX-6: Wechsel waehrend des Lesens: den Dialog nicht mehr oeffnen.
-    if (gen !== networkGenRef.current) return;
+    // Review SFX-6, SFY-3: Wechsel (auch noch ohne Ereignis) oder Sperre waehrend des Lesens: Dialog nicht oeffnen.
+    if (stale()) return;
     setDeclineNeedsKey(!stored && !unlockedKeypairRef.current);
     setShowDecline(true);
   }, [job, jobNetwork, currentPublicKey]);
@@ -1001,9 +1030,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setDeclineError(t('multisig:detail.decline.invalidReason'));
       return;
     }
-    const gen = networkGenRef.current;
+    // Review SFX-6, SFY-3, SFY-6: ein Waechter fuer den ganzen Ablauf (zugestellte und noch nicht zugestellte
+    // Netzwechsel, Sperre, Scope).
+    const genStale = startFlowGuard();
     const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
-    if (gen !== networkGenRef.current) return;
+    if (genStale()) return;
     const secret = stored || unlockedKeypairRef.current?.secret() || declineInput.trim();
     let kp;
     try {
@@ -1018,9 +1049,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     }
     const scope = scopeRef.current;
     const lockEpoch = getLockEpoch();
-    // Review SFX-6: Wechsel (auch hin und zurueck) bis zur lokalen Challenge-Signatur: nicht ablehnen. Nach einer
-    // schon gesendeten Ablehnung wird ihr Ergebnis gezeigt, der Key aber nicht mehr gemerkt.
-    const genStale = () => gen !== networkGenRef.current;
+    // Wechsel bis zur lokalen Challenge-Signatur: nicht ablehnen. Nach einer schon gesendeten Ablehnung wird ihr
+    // Ergebnis gezeigt, der Key aber nicht mehr gemerkt.
     // Nur ein hier eingetippter Key wird gemerkt (gemerkte und beim Oeffnen eingegebene sind schon behandelt).
     const typed = !stored && !!declineInput.trim();
     setDeclining(true);

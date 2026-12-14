@@ -287,9 +287,9 @@ describe('Multisig-Job widerrufen (P2.3)', () => {
     const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
     act(() => { clearAllSessionSecrets(); });
     release();
-    await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
-    // Uebergeben wird die Epoche vom Bestaetigen; rememberAfterSuccess merkt damit nichts (Unit-Test sessionSecrets).
-    expect(hoisted.rememberMock.mock.calls[0][4]).toBe(epochAtConfirm);
+    await screen.findByText(/revokehash/);
+    // Seit SFY-2 prueft der Ablaufwaechter die Sperre schon vor dem Aufruf: es wird gar nicht erst gemerkt.
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
     expect(getLockEpoch()).toBe(epochAtConfirm + 1);
   });
 
@@ -2426,5 +2426,105 @@ describe('SFX Gruppe 3: Job-Detail und Netzwechsel', () => {
     switchAndBack();
     await act(async () => { merge.release(makeJob()); await new Promise((r) => setTimeout(r, 10)); });
     expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+});
+
+// Review SFY-2, SFY-3, SFY-6 (14.12.2026): ein Ablaufwaechter je Vorgang (Generation, gespeichertes Netz, Sperr-Epoche,
+// Scope). Wechsel in einem anderen Tab, bevor das Ereignis ankommt, und Sperren waehrend des Wartens zaehlen mit.
+describe('SFY Gruppe 1: Ablaufwaechter im Job-Detail', () => {
+  const hold = () => {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+    return { promise, release: (value) => release(value) };
+  };
+  const noTokenPage = () => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobDetail jobId="job-1" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+    </I18nextProvider>
+  );
+  const unlock = async ({ remember }) => {
+    await screen.findByTestId('job-unlock');
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    if (!remember) fireEvent.click(screen.getByRole('checkbox', { name: /In dieser Session merken/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Job öffnen und prüfen' }));
+  };
+  afterEach(() => window.localStorage.setItem('SKM_NETWORK', 'TESTNET'));
+
+  it.each([[false], [true]])('SFY-6: Sperre waehrend des Token-Abrufs (Merken %s): Key nicht freigeschaltet, nicht gemerkt', async (remember) => {
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    const token = hold();
+    hoisted.tokenMock.mockImplementationOnce(() => token.promise);
+    render(noTokenPage());
+    await unlock({ remember });
+    await waitFor(() => expect(hoisted.tokenMock).toHaveBeenCalledTimes(1));
+    const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
+    act(() => { clearAllSessionSecrets(); });
+    await act(async () => { token.release('tok-late'); await new Promise((r) => setTimeout(r, 10)); });
+    expect(screen.queryByTestId('job-key-ready')).toBeNull();
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-1', 'tok-late');
+  });
+
+  it('SFY-6 Gegenprobe: ohne Sperre wird der Key freigeschaltet', async () => {
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.tokenMock.mockResolvedValue('tok-ok');
+    render(noTokenPage());
+    await unlock({ remember: false });
+    expect(await screen.findByTestId('job-key-ready')).toBeInTheDocument();
+  });
+
+  it('SFY-3: anderes Netz gespeichert waehrend der Challenge, Ereignis noch nicht zugestellt: keine Ablehnung', async () => {
+    const challenge = hold();
+    hoisted.challengeMock.mockImplementation(() => challenge.promise);
+    hoisted.declineMock.mockResolvedValue({ ok: true, status: 'rejected', declinedSigners: [] });
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
+    await screen.findByTestId('job-decline');
+    fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: 'Betrag stimmt nicht' } });
+    fireEvent.change(await screen.findByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalled());
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    await act(async () => { challenge.release({ challenge: 'AAAA' }); await new Promise((r) => setTimeout(r, 10)); });
+    expect(hoisted.declineMock).not.toHaveBeenCalled();
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it('SFY-3: Token mit gemerktem Key, anderes Netz gespeichert waehrend der Challenge: kein Token', async () => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    const challenge = hold();
+    hoisted.challengeMock.mockImplementation(() => challenge.promise);
+    hoisted.tokenMock.mockResolvedValue('tok');
+    render(noTokenPage());
+    await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalled());
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    await act(async () => { challenge.release({ challenge: 'AAAA' }); await new Promise((r) => setTimeout(r, 10)); });
+    expect(hoisted.tokenMock).not.toHaveBeenCalled();
+  });
+
+  it('SFY-2: Merken beim Oeffnen bekommt den Ablaufwaechter, der einen spaeteren Wechsel erkennt', async () => {
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.tokenMock.mockResolvedValue('tok-ok');
+    render(noTokenPage());
+    await unlock({ remember: true });
+    await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
+    const { isStale } = hoisted.rememberMock.mock.calls[0][5] || {};
+    expect(typeof isStale).toBe('function');
+    expect(isStale()).toBe(false);
+    // Wechsel in einem anderen Tab, waehrend verschluesselt wird: der Waechter sieht ihn ohne Ereignis.
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    expect(isStale()).toBe(true);
+  });
+
+  it('SFY-2: Merken nach dem Widerruf bekommt den Ablaufwaechter', async () => {
+    await openSecretModal();
+    typeSecrets(SIGNER_A.secret);
+    submitSecretModal();
+    await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
+    const { isStale } = hoisted.rememberMock.mock.calls[0][5] || {};
+    expect(typeof isStale).toBe('function');
+    const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
+    act(() => { clearAllSessionSecrets(); });
+    expect(isStale()).toBe(true);
   });
 });
