@@ -1,16 +1,26 @@
 {
-  "_comment": "SFR-10: Statusfilter, Zaehler und Pflichtparameter der Jobliste (GET /api/multisig/jobs), gemeinsam fuer test/jobListFilter.test.js und test/jobListFilter.test.php. Gespeichert (neueste zuerst) f0 submitted_failed, f1 und f2 submitted_success, alle vom Konto $OWNER mit Signer $SIGNER im Testnet; Endzustaende, also ohne Horizon. query ergaenzt network=testnet und, wenn scope fehlt, accountId=$OWNER. paged: Antwort von PHP (Seiten mit limit und offset, Standard 100), unpaged: Antwort von Node (ignoriert limit und offset). total: X-Total-Count, gezaehlt nach Netz, Konto und Signer, vor dem Statusfilter. Fehlerfaelle: HTTP-Status und error, vor dem Lesen der Jobdatei.",
+  "_comment": "SFR-10: Statusfilter, Zaehler und Pflichtparameter der Jobliste (GET /api/multisig/jobs), gemeinsam fuer test/jobListFilter.test.js und test/jobListFilter.test.php. Gespeichert (neueste zuerst) f0 submitted_failed, f1 und f2 submitted_success, alle vom Konto $OWNER mit Signer $SIGNER im Testnet; Endzustaende, also ohne Horizon. query ergaenzt network=testnet und, wenn scope fehlt, accountId=$OWNER. paged: Antwort von PHP (Seiten mit limit und offset, Standard 100), unpaged: Antwort von Node (ignoriert limit und offset). total: X-Total-Count, gezaehlt nach Netz, Konto und Signer, vor dem Statusfilter. Fehlerfaelle: HTTP-Status und error, vor dem Lesen der Jobdatei. SFX-11: rawQuery ist der ganze Query-String und wird unveraendert gesendet (nur $OWNER und $SIGNER ersetzt), weil JSON-Objekte Wiederholungen nicht darstellen. Mehrfach gesetzte oder nicht skalare Filter (status, accountId, signer, network, limit, offset, auch key[] und key[x]) ergeben in beiden Backends 400 invalid_query, vor allen anderen Pruefungen. Beide Backends werten dafuer den rohen Query-String aus und bilden die Schluessel-Umformung von PHP gleich nach (urldecode, fuehrende Leerzeichen weg, Leerzeichen und Punkt im Namen zu _), services/jobListQuery.js und api/jobListQuery.php. keyCases: roher Schluessel und erwarteter Name (wie in $_GET) sowie ob eine Klammer folgt, direkt gegen normalizeQueryKey bzw. skm_normalize_query_key geprueft (die Umformung zu _ aendert fuer die geprueften Filter kein Ergebnis, weil keiner _ enthaelt, wird aber gleich nachgebildet).",
   "jobs": [
     { "id": "f0", "status": "submitted_failed" },
     { "id": "f1", "status": "submitted_success" },
     { "id": "f2", "status": "submitted_success" }
+  ],
+  "keyCases": [
+    { "raw": "status", "name": "status", "nested": false },
+    { "raw": "%20%20accountId", "name": "accountId", "nested": false },
+    { "raw": "+signer", "name": "signer", "nested": false },
+    { "raw": "a.b%20c", "name": "a_b_c", "nested": false },
+    { "raw": "a.b%20c[x.y]", "name": "a_b_c", "nested": true },
+    { "raw": "status%5B%5D", "name": "status", "nested": true },
+    { "raw": "net%2Ework", "name": "net_work", "nested": false },
+    { "raw": "x%zz", "name": "x%zz", "nested": false }
   ],
   "cases": [
     { "name": "ohne Statusfilter", "query": {}, "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
     { "name": "status=submitted_success", "query": { "status": "submitted_success" }, "status": 200, "paged": ["f1", "f2"], "unpaged": ["f1", "f2"], "total": 3 },
     { "name": "leerer Status filtert nicht", "query": { "status": "" }, "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
     { "name": "unbekannter Status", "query": { "status": "unbekannt" }, "status": 400, "error": "invalid_status" },
-    { "name": "Status als Liste", "query": { "status[]": "submitted_success" }, "status": 400, "error": "invalid_status" },
+    { "name": "Status als Liste", "query": { "status[]": "submitted_success" }, "status": 400, "error": "invalid_query" },
     { "name": "limit=1 mit Status: PHP-Seite ohne Treffer", "query": { "limit": "1", "status": "submitted_success" }, "status": 200, "paged": [], "unpaged": ["f1", "f2"], "total": 3 },
     { "name": "limit=1 und offset=1", "query": { "limit": "1", "offset": "1" }, "status": 200, "paged": ["f1"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
     { "name": "Signer exakt", "scope": { "signer": "$SIGNER" }, "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
@@ -20,6 +30,21 @@
     { "name": "accountId nur aus Leerraum", "scope": { "accountId": " \t\n" }, "status": 400, "error": "accountId_or_signer_required" },
     { "name": "accountId und Signer nur aus Leerraum", "scope": { "accountId": " ", "signer": "\t" }, "status": 400, "error": "accountId_or_signer_required" },
     { "name": "accountId leer", "scope": { "accountId": "" }, "status": 400, "error": "accountId_or_signer_required" },
-    { "name": "accountId als Liste", "scope": { "accountId[]": "$OWNER" }, "status": 400, "error": "accountId_or_signer_required" }
+    { "name": "accountId als Liste", "scope": { "accountId[]": "$OWNER" }, "status": 400, "error": "invalid_query" },
+    { "name": "Status doppelt, zuletzt gueltig", "rawQuery": "network=testnet&accountId=$OWNER&status=bad&status=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "Status zweimal gleich", "rawQuery": "network=testnet&accountId=$OWNER&status=submitted_success&status=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "accountId doppelt, zuletzt gueltig", "rawQuery": "network=testnet&accountId=x&accountId=$OWNER", "status": 400, "error": "invalid_query" },
+    { "name": "accountId doppelt, gleich", "rawQuery": "network=testnet&accountId=$OWNER&accountId=$OWNER", "status": 400, "error": "invalid_query" },
+    { "name": "Netz als Wert und Liste", "rawQuery": "network=testnet&network[]=testnet&accountId=$OWNER", "status": 400, "error": "invalid_query" },
+    { "name": "Netz als Liste", "rawQuery": "network[]=testnet&accountId=$OWNER", "status": 400, "error": "invalid_query" },
+    { "name": "Signer als Liste", "rawQuery": "network=testnet&signer[]=$SIGNER", "status": 400, "error": "invalid_query" },
+    { "name": "limit doppelt", "rawQuery": "network=testnet&accountId=$OWNER&limit=1&limit=2", "status": 400, "error": "invalid_query" },
+    { "name": "offset als Liste", "rawQuery": "network=testnet&accountId=$OWNER&offset[]=1", "status": 400, "error": "invalid_query" },
+    { "name": "Status als Objekt", "rawQuery": "network=testnet&accountId=$OWNER&status[x]=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "Status als kodierte Liste", "rawQuery": "network=testnet&accountId=$OWNER&status%5B%5D=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "accountId mit fuehrendem Leerzeichen im Schluessel doppelt", "rawQuery": "network=testnet&accountId=$OWNER&%20accountId=x", "status": 400, "error": "invalid_query" },
+    { "name": "accountId mit Plus im Schluessel doppelt", "rawQuery": "network=testnet&+accountId=x&accountId=$OWNER", "status": 400, "error": "invalid_query" },
+    { "name": "fremder Schluessel doppelt zaehlt nicht", "rawQuery": "network=testnet&accountId=$OWNER&foo=1&foo=2", "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
+    { "name": "Schluessel mit Punkt ist ein anderer Filter", "rawQuery": "network=testnet&accountId=$OWNER&status.x=bad", "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 }
   ]
 }

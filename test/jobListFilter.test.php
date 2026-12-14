@@ -2,7 +2,8 @@
 // SFR-10 (PHP): Die Jobliste zaehlt X-Total-Count nach Netz, Konto und Signer, vor dem Statusfilter. Ein unbekannter
 // Status ergibt 400 invalid_status (vorher eine leere Seite), leere oder nur aus Leerraum bestehende Werte fuer
 // accountId und signer gelten als fehlend (400 accountId_or_signer_required). Sonst wird exakt verglichen. PHP teilt in
-// Seiten (Spalte paged der Fixture). Faelle: test/assets/job-list-filter.json. Pendant: test/jobListFilter.test.js.
+// Seiten (Spalte paged der Fixture). SFX-11: Mehrfach gesetzte oder nicht skalare Filter ergeben 400 invalid_query, aus
+// dem rohen Query-String erkannt (rawQuery der Fixture; vorher letzter Wert gewonnen bzw. 500 bei network[]). Faelle: test/assets/job-list-filter.json. Pendant: test/jobListFilter.test.js.
 //
 // Run with: php test/jobListFilter.test.php
 
@@ -69,11 +70,23 @@ foreach ($fixture['jobs'] as $spec) {
 }
 $fill = fn(string $v): string => str_replace(['$OWNER', '$SIGNER'], [$owner->getAccountId(), $signer->getAccountId()], $v);
 $urlFor = function (array $c) use ($fill): string {
+    // SFX-11: rawQuery unveraendert senden (Wiederholungen und Klammern bleiben erhalten).
+    if (isset($c['rawQuery'])) return BASE_URL . '?' . $fill($c['rawQuery']);
     $pairs = ['network=testnet'];
     foreach (($c['scope'] ?? ['accountId' => '$OWNER']) as $k => $v) $pairs[] = rawurlencode($k) . '=' . rawurlencode($fill($v));
     foreach (($c['query'] ?? []) as $k => $v) $pairs[] = rawurlencode($k) . '=' . rawurlencode($v);
     return BASE_URL . '?' . implode('&', $pairs);
 };
+
+require_once __DIR__ . '/../api/jobListQuery.php';
+foreach ($fixture['keyCases'] as $k) {
+    check("SFX-11 Schluessel {$k['raw']} wie in \$_GET: {$k['name']}", skm_normalize_query_key($k['raw']) === ['name' => $k['name'], 'nested' => $k['nested']]);
+    // Gegenprobe gegen PHP selbst: parse_str legt den Schluessel unter demselben Namen ab.
+    if (!$k['nested']) {
+        parse_str($k['raw'] . '=1', $parsed);
+        check("SFX-11 Schluessel {$k['raw']}: PHP parse_str legt ihn als {$k['name']} ab", array_keys($parsed) === [$k['name']]);
+    }
+}
 
 $apiDir = sys_get_temp_dir() . '/skm-list-filter-' . bin2hex(random_bytes(4));
 mkdir($apiDir . '/data', 0775, true);

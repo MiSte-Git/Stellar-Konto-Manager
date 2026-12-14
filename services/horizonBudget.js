@@ -20,7 +20,19 @@ function createHorizonBudget(budgetMs = LIST_BUDGET_MS, now = () => performance.
       }
       return Math.min(maxMs, remaining);
     },
+    // SFX-12: Darf eine eingetroffene Antwort noch uebernommen werden? false nach Ablauf des Budgets: Die Antwort
+    // gilt dann wie ein Abbruch (nicht im Cache, nicht im Ergebnis). Der Transport bricht schon vorher ab
+    // (boundedHorizonServer), die Pruefung sichert das zusaetzlich ab.
+    allowsResult() {
+      return now() <= deadline;
+    },
   };
 }
 
-module.exports = { LIST_BUDGET_MS, LIST_BUDGET_MIN_CALL_MS, createHorizonBudget };
+// SFX-12: MULTISIG_LIST_BUDGET_MS (nur Tests) darf das Budget nur verkleinern, nie ueber LIST_BUDGET_MS heben.
+function resolveListBudgetMs(raw) {
+  const n = Number(raw);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, LIST_BUDGET_MS) : LIST_BUDGET_MS;
+}
+
+module.exports = { LIST_BUDGET_MS, LIST_BUDGET_MIN_CALL_MS, createHorizonBudget, resolveListBudgetMs };

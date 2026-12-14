@@ -2,6 +2,7 @@
 // Ein unbekannter Status ergibt 400 invalid_status, leere oder nur aus Leerraum bestehende Werte fuer accountId und
 // signer gelten als fehlend (400 accountId_or_signer_required, vorher listete signer=%20 alle Jobs des Netzes).
 // Sonst wird exakt verglichen. Node teilt nicht in Seiten (Spalte unpaged der Fixture).
+// SFX-11: Mehrfach gesetzte oder nicht skalare Filter ergeben 400 invalid_query (rawQuery der Fixture).
 // Faelle: test/assets/job-list-filter.json. Pendant: test/jobListFilter.test.php.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -10,6 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Account, Asset, Keypair, Networks, Operation, TransactionBuilder } = require('@stellar/stellar-sdk');
+const { normalizeQueryKey } = require('../services/jobListQuery.js');
 
 const PORT = 3990;
 const BASE = `http://127.0.0.1:${PORT}/api/multisig/jobs`;
@@ -36,6 +38,8 @@ const seeded = fixture.jobs.map(({ id, status }) => {
 
 const fill = (value) => value.replaceAll('$OWNER', owner.publicKey()).replaceAll('$SIGNER', signer.publicKey());
 const urlFor = (c) => {
+  // SFX-11: rawQuery unveraendert senden (Wiederholungen und Klammern bleiben erhalten).
+  if (c.rawQuery !== undefined) return `${BASE}?${fill(c.rawQuery)}`;
   const params = new URLSearchParams({ network: 'testnet' });
   for (const [k, v] of Object.entries(c.scope || { accountId: '$OWNER' })) params.append(k, fill(v));
   for (const [k, v] of Object.entries(c.query || {})) params.append(k, v);
@@ -67,6 +71,12 @@ test.after(() => {
   server?.kill();
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
+
+for (const k of fixture.keyCases) {
+  test(`SFX-11 Schluessel ${k.raw} wie PHP: ${k.name}`, () => {
+    assert.deepEqual(normalizeQueryKey(k.raw), { name: k.name, nested: k.nested });
+  });
+}
 
 for (const c of fixture.cases) {
   test(`SFR-10 ${c.name}`, async () => {

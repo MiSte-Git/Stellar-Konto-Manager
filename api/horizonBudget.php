@@ -40,4 +40,13 @@ final class SkmHorizonBudget {
         }
         return min($maxSeconds, $remaining);
     }
+
+    /**
+     * SFX-12: Darf eine eingetroffene Antwort noch uebernommen werden? false nach Ablauf des Budgets: Die Antwort gilt
+     * dann wie ein Abbruch (nicht im Cache, nicht im Ergebnis). Guzzle und cURL brechen schon vorher ab, die Pruefung
+     * sichert das zusaetzlich ab.
+     */
+    public function allowsResult(): bool {
+        return ($this->clock)() <= $this->deadline;
+    }
 }

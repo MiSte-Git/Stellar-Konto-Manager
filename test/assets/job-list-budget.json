@@ -1,5 +1,5 @@
 {
-  "_comment": "SFR-11: Zeitbudget der Jobliste, gemeinsam fuer test/jobListBudget.test.js und test/jobListBudget.test.php. Budget im Test budgetSeconds statt 40 s. Konten: fast (Signer sofort, Node per Mock, PHP per vorbelegtem Signer-Cache; sequence 100, Job-Sequence 101 frei), fastConsumed (wie fast, sequence 101, also verbraucht), slow (Horizon antwortet erst nach slowSeconds). Jobs mit tx slow: GET /transactions/{hash} antwortet erst nach slowSeconds. ledgerCheckedAt (optional) wird gespeichert: Solche Jobs prueft die Klaerung nicht (wie Fee-Bump-Altjobs), nur die Signer-Abfrage markiert sie. Jede Abfrage per signer (eigener Signer je Szenario), die Jobs stehen in dieser Reihenfolge in der Datei. Erwartet: Header X-Skm-List-Partial, liveCheckIncomplete je Job, Status je Job, Antwort nach hoechstens maxElapsedSeconds, gespeicherter Status unveraendert. Die Szenarien sind so gewaehlt, dass paralleles Node und serielles PHP dasselbe Ergebnis haben.",
+  "_comment": "SFR-11: Zeitbudget der Jobliste, gemeinsam fuer test/jobListBudget.test.js und test/jobListBudget.test.php. Budget im Test budgetSeconds statt 40 s. Konten: fast (Signer sofort, Node per Mock, PHP per vorbelegtem Signer-Cache; sequence 100, Job-Sequence 101 frei), fastConsumed (wie fast, sequence 101, also verbraucht), slow (Horizon antwortet erst nach slowSeconds). Jobs mit tx slow: GET /transactions/{hash} antwortet erst nach slowSeconds. ledgerCheckedAt (optional) wird gespeichert: Solche Jobs prueft die Klaerung nicht (wie Fee-Bump-Altjobs), nur die Signer-Abfrage markiert sie. Jede Abfrage per signer (eigener Signer je Szenario), die Jobs stehen in dieser Reihenfolge in der Datei. Erwartet: Header X-Skm-List-Partial, liveCheckIncomplete je Job, Status je Job, Antwort nach hoechstens maxElapsedSeconds, gespeicherter Status unveraendert. Die Szenarien sind so gewaehlt, dass paralleles Node und serielles PHP dasselbe Ergebnis haben. SFX-13: maxTimeAfterStart (optional) schreibt die Jobs des Szenarios unmittelbar vor der Anfrage neu, mit maxTime = ceil(Start) + maxTimeAfterStart: Zu Beginn der Anfrage ist maxTime noch nicht erreicht, bei der Antwort nach dem Budget schon vorbei. statusFilter (optional) wird als ?status= gesendet, ledgerCheckPending (optional) nennt die Jobs mit diesem Feld. Erwartet: Nach allen Abrufen werden offene Jobs mit einem gemeinsamen Zeitpunkt auf expired nachgezogen, auch bei ungepruefter Sequence, vor dem Statusfilter; ledgerCheckPending bleibt stehen, gespeichert wird nichts.",
   "budgetSeconds": 3,
   "slowSeconds": 5,
   "maxElapsedSeconds": 4.5,
@@ -42,6 +42,17 @@
         { "id": "res-2", "account": "a", "status": "submit_unclear", "tx": "slow" }
       ],
       "expect": { "partial": true, "incomplete": ["res-1", "res-2"], "status": { "res-1": "submit_unclear", "res-2": "submit_unclear" } }
+    },
+    {
+      "name": "Ablauf waehrend des Abrufs",
+      "maxTimeAfterStart": 1,
+      "statusFilter": "expired",
+      "accounts": { "a": "fast", "b": "slow" },
+      "jobs": [
+        { "id": "exp-a", "account": "a", "status": "pending_signatures" },
+        { "id": "exp-b", "account": "b", "status": "pending_signatures" }
+      ],
+      "expect": { "partial": true, "incomplete": ["exp-b"], "status": { "exp-a": "expired", "exp-b": "expired" }, "ledgerCheckPending": ["exp-b"] }
     }
   ]
 }

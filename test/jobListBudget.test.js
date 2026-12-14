@@ -3,6 +3,7 @@
 // offene Jobs der gespeicherte Stand, Klaerungen entfallen; betroffene Jobs tragen liveCheckIncomplete, die Antwort
 // den Header X-Skm-List-Partial. Gespeichert wird dabei nichts. Budget im Test per MULTISIG_LIST_BUDGET_MS, Horizon per
 // test/helpers/horizonAccountsMock.js (hang, delayMs). Faelle: test/assets/job-list-budget.json.
+// SFX-13: Szenario mit maxTimeAfterStart, Ablauf waehrend des Abrufs wird vor Statusfilter und Ausgabe nachgezogen.
 // Pendant: test/jobListBudget.test.php.
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -39,25 +40,30 @@ for (const s of scenarios) {
       };
   }
   for (const j of s.jobs) {
-    const kp = s.keys[j.account];
-    const tx = new TransactionBuilder(new Account(kp.publicKey(), '100'), {
-      fee: '100', networkPassphrase: Networks.TESTNET, timebounds: { minTime: 0, maxTime: now + 3600 },
-    }).addOperation(Operation.payment({ destination: Keypair.random().publicKey(), asset: Asset.native(), amount: '1' })).build();
-    const hash = Buffer.from(tx.hash()).toString('hex');
-    if (j.tx === 'slow') txs[hash] = { notFound: true, delayMs: fixture.slowSeconds * 1000 };
-    items.push({
-      id: j.id, accessToken: `tok-${j.id}`, network: 'testnet', accountId: kp.publicKey(), status: j.status,
-      txHash: hash, txXdrOriginal: tx.toXDR(), txXdrCurrent: tx.toXDR(), createdAt: new Date().toISOString(),
-      ...(j.status.startsWith('submit') ? { submittedAt: new Date().toISOString() } : {}),
-      ...(j.ledgerCheckedAt ? { ledgerCheckedAt: j.ledgerCheckedAt } : {}),
-      maxTimeUnix: now + 3600,
-      signers: [
-        { publicKey: kp.publicKey(), weight: 1, type: 'ed25519_public_key' },
-        { publicKey: s.signer.publicKey(), weight: 1, type: 'ed25519_public_key' },
-      ],
-      thresholds: { low: 1, med: 1, high: 1 }, requiredWeight: 1, collectedSigners: [], collectedWeight: 0,
-    });
+    const row = buildJob(s, j, now + 3600);
+    if (j.tx === 'slow') txs[row.txHash] = { notFound: true, delayMs: fixture.slowSeconds * 1000 };
+    items.push(row);
   }
+}
+
+function buildJob(s, j, maxTime) {
+  const kp = s.keys[j.account];
+  const tx = new TransactionBuilder(new Account(kp.publicKey(), '100'), {
+    fee: '100', networkPassphrase: Networks.TESTNET, timebounds: { minTime: 0, maxTime },
+  }).addOperation(Operation.payment({ destination: Keypair.random().publicKey(), asset: Asset.native(), amount: '1' })).build();
+  const hash = Buffer.from(tx.hash()).toString('hex');
+  return {
+    id: j.id, accessToken: `tok-${j.id}`, network: 'testnet', accountId: kp.publicKey(), status: j.status,
+    txHash: hash, txXdrOriginal: tx.toXDR(), txXdrCurrent: tx.toXDR(), createdAt: new Date().toISOString(),
+    ...(j.status.startsWith('submit') ? { submittedAt: new Date().toISOString() } : {}),
+    ...(j.ledgerCheckedAt ? { ledgerCheckedAt: j.ledgerCheckedAt } : {}),
+    maxTimeUnix: maxTime,
+    signers: [
+      { publicKey: kp.publicKey(), weight: 1, type: 'ed25519_public_key' },
+      { publicKey: s.signer.publicKey(), weight: 1, type: 'ed25519_public_key' },
+    ],
+    thresholds: { low: 1, med: 1, high: 1 }, requiredWeight: 1, collectedSigners: [], collectedWeight: 0,
+  };
 }
 
 let server;
@@ -115,8 +121,16 @@ test('SFR-11 Budget: 40 s in Node und PHP', () => {
 
 for (const s of scenarios) {
   test(`SFR-11 ${s.name}`, async () => {
+    if (s.maxTimeAfterStart !== undefined) {
+      // SFX-13: Jobs unmittelbar vor der Anfrage mit kurzer maxTime neu schreiben (Node liest die Datei je Anfrage).
+      const maxTime = Math.ceil(Date.now() / 1000) + s.maxTimeAfterStart;
+      const fresh = new Map(s.jobs.map((j) => [j.id, buildJob(s, j, maxTime)]));
+      const stored = JSON.parse(fs.readFileSync(dbPath, 'utf8')).items;
+      fs.writeFileSync(dbPath, JSON.stringify({ items: stored.map((x) => fresh.get(x.id) || x) }));
+    }
+    const statusQuery = s.statusFilter ? `&status=${s.statusFilter}` : '';
     const started = Date.now();
-    const r = await fetch(`${BASE}?network=testnet&signer=${s.signer.publicKey()}`);
+    const r = await fetch(`${BASE}?network=testnet&signer=${s.signer.publicKey()}${statusQuery}`);
     const elapsed = (Date.now() - started) / 1000;
     const body = await r.json();
     assert.equal(r.status, 200, JSON.stringify(body));
@@ -127,6 +141,9 @@ for (const s of scenarios) {
     for (const j of body) {
       assert.equal(j.liveCheckIncomplete, s.expect.incomplete.includes(j.id), `${j.id} liveCheckIncomplete`);
       assert.equal(j.status, s.expect.status[j.id], `${j.id} status`);
+      if (s.expect.ledgerCheckPending) {
+        assert.equal(j.ledgerCheckPending, s.expect.ledgerCheckPending.includes(j.id), `${j.id} ledgerCheckPending`);
+      }
     }
     const stored = JSON.parse(fs.readFileSync(dbPath, 'utf8')).items;
     for (const j of s.jobs) {

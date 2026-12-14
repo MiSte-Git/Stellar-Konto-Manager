@@ -15,7 +15,9 @@ const { createApiSecurityHeadersMiddleware } = require('./services/securityHeade
 const { handleFederationRequest, HOP_HEADER: FEDERATION_HOP_HEADER } = require('./services/federationService.js');
 const { updateJsonFileLocked } = require('./services/jsonFileStore.js');
 const { createSignerCache } = require('./services/signerCache.js');
-const { LIST_BUDGET_MS, createHorizonBudget } = require('./services/horizonBudget.js');
+const { createHorizonBudget, resolveListBudgetMs } = require('./services/horizonBudget.js');
+const { JOB_LIST_QUERY_KEYS, isJobListQueryScalar } = require('./services/jobListQuery.js');
+const { boundedHorizonServer } = require('./services/horizonTransport.js');
 const { createMultisigJobStore, replaceJobIfUnchanged } = require('./services/multisigJobStore.js');
 // Als Modul, nicht destrukturiert: Tests ersetzen postTransaction (test/helpers/horizonAccountsMock.js).
 const horizonSubmit = require('./services/horizonSubmit.js');
@@ -628,7 +630,10 @@ const HORIZON_LOAD_TIMEOUT_MS = Number(process.env.HORIZON_LOAD_TIMEOUT_MS) > 0 
 const SAVE_FAILED_AFTER_SUBMIT = 'multisig.jobs.save_failed_after_submit';
 
 // SFR-11: timeoutMs kleiner als HORIZON_LOAD_TIMEOUT_MS nur in der Liste (Rest des Zeitbudgets).
-async function loadAccount(server, accountId, timeoutMs = HORIZON_LOAD_TIMEOUT_MS) {
+// SFX-12: Kontoabfragen (Liste, Detail, Token, Merge, Ablehnen, Loeschen, Anlegen) ueber horizonReadServerForNet:
+// Der Transport bricht nach timeoutMs tatsaechlich ab und folgt keiner Weiterleitung (wie PHP).
+async function loadAccount(net, accountId, timeoutMs = HORIZON_LOAD_TIMEOUT_MS) {
+  const server = horizonReadServerForNet(net, timeoutMs);
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(Object.assign(new Error('horizon_timeout'), { code: 'horizon_timeout' })), timeoutMs);
@@ -674,6 +679,12 @@ function horizonServerForNet(net) {
   return new StellarSdk.Horizon.Server(stellarNetworks.horizonUrlFor(net));
 }
 
+// SFX-12: Lese-Abfragen (Konto, Transaktion, GET /) mit harter Transportgrenze timeoutMs und ohne Weiterleitungen
+// (services/horizonTransport.js). Senden nutzt weiter horizonServerForNet.
+function horizonReadServerForNet(net, timeoutMs) {
+  return boundedHorizonServer(stellarNetworks.horizonUrlFor(net), timeoutMs);
+}
+
 // Node equivalent of api/multisig.php's fetchAccountSignersCached() - a
 // persistent process can just hold this in memory (no file-backed cache
 // needed, unlike PHP's per-request CGI model). Same TTL rationale: listing
@@ -692,7 +703,11 @@ const fetchAccountMetaCached = createSignerCache(async (net, accountId, { budget
     return { ok: false, signers: [], thresholds: { low: 0, med: 0, high: 0 }, sequence: null, notFound: false, budgetExhausted: true };
   }
   try {
-    const account = await loadAccount(horizonServerForNet(net), accountId, timeoutMs);
+    const account = await loadAccount(net, accountId, timeoutMs);
+    // SFX-12: Eine Antwort nach Ablauf des Budgets gilt wie ein Abbruch: nicht im Cache, nicht im Ergebnis.
+    if (budget && !budget.allowsResult()) {
+      return { ok: false, signers: [], thresholds: { low: 0, med: 0, high: 0 }, sequence: null, notFound: false, budgetExhausted: true };
+    }
     return { ok: true, ...extractSignerMeta(account) };
   } catch (e) {
     // Never cache a failed lookup (same rationale as the PHP version): a
@@ -780,6 +795,21 @@ async function annotateJobsLifecycleStatus(items, budget = null) {
   });
 }
 
+// SFX-13: Nach allen Horizon-Abrufen der Liste (Signer und Klaerung) mit einem gemeinsamen Zeitpunkt nachziehen, vor
+// Statusfilter und Ausgabe: Ein offener Job (pending_signatures, ready_to_submit), dessen maxTime inzwischen vorbei
+// ist, wird expired, auch bei ungepruefter Sequence (gleiche Regel wie computeMultisigLifecycleStatus). Sonst kann ein
+// waehrend des Abrufs abgelaufener Job noch als wartend erscheinen (Node nahm die Zeit vor dem parallelen Laden).
+// Endzustaende (auch Ergebnisse der Klaerung), submit_unclear und obsolete_seq bleiben, ledgerCheckPending und
+// liveCheckIncomplete bleiben stehen, gespeichert wird nichts. Gleich wie skm_apply_list_time_states in api/multisig.php.
+const LIST_OPEN_STATUSES = new Set(['pending_signatures', 'ready_to_submit']);
+function applyListTimeStates(items, nowUnix) {
+  return items.map((j) => {
+    if (!LIST_OPEN_STATUSES.has(j.status)) return j;
+    const tx = parseJobTx(j);
+    return computeMultisigLifecycleStatus(tx, null, nowUnix) === 'expired' ? { ...j, status: 'expired' } : j;
+  });
+}
+
 // K1: Signer und Gewichte eines Jobs kommen aus accountId, das Netz prueft die
 // Signaturen aber gegen die Quelle der Transaktion. Beide muessen uebereinstimmen.
 // Gleicher Wortlaut wie in api/multisig.php.
@@ -863,7 +893,7 @@ async function lookupJobTransaction(network, hash, timeoutMs = HORIZON_LOAD_TIME
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(Object.assign(new Error('horizon_timeout'), { code: 'horizon_timeout' })), timeoutMs);
   });
-  const call = horizonServerForNet(network).transactions().transaction(hash).call();
+  const call = horizonReadServerForNet(network, timeoutMs).transactions().transaction(hash).call();
   call.catch(() => {});
   try {
     const rec = await Promise.race([call, timeout]);
@@ -884,7 +914,7 @@ async function fetchLedgerClosedAt(network, timeoutMs = HORIZON_LOAD_TIMEOUT_MS)
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(Object.assign(new Error('horizon_timeout'), { code: 'horizon_timeout' })), timeoutMs);
   });
-  const call = horizonServerForNet(network).root();
+  const call = horizonReadServerForNet(network, timeoutMs).root();
   call.catch(() => {});
   try {
     const root = await Promise.race([call, timeout]);
@@ -947,7 +977,10 @@ async function resolveUnclearJobs(items, storedItems, budget = null) {
   const ledgerClosedAt = (net) => {
     if (!ledgerClosedAtByNet.has(net)) {
       const timeoutMs = loadTimeout();
-      ledgerClosedAtByNet.set(net, timeoutMs === null ? Promise.resolve(null) : fetchLedgerClosedAt(net, timeoutMs));
+      // SFX-12: eine Antwort nach Ablauf des Budgets gilt als Fehler (null).
+      ledgerClosedAtByNet.set(net, timeoutMs === null
+        ? Promise.resolve(null)
+        : fetchLedgerClosedAt(net, timeoutMs).then((at) => (budget && !budget.allowsResult() ? null : at)));
     }
     return ledgerClosedAtByNet.get(net);
   };
@@ -1008,7 +1041,9 @@ async function resolveUnclearJobs(items, storedItems, budget = null) {
         continue;
       }
       lookupsLeft -= 1;
-      const lookup = await lookupJobTransaction(j.network, j.txHash, timeoutMs);
+      let lookup = await lookupJobTransaction(j.network, j.txHash, timeoutMs);
+      // SFX-12: eine Antwort nach Ablauf des Budgets gilt als Fehler, wird also nicht uebernommen.
+      if (budget && !budget.allowsResult()) lookup = { kind: 'error' };
       if (lookup.kind === 'error') incomplete.add(c.index);
       // Ein 404 ist nur endgueltig, wenn Horizon einen Ledger mehr als 60 s nach maxTime meldet (R-1, nicht die Serveruhr).
       const closedAt = lookup.kind === 'not_found' ? await ledgerClosedAt(j.network) : null;
@@ -1167,9 +1202,18 @@ app.post('/api/multisig/jobs', async (req, res) => {
 // api/multisig.php (60 je Minute und IP); der globale Limiter gilt zusaetzlich.
 const jobListLimiter = createJobListLimiter();
 // SFR-11: nur fuer Tests kleiner (wie HORIZON_LOAD_TIMEOUT_MS); sonst LIST_BUDGET_MS, gleich wie PHP.
-const LIST_BUDGET_TEST_MS = Number(process.env.MULTISIG_LIST_BUDGET_MS) > 0 ? Number(process.env.MULTISIG_LIST_BUDGET_MS) : 0;
+// SFX-12: nach oben auf LIST_BUDGET_MS begrenzt (resolveListBudgetMs). Die 40 s beginnen erst nach Laden und Filtern
+// der Jobdatei.
+const LIST_BUDGET_EFFECTIVE_MS = resolveListBudgetMs(process.env.MULTISIG_LIST_BUDGET_MS);
 app.get('/api/multisig/jobs', jobListLimiter, async (req, res) => {
   try {
+    // SFX-11: Mehrfach gesetzte oder nicht skalare Filter (status, accountId, signer, network, limit, offset) vor allem
+    // anderen 400, aus dem rohen Query-String nach derselben Regel wie PHP. Gleich wie api/multisig.php.
+    const rawQuery = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?') + 1) : '';
+    if (!isJobListQueryScalar(rawQuery)
+      || JOB_LIST_QUERY_KEYS.some((k) => req.query[k] !== undefined && typeof req.query[k] !== 'string')) {
+      return res.status(400).json({ ok: false, error: 'invalid_query' });
+    }
     const { network, status } = req.query;
     // SFR-10: Leer, nur Leerraum (asciiTrim, gleiche Zeichen wie trim in PHP) oder kein String gilt als fehlend.
     // Sonst wird exakt verglichen, ohne trim (vorher listete signer=%20 ohne accountId alle Jobs des Netzes).
@@ -1205,13 +1249,15 @@ app.get('/api/multisig/jobs', jobListLimiter, async (req, res) => {
     // ganze gefilterte Liste kommt in einer Antwort); PHP zaehlt dieselbe Menge und liefert hoechstens eine Seite.
     const total = items.length;
     // SFR-11: ein Zeitbudget fuer alle Horizon-Abrufe dieser Anfrage (Signer, Klaerung, Ledger-Zeit).
-    const budget = createHorizonBudget(LIST_BUDGET_TEST_MS || LIST_BUDGET_MS);
+    const budget = createHorizonBudget(LIST_BUDGET_EFFECTIVE_MS);
     // G5 stage 1: recompute expired/obsolete_seq before the status filter
     // below runs, so ?status=... is evaluated against each job's actual
     // current viability, not a possibly-stale stored status.
     items = await annotateJobsLifecycleStatus(items, budget);
     // F-2: vor dem Statusfilter, damit ?status= den geklaerten Stand sieht.
     items = await resolveUnclearJobs(items, storedItems, budget);
+    // SFX-13: ein gemeinsamer Zeitpunkt nach allen Horizon-Abrufen, vor Statusfilter und Ausgabe.
+    items = applyListTimeStates(items, Math.floor(Date.now() / 1000));
     // Vor dem Statusfilter: Ein ungeprueft berechneter Status kann auch das Filterergebnis verfaelschen.
     const partial = items.some((j) => j.liveCheckIncomplete === true);
     if (status) items = items.filter((j) => j.status === status);
@@ -1331,10 +1377,9 @@ app.post('/api/multisig/jobs/:id/token', async (req, res) => {
       return res.status(403).json({ ok: false, error: 'invalid_signature' });
     }
 
-    const serverForNet = horizonServerForNet(job.network);
     let signerMeta;
     try {
-      const account = await loadAccount(serverForNet, job.accountId);
+      const account = await loadAccount(job.network, job.accountId);
       signerMeta = extractSignerMeta(account);
     } catch (loadErr) {
       return sendSignerLookupFailed(res, loadErr);
@@ -1379,7 +1424,7 @@ app.post('/api/multisig/jobs/:id/decline', (req, res) => withMultisigJobLock(req
 
     let signerMeta;
     try {
-      signerMeta = extractSignerMeta(await loadAccount(horizonServerForNet(job.network), job.accountId));
+      signerMeta = extractSignerMeta(await loadAccount(job.network, job.accountId));
     } catch (loadErr) {
       return sendSignerLookupFailed(res, loadErr);
     }
@@ -1451,7 +1496,7 @@ app.post('/api/multisig/jobs/:id/delete', (req, res) => withMultisigJobLock(req.
 
     let signerMeta;
     try {
-      signerMeta = extractSignerMeta(await loadAccount(horizonServerForNet(job.network), job.accountId));
+      signerMeta = extractSignerMeta(await loadAccount(job.network, job.accountId));
     } catch (loadErr) {
       return sendSignerLookupFailed(res, loadErr);
     }

@@ -39,6 +39,7 @@ require __DIR__ . '/submitResult.php';
 require __DIR__ . '/submitUnclear.php';
 require __DIR__ . '/multisigRetention.php';
 require __DIR__ . '/horizonBudget.php';
+require __DIR__ . '/jobListQuery.php';
 
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\AbstractTransaction;
@@ -266,6 +267,9 @@ function normalizeNetwork(?string $net): ?string {
 const HORIZON_LOAD_TIMEOUT_SECONDS = 10;
 
 // SFR-11: $timeout kleiner als 10 s nur in der Liste (Rest des Zeitbudgets, SkmHorizonBudget).
+// SFX-12: allow_redirects false: Guzzle folgte sonst einer Weiterleitung mit neuer Frist, sodass eine Abfrage das
+// Budget ueberschreiten konnte. Gilt fuer alle Kontoabfragen (Liste, Detail, Token, Merge, Ablehnen, Loeschen,
+// Anlegen), wie Node (services/horizonTransport.js). Eine Weiterleitung ist ein Fehler, nie "Konto unbekannt".
 function horizonClient(string $net, float $timeout = HORIZON_LOAD_TIMEOUT_SECONDS): StellarSDK {
     $sdk = $net === 'public'
         ? StellarSDK::getPublicNetInstance()
@@ -274,6 +278,7 @@ function horizonClient(string $net, float $timeout = HORIZON_LOAD_TIMEOUT_SECOND
         'base_uri' => skm_horizon_url($net === 'public' ? 'public' : 'testnet'),
         'connect_timeout' => min(5.0, $timeout),
         'timeout' => $timeout,
+        'allow_redirects' => false,
     ]));
     return $sdk;
 }
@@ -449,7 +454,12 @@ function fetchAccountSignersCached(string $accountId, string $net, ?SkmHorizonBu
         if ($timeout === null) {
             return ['ok' => false, 'signers' => [], 'thresholds' => ['low' => 0, 'med' => 0, 'high' => 0], 'sequence' => null, 'notFound' => false, 'budgetExhausted' => true];
         }
-        return fetchAccountSigners($accountId, $net, $timeout);
+        $meta = fetchAccountSigners($accountId, $net, $timeout);
+        // SFX-12: Eine Antwort nach Ablauf des Budgets gilt wie ein Abbruch: nicht im Cache, nicht im Ergebnis.
+        if (!$budget->allowsResult()) {
+            return ['ok' => false, 'signers' => [], 'thresholds' => ['low' => 0, 'med' => 0, 'high' => 0], 'sequence' => null, 'notFound' => false, 'budgetExhausted' => true];
+        }
+        return $meta;
     }, 'time');
 }
 
@@ -555,6 +565,22 @@ function summarizeJob(array $job, ?SkmHorizonBudget $budget = null): array {
     return skm_with_sanitized_submit_result($job);
 }
 
+// SFX-13: Nach allen Horizon-Abrufen der Liste (Signer und Klaerung) mit einem gemeinsamen Zeitpunkt nachziehen, vor
+// Statusfilter und Ausgabe: Ein offener Job (pending_signatures, ready_to_submit), dessen maxTime inzwischen vorbei
+// ist, wird expired, auch bei ungepruefter Sequence (gleiche Regel wie computeMultisigLifecycleStatus). Sonst kann eine
+// fruehe Zeile (time() je Zeile in summarizeJob) waehrend spaeterer Abrufe ablaufen und noch als wartend erscheinen.
+// Endzustaende (auch Ergebnisse der Klaerung), submit_unclear und obsolete_seq bleiben, ledgerCheckPending und
+// liveCheckIncomplete bleiben stehen, gespeichert wird nichts. Gleich wie applyListTimeStates in server.js.
+function skm_apply_list_time_states(array $jobs, int $nowUnix): array {
+    return array_map(function (array $j) use ($nowUnix): array {
+        if (!in_array($j['status'] ?? '', ['pending_signatures', 'ready_to_submit'], true)) return $j;
+        $xdr = $j['txXdrCurrent'] ?? ($j['txXdrOriginal'] ?? ($j['txXdr'] ?? ''));
+        $tx = $xdr ? parseTx($xdr, $j['network'] ?? 'public') : null;
+        if ($tx !== null && computeMultisigLifecycleStatus($tx, null, $nowUnix) === 'expired') $j['status'] = 'expired';
+        return $j;
+    }, $jobs);
+}
+
 /**
  * F-2: Klaerung offener submit_unclear-Jobs beim Lesen (Liste, Detail). $jobs sind Ausgaben von
  * summarizeJob() (noch mit XDR). Nur mit Live-Kontodaten und nur, wenn das Ergebnis feststehen kann
@@ -651,10 +677,12 @@ function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode,
     $pending = [];
     // R-1: Ledger-Zeit hoechstens einmal je Netz und Anfrage (auch ein Fehler wird gemerkt).
     $ledgerClosedAtByNet = [];
-    $ledgerClosedAt = function (string $net) use (&$ledgerClosedAtByNet, $loadTimeout): ?int {
+    $ledgerClosedAt = function (string $net) use (&$ledgerClosedAtByNet, $loadTimeout, $timeBudget): ?int {
         if (!array_key_exists($net, $ledgerClosedAtByNet)) {
             $timeout = $loadTimeout();
             $ledgerClosedAtByNet[$net] = $timeout === null ? null : fetchLedgerClosedAt($net, $timeout);
+            // SFX-12: eine Antwort nach Ablauf des Budgets gilt als Fehler (null).
+            if ($timeBudget !== null && !$timeBudget->allowsResult()) $ledgerClosedAtByNet[$net] = null;
         }
         return $ledgerClosedAtByNet[$net];
     };
@@ -688,6 +716,8 @@ function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode,
             }
             $lookupsLeft--;
             $lookup = lookupTransactionByHash($net, (string)($j['txHash'] ?? ''), $timeout);
+            // SFX-12: eine Antwort nach Ablauf des Budgets gilt als Fehler, wird also nicht uebernommen.
+            if ($timeBudget !== null && !$timeBudget->allowsResult()) $lookup = ['kind' => 'error'];
             if (($lookup['kind'] ?? '') === 'error') $incomplete[$c['index']] = true;
             // Ein 404 ist nur endgueltig, wenn Horizon einen Ledger mehr als 60 s nach maxTime meldet (R-1, nicht die Serveruhr).
             $closedAt = ($lookup['kind'] ?? '') === 'not_found' ? $ledgerClosedAt($net) : null;
@@ -930,6 +960,16 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
         header('Retry-After: ' . $retryAfter);
         return sendJson(['ok' => false, 'error' => 'too_many_requests', 'retryAfter' => $retryAfter], 429);
     }
+    // SFX-11: Mehrfach gesetzte oder nicht skalare Filter (status, accountId, signer, network, limit, offset) vor
+    // allem anderen 400, aus dem rohen Query-String (in $_GET bliebe nur der letzte Wert). Gleich wie server.js.
+    if (!skm_job_list_query_is_scalar($_SERVER['QUERY_STRING'] ?? '')) {
+        return sendJson(['ok' => false, 'error' => 'invalid_query'], 400);
+    }
+    foreach (SKM_JOB_LIST_QUERY_KEYS as $queryKey) {
+        if (isset($_GET[$queryKey]) && !is_string($_GET[$queryKey])) {
+            return sendJson(['ok' => false, 'error' => 'invalid_query'], 400);
+        }
+    }
     $net = normalizeNetwork($_GET['network'] ?? null);
     // SFR-10: Leer, nur Leerraum (trim, gleiche Zeichen wie asciiTrim in Node) oder kein String gilt als fehlend.
     // Sonst wird exakt verglichen, ohne trim. Gleich wie server.js, Faelle in test/assets/job-list-filter.json.
@@ -988,6 +1028,9 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
     $page = array_map(fn(array $j) => summarizeJob($j, $timeBudget), $page);
     // F-2: vor dem Statusfilter, damit ?status= den geklaerten Stand sieht.
     $page = resolveUnclearJobs($jobFile, $page, 'multisig.jobs.list_failed', $timeBudget);
+    // SFX-13: ein gemeinsamer Zeitpunkt nach allen Horizon-Abrufen, vor Statusfilter und Ausgabe (auch deletableAt).
+    $nowSeconds = time();
+    $page = skm_apply_list_time_states($page, $nowSeconds);
     // Vor dem Statusfilter: Ein ungeprueft berechneter Status kann auch das Filterergebnis verfaelschen.
     $partial = count(array_filter($page, fn($j) => ($j['liveCheckIncomplete'] ?? false) === true)) > 0;
     // Filtered against the freshly recomputed status, not the stored one
@@ -1003,7 +1046,6 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
     // check below. Clients fetch the token per job via GET /:id/token instead,
     // which verifies the requester's public key against the account's live signers.
     // J1: deletableAt nur in der Antwort (gesendete Jobs), nie gespeichert.
-    $nowSeconds = time();
     $out = array_map(function ($j) use ($nowSeconds) {
         $c = $j;
         unset($c['txXdrCurrent'], $c['txXdrOriginal'], $c['accessToken']);
