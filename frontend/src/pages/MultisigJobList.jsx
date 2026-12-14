@@ -9,6 +9,8 @@ import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { DELETE_RATE_WAITS_PER_JOB, deleteRetryWaitSeconds, waitWithCountdown } from '../utils/multisig/deleteRetry.js';
 import { formatRetentionDate, retentionHold } from '../utils/multisig/deleteRetention.js';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
+import { useGlobalNetwork } from '../utils/globalNetwork.js';
+import { getNetworkConfig } from '../config/networks.js';
 
 // Eigene Button-Klassen: ohne bg-/px-Klassen greift der globale button-Stil aus index.css
 // (dunkler Hintergrund, grosses Padding) und die Buttons passen nicht zum Rest der App.
@@ -73,9 +75,10 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   // Seite: das Ergebnis gehoert nicht mehr zu dieser Ansicht, Review B1-1).
   useEffect(() => () => { deleteAbortRef.current?.abort('switch'); }, []);
 
-  const netLabel = (() => {
-    try { return (typeof window !== 'undefined' && window.localStorage?.getItem('SKM_NETWORK') === 'TESTNET') ? 'testnet' : 'public'; } catch { return 'public'; }
-  })();
+  // Review SGA-5: dasselbe Netz wie der Kopf (gemeinsamer Leser und Registry), nicht der woertliche Speicherwert. Ein
+  // Wechsel setzt Auswahl und laufendes Loeschen unten zurueck.
+  const [activeNetwork] = useGlobalNetwork();
+  const netLabel = getNetworkConfig(activeNetwork).backendId;
 
   const accountId = (() => {
     const direct = (publicKey || '').trim();
@@ -123,6 +126,24 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   };
   const deletableShown = useMemo(() => jobsToShow.filter(isDeletable), [jobsToShow]);
   const selectedShown = useMemo(() => deletableShown.filter((j) => selected.has(j.id)), [deletableShown, selected]);
+  // Review SGA-4: aktueller Stand fuer laufende Loeschablaeufe (Closures halten den Stand vom Klick).
+  const listStateRef = useRef({ loading: false, jobsById: new Map(), selectedShown: [] });
+  listStateRef.current = { loading, jobsById: new Map(jobs.map((j) => [j.id, j])), selectedShown };
+  // Ein vorgemerkter Job darf nur geloescht werden, wenn die Liste nicht laedt und er unveraendert loeschbar ist:
+  // gleiche ID, gleicher Hash, gleicher Status, ohne neue Warnung oder neuen Widerspruch.
+  const stillDeletable = (job) => {
+    const state = listStateRef.current;
+    if (state.loading) return false;
+    const current = state.jobsById.get(job.id);
+    return !!current && isDeletable(current) && current.listConflict !== true
+      && String(current.txHash || '') === String(job.txHash || '') && String(current.status || '') === String(job.status || '');
+  };
+  const listChanged = () => {
+    deletePendingRef.current = null;
+    setDeleteConfirm(null);
+    setDeleteInput('');
+    setDeleteError(t('multisig:list.deleteListChanged'));
+  };
 
   const toggleHidden = (id) => {
     setHiddenIds((prev) => {
@@ -173,7 +194,12 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
       setDeleteError(t('multisig:detail.unlock.wrongKey', { account: accountId, defaultValue: 'Dieser Secret Key gehört nicht zum geladenen Konto {{account}}.' }));
       return;
     }
-    const toDelete = selectedShown;
+    // Review SGA-4: nach dem Key-Lesen der aktuelle Stand; waehrend eines Abrufs kein Export.
+    const toDelete = listStateRef.current.selectedShown;
+    if (!toDelete.length || !toDelete.every(stillDeletable)) {
+      listChanged();
+      return;
+    }
     // J1: Vor der ersten Anfrage die ausgewaehlten Jobs als JSON speichern. Scheitert das, wird nichts geloescht.
     try {
       downloadJobsJson(toDelete, netLabel, accountId, 'loeschung');
@@ -199,6 +225,12 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     deletePendingRef.current = null;
     setDeleteConfirm(null);
     if (!pending || deleteInFlightRef.current || deleting) return;
+    // Review SGA-4: Seit dem Export geladen oder geaendert (neuer Widerspruch, anderer Status oder Hash): verwerfen und
+    // neu exportieren lassen, nichts loeschen.
+    if (!pending.jobs.every(stillDeletable)) {
+      listChanged();
+      return;
+    }
     deleteInFlightRef.current = true;
     try {
       await runDeleteLoop(pending.kp, pending.jobs);
@@ -218,6 +250,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     let cancelled = false;
     let index = 0;
     let rateWaits = 0;
+    let listChangedDuringRun = false;
     while (index < toDelete.length) {
       if (signal.aborted) {
         cancelled = true;
@@ -225,6 +258,12 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
         break;
       }
       const job = toDelete[index];
+      // Review SGA-4: vor jeder Loeschanfrage; aendert sich der Stand waehrend des Laufs, Rest nicht loeschen.
+      if (!stillDeletable(job)) {
+        listChangedDuringRun = true;
+        stopped = toDelete.length - index;
+        break;
+      }
       try {
         const { challenge } = await getMultisigJobChallenge(job.id, accountId);
         await deleteMultisigJob(job.id, accountId, signMultisigJobChallenge(kp.secret(), challenge, 'delete'), challenge);
@@ -279,7 +318,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     setDeleteInput('');
     setDeletePanel(null);
     setSelected(new Set());
-    setDeleteResult({ deleted, failed, stopped, cancelled });
+    setDeleteResult({ deleted, failed, stopped, cancelled, listChanged: listChangedDuringRun });
     refresh();
   };
   // Abbrechen: vor dem Loeschen schliesst es das Feld, waehrend des Loeschens beendet es den Lauf vor dem naechsten
@@ -443,7 +482,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
             <button type="button" className="px-3 py-1 rounded-sm border text-sm" onClick={cancelDelete}>
               {t('common:option.cancel', 'Abbrechen')}
             </button>
-            <button type="submit" className="px-3 py-1 rounded-sm bg-red-600 text-white text-sm disabled:opacity-50" disabled={deleting || !!deleteConfirm || (deletePanel.needsKey && !deleteInput.trim())}>
+            <button type="submit" className="px-3 py-1 rounded-sm bg-red-600 text-white text-sm disabled:opacity-50" disabled={deleting || loading || !!deleteConfirm || (deletePanel.needsKey && !deleteInput.trim())}>
               {deleting ? t('common:common.loading') : t('multisig:list.deleteConfirm', 'Löschen')}
             </button>
           </div>
@@ -466,9 +505,11 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
           {deleteResult.stopped > 0 && (
             <span className="text-amber-700 dark:text-amber-300">
               {' '}
-              {deleteResult.cancelled
-                ? t('multisig:list.deleteCancelled', { n: deleteResult.stopped })
-                : t('multisig:list.deleteRateLimited', { n: deleteResult.stopped })}
+              {deleteResult.listChanged
+                ? t('multisig:list.deleteListChanged')
+                : deleteResult.cancelled
+                  ? t('multisig:list.deleteCancelled', { n: deleteResult.stopped })
+                  : t('multisig:list.deleteRateLimited', { n: deleteResult.stopped })}
             </span>
           )}
           {deleteResult.failed.length > 0 && (

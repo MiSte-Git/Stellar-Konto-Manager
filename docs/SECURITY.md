@@ -1,7 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 14.12.2026 (zuletzt SGA-1 bis SGA-16 aus dem Codex-Review der SFZ-Fixes, in Arbeit: Backend SGA-14 bis 16,
-Job-Detail SGA-1, 6, 8, 9, 10, 13; davor SFZ-1 bis SFZ-14 aus dem Codex-Review der SFY-Fixes: Ablaufwächter bis vor Signatur,
+Stand: 14.12.2026 (zuletzt SGA-1 bis SGA-16 aus dem Codex-Review der SFZ-Fixes: Job-Detail mit Token vor der Signatur
+und gesperrten Bestätigungen, offener Ausgang bei laufendem Merge, Merken mit Wächter bis zum Schreiben, Klärungsbelege
+und Löschabgleich in der Jobliste, Federation- und Netzparität der Backends; davor SFZ-1 bis SFZ-14 aus dem Codex-Review der SFY-Fixes: Ablaufwächter bis vor Signatur,
 Senden und Merge, Key-Abfrage bei Netzwechsel, Zeitlimit im Builder, Beweiskraft über Seiten, Federation-Antwort
 strikt als UTF-8 mit Tiefengrenze wie `json_decode`, strenger Netzfilter der Jobliste; davor SFY-1 bis SFY-16 aus dem Codex-Review der SFX-Fixes: Ablaufwächter im Job-Detail,
 Netzwechsel aus anderem Tab in Zahlung senden, Memo-Prüfung immer ohne SDK, kanonisches Base64, Beweiskraft in der
@@ -398,7 +399,13 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   die Zeile behält „gesendet“, der Hinweis wird aus allen zusammengeführten Zeilen abgeleitet (Review SFZ-5). Eine
   belegte Klärung (`resolvedAt`, beide Server setzen es nur, wenn der Ledger-Abgleich den Status ändert, und keine
   ausstehende Prüfung) steht über `submit_unclear`; ein nur aus Zeit oder Sequence abgeleiteter Endzustand verdeckt
-  einen unklaren Submit weiter nicht (Review SFZ-10).
+  einen unklaren Submit weiter nicht (Review SFZ-10). Als Beleg zählt nur ein lesbarer Zeitpunkt in `resolvedAt`
+  bei boolescher, nicht ausstehender Prüfung; Prüfflags, die nicht boolesch sind, gelten als gesetzt. Dieselbe Job-ID
+  mit anderem `txHash` ist ein Widerspruch: ein unklarer Submit bleibt sichtbar, die Zeile ist nicht auswählbar
+  (Review SGA-3). Die Liste fragt im Netz des Kopfs (`useGlobalNetwork`, Registry), nicht im wörtlichen Speicherwert
+  (Review SGA-5). Löschen gleicht die vorgemerkten Jobs nach dem Key-Lesen, vor der letzten Bestätigung und vor jeder
+  Löschanfrage mit dem aktuellen Stand ab (Status, Hash, kein neuer Widerspruch, kein laufender Abruf); sonst wird
+  nichts mehr gelöscht und neu exportiert (Review SGA-4).
 - **Filter und Zähler der Jobliste (SFR-10):** `accountId` und `signer` werden exakt verglichen; leer, nur Leerraum (PHP
   `trim`, Node `asciiTrim`, dieselben Zeichen) oder kein String gilt als fehlend: ohne beide 400
   `accountId_or_signer_required` (vorher listete Node mit `signer=%20` alle Jobs des Netzes). Ein unbekannter `status`

@@ -1192,3 +1192,200 @@ describe('MultisigJobList: Filter', () => {
     });
   });
 });
+
+describe('SGA Gruppe 3: Jobliste', () => {
+  const json = (rows, total) => new Response(JSON.stringify(rows), {
+    headers: total == null ? {} : { 'X-Total-Count': String(total) },
+  });
+  const params = (url) => new URL(url, window.location.origin).searchParams;
+  const jobCheckbox = (id) => ({ name: i18n.t('multisig:list.select', { id }) });
+  const findJob = (id) => screen.findByRole('checkbox', jobCheckbox(id));
+  const rowOf = (id) => screen.getAllByTestId('job-row').find((r) => within(r).queryByRole('checkbox', jobCheckbox(id)));
+  const more = () => screen.getByRole('button', { name: i18n.t('multisig:list.loadMore') });
+  const list = () => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobList publicKey={ME} />
+    </I18nextProvider>
+  );
+  const serve = (getRows, pageSize = 2) => async (url) => {
+    if (params(url).has('signer')) return json([], 0);
+    const rows = getRows();
+    const offset = Number(params(url).get('offset'));
+    return json(rows.slice(offset, offset + pageSize), rows.length);
+  };
+  let fetchMock;
+  beforeEach(() => {
+    fetchMock = vi.spyOn(window, 'fetch');
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+  });
+
+  // Review SGA-5: Kopf und Liste lesen dasselbe Netz.
+  it.each([
+    ['Randzeichen', ' testnet ', 'testnet'],
+    ['Kleinbuchstaben', 'testnet', 'testnet'],
+    ['Alias', 'test', 'testnet'],
+    ['Mainnet', 'PUBLIC', 'public'],
+    ['unbekannt', 'xyz', 'public'],
+  ])('SGA-5: gespeichertes Netz mit %s: Konto- und Signerabfrage im Netz des Kopfs', async (_n, stored, expected) => {
+    window.localStorage.setItem('SKM_NETWORK', stored);
+    fetchMock.mockImplementation(async () => json([], 0));
+    render(list());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    expect(fetchMock.mock.calls.map(([url]) => params(url).get('network'))).toEqual([expected, expected]);
+  });
+
+  it('SGA-5: Netzwechsel per Ereignis fragt danach das neue Netz ab', async () => {
+    fetchMock.mockImplementation(async () => json([], 0));
+    render(list());
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2));
+    act(() => {
+      window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' }));
+    });
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(4));
+    expect(fetchMock.mock.calls.slice(2).map(([url]) => params(url).get('network'))).toEqual(['public', 'public']);
+  });
+
+  // Review SGA-3: nur ein lesbarer, zum Hash passender Beleg bei abgeschlossener Pruefung schlaegt einen unklaren Submit.
+  const later = [
+    ['resolvedAt als Objekt', { status: 'expired', resolvedAt: {} }],
+    ['resolvedAt unlesbar', { status: 'expired', resolvedAt: 'not-a-date' }],
+    ['anderer Hash', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', txHash: 'h-anders' }],
+    ['ledgerCheckPending als Text', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckPending: 'true' }],
+  ];
+  it.each(later)('SGA-3: Nachladen, unklar gegen %s: bleibt unklar und nicht auswaehlbar', async (_n, change) => {
+    let rows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: 'submit_unclear', txHash: 'h-b' }), job('c', { accountId: ME })];
+    fetchMock.mockImplementation(serve(() => rows));
+    render(list());
+    await findJob('b');
+    rows = rows.map((r) => (r.id === 'b' ? { ...r, ...change } : r));
+    fireEvent.click(more());
+    await findJob('c');
+    expect(rowOf('b').textContent).toContain(i18n.t('multisig:list.status.submit_unclear'));
+    expect(screen.getByRole('checkbox', jobCheckbox('b'))).toBeDisabled();
+  });
+
+  it.each(later)('SGA-3: Erstladen, unklar neben %s in der anderen Abfrage: bleibt unklar', async (_n, change) => {
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer')
+      ? json([job('dup', { accountId: ME, txHash: 'h-dup', ...change })], 1)
+      : json([job('dup', { accountId: ME, status: 'submit_unclear', txHash: 'h-dup' })], 1)));
+    render(list());
+    await findJob('dup');
+    expect(rowOf('dup').textContent).toContain(i18n.t('multisig:list.status.submit_unclear'));
+    expect(screen.getByRole('checkbox', jobCheckbox('dup'))).toBeDisabled();
+  });
+
+  it('SGA-3: anderer Hash fuer dieselbe ID zeigt den Widerspruchshinweis', async () => {
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer')
+      ? json([job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', txHash: 'h-2' })], 1)
+      : json([job('dup', { accountId: ME, status: 'submit_unclear', txHash: 'h-1' })], 1)));
+    render(list());
+    await findJob('dup');
+    expect(screen.getByTestId('job-list-conflict')).toBeInTheDocument();
+  });
+
+  it('SGA-3: ledgerCheckPending als Text macht einen Endzustand nicht loeschbar', async () => {
+    fetchMock.mockImplementation(serve(() => [job('x', { accountId: ME, status: 'expired', ledgerCheckPending: 'false' })]));
+    render(list());
+    expect(await findJob('x')).toBeDisabled();
+  });
+
+  it('SGA-3 Gegenprobe: lesbarer Beleg mit gleichem Hash (PHP-Format) klaert den unklaren Submit', async () => {
+    let rows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: 'submit_unclear', txHash: 'h-b' }), job('c', { accountId: ME })];
+    fetchMock.mockImplementation(serve(() => rows));
+    render(list());
+    await findJob('b');
+    rows = rows.map((r) => (r.id === 'b' ? { ...r, status: 'expired', resolvedAt: '2026-12-14T10:00:00+00:00', ledgerCheckPending: false } : r));
+    fireEvent.click(more());
+    await findJob('c');
+    await waitFor(() => expect(rowOf('b').textContent).toContain(i18n.t('multisig:list.status.expired')));
+  });
+
+  describe('SGA-4: vorgemerkte Loeschung', () => {
+    let rows;
+    let gate;
+    beforeEach(() => {
+      Object.values(hoisted).forEach((fn) => fn.mockReset());
+      hoisted.challenge.mockImplementation(async (id) => ({ challenge: `nonce-${id}` }));
+      hoisted.del.mockResolvedValue({ ok: true });
+      hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+      URL.createObjectURL = vi.fn(() => 'blob:skm-test');
+      URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      rows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: 'expired', txHash: 'h-b' }), job('c', { accountId: ME })];
+      gate = null;
+      const base = serve(() => rows);
+      fetchMock.mockImplementation(async (url) => {
+        if (gate && params(url).get('offset') !== '0') await gate;
+        return base(url);
+      });
+    });
+    const exportB = async () => {
+      render(list());
+      fireEvent.click(await findJob('b'));
+      fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (1)' }));
+      await screen.findByTestId('job-delete-panel');
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      await screen.findByTestId('job-delete-confirm');
+    };
+    const changedText = () => i18n.t('multisig:list.deleteListChanged');
+
+    it('waehrend des Nachladens: Jetzt loeschen loescht nichts', async () => {
+      await exportB();
+      let open;
+      gate = new Promise((r) => { open = r; });
+      fireEvent.click(more());
+      fireEvent.click(screen.getByTestId('job-delete-confirm-ok'));
+      await screen.findByText(changedText());
+      open();
+      await findJob('c');
+      expect(hoisted.challenge).not.toHaveBeenCalled();
+      expect(hoisted.del).not.toHaveBeenCalled();
+    });
+
+    it('nach dem Nachladen mit neuem Widerspruch: Jetzt loeschen loescht nichts', async () => {
+      await exportB();
+      rows = rows.map((r) => (r.id === 'b' ? { ...r, status: 'submit_unclear' } : r));
+      fireEvent.click(more());
+      await findJob('c');
+      fireEvent.click(screen.getByTestId('job-delete-confirm-ok'));
+      await screen.findByText(changedText());
+      expect(hoisted.challenge).not.toHaveBeenCalled();
+      expect(hoisted.del).not.toHaveBeenCalled();
+    });
+
+    it('Stand aendert sich waehrend des Loeschlaufs: der naechste Job wird nicht geloescht', async () => {
+      rows = [job('b', { accountId: ME, status: 'expired', txHash: 'h-b' }), job('d', { accountId: ME, status: 'expired', txHash: 'h-d' }), job('c', { accountId: ME })];
+      let releaseFirst;
+      hoisted.del.mockImplementationOnce(() => new Promise((r) => { releaseFirst = () => r({ ok: true }); }));
+      render(list());
+      await findJob('d');
+      fireEvent.click(screen.getByRole('checkbox', { name: 'Alle abgeschlossenen auswählen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (2)' }));
+      await screen.findByTestId('job-delete-panel');
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      fireEvent.click(await screen.findByTestId('job-delete-confirm-ok'));
+      await waitFor(() => expect(hoisted.del).toHaveBeenCalledTimes(1));
+      rows = rows.map((r) => (r.id === 'd' ? { ...r, status: 'submit_unclear' } : r));
+      fireEvent.click(more());
+      await findJob('c');
+      await act(async () => { releaseFirst(); await new Promise((r) => setTimeout(r, 20)); });
+      await screen.findByText(changedText());
+      expect(hoisted.del).toHaveBeenCalledTimes(1);
+      expect(hoisted.del.mock.calls[0][0]).toBe('b');
+    });
+
+    it('Gegenprobe: unveraendert nachgeladen, dann genau ein Loeschaufruf fuer b', async () => {
+      await exportB();
+      fireEvent.click(more());
+      await findJob('c');
+      fireEvent.click(screen.getByTestId('job-delete-confirm-ok'));
+      await waitFor(() => expect(hoisted.del).toHaveBeenCalledTimes(1));
+      expect(hoisted.del.mock.calls[0][0]).toBe('b');
+    });
+  });
+});

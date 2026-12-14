@@ -18,7 +18,13 @@ function readJob(job) {
       || job[key].some((entry) => !entry || (entry.publicKey != null && typeof entry.publicKey !== 'string'))))) {
     throw new Error('invalid_job_list');
   }
-  return job.id === id ? job : { ...job, id };
+  // Review SGA-3: Pruefflags muessen boolesch sein. Ein anderer mitgelieferter Wert (z. B. "true") gilt als gesetzt:
+  // Pruefung ausstehend bzw. unvollstaendig, damit die Zeile nicht auswaehlbar ist und keine Klaerung belegt.
+  let out = job.id === id ? job : { ...job, id };
+  for (const flag of ['ledgerCheckPending', 'liveCheckIncomplete']) {
+    if (out[flag] != null && typeof out[flag] !== 'boolean') out = { ...out, [flag]: true };
+  }
+  return out;
 }
 
 // Die Liste hat sich zwischen zwei Seiten verschoben (Job geloescht oder neu): von vorn laden (Review SF-7).
@@ -81,7 +87,10 @@ async function fetchPage({ query, offset, anchorId, total: previousTotal, seen =
 // den Status nach dem Ledger-Abgleich aendern) schlaegt den unklaren Submit; ohne resolvedAt oder mit noch
 // ausstehender Pruefung bleibt ein Endzustand abgeleitet und verdeckt keinen unklaren Submit.
 const LEDGER_STATUSES = new Set(['submitted_success', 'submitted_failed']);
-const isResolvedClarification = (job) => !!job?.resolvedAt && job?.ledgerCheckPending !== true;
+// Review SGA-3: Als Beleg zaehlt nur ein lesbarer Zeitpunkt (Node toISOString, PHP gmdate c) bei abgeschlossener
+// Pruefung. Ein Objekt, ein unlesbarer Text oder eine ausstehende Pruefung belegt nichts.
+const isResolvedClarification = (job) => typeof job?.resolvedAt === 'string'
+  && Number.isFinite(Date.parse(job.resolvedAt)) && job?.ledgerCheckPending !== true;
 const statusRank = (job) => {
   const status = String(job?.status || '');
   if (LEDGER_STATUSES.has(status)) return 3;
@@ -109,8 +118,20 @@ const ledgerConflict = (existing, incoming) => {
 // (z. B. gesendet und fehlgeschlagen), ist der Stand unsicher: Warnung liveCheckIncomplete, damit nicht auswaehlbar,
 // und die Liste bietet Neu laden an (listConflict). Beim Nachladen ist eine Antwort gleicher Beweiskraft eine neue
 // Pruefung: ihr Stand und ihre Warnungen gelten.
+// Review SGA-3: Dieselbe Job-ID mit anderem Transaktionshash ist kein neuerer Stand desselben Jobs, sondern ein
+// Widerspruch. Ein unklarer Submit bleibt dann sichtbar (sonst der Stand mit hoeherer Beweiskraft), die Zeile ist
+// nicht auswaehlbar und die Liste bietet Neu laden an.
+const hashOf = (job) => (typeof job?.txHash === 'string' ? job.txHash : '');
+function identityConflict(existing, incoming) {
+  const unclear = [existing, incoming].find((job) => String(job?.status || '') === 'submit_unclear');
+  const shown = unclear || (statusRank(incoming) > statusRank(existing) ? incoming : existing);
+  const other = shown === existing ? incoming : existing;
+  return { ...withFlagsOf(shown, other), liveCheckIncomplete: true, listConflict: true };
+}
+
 function mergeJob(existing, incoming, { sameBatch }) {
   if (!existing) return incoming;
+  if (hashOf(existing) && hashOf(incoming) && hashOf(existing) !== hashOf(incoming)) return identityConflict(existing, incoming);
   const a = statusRank(existing);
   const b = statusRank(incoming);
   if (a > b) return withFlagsOf(existing, incoming);

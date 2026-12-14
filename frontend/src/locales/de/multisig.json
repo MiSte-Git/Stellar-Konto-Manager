@@ -612,6 +612,7 @@
     "deleteConfirmTitle": "Datei gespeichert? {{n}} Jobs jetzt löschen",
     "deleteConfirmMessage": "SKM hat die {{n}} ausgewählten Jobs als JSON-Datei an den Browser übergeben. Prüfe, ob die Datei gespeichert wurde (Download-Liste des Browsers). Danach werden die Jobs für alle Signer gelöscht.",
     "deleteConfirmNow": "Jetzt löschen",
+    "deleteListChanged": "Die Liste wird gerade geladen oder hat sich seit dem Export geändert. Nicht gelöschte Aufträge bleiben erhalten. Bitte die Auswahl prüfen und erneut löschen.",
     "deleteConfirmCancelled": "Nicht gelöscht. Die Datei wurde trotzdem an den Browser übergeben."
   },
   "actions": {
