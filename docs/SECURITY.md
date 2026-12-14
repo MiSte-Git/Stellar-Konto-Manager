@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 14.12.2026 (zuletzt SFZ-1 bis SFZ-14 aus dem Codex-Review der SFY-Fixes: Ablaufwächter bis vor Signatur,
+Stand: 14.12.2026 (zuletzt SGA-1 bis SGA-16 aus dem Codex-Review der SFZ-Fixes, in Arbeit: Backend SGA-14 bis 16,
+Job-Detail SGA-1, 6, 8, 9, 10, 13; davor SFZ-1 bis SFZ-14 aus dem Codex-Review der SFY-Fixes: Ablaufwächter bis vor Signatur,
 Senden und Merge, Key-Abfrage bei Netzwechsel, Zeitlimit im Builder, Beweiskraft über Seiten, Federation-Antwort
 strikt als UTF-8 mit Tiefengrenze wie `json_decode`, strenger Netzfilter der Jobliste; davor SFY-1 bis SFY-16 aus dem Codex-Review der SFX-Fixes: Ablaufwächter im Job-Detail,
 Netzwechsel aus anderem Tab in Zahlung senden, Memo-Prüfung immer ohne SDK, kanonisches Base64, Beweiskraft in der
@@ -136,7 +137,16 @@ Folgen daraus:
   bis unmittelbar vor Signatur und Senden bzw. Merge; Signieren gilt schon beim Lesen des Keys als laufend, der
   Dialog lässt sich dann nicht schließen (Review SFZ-1, SFZ-6). Nach einer Sperre holt ein beim Signieren
   eingegebener Key des geladenen Kontos selbst ein neues Token; der Key eines anderen Signers führt zur
-  Freischaltung für das Konto, ohne Merge (Review SFZ-7).
+  Freischaltung für das Konto, ohne Merge (Review SFZ-7). Das Token wird vor der Transaktionssignatur geklärt: Ohne
+  Token signiert kein Key, und beim Wechsel zur Freischaltung gehen eingegebener Key, Key-Abfrage und Merken-Auswahl
+  verloren, damit danach nur der Key aus der Freischaltung signiert (Review SGA-1). Bestätigungen (fremde Quellen,
+  unbekannte Operationen, Vorbedingungen, Account Merge) sind während des Signierens gesperrt; zusätzlich bricht eine
+  seit dem Klick zurückgenommene Bestätigung vor Signatur und Merge ab (Review SGA-6). Es läuft höchstens ein
+  Signierablauf zur Zeit, beide Signierknöpfe sind währenddessen gesperrt (Review SGA-10). Der geteilte Token-Abruf
+  zählt zusätzlich eine Generation von Job und Konto, die nur bei echtem Wechsel steigt; so bricht auch A → B → A den
+  alten Abruf vor der Challenge-Signatur ab (Review SGA-9). Ein Netzwechsel verwirft auch einen vorbereiteten Widerruf
+  samt Key-Abfrage, und der Start des Widerrufs zeigt nach einem Wechsel während des Kontoladens keine Bestätigung;
+  ein Start bei schon abweichendem globalen Netz bleibt möglich, signiert wird im Netz des Jobs (Review SGA-8).
   Kontostand, Muxed-Konten, Empfangen und Wallet-Start lesen das Netz beim Start über `readStoredNetworkId`
   (Review SFY-11).
 - Zahlungsfreigabe (SKM-07): Die Bestätigung in „Zahlung senden“ ist an Quelle, Netz, aufgelöstes Ziel mit M-ID,
