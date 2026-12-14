@@ -458,6 +458,27 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // Review AB-1: Job ohne Key oder XDR-Export aus der Auswahl laeuft
   const [unsignedBusy, setUnsignedBusy] = useState(false);
   const unsignedFlowRef = useRef(null);
+  // Abbrechen, X und Escape der Auswahl, Netzwechsel: laufenden Job- oder Export-Ablauf abbrechen, nicht nur den
+  // Dialog schliessen (Review SFX-2). Ein schon gestarteter POST laeuft weiter, sein Job wird noch angezeigt.
+  const cancelUnsignedFlow = useCallback(() => {
+    const flow = unsignedFlowRef.current;
+    if (!flow) return;
+    flow.cancelled = true;
+    flow.controller.abort();
+  }, []);
+  // Trotzdem senden nach dem Memo-Dialog: derselbe Ablauf, wieder mit Ablaufsperre und Navigationswaechter. Nichts,
+  // wenn er inzwischen abgebrochen wurde oder schon ein anderer laeuft (Review SFX-2).
+  const resumeUnsignedFlow = useCallback(async (flow, run) => {
+    if (flow.cancelled || unsignedFlowRef.current) return;
+    unsignedFlowRef.current = flow;
+    setUnsignedBusy(true);
+    try {
+      await run();
+    } finally {
+      if (unsignedFlowRef.current === flow) unsignedFlowRef.current = null;
+      setUnsignedBusy(false);
+    }
+  }, []);
   const [error, setError] = useState('');
   const [preflight, setPreflight] = useState({
     loading: false,
@@ -914,13 +935,14 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       cancelReview();
       pendingMemoActionRef.current = null;
       setMemoMismatchDialog(null);
+      cancelUnsignedFlow();
       closeConfirmDialogs();
       cancelSecretFlow();
       closeSecretModal();
     };
     window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
     return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
-  }, [cancelReview, cancelSecretFlow, closeConfirmDialogs, closeSecretModal]);
+  }, [cancelReview, cancelSecretFlow, cancelUnsignedFlow, closeConfirmDialogs, closeSecretModal]);
 
   const txExplorers = useMemo(() => {
     const list = explorers || [];
@@ -996,7 +1018,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     };
   }, [assetKey, buildMemoObject, netLabel, normalizeAmountValue, publicKey, t]);
 
-  const buildPaymentTx = useCallback(async ({ signers, signTx = false, requireSigners = false, immediateSubmit = false, expectedNetwork = '', adjustAccount = null, checkedRecipient, approval, lockEpoch } = {}) => {
+  const buildPaymentTx = useCallback(async ({ signers, signTx = false, requireSigners = false, immediateSubmit = false, expectedNetwork = '', adjustAccount = null, checkedRecipient, approval, lockEpoch, isAborted } = {}) => {
     const signerList = Array.isArray(signers) ? signers.filter(Boolean) : [];
     const primary = signerList[0];
     if (requireSigners && !primary) throw new Error('submitTransaction.failed:' + 'multisig.noKeysProvided');
@@ -1070,6 +1092,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     // (Export, Job ohne lokalen Key), damit kein Ergebnis des alten Netzes herauskommt.
     assertFormNetwork(formNetwork, expectedNetwork);
     if (signTx && signerList.length && lockEpoch !== getLockEpoch()) throw new SendBlockedError('lockCancelled');
+    // Ablauf abgebrochen (Abbrechen, X, Escape), Netz gewechselt (auch hin und zurueck) oder gesperrt, waehrend
+    // gebaut wurde: nichts signieren und nichts zurueckgeben (Review SFX-2).
+    if (typeof isAborted === 'function' && isAborted()) throw Object.assign(new Error('flow_cancelled'), { code: 'flow_cancelled' });
     // Freigabe (SKM-07): Pflicht beim Signieren; liegt eine vor, gilt sie auch fuer unsignierte Ergebnisse
     // (Job ohne lokalen Key, XDR-Export), damit kein anderes Ziel als das gepruefte herauskommt (Review SFR-1).
     if (approval || (signTx && signerList.length)) {
@@ -1288,7 +1313,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // passed) or is captured in pendingMemoActionRef for the memo dialog's "send anyway" to
   // resume later - callers must give `proceed` its own try/catch/finally, since it may run
   // from that later, unguarded call instead of from here.
-  const runPreSubmitChecks = useCallback(async (proceed, onHardBlock, cancelled = () => false) => {
+  // wrapResume: Huelle fuer Trotzdem senden nach dem Memo-Dialog. Job und Export uebernehmen damit ihre Ablaufsperre
+  // erneut, denn der erste Durchlauf hat sie beim Oeffnen des Dialogs schon freigegeben (Review SFX-2).
+  const runPreSubmitChecks = useCallback(async (proceed, onHardBlock, cancelled = () => false, wrapResume = null) => {
     const timedOut = () => { onHardBlock(t('common:payment.send.precheckTimeout')); return false; };
     const trustlineStatus = await withPrecheckTimeout(checkRecipientTrustlineStatus());
     if (cancelled()) return false;
@@ -1318,7 +1345,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     if (cancelled()) return false;
     if (memoCheck === PRECHECK_TIMED_OUT) return timedOut();
     if (!memoCheck.matches) {
-      pendingMemoActionRef.current = () => proceed(memoCheck.resolved);
+      const resume = () => proceed(memoCheck.resolved);
+      pendingMemoActionRef.current = wrapResume ? () => wrapResume(resume) : resume;
       return false;
     }
 
@@ -1427,7 +1455,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // confirmation dialog and resumes via "Send anyway" into export instead of submitPayment.
   // flow: Ablauf aus handleConfirmProceed (Review AB-1); abgebrochen (Seite ausgehaengt) heisst kein XDR mehr.
   const handleExportXdr = useCallback(async ({ flow = null } = {}) => {
-    const isCancelled = () => !!flow?.cancelled;
+    // Netz und Sperre beim Start: Wechsel (auch hin und zurueck) oder Sperre bricht ab wie Abbrechen (Review SFX-2).
+    const epoch = networkEpochRef.current;
+    const lockEpoch = getLockEpoch();
+    const isCancelled = () => !!flow?.cancelled || !isCurrentEpoch(epoch) || lockEpoch !== getLockEpoch();
     // Eingaben beim Klick, fuer den Vermerk "schon als XDR exportiert" (F5).
     const sentKeyAtStart = sentPaymentKeyRef.current;
     try {
@@ -1437,8 +1468,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       }
 
       const proceed = async (checkedRecipient) => {
+        if (isCancelled()) return;
         try {
-          const { tx, meta } = await buildUnsignedGuarded({ checkedRecipient, signTx: false, requireSigners: false, approval: confirmedPayment(preflight) }, { signal: flow?.controller.signal });
+          const { tx, meta } = await buildUnsignedGuarded({ checkedRecipient, signTx: false, requireSigners: false, approval: confirmedPayment(preflight), isAborted: isCancelled }, { signal: flow?.controller.signal });
           if (isCancelled()) return;
           const hashHex = txHashHex(tx);
           const xdr = tx.toXDR();
@@ -1459,15 +1491,21 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           markSent({ ...sentKeyAtStart, resolvedDest: meta.recipient || '' }, { hash: hashHex, status: 'xdr' });
           closeConfirmDialogs();
         } catch (err) {
+          if (isCancelled()) return;
+          // Fehler am Formular, nicht hinter der offenen Auswahl (Review SFX-7).
+          closeConfirmDialogs();
           handlePaymentError(err);
         }
       };
 
-      await runPreSubmitChecks(proceed, (msg) => showErrorMessage(msg));
+      // Sperre aus der Vorpruefung ebenfalls am Formular, Auswahl zu (Review SFX-7).
+      await runPreSubmitChecks(proceed, (msg) => { closeConfirmDialogs(); showErrorMessage(msg); }, isCancelled, flow ? (run) => resumeUnsignedFlow(flow, run) : null);
     } catch (err) {
+      if (isCancelled()) return;
+      closeConfirmDialogs();
       handlePaymentError(err);
     }
-  }, [buildUnsignedGuarded, closeConfirmDialogs, confirmedPayment, handlePaymentError, markSent, netLabel, preflight, publicKey, runPreSubmitChecks, showErrorMessage, t, sendAmountFmt]);
+  }, [buildUnsignedGuarded, closeConfirmDialogs, confirmedPayment, handlePaymentError, isCurrentEpoch, markSent, netLabel, preflight, publicKey, resumeUnsignedFlow, runPreSubmitChecks, showErrorMessage, t, sendAmountFmt]);
 
   useEffect(() => {
     clearSuccess();
@@ -1553,7 +1591,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     const epoch = networkEpochRef.current;
     // Ablauf aus der Key-Abfrage (onConfirm): abgebrochen heisst nichts mehr bauen oder anlegen.
     const flow = opts.flow || null;
-    const isCancelled = () => !!flow?.cancelled || lockEpoch !== getLockEpoch();
+    // Netzwechsel auch mit Rueckkehr bricht ab wie Abbrechen und Sperre (Review SFX-2).
+    const isCancelled = () => !!flow?.cancelled || lockEpoch !== getLockEpoch() || !isCurrentEpoch(epoch);
     // Eingaben beim Klick, fuer den Vermerk "schon als Job angelegt" (F5).
     const sentKeyAtStart = sentPaymentKeyRef.current;
     try {
@@ -1595,7 +1634,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         try {
           const { tx, meta } = await buildUnsignedGuarded(
             { checkedRecipient, signers, signTx: signers.length > 0, requireSigners: false,
-              approval: confirmedPayment(preflight), lockEpoch },
+              approval: confirmedPayment(preflight), lockEpoch, isAborted: isCancelled },
             { signal: flow?.controller.signal },
           );
           if (isCancelled()) return;
@@ -1708,7 +1747,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           if (isCancelled()) return;
           // Sperre oder Pin (guardedUnsignedBuild): gleiche Behandlung wie im XDR-Weg, nie der Rohschluessel.
           // Memo-Pflicht und nicht pruefbares Ziel (SFR-1, Pruefung im Builder): uebersetzter Text statt SDK-Meldung.
+          // Fehler am Formular, nicht hinter der offenen Auswahl (Review SFX-7).
           if (err instanceof SendBlockedError || err instanceof PreSubmitCheckError || isAccountRequiresMemoError(err)) {
+            closeConfirmDialogs();
             handlePaymentError(err);
             return;
           }
@@ -1718,15 +1759,16 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         }
       };
 
-      await runPreSubmitChecks(proceed, showErrorMessage, isCancelled);
+      // Sperre aus der Vorpruefung ebenfalls am Formular, Auswahl zu (Review SFX-7).
+      await runPreSubmitChecks(proceed, (msg) => { closeConfirmDialogs(); showErrorMessage(msg); }, isCancelled, flow ? (run) => resumeUnsignedFlow(flow, run) : null);
     } catch (err) {
       if (isCancelled()) return;
-      if (err instanceof SendBlockedError) { handlePaymentError(err); return; }
+      if (err instanceof SendBlockedError) { closeConfirmDialogs(); handlePaymentError(err); return; }
       const detail = err?.message || handlePaymentError(err);
       showErrorMessage(detail || '');
       closeConfirmDialogs();
     }
-  }, [confirmedPayment, accountInfo, buildUnsignedGuarded, runPreSubmitChecks, closeConfirmDialogs, handlePaymentError, isCurrentEpoch, markSent, masterWeight, netLabel, openSecretModal, preflight, publicKey, rememberPendingKeys, requiredThreshold, showErrorMessage, t, sendAmountFmt]);
+  }, [confirmedPayment, accountInfo, buildUnsignedGuarded, resumeUnsignedFlow, runPreSubmitChecks, closeConfirmDialogs, handlePaymentError, isCurrentEpoch, markSent, masterWeight, netLabel, openSecretModal, preflight, publicKey, rememberPendingKeys, requiredThreshold, showErrorMessage, t, sendAmountFmt]);
 
   // Review AB-1: Job ohne Key und XDR-Export aus der Auswahl laufen als eigener Ablauf: ein Start zur Zeit (kein
   // zweiter Job per Doppelklick), Navigationswaechter (unsignedBusy) und Abbruch beim Aushaengen (unsignedFlowRef).
@@ -2145,6 +2187,38 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     setSentVersion((v) => v + 1);
   };
 
+  // Multisig-Auswahl (Review SFX-1): Sie zeigt das Ziel der Vorpruefung, fuer das gebaut und signiert wird. Weicht es
+  // vom Ziel ab, das das Formular angezeigt hat (Federation liefert inzwischen ein anderes Konto), oder fehlt es, wird
+  // nichts gebaut, signiert, exportiert oder angelegt: Auswahl zu, Hinweis am Formular, Empfaenger neu aufloesen
+  // (Entscheidung Michael 14.12.2026, Variante a).
+  const selectionMatchesForm = useCallback((pf) => {
+    const target = pf?.resolvedDest || '';
+    if (!target) return false;
+    const input = (dest || '').trim();
+    if (input.includes('*')) {
+      const base = StrKey.isValidMed25519PublicKey(target) ? extractBasePublicKeyFromMuxed(target) : target;
+      return inputWasFederation && resolvedFederation === input && resolvedAccount === base;
+    }
+    return target === input;
+  }, [dest, inputWasFederation, resolvedFederation, resolvedAccount]);
+
+  const handleSelectionProceed = useCallback(() => {
+    if (preflight.loading || preflight.err) return;
+    if (!selectionMatchesForm(preflight)) {
+      closeConfirmDialogs();
+      setError(t('common:payment.send.recipientChanged', 'The recipient has changed since it was shown in the form. Nothing was signed, exported or created. Please check the recipient in the form and send again.'));
+      setRecipientRefreshKey((key) => key + 1);
+      return;
+    }
+    void handleConfirmProceed();
+  }, [closeConfirmDialogs, handleConfirmProceed, preflight, selectionMatchesForm, t]);
+
+  // Abbrechen, X und Escape: laufenden Ablauf mit abbrechen, nicht nur den Dialog schliessen (Review SFX-2).
+  const cancelSelection = useCallback(() => {
+    cancelUnsignedFlow();
+    closeConfirmDialogs();
+  }, [cancelUnsignedFlow, closeConfirmDialogs]);
+
   const handleSendClick = useCallback(async () => {
     const lockEpoch = getLockEpoch();
     const epoch = networkEpochRef.current;
@@ -2383,6 +2457,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     setMemoVal('');
     setFederationMemoApplied(false);
     setShowConfirmModal(false);
+    // Laufender Job- oder Export-Ablauf gehoert zum alten Netz (Review SFX-2; die Epoche faengt ihn auch so ab).
+    cancelUnsignedFlow();
     // Key-Abfrage samt Job-Marker und gemerktem Ergebnisdialog (closeSecretModal),
     // ein offener Job-Ergebnisdialog gehoert zum alten Netz.
     closeSecretModal();
@@ -2488,7 +2564,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           {networkNotice}
         </div>
       )}
-      {error && <div className="text-red-600 text-sm text-center">{error}</div>}
+      {error && <div role="alert" data-testid="send-error" className="text-red-600 text-sm text-center">{error}</div>}
       <SendAmbiguousPanel
         guard={sendGuard}
         t={t}
@@ -2812,15 +2888,25 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         open={showConfirmModal && isMultisig}
         choice={confirmChoice}
         onChoiceChange={setConfirmChoice}
-        onProceed={handleConfirmProceed}
-        onCancel={closeConfirmDialogs}
+        onProceed={handleSelectionProceed}
+        onCancel={cancelSelection}
         proceedDisabled={preflight.loading || !!preflight.err || unsignedBusy}
       >
         <div className="text-sm space-y-1 mb-4">
+          {/* Ziel der Vorpruefung, fuer das gebaut und signiert wird (Review SFX-1), wie im Pruefdialog: G- oder
+              M-Adresse (mit ID) und der Federation-Name. Waehrend der Pruefung noch kein Ziel. */}
           <div className="flex items-start justify-between gap-2">
             <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.recipient')}:</span>
-            <span {...BIDI_ISOLATE} className="font-mono break-all text-right">{dest}</span>
+            <span {...BIDI_ISOLATE} data-testid="multisig-selection-recipient" className="font-mono break-all text-right">
+              {!preflight.loading && !preflight.err && preflight.resolvedDest ? preflight.resolvedDest : '-'}
+            </span>
           </div>
+          {inputWasFederation && resolvedFederation && (
+            <div className="flex items-start justify-between gap-2">
+              <span className="text-gray-600 dark:text-gray-400">{t('wallet:federationDisplay.label', 'Föderationsadresse')}:</span>
+              <span {...BIDI_ISOLATE} className="font-mono break-all text-right">{resolvedFederation}</span>
+            </div>
+          )}
           <div className="flex items-start justify-between gap-2">
             <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.amount')}:</span>
             <span className="text-right">

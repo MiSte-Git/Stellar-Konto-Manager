@@ -117,7 +117,10 @@ Folgen daraus:
   Memo-XDR und die vollständige Operationsfolge gebunden. Vor dem Signieren vergleicht SKM die tatsächlich gebaute
   Transaktion damit; jede Abweichung (z. B. andere Federation-Auflösung, Ziel inzwischen aktiviert oder nicht mehr)
   verlangt eine neue Prüfung, signiert und gesendet wird nichts. Seit Review SFR-1 gilt die Bindung auch ohne
-  lokale Signatur: Job ohne Key und XDR-Export entstehen nur für das geprüfte Ziel.
+  lokale Signatur: Job ohne Key und XDR-Export entstehen nur für das geprüfte Ziel. Die Multisig-Auswahl zeigt
+  dieses Ziel vor dem Klick und bricht ab, wenn es nicht das im Formular angezeigte ist (Review SFX-1). Abbrechen,
+  X, Escape, Netzwechsel (auch hin und zurück) und Sperre beenden Job und Export vor Signatur, POST und Ausgabe;
+  ein schon gestarteter POST wird weiter ausgewertet (Review SFX-2).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in
   `frontend/src/utils/secretKeyDetection.js`, mit Prüfsumme, auch über Trennzeichen). Die Eingabe-Historie
   (`utils/inputHistory.js`, alle `TEXT_INPUT_HISTORY_KEYS`: Empfänger, Beträge, Memos, `recentWallets`) lässt beim

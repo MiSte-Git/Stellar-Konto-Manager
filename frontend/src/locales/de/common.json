@@ -562,6 +562,7 @@
       "sentBeforeAmbiguous": "Eine Zahlung mit denselben Daten von diesem Konto hat einen unklaren Status ({{time}}). Bitte zuerst im Explorer prüfen.",
       "reviewMuxedActivation": "Zusätzlich zur Kontoaktivierung gehen {{amount}} XLM an die angezeigte M-Adresse.",
       "reviewChanged": "Die Zahlung hat sich seit der Prüfung geändert. Öffne die Vorschau erneut und prüfe die aktuellen Angaben.",
+      "recipientChanged": "Das Ziel hat sich geändert, seit es im Formular angezeigt wurde (der Federation-Server liefert jetzt ein anderes Konto). Es wurde nichts signiert, exportiert oder angelegt. Bitte das Ziel im Formular prüfen und erneut senden.",
       "networkChanged": {
         "reset": "Netz gewechselt: Die Eingaben gehörten zum vorigen Netz und wurden geleert. Bitte die Zahlung neu eingeben.",
         "aborted": "Abgebrochen: Das Netz wurde gewechselt, seit die Zahlung vorbereitet wurde. Es wurde nichts gesendet.",

@@ -2,7 +2,7 @@ import React from 'react';
 import { Buffer } from 'buffer';
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { Account, AccountRequiresMemoError, Keypair, MuxedAccount, TransactionBuilder, NotFoundError } from '@stellar/stellar-sdk';
+import { Account, AccountRequiresMemoError, Keypair, MuxedAccount, Networks, TransactionBuilder, NotFoundError } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import SendPaymentPage from '../SendPaymentPage.jsx';
 import { clearSentPaymentsForTests, clearSendPaymentDraft, readSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
@@ -2741,4 +2741,245 @@ it('übernimmt beim Empfängerwechsel auch einen neuen Memo-Typ bei gleichem Wer
   fireEvent.change(destInput(), { target: { value: FED_NO_MEMO } });
   await waitFor(() => expect(memoTypeSelect().value).toBe('text'));
   expect(memoInput().value).toBe('42');
+});
+
+// Review SFX-1, SFX-2, SFX-7 (14.12.2026): Die Multisig-Auswahl zeigt das Ziel, fuer das gebaut und signiert wird, und
+// bricht ab, wenn es nicht das im Formular angezeigte ist (Variante a). Abbrechen, Netzwechsel und Sperre beenden den
+// laufenden Ablauf vor Signatur, POST und Export. Fehler beim Bau stehen am Formular, nicht hinter der Auswahl.
+describe('SFX Gruppe 1: Multisig-Auswahl', () => {
+  const FED_SWITCH = 'wechsel*example.com';
+  const TARGET_A = Keypair.random().publicKey();
+  const TARGET_B = Keypair.random().publicKey();
+  const CHANGED = /Das Ziel hat sich geändert, seit es im Formular angezeigt wurde/;
+  let fedTarget;
+  let holdBuild;
+  let held;
+
+  beforeEach(() => {
+    fedTarget = TARGET_A;
+    holdBuild = false;
+    held = [];
+    hoisted.resolveOrValidateAccountMock.mockImplementation(async (input) => {
+      if (input === FED_SWITCH) return { accountId: fedTarget, muxedAddress: null, address: fedTarget };
+      return { accountId: input, muxedAddress: null, address: input };
+    });
+    hoisted.loadAccountMock.mockImplementation((pk) => new Promise((resolve) => {
+      const done = () => {
+        const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+        if (pk === SENDER.publicKey) makeTwoOfTwo(acct);
+        resolve(acct);
+      };
+      // Nur der Bau (Quellkonto nach Weiter) wird angehalten.
+      if (holdBuild && pk === SENDER.publicKey) held.push(done); else done();
+    }));
+  });
+  afterEach(async () => {
+    const { resetAccountSendGuardMemory, writeAccountEntry } = await import('../../utils/submitGuard/accountSendGuard.js');
+    writeAccountEntry('PUBLIC', SENDER.publicKey, null);
+    writeAccountEntry('TESTNET', SENDER.publicKey, null);
+    resetAccountSendGuardMemory();
+    vi.unstubAllGlobals();
+  });
+
+  function jobFetch() {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    return () => fetchMock.mock.calls.filter(([u]) => String(u).includes('multisig/jobs'));
+  }
+
+  async function openChoice({ destination = DEST_PK, xdr = false } = {}) {
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: destination } });
+    if (destination === FED_SWITCH) {
+      // Formular zeigt das aufgeloeste Konto A.
+      await waitFor(() => expect(screen.getByText(TARGET_A)).toBeInTheDocument(), { timeout: 3000 });
+    }
+    return async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+      await screen.findByText('XDR exportieren (nicht senden)');
+      if (xdr) fireEvent.click(screen.getByRole('radio', { name: /XDR exportieren/ }));
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
+      return screen.getByTestId('multisig-signing-options');
+    };
+  }
+
+  it.each([['Job', false], ['XDR-Export', true]])('SFX-1 %s: Federation liefert ab Senden B, Auswahl zeigt B, Weiter bricht ab', async (_n, xdr) => {
+    const jobCalls = jobFetch();
+    const send = await openChoice({ destination: FED_SWITCH, xdr });
+    fedTarget = TARGET_B;
+    const dialog = await send();
+    // Vor dem Klick sichtbar: das Ziel, fuer das signiert wuerde, samt Federation-Name.
+    expect(within(dialog).getByTestId('multisig-selection-recipient')).toHaveTextContent(TARGET_B);
+    expect(within(dialog).getByText(FED_SWITCH)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    const alert = await screen.findByTestId('send-error');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent(CHANGED);
+    expect(screen.queryByTestId('multisig-signing-options')).not.toBeInTheDocument();
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(jobCalls()).toHaveLength(0);
+    expect(screen.queryByText('XDR vorbereitet (nicht gesendet)')).not.toBeInTheDocument();
+    // Das Formular loest neu auf und zeigt jetzt B.
+    await waitFor(() => expect(screen.getByText(TARGET_B)).toBeInTheDocument(), { timeout: 3000 });
+  });
+
+  it('SFX-1 Gegenprobe: unveraendertes Federation-Ziel, Job mit genau diesem Ziel und einer gueltigen Signatur', async () => {
+    const jobCalls = jobFetch();
+    const send = await openChoice({ destination: FED_SWITCH });
+    const dialog = await send();
+    expect(within(dialog).getByTestId('multisig-selection-recipient')).toHaveTextContent(TARGET_A);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(jobCalls()).toHaveLength(1));
+    const body = JSON.parse(jobCalls()[0][1].body);
+    const tx = TransactionBuilder.fromXDR(body.txXdr, Networks.PUBLIC);
+    expect(tx.operations[0].destination).toBe(TARGET_A);
+    expect(tx.signatures).toHaveLength(1);
+    expect(Keypair.fromPublicKey(SENDER.publicKey).verify(tx.hash(), tx.signatures[0].signature)).toBe(true);
+  });
+
+  it('SFX-1: G-Eingabe, Auswahl zeigt genau dieses Ziel', async () => {
+    jobFetch();
+    const send = await openChoice();
+    const dialog = await send();
+    expect(within(dialog).getByTestId('multisig-selection-recipient')).toHaveTextContent(DEST_PK);
+  });
+
+  it.each([['Job', false], ['XDR-Export', true]])('SFX-2 %s: Abbrechen waehrend des Baus, danach keine Signatur, kein POST, kein Export', async (_n, xdr) => {
+    const jobCalls = jobFetch();
+    const send = await openChoice({ xdr });
+    const dialog = await send();
+    holdBuild = true;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    expect(screen.queryByTestId('multisig-signing-options')).not.toBeInTheDocument();
+    await act(async () => { held.splice(0).forEach((fn) => fn()); await new Promise((r) => setTimeout(r, 30)); });
+    expect(jobCalls()).toHaveLength(0);
+    expect(screen.queryByText('XDR vorbereitet (nicht gesendet)')).not.toBeInTheDocument();
+    await waitFor(() => expect(hasNavigationGuard()).toBe(false));
+  });
+
+  it('SFX-2 Job: Escape waehrend des Baus bricht ebenso ab', async () => {
+    const jobCalls = jobFetch();
+    const send = await openChoice();
+    const dialog = await send();
+    holdBuild = true;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('multisig-signing-options')).not.toBeInTheDocument());
+    await act(async () => { held.splice(0).forEach((fn) => fn()); await new Promise((r) => setTimeout(r, 30)); });
+    expect(jobCalls()).toHaveLength(0);
+  });
+
+  it.each([['Job', false], ['XDR-Export', true]])('SFX-2 %s: Netzwechsel hin und zurueck waehrend des Baus, danach keine Signatur, kein POST, kein Export', async (_n, xdr) => {
+    const jobCalls = jobFetch();
+    const send = await openChoice({ xdr });
+    const dialog = await send();
+    holdBuild = true;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    await act(async () => {
+      window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' }));
+      window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' }));
+    });
+    await act(async () => { held.splice(0).forEach((fn) => fn()); await new Promise((r) => setTimeout(r, 30)); });
+    expect(jobCalls()).toHaveLength(0);
+    expect(screen.queryByText('XDR vorbereitet (nicht gesendet)')).not.toBeInTheDocument();
+  });
+
+  it.each([['Job', false], ['XDR-Export', true]])('SFX-2 Gegenprobe %s: ohne Abbruch nach angehaltenem Bau angelegt bzw. exportiert', async (_n, xdr) => {
+    const jobCalls = jobFetch();
+    const send = await openChoice({ xdr });
+    const dialog = await send();
+    holdBuild = true;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    await act(async () => { held.splice(0).forEach((fn) => fn()); });
+    if (xdr) expect(await screen.findByText('XDR vorbereitet (nicht gesendet)')).toBeInTheDocument();
+    else await waitFor(() => expect(jobCalls()).toHaveLength(1));
+  });
+
+  it.each([['in der Vorpruefung', false], ['erst beim Bau', true]])('SFX-7: Memo-Pflicht %s, Fehler als Alert am Formular, Auswahl geschlossen', async (_n, atBuild) => {
+    const jobCalls = jobFetch();
+    const send = await openChoice();
+    const dialog = await send();
+    let requireMemo = !atBuild;
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+      if (pk === SENDER.publicKey) {
+        makeTwoOfTwo(acct);
+        // Der Bau laedt das Quellkonto nach allen Vorpruefungen.
+        requireMemo = true;
+      } else if (requireMemo) acct.data_attr = { 'config.memo_required': 'MQ==' };
+      return acct;
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    const alert = await screen.findByTestId('send-error');
+    expect(alert).toHaveAttribute('role', 'alert');
+    expect(alert).toHaveTextContent(/Bitte das Memo eintragen/);
+    expect(screen.queryByTestId('multisig-signing-options')).not.toBeInTheDocument();
+    expect(jobCalls()).toHaveLength(0);
+  });
+});
+
+describe('SFX-2: Trotzdem senden nach dem Memo-Dialog im Job-Weg', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function openMismatch() {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+      if (pk === SENDER.publicKey) makeTwoOfTwo(acct);
+      return acct;
+    });
+    let resolveJob;
+    const fetchMock = vi.fn((url) => (String(url).includes('multisig/jobs')
+      ? new Promise((r) => { resolveJob = r; })
+      : Promise.resolve({ ok: true, json: async () => ({}) })));
+    vi.stubGlobal('fetch', fetchMock);
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: FED_WITH_MEMO } });
+    await waitFor(() => expect(memoInput().value).toBe('999'), { timeout: 3000 });
+    fireEvent.change(memoInput(), { target: { value: '111' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('XDR exportieren (nicht senden)');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    await screen.findByText('Federation-Memo prüfen');
+    return {
+      jobCalls: () => fetchMock.mock.calls.filter(([u]) => String(u).includes('multisig/jobs')),
+      finish: () => resolveJob?.({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }),
+    };
+  }
+
+  it('Fortsetzung laeuft mit Ablaufsperre und Navigationswaechter', async () => {
+    const job = await openMismatch();
+    await waitFor(() => expect(hasNavigationGuard()).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: 'Trotzdem senden' }));
+    await waitFor(() => expect(job.jobCalls()).toHaveLength(1));
+    expect(hasNavigationGuard()).toBe(true);
+    await act(async () => { job.finish(); });
+    await waitFor(() => expect(hasNavigationGuard()).toBe(false));
+  });
+
+  // Bestand (schon vor SFX-2 so, keine Gegenprobe): Der Netzwechsel verwirft Memo-Dialog und Fortsetzung.
+  it('Netzwechsel bei offenem Memo-Dialog: keine Fortsetzung, kein Job', async () => {
+    const job = await openMismatch();
+    await act(async () => {
+      window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' }));
+      window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' }));
+    });
+    const anyway = screen.queryByRole('button', { name: 'Trotzdem senden' });
+    if (anyway) fireEvent.click(anyway);
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+    expect(job.jobCalls()).toHaveLength(0);
+  });
 });
