@@ -39,6 +39,10 @@ Begründung nicht greift.
 
 Datei `lokal/reviews/review_<thema>_<modell>.md` (wird nicht versioniert).
 
+0. **Kopfzeile** (Pflicht, erste Zeile unter dem Titel): Datum · exakter Modellname mit Version und Reasoning-Stufe,
+   so wie im Werkzeug angezeigt (z. B. `GPT-6.3 Astra, Hoch` oder `Claude Opus 5.5`), bei Menschen der Name ·
+   Branch · geprüfter Bereich (Commits) · wer umgesetzt hat. Sind Modell oder Stufe nicht sicher bekannt, steht das
+   ausdrücklich da, nicht geraten.
 1. **Kurzurteil:** zwei bis vier Sätze.
 2. **Befunde**, je Befund:
    - ID, Schwere (kritisch, hoch, mittel, klein), Status (**bestätigt** = am Code nachvollzogen oder per Probe
