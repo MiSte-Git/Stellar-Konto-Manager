@@ -186,7 +186,9 @@ test('check_locales_json SFX-16: fremder Ordner jeden Namens, Link und JSON in _
     [{ ...ok, 'pt-br/common.json': '{"a":' }, /pt-br: Ordner nicht in der Sprachliste/],
     [{ ...ok, 'json/bad.json': '{' }, /json: Ordner nicht in der Sprachliste/],
     [{ ...ok, 'EN/common.json': '{}' }, /EN: Ordner nicht in der Sprachliste/],
-    [{ ...ok, '__pycache__/x.json': '{}' }, /__pycache__: JSON-Dateien in einem Hilfsordner/],
+    [{ ...ok, '__pycache__/x.json': '{}' }, /__pycache__\/x\.json: JSON-Datei in einem Hilfsordner/],
+    // Review SFY-15: auch tiefer liegend.
+    [{ ...ok, '__pycache__/a/b.json': '{' }, /__pycache__\/a\/b\.json: JSON-Datei in einem Hilfsordner/],
   ]) {
     const r = localeFixtureWithList(t, files, listDeEn);
     assert.equal(r.status, 1, `erwartet Fehler: ${message}`);
@@ -199,9 +201,12 @@ test('check_locales_json SFX-16: fremder Ordner jeden Namens, Link und JSON in _
     fs.writeFileSync(path.join(root, rel), content);
   }
   fs.symlinkSync(path.join(root, 'en'), path.join(root, 'fr'));
+  fs.mkdirSync(path.join(root, '__pycache__', 'tief'), { recursive: true });
+  fs.symlinkSync(path.join(root, 'de'), path.join(root, '__pycache__', 'tief', 'link'));
   const r = spawnSync(process.execPath, [path.join(__dirname, '../scripts/check_locales_json.mjs'), root, '--languages', 'de,en'], { encoding: 'utf8' });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /fr: Link auf oberster Ebene nicht erlaubt/);
+  assert.match(r.stderr, /__pycache__\/tief\/link: Link in einem Hilfsordner nicht erlaubt/);
 });
 
 test('check_locales_json SFX-16 Gegenprobe: Hilfsdateien, Punkt-Ordner mit JSON und leerer __pycache__ bestehen', (t) => {

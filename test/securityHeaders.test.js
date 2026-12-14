@@ -290,6 +290,17 @@ function workflowTriggerPaths(text) {
   return out;
 }
 
+// Review SFY-14 (Entscheidung Michael 14.12.2026): Der eigene Leser erfasst nur bestimmte Zeilenformen (ein Job in
+// einer Zeile, eine Negation in den Pfaden oder eine falsche if-Bedingung blieben unbemerkt). Deshalb sind beide
+// freigegebenen Dateien vollstaendig per sha256 festgehalten (Zeilenenden normalisiert). Jede Aenderung, auch an einem
+// Kommentar, macht den Test rot: Datei pruefen, dann den neuen Hash aus der Meldung hier eintragen. Leser und
+// Schrittliste bleiben fuer eine verstaendliche Meldung.
+const EXPECTED_WORKFLOW_SHA256 = {
+  'deploy.yml': '3493f6a0e52cf7af8dd105e3ef03ed7bdc5d13beaf96019bb690666e8dd5273e',
+  'i18n-and-lint.yml': '69341c57cd075226edb8ac812251b6af4e571bdf1d65d9578fda7609760ea1f2',
+};
+const workflowSha256 = (text) => crypto.createHash('sha256').update(String(text).replace(/\r\n/g, '\n')).digest('hex');
+
 const EXPECTED_WORKFLOW_STEPS = {
   'deploy.yml': {
     build: [
@@ -334,6 +345,10 @@ function workflowProblems(files) {
   const names = Object.keys(files).sort();
   if (JSON.stringify(names) !== JSON.stringify(Object.keys(EXPECTED_WORKFLOW_STEPS).sort())) problems.push(`Dateien: ${names.join(', ')}`);
   for (const [name, text] of Object.entries(files)) {
+    const expectedHash = EXPECTED_WORKFLOW_SHA256[name];
+    if (expectedHash && workflowSha256(text) !== expectedHash) {
+      problems.push(`${name}: Inhalt geaendert, sha256 jetzt ${workflowSha256(text)} (Datei pruefen, dann Hash eintragen)`);
+    }
     if (/cyon|SFTP|CYON_|rsync|scp |ssh /i.test(text)) problems.push(`${name}: Weg zum Webserver`);
     const code = text.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n');
     if (/npm\s+run\s+deploy|deploy-cyon/i.test(code)) problems.push(`${name}: Produktions-Deploy`);
@@ -389,6 +404,23 @@ test('workflows SFX-17: zusaetzlicher Deploy-Schritt, geaenderter Block oder feh
   assert.ok(workflowProblems({ ...base, 'i18n-and-lint.yml': movedText }).includes('i18n-and-lint.yml: push beobachtet .github/workflows/** nicht'));
   // Zusaetzliche Workflow-Datei unter anderem Namen.
   assert.ok(workflowProblems({ ...base, 'release.yml': 'name: x\n' }).some((p) => p.startsWith('Dateien:')));
+});
+
+// Review SFY-14: Formen, die der Leser nicht erfasst, fallen ueber den Hash der ganzen Datei auf.
+test('workflows SFY-14: Job in einer Zeile, Negation des Workflow-Pfads und falsche Bedingung fallen auf', () => {
+  const base = currentWorkflows();
+  const ci = base['i18n-and-lint.yml'];
+  const variants = {
+    extraJob: `${ci.replace(/\n*$/, '\n')}  extra: { runs-on: ubuntu-latest, steps: [ { run: echo hallo } ] }\n`,
+    negatedPath: ci.replace("      - '.github/workflows/**'\n  push:", "      - '.github/workflows/**'\n      - '!.github/workflows/**'\n  push:"),
+    wrongCondition: ci.replace('  locales-valid:\n    name: Sprachdateien gueltig\n', "  locales-valid:\n    name: Sprachdateien gueltig\n    if: false\n"),
+    commentOnly: ci.replace('name: i18n and Lint', 'name: i18n and Lint # geaendert'),
+  };
+  for (const [name, text] of Object.entries(variants)) {
+    assert.notEqual(text, ci, `${name}: Variante muss sich unterscheiden`);
+    const problems = workflowProblems({ ...base, 'i18n-and-lint.yml': text });
+    assert.ok(problems.some((p) => p.startsWith('i18n-and-lint.yml: Inhalt geaendert')), `${name}: ${problems.join(' | ')}`);
+  }
 });
 
 test('no stale root .htaccess (old /StellarTrustlineManager/ base) is tracked', () => {
