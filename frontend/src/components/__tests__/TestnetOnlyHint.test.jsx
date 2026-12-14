@@ -27,6 +27,7 @@ describe('main.jsx: Verdrahtung des Hinweises', () => {
     expect(src).toContain("notFound && !notFoundOnlyInGate && !devTestnet && isTestnetOnlyRecent(recentWallets, sourcePublicKey)");
     // Seit Review AB-2 laeuft der Wechsel ueber den Navigationswaechter (switchHeaderNetwork).
     expect(src).toContain("<TestnetOnlyHint onSwitch={() => switchHeaderNetwork('TESTNET')} />");
-    expect(src).toMatch(/function switchHeaderNetwork\(nextId\) \{\s*requestNavigation\(\(\) => \{\s*setDevTestnet\(nextId === 'TESTNET'\);\s*setGlobalNetwork\(nextId\);/);
+    // Review SFR-7: der Schalter uebernimmt das tatsaechlich gespeicherte Netz (Rueckgabe von setGlobalNetwork).
+    expect(src).toMatch(/function switchHeaderNetwork\(nextId\) \{\s*requestNavigation\(\(\) => \{\s*(?:\/\/[^\n]*\n\s*)*setDevTestnet\(setGlobalNetwork\(nextId\) === 'TESTNET'\);/);
   });
 });

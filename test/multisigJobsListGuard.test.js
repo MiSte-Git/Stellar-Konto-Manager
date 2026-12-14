@@ -30,7 +30,7 @@ test('GET /jobs rejects with accountId_or_signer_required when neither filter is
 });
 
 test('the guard checks for the absence of both accountId and signer', () => {
-  const checkIndex = serverSource.indexOf('if (!accountId && !signer)', routeIndex);
+  const checkIndex = serverSource.indexOf('if (accountId === null && signer === null)', routeIndex);
   assert.ok(checkIndex > -1, 'must reject only when both accountId and signer are missing, not just one');
   assert.ok(checkIndex < guardIndexPrecise, 'the check must gate the accountId_or_signer_required response');
 });

@@ -83,7 +83,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     try { return (window.localStorage?.getItem('SKM_LAST_ACCOUNT') || '').trim(); } catch { return ''; }
   })();
 
-  const { jobs, loading, loaded, hasMore, error, refresh, loadMore } = useMultisigJobList({
+  const { jobs, loading, loaded, hasMore, partial, error, refresh, loadMore } = useMultisigJobList({
     network: netLabel,
     accountId,
     // Auch bei fremden Konten kann meine Unterschrift fehlen.
@@ -111,7 +111,9 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   const hiddenCount = useMemo(() => jobs.filter((j) => hiddenIds.has(j.id)).length, [jobs, hiddenIds]);
   // ES-8: Ein noch nicht im Ledger geklaerter Job ist nicht loeschbar (Backend 409 ledger_check_pending).
   // J1: Gesendete Jobs bleiben bis deletableAt (Backend, Serveruhr), bis dahin nur ausblenden.
-  const isDeletable = (j) => FINAL_JOB_STATUSES.has(String(j?.status || '')) && j?.ledgerCheckPending !== true && !retentionHold(j).held;
+  // SFR-11: Ohne vollstaendige Live-Pruefung nicht auswaehlbar (das Backend prueft beim Loeschen ohnehin live).
+  const isDeletable = (j) => FINAL_JOB_STATUSES.has(String(j?.status || '')) && j?.ledgerCheckPending !== true
+    && j?.liveCheckIncomplete !== true && !retentionHold(j).held;
   const retentionText = (j) => {
     const hold = retentionHold(j);
     if (!hold.held) return '';
@@ -496,6 +498,13 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
           </button>
         </div>
       )}
+      {/* SFR-11: Hinweis, kein Fehler (role status wie die uebrigen Hinweise der Liste); Fehler stehen oben als alert. */}
+      {partial && (
+        <div className="space-y-1 text-sm text-amber-800 dark:text-amber-200" data-testid="job-list-partial">
+          <div role="status">{t('multisig:list.partialCheck')}</div>
+          <button type="button" className={BTN} onClick={refresh} disabled={loading}>{t('common:refresh')}</button>
+        </div>
+      )}
       {loading && <div role="status" className="text-sm text-gray-600">{t('common:common.loading')}</div>}
       {loaded && (onlyPendingForMe || (!showHidden && hiddenIds.size > 0)) && (
         <div role="status" className="text-sm text-gray-600">
@@ -537,7 +546,9 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                       disabled={!isDeletable(j)}
                       onChange={() => toggleSelected(j.id)}
                       aria-label={t('multisig:list.select', { id: j.id, defaultValue: 'Job {{id}} auswählen' })}
-                      title={isDeletable(j) ? '' : j?.ledgerCheckPending === true ? t('multisig:list.ledgerCheckPending') : retentionText(j) || t('multisig:list.notDeletable', 'Nur abgeschlossene Jobs können gelöscht werden. Offene Jobs ablehnen oder widerrufen.')}
+                      title={isDeletable(j) ? '' : j?.ledgerCheckPending === true ? t('multisig:list.ledgerCheckPending')
+                        : j?.liveCheckIncomplete === true ? t('multisig:list.liveCheckIncomplete')
+                          : retentionText(j) || t('multisig:list.notDeletable', 'Nur abgeschlossene Jobs können gelöscht werden. Offene Jobs ablehnen oder widerrufen.')}
                     />
                   </td>
                   <td className="px-2 py-1 font-mono break-all">{j.accountId}</td>
@@ -558,6 +569,10 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                     {/* Offener Job: warum er nicht loeschbar ist und wie er endet (Michael 06.12.). */}
                     {!FINAL_JOB_STATUSES.has(String(j.status || '')) && j.status !== 'submit_unclear' && j.ledgerCheckPending !== true && (
                       <div className="text-xs text-gray-700 dark:text-gray-300" data-testid="job-open-not-deletable-hint">{t('multisig:list.openNotDeletable')}</div>
+                    )}
+                    {/* SFR-11: nicht live geprueft, gespeicherter Stand; Grund, warum er gerade nicht loeschbar ist. */}
+                    {j.liveCheckIncomplete === true && (
+                      <div className="text-xs text-amber-800 dark:text-amber-200" data-testid="job-live-check-incomplete-hint">{t('multisig:list.liveCheckIncomplete')}</div>
                     )}
                     {/* ADR 0014: im Ledger gefunden, nicht ueber diesen Job gesendet (ES-10). */}
                     {j.submittedExternally === true && (j.status === 'submitted_success' || j.status === 'submitted_failed') && (

@@ -1,0 +1,25 @@
+{
+  "_comment": "SFR-10: Statusfilter, Zaehler und Pflichtparameter der Jobliste (GET /api/multisig/jobs), gemeinsam fuer test/jobListFilter.test.js und test/jobListFilter.test.php. Gespeichert (neueste zuerst) f0 submitted_failed, f1 und f2 submitted_success, alle vom Konto $OWNER mit Signer $SIGNER im Testnet; Endzustaende, also ohne Horizon. query ergaenzt network=testnet und, wenn scope fehlt, accountId=$OWNER. paged: Antwort von PHP (Seiten mit limit und offset, Standard 100), unpaged: Antwort von Node (ignoriert limit und offset). total: X-Total-Count, gezaehlt nach Netz, Konto und Signer, vor dem Statusfilter. Fehlerfaelle: HTTP-Status und error, vor dem Lesen der Jobdatei.",
+  "jobs": [
+    { "id": "f0", "status": "submitted_failed" },
+    { "id": "f1", "status": "submitted_success" },
+    { "id": "f2", "status": "submitted_success" }
+  ],
+  "cases": [
+    { "name": "ohne Statusfilter", "query": {}, "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
+    { "name": "status=submitted_success", "query": { "status": "submitted_success" }, "status": 200, "paged": ["f1", "f2"], "unpaged": ["f1", "f2"], "total": 3 },
+    { "name": "leerer Status filtert nicht", "query": { "status": "" }, "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
+    { "name": "unbekannter Status", "query": { "status": "unbekannt" }, "status": 400, "error": "invalid_status" },
+    { "name": "Status als Liste", "query": { "status[]": "submitted_success" }, "status": 400, "error": "invalid_status" },
+    { "name": "limit=1 mit Status: PHP-Seite ohne Treffer", "query": { "limit": "1", "status": "submitted_success" }, "status": 200, "paged": [], "unpaged": ["f1", "f2"], "total": 3 },
+    { "name": "limit=1 und offset=1", "query": { "limit": "1", "offset": "1" }, "status": 200, "paged": ["f1"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
+    { "name": "Signer exakt", "scope": { "signer": "$SIGNER" }, "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
+    { "name": "accountId mit Leerzeichen am Rand: exakter Vergleich", "scope": { "accountId": " $OWNER " }, "status": 200, "paged": [], "unpaged": [], "total": 0 },
+    { "name": "Signer mit Leerzeichen am Rand: exakter Vergleich", "scope": { "signer": " $SIGNER" }, "status": 200, "paged": [], "unpaged": [], "total": 0 },
+    { "name": "Signer nur aus Leerzeichen", "scope": { "signer": "   " }, "status": 400, "error": "accountId_or_signer_required" },
+    { "name": "accountId nur aus Leerraum", "scope": { "accountId": " \t\n" }, "status": 400, "error": "accountId_or_signer_required" },
+    { "name": "accountId und Signer nur aus Leerraum", "scope": { "accountId": " ", "signer": "\t" }, "status": 400, "error": "accountId_or_signer_required" },
+    { "name": "accountId leer", "scope": { "accountId": "" }, "status": 400, "error": "accountId_or_signer_required" },
+    { "name": "accountId als Liste", "scope": { "accountId[]": "$OWNER" }, "status": 400, "error": "accountId_or_signer_required" }
+  ]
+}

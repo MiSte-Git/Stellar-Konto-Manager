@@ -90,8 +90,8 @@ const listBlock = serverSource.slice(listRouteIndex, detailRouteIndex);
 const detailBlock = serverSource.slice(detailRouteIndex, mergeRouteIndex);
 
 test('the list route recomputes lifecycle status before applying the ?status= filter', () => {
-  const annotateIndex = listBlock.indexOf('items = await annotateJobsLifecycleStatus(items);');
-  const statusFilterIndex = listBlock.indexOf('if (status && multisigStatus.has(String(status)))');
+  const annotateIndex = listBlock.indexOf('items = await annotateJobsLifecycleStatus(items, budget);');
+  const statusFilterIndex = listBlock.indexOf('if (status) items = items.filter((j) => j.status === status);');
   assert.ok(annotateIndex > -1, 'the list route must call annotateJobsLifecycleStatus()');
   assert.ok(statusFilterIndex > -1 && annotateIndex < statusFilterIndex, 'annotation must run before the status filter sees the jobs');
 });
@@ -101,7 +101,7 @@ test('the detail route recomputes lifecycle status before responding', () => {
 });
 
 test('annotateJobsLifecycleStatus() never touches a job already in a final state', () => {
-  const fnIndex = serverSource.indexOf('async function annotateJobsLifecycleStatus(items)');
+  const fnIndex = serverSource.indexOf('async function annotateJobsLifecycleStatus(items, budget = null)');
   assert.ok(fnIndex > -1, 'sanity: the helper exists');
   const fnBody = serverSource.slice(fnIndex, serverSource.indexOf('\n}', fnIndex));
   assert.ok(fnBody.includes('multisigFinalStatus.has(j.status)'), 'must check against the final-states set');

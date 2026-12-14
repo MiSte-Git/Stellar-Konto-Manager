@@ -10,13 +10,14 @@ function createSignerCache(fetchMeta, now = () => performance.now()) {
     }
   }
 
-  return async function fetchCached(network, accountId) {
+  // options gehen nur an fetchMeta (SFR-11: Zeitbudget der Liste); ein Treffer im Cache kostet nichts.
+  return async function fetchCached(network, accountId, options) {
     const key = `${network}:${accountId}`;
     pruneExpired(now());
     const cached = entries.get(key);
     if (cached) return cached.data;
 
-    const data = await fetchMeta(network, accountId);
+    const data = await fetchMeta(network, accountId, options);
     if (data.ok === false) return data;
 
     const fetchedAt = now();

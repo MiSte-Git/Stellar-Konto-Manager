@@ -38,6 +38,7 @@ require __DIR__ . '/multisigCreatedBy.php';
 require __DIR__ . '/submitResult.php';
 require __DIR__ . '/submitUnclear.php';
 require __DIR__ . '/multisigRetention.php';
+require __DIR__ . '/horizonBudget.php';
 
 use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\AbstractTransaction;
@@ -264,14 +265,15 @@ function normalizeNetwork(?string $net): ?string {
 // blockiert die Anfrage dann bis zum PHP-Limit. Gleiche Grenze wie Node (10 s).
 const HORIZON_LOAD_TIMEOUT_SECONDS = 10;
 
-function horizonClient(string $net): StellarSDK {
+// SFR-11: $timeout kleiner als 10 s nur in der Liste (Rest des Zeitbudgets, SkmHorizonBudget).
+function horizonClient(string $net, float $timeout = HORIZON_LOAD_TIMEOUT_SECONDS): StellarSDK {
     $sdk = $net === 'public'
         ? StellarSDK::getPublicNetInstance()
         : StellarSDK::getTestNetInstance();
     $sdk->setHttpClient(new \GuzzleHttp\Client([
         'base_uri' => skm_horizon_url($net === 'public' ? 'public' : 'testnet'),
-        'connect_timeout' => 5,
-        'timeout' => HORIZON_LOAD_TIMEOUT_SECONDS,
+        'connect_timeout' => min(5.0, $timeout),
+        'timeout' => $timeout,
     ]));
     return $sdk;
 }
@@ -338,16 +340,23 @@ function submitToNetwork(AbstractTransaction $tx, string $net): array {
     throw new SubmitFailedException($data['title'] ?? $data['detail'] ?? 'submit_failed', $extras);
 }
 
+// Lese-Abrufe bei Horizon: Verbindung hoechstens 5 s, gesamt $timeout (10 s, in der Liste hoechstens der Rest des
+// Zeitbudgets, SFR-11). In Millisekunden, damit ein Rest unter einer Sekunde nicht auf 0 (= ohne Grenze) faellt.
+function skm_curl_load_timeouts($ch, float $timeout): void {
+    $ms = max(1, (int)ceil($timeout * 1000));
+    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT_MS, min(5000, $ms));
+    curl_setopt($ch, CURLOPT_TIMEOUT_MS, $ms);
+}
+
 // F-2: Abruf GET /transactions/{hash} fuer die Klaerung. 404 = nicht im Ledger, alles andere ohne
 // Datensatz (Netz, Timeout, 5xx, kaputtes JSON) = Fehler, der Job bleibt dann unklar. Der Datensatz zaehlt nur
 // zum abgefragten Hash (auch als innerer Hash eines Fee-Bumps), siehe skm_transaction_lookup_from_record (ADR 0014).
-function lookupTransactionByHash(string $net, string $hash): array {
+function lookupTransactionByHash(string $net, string $hash, float $timeout = HORIZON_LOAD_TIMEOUT_SECONDS): array {
     if (!preg_match('/^[0-9a-f]{64}$/', $hash)) return ['kind' => 'error'];
     $ch = curl_init(skm_horizon_url($net) . '/transactions/' . $hash);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_HEADER, false);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
-    curl_setopt($ch, CURLOPT_TIMEOUT, HORIZON_LOAD_TIMEOUT_SECONDS);
+    skm_curl_load_timeouts($ch, $timeout);
     $respBody = curl_exec($ch);
     $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
@@ -361,12 +370,11 @@ function lookupTransactionByHash(string $net, string $hash): array {
 // R-1: Ledger-Zeit von Horizon (GET /, history_latest_ledger_closed_at) als Unix-Sekunden, null bei
 // Fehler, Timeout oder fehlendem Feld. Nur nach einem 404 in der Klaerung abgefragt. Gleich wie
 // fetchLedgerClosedAt in server.js.
-function fetchLedgerClosedAt(string $net): ?int {
+function fetchLedgerClosedAt(string $net, float $timeout = HORIZON_LOAD_TIMEOUT_SECONDS): ?int {
     $ch = curl_init(skm_horizon_url($net) . '/');
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
     curl_setopt($ch, CURLOPT_HEADER, false);
-    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 5);
-    curl_setopt($ch, CURLOPT_TIMEOUT, HORIZON_LOAD_TIMEOUT_SECONDS);
+    skm_curl_load_timeouts($ch, $timeout);
     $respBody = curl_exec($ch);
     $httpCode = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
@@ -375,9 +383,9 @@ function fetchLedgerClosedAt(string $net): ?int {
     return is_array($data) ? skm_parse_ledger_closed_at($data['history_latest_ledger_closed_at'] ?? null) : null;
 }
 
-function fetchAccountSigners(string $accountId, string $net): array {
+function fetchAccountSigners(string $accountId, string $net, float $timeout = HORIZON_LOAD_TIMEOUT_SECONDS): array {
     try {
-        $sdk = horizonClient($net);
+        $sdk = horizonClient($net, $timeout);
         $account = $sdk->requestAccount($accountId);
         $signers = [];
         foreach ($account->getSigners() as $s) {
@@ -430,10 +438,19 @@ function signersCacheFilePath(): string {
 
 // Same data as fetchAccountSigners(), but reused for a short TTL so that listing
 // several jobs of the same account does not trigger a Horizon call per job.
-function fetchAccountSignersCached(string $accountId, string $net): array {
+// SFR-11: Mit $budget (nur die Liste) startet ein Abruf nur bei freiem Zeitbudget und endet spaetestens mit ihm. Ist es
+// erschoepft, kommt dasselbe Ergebnis wie bei nicht erreichbarem Horizon (ok false, nie auf Platte gecacht) mit
+// budgetExhausted: Es gilt der gespeicherte Stand. Ein Treffer im Cache kostet kein Budget.
+function fetchAccountSignersCached(string $accountId, string $net, ?SkmHorizonBudget $budget = null): array {
     static $memo = [];
-    return skm_cached_signers($memo, signersCacheFilePath(), $net . ':' . $accountId,
-        fn() => fetchAccountSigners($accountId, $net), 'time');
+    return skm_cached_signers($memo, signersCacheFilePath(), $net . ':' . $accountId, function () use ($accountId, $net, $budget) {
+        if ($budget === null) return fetchAccountSigners($accountId, $net);
+        $timeout = $budget->callTimeout(HORIZON_LOAD_TIMEOUT_SECONDS);
+        if ($timeout === null) {
+            return ['ok' => false, 'signers' => [], 'thresholds' => ['low' => 0, 'med' => 0, 'high' => 0], 'sequence' => null, 'notFound' => false, 'budgetExhausted' => true];
+        }
+        return fetchAccountSigners($accountId, $net, $timeout);
+    }, 'time');
 }
 
 function matchRoute(string $uri, string $pattern): ?array {
@@ -463,7 +480,9 @@ function matchRoute(string $uri, string $pattern): ?array {
  * ihn nur die Klaerung (resolveUnclearJobs). Nichts davon wird hier gespeichert (nur Anlegen, Merge
  * und die Klaerung speichern). Gleich wie annotateJobsLifecycleStatus in server.js.
  */
-function summarizeJob(array $job): array {
+// SFR-11: $budget nur in der Liste. Dann traegt der Job liveCheckIncomplete (nur in der Antwort): Signer und Sequence
+// eines offenen Jobs kamen nicht live (Budget erschoepft oder Horizon-Fehler), es gilt der gespeicherte Stand.
+function summarizeJob(array $job, ?SkmHorizonBudget $budget = null): array {
     $net = $job['network'] ?? 'public';
     $accountId = $job['accountId'] ?? '';
     $txXdr = $job['txXdrCurrent'] ?? ($job['txXdrOriginal'] ?? ($job['txXdr'] ?? ''));
@@ -478,8 +497,9 @@ function summarizeJob(array $job): array {
     // Seit K1 erzwingen Anlegen und Merge, dass die Quelle der Transaktion (Basiskonto) gleich
     // accountId ist, die Sequenz von accountId ist also die der Tx-Quelle. Altjobs von vor K1 nehmen
     // keine Signatur mehr an und laufen ab.
-    $meta = $isFinal ? null : fetchAccountSignersCached($accountId, $net);
+    $meta = $isFinal ? null : fetchAccountSignersCached($accountId, $net, $budget);
     $live = $meta !== null && ($meta['ok'] ?? true) !== false;
+    if ($budget !== null) $job['liveCheckIncomplete'] = $meta !== null && signerLookupUnavailable($meta);
 
     $signers = $live ? ($meta['signers'] ?? []) : (is_array($job['signers'] ?? null) ? $job['signers'] : []);
     if ($live) $job['thresholds'] = $meta['thresholds'];
@@ -583,7 +603,13 @@ function skm_ledger_check_pending(array $storedJob, ?AbstractTransaction $tx, ?b
     return skm_is_external_check_candidate($storedJob) && $tx instanceof \Soneso\StellarSDK\Transaction && $consumed !== false;
 }
 
-function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode): array {
+/**
+ * SFR-11: Mit $timeBudget (nur die Liste) startet jeder Horizon-Abruf der Klaerung (Kontodaten, Transaktion,
+ * Ledger-Zeit) nur bei freiem Zeitbudget und endet spaetestens mit ihm. Fehlt einem Kandidaten deshalb oder wegen
+ * eines Horizon-Fehlers eine noetige Abfrage, bleibt er wie gespeichert (unklar bzw. ledgerCheckPending) und traegt
+ * liveCheckIncomplete. Die Grenze von SUBMIT_UNCLEAR_MAX_RESOLVES_PER_REQUEST setzt das Feld nicht (ES-8 zeigt sie).
+ */
+function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode, ?SkmHorizonBudget $timeBudget = null): array {
     $nowUnix = time();
     // Gespeicherter Status je Job (summarizeJob rechnet ihn fuer offene Jobs neu), nur bei Bedarf geladen.
     $storedById = null;
@@ -616,14 +642,20 @@ function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode)
     }
     usort($candidates, fn(array $a, array $b) => skm_compare_resolve_priority($a, $b, $nowUnix));
 
-    $budget = SUBMIT_UNCLEAR_MAX_RESOLVES_PER_REQUEST;
+    $lookupsLeft = SUBMIT_UNCLEAR_MAX_RESOLVES_PER_REQUEST;
     $outcomes = [];
+    // SFR-11: Kandidaten, denen eine noetige Horizon-Abfrage fehlte.
+    $incomplete = [];
+    $loadTimeout = fn(): ?float => $timeBudget === null ? HORIZON_LOAD_TIMEOUT_SECONDS : $timeBudget->callTimeout(HORIZON_LOAD_TIMEOUT_SECONDS);
     // ES-8: Kandidaten (nicht submit_unclear) mit verbrauchter oder unbekannter Sequence, die diese Anfrage nicht klaert.
     $pending = [];
     // R-1: Ledger-Zeit hoechstens einmal je Netz und Anfrage (auch ein Fehler wird gemerkt).
     $ledgerClosedAtByNet = [];
-    $ledgerClosedAt = function (string $net) use (&$ledgerClosedAtByNet): ?int {
-        if (!array_key_exists($net, $ledgerClosedAtByNet)) $ledgerClosedAtByNet[$net] = fetchLedgerClosedAt($net);
+    $ledgerClosedAt = function (string $net) use (&$ledgerClosedAtByNet, $loadTimeout): ?int {
+        if (!array_key_exists($net, $ledgerClosedAtByNet)) {
+            $timeout = $loadTimeout();
+            $ledgerClosedAtByNet[$net] = $timeout === null ? null : fetchLedgerClosedAt($net, $timeout);
+        }
         return $ledgerClosedAtByNet[$net];
     };
     foreach ($candidates as $c) {
@@ -631,23 +663,36 @@ function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode)
         $net = $c['net'];
         // Kontodaten auch nach erschoepftem Budget (gecacht 30 s), damit ledgerCheckPending fuer jeden Kandidaten stimmt.
         // ES-11: Sequence der Tx-Quelle (bei Altjobs von vor K1 nicht accountId).
-        $meta = fetchAccountSignersCached(skm_sequence_account_of($j, $c['tx']), $net);
+        $meta = fetchAccountSignersCached(skm_sequence_account_of($j, $c['tx']), $net, $timeBudget);
         $sequenceConsumed = skm_sequence_consumed_from_meta($c['tx'], $meta);
         if (!$c['unclear'] && $sequenceConsumed !== false) $pending[$c['index']] = true;
-        // Horizon-Fehler: diesmal nicht klaeren.
-        if ($sequenceConsumed === null) continue;
+        // Horizon-Fehler oder Zeitbudget erschoepft: diesmal nicht klaeren.
+        if ($sequenceConsumed === null) {
+            $incomplete[$c['index']] = true;
+            continue;
+        }
         if (!$c['unclear'] && !$sequenceConsumed) {
             // ES-9: Endzustand mit freier Sequence. Erst nach maxTime plus Marge laut Serveruhr nach der Ledger-Zeit
             // fragen (keine Abfrage der Transaktion, kein Budget); entscheidet die Ledger-Zeit (R-1), bleibt der Status.
             if (!skm_past_max_time_by_clock($c['maxTimeUnix'], $nowUnix) || skm_external_unconsumed_outcome($c['readStatus'], true) === null) continue;
-            $outcome = skm_external_unconsumed_outcome($c['readStatus'], skm_ledger_past_max_time($c['maxTimeUnix'], $ledgerClosedAt($net)));
+            $closedAt = $ledgerClosedAt($net);
+            if ($closedAt === null) $incomplete[$c['index']] = true;
+            $outcome = skm_external_unconsumed_outcome($c['readStatus'], skm_ledger_past_max_time($c['maxTimeUnix'], $closedAt));
         } else {
             if ($c['unclear'] && !skm_unclear_resolve_due($sequenceConsumed, $c['maxTimeUnix'], $nowUnix)) continue;
-            if ($budget <= 0) continue;
-            $budget--;
-            $lookup = lookupTransactionByHash($net, (string)($j['txHash'] ?? ''));
+            if ($lookupsLeft <= 0) continue;
+            $timeout = $loadTimeout();
+            if ($timeout === null) {
+                $incomplete[$c['index']] = true;
+                continue;
+            }
+            $lookupsLeft--;
+            $lookup = lookupTransactionByHash($net, (string)($j['txHash'] ?? ''), $timeout);
+            if (($lookup['kind'] ?? '') === 'error') $incomplete[$c['index']] = true;
             // Ein 404 ist nur endgueltig, wenn Horizon einen Ledger mehr als 60 s nach maxTime meldet (R-1, nicht die Serveruhr).
-            $ledgerPast = ($lookup['kind'] ?? '') === 'not_found' && skm_ledger_past_max_time($c['maxTimeUnix'], $ledgerClosedAt($net));
+            $closedAt = ($lookup['kind'] ?? '') === 'not_found' ? $ledgerClosedAt($net) : null;
+            if (($lookup['kind'] ?? '') === 'not_found' && $closedAt === null) $incomplete[$c['index']] = true;
+            $ledgerPast = ($lookup['kind'] ?? '') === 'not_found' && skm_ledger_past_max_time($c['maxTimeUnix'], $closedAt);
             $outcome = $c['unclear']
                 ? skm_unclear_outcome($lookup, $sequenceConsumed, $ledgerPast)
                 : skm_external_outcome($lookup, $ledgerPast, $c['readStatus']);
@@ -655,7 +700,10 @@ function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode)
         if ($outcome !== null) $outcomes[$c['id']] = ['outcome' => $outcome, 'readStatus' => $c['readStatus'], 'unclear' => $c['unclear']];
     }
     // ES-8: ledgerCheckPending nur in der Antwort, nie gespeichert. Gleich wie server.js.
-    foreach ($jobs as $index => &$jp) $jp['ledgerCheckPending'] = isset($pending[$index]);
+    foreach ($jobs as $index => &$jp) {
+        $jp['ledgerCheckPending'] = isset($pending[$index]);
+        if ($timeBudget !== null) $jp['liveCheckIncomplete'] = ($jp['liveCheckIncomplete'] ?? false) || isset($incomplete[$index]);
+    }
     unset($jp);
     if ($outcomes === []) return $jobs;
 
@@ -694,6 +742,8 @@ function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode)
         if (!isset($applied[$id])) continue;
         $row = $applied[$id];
         $j['ledgerCheckPending'] = false;
+        // Live im Ledger geklaert; gespeicherte Signer spielen fuer den Endzustand keine Rolle mehr.
+        if ($timeBudget !== null) $j['liveCheckIncomplete'] = false;
         $j['status'] = $row['status'];
         $j['submittedResult'] = skm_sanitize_submitted_result($row['submittedResult'] ?? null);
         $j['ledgerCheckedAt'] = $row['ledgerCheckedAt'];
@@ -869,6 +919,9 @@ if ($method === 'POST' && $path === '/api/multisig/jobs') {
     }
 }
 
+// SFR-10: erlaubte Werte fuer ?status= der Liste, gleich wie multisigStatus in server.js.
+const MULTISIG_LIST_STATUSES = ['pending_signatures', 'ready_to_submit', 'submit_unclear', 'submitted_success', 'submitted_failed', 'expired', 'obsolete_seq', 'rejected'];
+
 // GET /api/multisig/jobs
 if ($method === 'GET' && $path === '/api/multisig/jobs') {
     // R-8: Rate-Limit je IP (multisigJobsGuard.php), vor allen Pruefungen wie in Node.
@@ -878,8 +931,14 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
         return sendJson(['ok' => false, 'error' => 'too_many_requests', 'retryAfter' => $retryAfter], 429);
     }
     $net = normalizeNetwork($_GET['network'] ?? null);
-    $accountId = $_GET['accountId'] ?? null;
-    $signer = $_GET['signer'] ?? null;
+    // SFR-10: Leer, nur Leerraum (trim, gleiche Zeichen wie asciiTrim in Node) oder kein String gilt als fehlend.
+    // Sonst wird exakt verglichen, ohne trim. Gleich wie server.js, Faelle in test/assets/job-list-filter.json.
+    $scopeParam = function (string $key): ?string {
+        $value = $_GET[$key] ?? null;
+        return is_string($value) && trim($value) !== '' ? $value : null;
+    };
+    $accountId = $scopeParam('accountId');
+    $signer = $scopeParam('signer');
     $status = $_GET['status'] ?? null;
 
     // Without a scoping filter this would enumerate every job of every
@@ -887,15 +946,19 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
     // the frontend's two legitimate discovery flows ("my own jobs" by
     // accountId, "jobs where I'm a signer" by signer public key) always send
     // one of these, so requiring it here costs no real functionality.
-    if (!$accountId && !$signer) {
+    if ($accountId === null && $signer === null) {
         return sendJson(['ok' => false, 'error' => 'accountId_or_signer_required'], 400);
+    }
+    // SFR-10: Ein unbekannter Status ist ein Fehler, keine leere Seite (Node ignorierte ihn frueher). Leer: kein Filter.
+    if ($status !== null && $status !== '' && (!is_string($status) || !in_array($status, MULTISIG_LIST_STATUSES, true))) {
+        return sendJson(['ok' => false, 'error' => 'invalid_status'], 400);
     }
 
     $items = loadJobsForRequest($jobFile, 'multisig.jobs.list_failed');
     $items = array_filter($items, function ($j) use ($net, $accountId, $signer) {
         if ($net && ($j['network'] ?? '') !== $net) return false;
-        if ($accountId && ($j['accountId'] ?? '') !== $accountId) return false;
-        if ($signer) {
+        if ($accountId !== null && ($j['accountId'] ?? '') !== $accountId) return false;
+        if ($signer !== null) {
             $s = array_filter($j['signers'] ?? [], fn($si) => ($si['publicKey'] ?? '') === $signer);
             if (count($s) === 0) return false;
         }
@@ -904,23 +967,29 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
     // Jobs are stored newest-first; page through them so a single list call cannot
     // trigger an unbounded number of (now cached) Horizon lookups (C4).
     $items = array_values($items);
-    // G5 stage 1 / F3: $total (and pagination itself) intentionally no longer
+    // G5 stage 1 / F3: $total (and pagination itself) intentionally do not
     // account for $status - status can only be known accurately after
     // summarizeJob() recomputes it below (a stored status can be stale, e.g.
     // a job that just went expired/obsolete_seq), and recomputing every job
     // just to paginate correctly would defeat the point of paging (C4:
-    // bounding how many Horizon lookups a single list call can trigger). The
-    // X-Total-Count header therefore reflects net/accountId/signer scoping
-    // only when $status is also given - matches server.js, which has no
-    // pagination/total-count concept at all.
+    // bounding how many Horizon lookups a single list call can trigger).
+    // X-Total-Count is therefore the number of jobs after net/accountId/signer
+    // scoping, before the status filter; with ?status= a page can be empty
+    // and a client continues at offset + limit, not offset + hits. server.js
+    // counts the same way (SFR-10) but has no pagination: it ignores
+    // limit/offset and returns the whole status-filtered list.
     $total = count($items);
     $limit = isset($_GET['limit']) ? max(1, min(200, (int)$_GET['limit'])) : 100;
     $offset = isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
     $page = array_slice($items, $offset, $limit);
 
-    $page = array_map('summarizeJob', $page);
+    // SFR-11: ein Zeitbudget fuer alle Horizon-Abrufe dieser Anfrage (Signer, Klaerung, Ledger-Zeit).
+    $timeBudget = new SkmHorizonBudget(skm_list_budget_seconds());
+    $page = array_map(fn(array $j) => summarizeJob($j, $timeBudget), $page);
     // F-2: vor dem Statusfilter, damit ?status= den geklaerten Stand sieht.
-    $page = resolveUnclearJobs($jobFile, $page, 'multisig.jobs.list_failed');
+    $page = resolveUnclearJobs($jobFile, $page, 'multisig.jobs.list_failed', $timeBudget);
+    // Vor dem Statusfilter: Ein ungeprueft berechneter Status kann auch das Filterergebnis verfaelschen.
+    $partial = count(array_filter($page, fn($j) => ($j['liveCheckIncomplete'] ?? false) === true)) > 0;
     // Filtered against the freshly recomputed status, not the stored one
     // (server.js's annotateJobsLifecycleStatus() runs before its equivalent
     // filter for the same reason) - a job that just became expired/
@@ -941,7 +1010,9 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
         return skm_with_deletable_at($c, $nowSeconds);
     }, $page);
     header('X-Total-Count: ' . $total);
-    header('Access-Control-Expose-Headers: X-Total-Count');
+    // SFR-11: mindestens ein Job ohne vollstaendige Live-Pruefung (Feld liveCheckIncomplete).
+    if ($partial) header('X-Skm-List-Partial: 1');
+    header('Access-Control-Expose-Headers: X-Total-Count, X-Skm-List-Partial');
     return sendJson($out);
 }
 

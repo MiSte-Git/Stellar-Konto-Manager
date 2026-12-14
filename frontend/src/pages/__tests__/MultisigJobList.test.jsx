@@ -140,6 +140,127 @@ describe('MultisigJobList: Abruf und Pagination', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('multisig:list.loadFailed'));
   });
 
+  describe('SFR-11: unvollstaendige Live-Pruefung', () => {
+    const partialJson = (rows, total) => new Response(JSON.stringify(rows), {
+      headers: { 'X-Total-Count': String(total), 'X-Skm-List-Partial': '1' },
+    });
+    const hint = () => screen.queryByTestId('job-list-partial');
+
+    it('zeigt den Hinweis bei X-Skm-List-Partial als Status mit Neu laden; Neu laden ohne Partial entfernt ihn', async () => {
+      let partial = true;
+      fetchMock.mockImplementation(async (url) => {
+        if (params(url).has('signer')) return json([], 0);
+        return partial ? partialJson([job('a')], 1) : json([job('a')], 1);
+      });
+      render(list());
+      await findJob('a');
+      expect(hint()).not.toBeNull();
+      expect(screen.getByText(i18n.t('multisig:list.partialCheck')).closest('[role="status"]')).not.toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      partial = false;
+      fireEvent.click(hint().querySelector('button'));
+      await waitFor(() => expect(hint()).toBeNull());
+      expect(queryJob('a')).not.toBeNull();
+    });
+
+    it('zeigt den Hinweis auch ohne Header, wenn ein Job liveCheckIncomplete traegt', async () => {
+      fetchMock.mockImplementation(async (url) => (params(url).has('signer')
+        ? json([job('s', { liveCheckIncomplete: true })], 1) : json([job('a', { liveCheckIncomplete: false })], 1)));
+      render(list());
+      await findJob('s');
+      expect(hint()).not.toBeNull();
+    });
+
+    it('kein Hinweis bei vollstaendig geprueften Jobs', async () => {
+      fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : json([job('a', { liveCheckIncomplete: false })], 1)));
+      render(list());
+      await findJob('a');
+      expect(hint()).toBeNull();
+    });
+
+    it('Neustart nach verschobener Liste (SF-7) bestimmt den Hinweis neu', async () => {
+      const rows = Array.from({ length: 4 }, (_, i) => job(`p-${i}`));
+      let current = rows;
+      let partial = true;
+      fetchMock.mockImplementation(async (url) => {
+        const query = params(url);
+        if (query.has('signer')) return json([], 0);
+        const offset = Number(query.get('offset'));
+        const page = current.slice(offset, offset + 2);
+        return partial ? partialJson(page, current.length) : json(page, current.length);
+      });
+      render(list());
+      await findJob('p-1');
+      expect(hint()).not.toBeNull();
+      // Job p-0 geloescht, danach antwortet der Server vollstaendig geprueft: Nachladen merkt die Verschiebung und
+      // laedt von vorn; der alte Hinweis darf dabei nicht haengen bleiben.
+      current = rows.filter((r) => r.id !== 'p-0');
+      partial = false;
+      fireEvent.click(more());
+      await waitFor(() => expect(queryJob('p-0')).toBeNull());
+      await findJob('p-2');
+      expect(hint()).toBeNull();
+    });
+
+    it('Nachladen behaelt den Hinweis der ersten Seite', async () => {
+      const rows = Array.from({ length: 3 }, (_, i) => job(`n-${i}`));
+      fetchMock.mockImplementation(async (url) => {
+        const query = params(url);
+        if (query.has('signer')) return json([], 0);
+        const offset = Number(query.get('offset'));
+        return offset === 0 ? partialJson(rows.slice(0, 2), 3) : json(rows.slice(offset, offset + 2), 3);
+      });
+      render(list());
+      await findJob('n-1');
+      fireEvent.click(more());
+      await findJob('n-2');
+      expect(hint()).not.toBeNull();
+    });
+
+    it('Kontowechsel verwirft den Hinweis des vorigen Kontos', async () => {
+      fetchMock.mockImplementation(async (url) => {
+        const query = params(url);
+        if (query.has('signer')) return json([], 0);
+        return query.get('accountId') === ME ? partialJson([job('alt')], 1) : json([job('neu')], 1);
+      });
+      const { rerender } = render(list());
+      await findJob('alt');
+      expect(hint()).not.toBeNull();
+      rerender(list(OTHER));
+      await findJob('neu');
+      expect(hint()).toBeNull();
+    });
+
+    it('Zeile: nicht live gepruefter Endzustand nennt den Grund und ist nicht auswaehlbar', async () => {
+      fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : partialJson([
+        job('ungeprueft', { accountId: ME, status: 'expired', liveCheckIncomplete: true }),
+        job('geprueft', { accountId: ME, status: 'expired', liveCheckIncomplete: false }),
+      ], 2)));
+      render(list());
+      await findJob('ungeprueft');
+      const rowHints = screen.getAllByTestId('job-live-check-incomplete-hint');
+      expect(rowHints).toHaveLength(1);
+      expect(rowHints[0].closest('[data-testid="job-row"]').querySelector('input[type="checkbox"]'))
+        .toBe(screen.getByRole('checkbox', jobCheckbox('ungeprueft')));
+      expect(rowHints[0]).toHaveTextContent(i18n.t('multisig:list.liveCheckIncomplete'));
+      expect(screen.getByRole('checkbox', jobCheckbox('ungeprueft'))).toBeDisabled();
+      expect(screen.getByRole('checkbox', jobCheckbox('ungeprueft'))).toHaveAttribute('title', i18n.t('multisig:list.liveCheckIncomplete'));
+      expect(screen.getByRole('checkbox', jobCheckbox('geprueft'))).not.toBeDisabled();
+    });
+  });
+
+  it('SFR-11: nimmt eine Antwort nach 21 s an (Server-Budget 40 s, Abbruch erst nach 60 s)', async () => {
+    vi.useFakeTimers();
+    fetchMock.mockImplementation(async (url, { signal } = {}) => new Promise((resolve, reject) => {
+      signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
+      setTimeout(() => resolve(params(url).has('signer') ? json([], 0) : json([job('spaet')], 1)), 21_000);
+    }));
+    render(list());
+    await act(async () => { await vi.advanceTimersByTimeAsync(21_000); });
+    expect(queryJob('spaet')).not.toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('verwirft die verspätete Seite des vorherigen Kontos', async () => {
     let finishOldPage;
     let oldSignal;

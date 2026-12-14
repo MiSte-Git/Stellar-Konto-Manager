@@ -1,0 +1,47 @@
+{
+  "_comment": "SFR-11: Zeitbudget der Jobliste, gemeinsam fuer test/jobListBudget.test.js und test/jobListBudget.test.php. Budget im Test budgetSeconds statt 40 s. Konten: fast (Signer sofort, Node per Mock, PHP per vorbelegtem Signer-Cache; sequence 100, Job-Sequence 101 frei), fastConsumed (wie fast, sequence 101, also verbraucht), slow (Horizon antwortet erst nach slowSeconds). Jobs mit tx slow: GET /transactions/{hash} antwortet erst nach slowSeconds. ledgerCheckedAt (optional) wird gespeichert: Solche Jobs prueft die Klaerung nicht (wie Fee-Bump-Altjobs), nur die Signer-Abfrage markiert sie. Jede Abfrage per signer (eigener Signer je Szenario), die Jobs stehen in dieser Reihenfolge in der Datei. Erwartet: Header X-Skm-List-Partial, liveCheckIncomplete je Job, Status je Job, Antwort nach hoechstens maxElapsedSeconds, gespeicherter Status unveraendert. Die Szenarien sind so gewaehlt, dass paralleles Node und serielles PHP dasselbe Ergebnis haben.",
+  "budgetSeconds": 3,
+  "slowSeconds": 5,
+  "maxElapsedSeconds": 4.5,
+  "scenarios": [
+    {
+      "name": "alles geprueft",
+      "accounts": { "a": "fast", "b": "fast" },
+      "jobs": [
+        { "id": "all-a", "account": "a", "status": "pending_signatures" },
+        { "id": "all-b", "account": "b", "status": "pending_signatures" }
+      ],
+      "expect": { "partial": false, "incomplete": [], "status": { "all-a": "pending_signatures", "all-b": "pending_signatures" } }
+    },
+    {
+      "name": "teilweise geprueft",
+      "accounts": { "a": "fast", "b": "slow", "c": "slow" },
+      "jobs": [
+        { "id": "part-a", "account": "a", "status": "pending_signatures" },
+        { "id": "part-b", "account": "b", "status": "pending_signatures" },
+        { "id": "part-c", "account": "c", "status": "pending_signatures" }
+      ],
+      "expect": { "partial": true, "incomplete": ["part-b", "part-c"], "status": { "part-a": "pending_signatures", "part-b": "pending_signatures", "part-c": "pending_signatures" } }
+    },
+    {
+      "name": "Budget erschoepft",
+      "accounts": { "a": "slow", "b": "slow" },
+      "jobs": [
+        { "id": "out-a", "account": "a", "status": "pending_signatures" },
+        { "id": "out-b", "account": "b", "status": "pending_signatures" },
+        { "id": "out-final", "account": "a", "status": "submitted_success" },
+        { "id": "out-checked", "account": "b", "status": "pending_signatures", "ledgerCheckedAt": "2026-12-01T00:00:00Z" }
+      ],
+      "expect": { "partial": true, "incomplete": ["out-a", "out-b", "out-checked"], "status": { "out-a": "pending_signatures", "out-b": "pending_signatures", "out-final": "submitted_success", "out-checked": "pending_signatures" } }
+    },
+    {
+      "name": "Klaerungsbudget erschoepft",
+      "accounts": { "a": "fastConsumed" },
+      "jobs": [
+        { "id": "res-1", "account": "a", "status": "submit_unclear", "tx": "slow" },
+        { "id": "res-2", "account": "a", "status": "submit_unclear", "tx": "slow" }
+      ],
+      "expect": { "partial": true, "incomplete": ["res-1", "res-2"], "status": { "res-1": "submit_unclear", "res-2": "submit_unclear" } }
+    }
+  ]
+}

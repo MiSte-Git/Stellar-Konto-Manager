@@ -184,7 +184,7 @@ try {
         && array_column($secondPage['body'], 'id') === ['final-job']);
     check('SKM-06 Browser darf den Gesamtzähler auch bei erlaubter fremder Origin lesen',
         ($secondPage['headers']['access-control-allow-origin'] ?? '') === 'http://localhost:5173'
-        && ($secondPage['headers']['access-control-expose-headers'] ?? '') === 'X-Total-Count'
+        && ($secondPage['headers']['access-control-expose-headers'] ?? '') === 'X-Total-Count, X-Skm-List-Partial'
         && ($firstPage['headers']['x-total-count'] ?? '') === '2'
         && ($secondPage['headers']['x-total-count'] ?? '') === '2');
     $read = fn() => request('GET', BASE_URL . '?network=testnet&accountId=' . $owner->getAccountId());

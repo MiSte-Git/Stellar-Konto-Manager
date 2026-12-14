@@ -597,6 +597,8 @@
     "submittedExternally": "Im Ledger gefunden, nicht über diesen Job gesendet",
     "submittedExternallyFailed": "Im Ledger gefunden, nicht über diesen Job gesendet, fehlgeschlagen",
     "ledgerCheckPending": "Noch nicht geklärt, ob die Transaktion schon im Ledger steht. Nicht neu anlegen.",
+    "partialCheck": "Nicht alle Aufträge konnten diesmal live bei Horizon geprüft werden (Zeitlimit erreicht oder Horizon nicht erreichbar). Markierte Aufträge zeigen den gespeicherten Stand: Signer, Gewichte und Status können veraltet sein. Lege deshalb keinen Auftrag neu an. Vor dem Signieren prüft das Detail jeden Auftrag live. Neu laden geht meist schneller, weil schon geprüfte Konten kurz zwischengespeichert sind.",
+    "liveCheckIncomplete": "Nicht live geprüft, gespeicherter Stand. Deshalb gerade nicht löschbar; Neu laden prüft erneut.",
     "deleteLedgerCheckPending": "noch nicht im Ledger geprüft, die Liste später neu laden und dann löschen",
     "retentionHint": "An das Netz gesendet (Ergebnis siehe Status), in SKM ab {{date}} löschbar, bis dahin nur ausblenden.",
     "retentionHintNoDate": "An das Netz gesendet (Ergebnis siehe Status), in SKM nicht löschbar, weil kein lesbarer Sendezeitpunkt vorliegt. Nur ausblenden.",

@@ -32,7 +32,7 @@ check('multisig.php requires the new multisigLifecycle.php module', strpos($sour
 
 // --- summarizeJob(): read-path lifecycle check --------------------------------
 
-$summarizeIdx = strpos($source, 'function summarizeJob(array $job): array');
+$summarizeIdx = strpos($source, 'function summarizeJob(array $job, ?SkmHorizonBudget $budget = null): array');
 $routingIdx = strpos($source, "// Routing\n\$path = parse_url");
 check('sanity: summarizeJob() exists', $summarizeIdx !== false);
 check('sanity: routing section follows summarizeJob()', $routingIdx !== false && $routingIdx > $summarizeIdx);
@@ -46,7 +46,7 @@ $summarizeBlock = ($summarizeIdx !== false && $summarizeEnd !== false) ? substr(
 // requiredWeight, lifecycle). A final job never triggers a Horizon round-trip,
 // not even with an empty signer snapshot (Endzustaende: gespeicherter Stand).
 $isFinalIdx = strpos($summarizeBlock, "\$isFinal = in_array(\$job['status'] ?? '', \$finalStates, true);");
-$conditionedFetchIdx = strpos($summarizeBlock, '$meta = $isFinal ? null : fetchAccountSignersCached($accountId, $net);');
+$conditionedFetchIdx = strpos($summarizeBlock, '$meta = $isFinal ? null : fetchAccountSignersCached($accountId, $net, $budget);');
 check('summarizeJob() determines finality up front', $isFinalIdx !== false);
 check(
     'F2/F-11: the account meta fetch happens only for open jobs, never for final ones',
@@ -73,7 +73,7 @@ $listBlock = ($listRouteIdx !== false && $listByIdRouteIdx !== false) ? substr($
 $prefilterIdx = strpos($listBlock, 'array_filter($items, function ($j) use ($net, $accountId, $signer) {');
 check('F3: the pre-pagination filter no longer closes over $status', $prefilterIdx !== false);
 
-$summarizeMapIdx = strpos($listBlock, "\$page = array_map('summarizeJob', \$page);");
+$summarizeMapIdx = strpos($listBlock, '$page = array_map(fn(array $j) => summarizeJob($j, $timeBudget), $page);');
 $postFilterIdx = strpos($listBlock, 'array_values(array_filter($page, fn($j) => ($j[\'status\'] ?? \'\') === $status));');
 check('sanity: the list route still maps summarizeJob() over the page', $summarizeMapIdx !== false);
 check('F3: the ?status= filter is applied to the page after summarizeJob() recomputed each status', $postFilterIdx !== false);

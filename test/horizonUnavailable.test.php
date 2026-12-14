@@ -121,7 +121,7 @@ try {
     // R1: horizonClient() setzt Timeouts (Guzzle-Standard waere "kein Limit").
     $source = (string)file_get_contents(__DIR__ . '/../api/multisig.php');
     check('R1: horizonClient setzt connect_timeout und timeout',
-        preg_match("/function horizonClient\(.*?'connect_timeout' => \d+,\s*'timeout' => HORIZON_LOAD_TIMEOUT_SECONDS/s", $source) === 1);
+        preg_match('/function horizonClient\(string \$net, float \$timeout = HORIZON_LOAD_TIMEOUT_SECONDS\).*?\'connect_timeout\' => min\(5\.0, \$timeout\),\s*\'timeout\' => \$timeout,/s', $source) === 1);
 } finally {
     proc_terminate($server);
     proc_close($server);

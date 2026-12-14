@@ -36,12 +36,16 @@ async function fetchPage({ query, offset, anchorId }, signal) {
   if (!Array.isArray(data)) throw new Error('invalid_job_list');
   const jobs = data.map(readJob);
 
-  // PHP zählt pro Abfrage. Node liefert auf der ersten Seite die ganze Liste ohne Header.
+  // SFR-11: Der Server hat nicht alle Jobs live bei Horizon geprueft (Zeitbudget oder Horizon-Fehler). Header oder
+  // Feld je Job, damit ein Proxy, der den Header verwirft, den Hinweis nicht verschluckt.
+  const partial = response.headers?.get('X-Skm-List-Partial') === '1' || jobs.some((job) => job.liveCheckIncomplete === true);
+
+  // Beide Backends zaehlen nach Netz, Konto und Signer, vor einem Statusfilter (SFR-10). PHP liefert hoechstens
+  // eine Seite, Node ignoriert limit und offset und liefert die ganze Liste mit demselben Zaehler.
   const header = response.headers?.get('X-Total-Count');
   // Ohne Zaehler gilt eine Liste nur dann als vollstaendig, wenn sie nicht genau eine volle Seite ist: PHP liefert
   // hoechstens PAGE_SIZE, eine volle Seite ohne Header kann abgeschnitten sein (Proxy verwirft ihn), Review SF-7.
-  // Node liefert die ganze Liste, seit SF-7 mit Zaehler.
-  if (header == null && offset === 0 && jobs.length !== PAGE_SIZE) return { jobs, next: null };
+  if (header == null && offset === 0 && jobs.length !== PAGE_SIZE) return { jobs, next: null, partial };
   const total = Number(header);
   if (!/^\d+$/.test(header ?? '') || !Number.isSafeInteger(total)) {
     throw new Error('invalid_job_list');
@@ -53,7 +57,7 @@ async function fetchPage({ query, offset, anchorId }, signal) {
   // Folgeseite ohne Fortschritt (nur der Anker) bei offenem Rest: Antwort passt nicht zum Zaehler.
   if (anchorId && nextOffset <= offset && nextOffset < total) throw new Error('invalid_job_list');
   const last = jobs[jobs.length - 1]?.id;
-  return { jobs, next: nextOffset < total && last ? { query, offset: nextOffset, anchorId: last } : null };
+  return { jobs, next: nextOffset < total && last ? { query, offset: nextOffset, anchorId: last } : null, partial };
 }
 
 export function useMultisigJobList({ network, accountId, includeSigner, refreshKey }) {
@@ -96,10 +100,13 @@ export function useMultisigJobList({ network, accountId, includeSigner, refreshK
             if (!byId.has(job.id)) byId.set(job.id, job);
           }
         }
+        // partial gehoert zum Ladestand: Nachladen behaelt ihn, jedes Laden von vorn (Aktualisieren, Neustart nach
+        // verschobener Liste) bestimmt ihn neu, ein Konto- oder Filterwechsel verwirft ihn mit den Daten.
+        const partial = (append && prev.data.partial) || results.some((page) => page.partial);
         return {
           scope: firstPages,
           loading: false,
-          data: { jobs: [...byId.values()], next: results.map((page) => page.next).filter(Boolean) },
+          data: { jobs: [...byId.values()], next: results.map((page) => page.next).filter(Boolean), partial },
           error: null,
         };
       });
@@ -139,6 +146,7 @@ export function useMultisigJobList({ network, accountId, includeSigner, refreshK
     loading: current?.loading ?? firstPages.length > 0,
     loaded: !!data,
     hasMore: !!data?.next.length,
+    partial: !!data?.partial,
     error: current?.error,
     refresh,
     loadMore,

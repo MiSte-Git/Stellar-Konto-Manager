@@ -94,7 +94,7 @@ test('server.js: Liste liefert X-Total-Count wie PHP', async () => {
   assert.equal(r.status, 200);
   assert.deepEqual(await r.json(), []);
   assert.equal(r.headers.get('x-total-count'), '0');
-  assert.equal(r.headers.get('access-control-expose-headers'), 'X-Total-Count');
+  assert.equal(r.headers.get('access-control-expose-headers'), 'X-Total-Count, X-Skm-List-Partial');
 });
 
 test('server.js: Liste ist begrenzt, gezaehlt wird vor der Pruefung auf accountId oder signer', async () => {

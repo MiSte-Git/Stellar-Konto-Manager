@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 13.12.2026 (zuletzt Fixes aus dem Opus-Review der SKM-Fixes, SF-1 bis SF-9: Memo nur aus Leerraum, Netzwechsel im Job-Detail, Ursache bei Hash-Abweichung, Nachladen der Jobliste; dazu nachgetragen SKM-01, SKM-07, SKM-08 und SKM-09; davor 09.12.2026 Sperr-Epoche beim Merken, SKM-02; davor 06.12.2026 Fix des Opus-Reviews zu Bündel 2, N2-1 bis N2-8; davor Bündel 2: Node-Parität und createdBy; davor Fix des Opus-Reviews zu J1 und J2, J-1 bis J-10; davor J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
+Stand: 14.12.2026 (zuletzt SFR-10 und SFR-11 aus dem Codex-Review der SF-Fixes: Zeitbudget der Jobliste mit
+Kennzeichnung unvollständiger Prüfung, Zähler und Statusfilter der Liste gleich in Node und PHP; davor 13.12.2026 Fixes aus dem Opus-Review der SKM-Fixes, SF-1 bis SF-9: Memo nur aus Leerraum, Netzwechsel im Job-Detail, Ursache bei Hash-Abweichung, Nachladen der Jobliste; dazu nachgetragen SKM-01, SKM-07, SKM-08 und SKM-09; davor 09.12.2026 Sperr-Epoche beim Merken, SKM-02; davor 06.12.2026 Fix des Opus-Reviews zu Bündel 2, N2-1 bis N2-8; davor Bündel 2: Node-Parität und createdBy; davor Fix des Opus-Reviews zu J1 und J2, J-1 bis J-10; davor J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
 
 Ein Review, das nur den Code liest, sieht nicht, was gewollt ist. Dieses Dokument beschreibt Schutzziele,
 Vertrauensgrenzen und die Entscheidungen, die **bewusst** so getroffen wurden. Ein Befund, der einer dieser
@@ -296,6 +297,27 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (nur in der Antwort), und das Frontend sagt statt „Lege den Auftrag bei Bedarf neu an“, dass noch geprüft wird und
   der Auftrag bis dahin nicht neu angelegt werden soll; auch das Detail ohne gemerkten Key, das ohne Token nicht lädt,
   übernimmt den Stand aus der Liste.
+- **Zeitbudget der Jobliste (SFR-11):** `GET /api/multisig/jobs` hat in beiden Backends ein gemeinsames Budget von 40 s
+  für alle Horizon-Abrufe einer Anfrage (Signer offener Jobs, Kontodaten, Transaktion und Ledger-Zeit der Klärung;
+  `services/horizonBudget.js`, `api/horizonBudget.php`). Ein Abruf startet nur, wenn noch mindestens 1 s übrig ist, und
+  endet spätestens mit dem Budget; ein Treffer im Signer-Cache kostet nichts. Begründung: Der Client bricht nach 60 s ab,
+  20 s bleiben für Lock, XDR- und Signaturprüfung, Speichern der Klärung und Übertragung. PHP nimmt zusätzlich
+  `max_execution_time` minus 10 s, wenn der Wert gesetzt ist (Webserver- und FastCGI-Grenzen zählen Wanduhrzeit).
+  Ist das Budget erschöpft, gilt derselbe Weg wie bei nicht erreichbarem Horizon: gespeicherter Stand (Signer,
+  Schwellen, `requiredWeight`), Status daraus berechnet, unbekannte Sequence als `ledgerCheckPending` (ES-8), kein 404
+  ohne Ledger-Zeit wird endgültig, nichts wird gespeichert oder gecacht, nie gesendet. Ein Job, dem so eine nötige
+  Abfrage fehlte (Budget oder Horizon-Fehler, nicht die Grenze von 5 Klärungen), trägt in der Liste `liveCheckIncomplete:
+  true` (nur in der Antwort, nie gespeichert, nicht im Detail); die Antwort dann den Header `X-Skm-List-Partial: 1`
+  (per `Access-Control-Expose-Headers` lesbar). Die Liste zeigt einen Hinweis mit Neu laden (der Signer-Cache macht den
+  zweiten Versuch schneller) und sagt, keinen Auftrag neu anzulegen; betroffene Jobs nennen den Grund in der Zeile und
+  sind nicht zum Löschen auswählbar. Die Liste signiert nie; Detail, Merge, Signieren, Senden, Ablehnen und Löschen
+  prüfen weiter live und haben kein Budget. Gemeinsame Fälle `test/assets/job-list-budget.json`.
+- **Filter und Zähler der Jobliste (SFR-10):** `accountId` und `signer` werden exakt verglichen; leer, nur Leerraum (PHP
+  `trim`, Node `asciiTrim`, dieselben Zeichen) oder kein String gilt als fehlend: ohne beide 400
+  `accountId_or_signer_required` (vorher listete Node mit `signer=%20` alle Jobs des Netzes). Ein unbekannter `status`
+  ergibt in beiden Backends 400 `invalid_status` (vorher ignorierte Node ihn, PHP lieferte eine leere Seite); leer
+  filtert nicht. Beides vor dem Lesen der Jobdatei. `X-Total-Count` zählt in beiden Backends nach Netz, Konto und
+  Signer, vor dem Statusfilter. Gemeinsame Fälle `test/assets/job-list-filter.json`.
 - **`createdBy` ist ungeprüfter Fremdtext (Bündel 2, Punkt 4):** Beim Anlegen kann ein Client `createdBy` mitschicken. Beide
   Backends speichern es nur, wenn es dieselbe Prüfung besteht wie der Ablehnungsgrund (eine Zeile, NFC, getrimmt, keine
   Steuer-, Bidi- und unsichtbaren Zeichen, höchstens drei Kombinationszeichen hintereinander, kein Secret Key mit
@@ -721,8 +743,14 @@ Diese Punkte wurden in früheren Reviews falsch gemeldet. Bitte vor einer Meldun
     (`api/multisig.php`, Testnet-Reset in Produktion; siehe Löschen und README). Node hat keinen solchen Endpunkt.
   - Automatisches Aufräumen alter Endzustände (`pruneOldJobs`, `JOB_RETENTION_DAYS`) nur in PHP, „Node räumt nicht auf“
     (siehe Aufbewahrung gesendeter Jobs).
-  - Seitenweise Liste (`limit`, `offset`, Header `X-Total-Count`) nur in PHP: begrenzt dort die Horizon-Abfragen je Aufruf
-    (C4, Kommentar in `api/multisig.php` an der Liste); Node liefert die ganze gefilterte Liste.
+  - Seitenweise Liste (`limit`, `offset`) nur in PHP: begrenzt dort die Horizon-Abfragen je Aufruf (C4, Kommentar in
+    `api/multisig.php` an der Liste). Das ist die einzige Besonderheit der Liste: Node ignoriert `limit` und `offset` und
+    liefert die ganze nach Status gefilterte Liste; `X-Total-Count` zählt in beiden gleich (vor dem Statusfilter,
+    SFR-10). Mit `status` kann eine PHP-Seite leer sein; ein Client setzt dann bei `offset + limit` fort, nicht bei
+    `offset + Treffer`.
+  - Zeitbudget der Liste (SFR-11): gleicher Wert und gleiche Regeln, aber Node ruft die Signer aller Konten parallel ab,
+    PHP nacheinander; unter echter Last prüft Node deshalb oft mehr Jobs im selben Budget. PHP kappt das Budget
+    zusätzlich mit `max_execution_time` minus 10 s.
   - Node-Limiter senden zusätzlich die Header `RateLimit-Policy`, `RateLimit-Limit`, `RateLimit-Remaining` und
     `RateLimit-Reset` (`standardHeaders: true` in
     `services/rateLimit.js`), PHP nicht. Body (`too_many_requests`, `retryAfter`) und `Retry-After` sind gleich; das
