@@ -1758,9 +1758,14 @@ describe('form draft survives an account switch', () => {
     renderFor(SENDER.publicKey);
     fireEvent.change(destInput(), { target: { value: DEST_PK } });
     fireEvent.change(amountInput(), { target: { value: '12' } });
-    act(() => { window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' })); });
+    // Ein echter Wechsel schreibt zuerst den Speicher, dann das Ereignis (Review SFX-10: der Speicher zaehlt).
+    act(() => {
+      window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' }));
+    });
     await waitFor(() => expect(amountInput().value).toBe(''));
     expect(destInput().value).toBe('');
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
   });
 
   it('does not restore the draft after the session was locked', async () => {
@@ -2203,13 +2208,19 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
 // Review Netzwechsel N2: Der Server der Seite wird mit dem Formularnetz erzeugt, nicht
 // ueber den Default-Pfad, der das Netz aus localStorage liest.
 describe('Horizon-Server mit explizitem Netz (N2)', () => {
-  it('erzeugt den Server mit dem Netz der Seite, auch wenn localStorage ein anderes zeigt', async () => {
+  it('erzeugt den Server mit dem Netz der Seite; ein Ereignis mit abweichendem Detail aendert es nicht (SFX-10)', async () => {
     window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
     renderPage();
     expect(hoisted.serverNetworkMock).toHaveBeenLastCalledWith('TESTNET');
-    // Event meldet PUBLIC, localStorage steht schon wieder auf TESTNET (schneller Doppelwechsel
-    // in einem anderen Tab): Der Server gehoert trotzdem zu PUBLIC wie netLabel.
+    // Review SFX-10: Ereignis meldet PUBLIC, gespeichert ist TESTNET. Massgeblich ist der Speicher, Seite und Server
+    // bleiben bei TESTNET (vorher folgte die Seite dem Detail, und assertFormNetwork brach dann jedes Senden ab).
     await act(async () => { window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' })); });
+    expect(hoisted.serverNetworkMock).toHaveBeenLastCalledWith('TESTNET');
+    // Echter Wechsel: Speicher und Ereignis, dann gilt PUBLIC.
+    await act(async () => {
+      window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' }));
+    });
     expect(hoisted.serverNetworkMock).toHaveBeenLastCalledWith('PUBLIC');
   });
 });

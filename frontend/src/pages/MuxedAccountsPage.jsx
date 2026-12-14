@@ -129,9 +129,8 @@ export default function MuxedAccountsPage({ publicKey }) {
   React.useEffect(() => {
     const handler = (e) => {
       try {
-        const v = (typeof e?.detail === 'string')
-          ? e.detail
-          : (window.localStorage?.getItem('SKM_NETWORK') || 'PUBLIC');
+        // Gespeichertes Netz, nicht das Detail des Events (Review SFX-10).
+        const v = window.localStorage?.getItem('SKM_NETWORK') || 'PUBLIC';
         DBG.log('stm-network-changed', { detail: e?.detail, resolved: v });
         setNetLabel(v === 'TESTNET' ? 'TESTNET' : 'PUBLIC');
       } catch { /* noop */ }

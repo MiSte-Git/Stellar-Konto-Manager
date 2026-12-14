@@ -30,11 +30,23 @@ describe('globalNetwork', () => {
     expect(window.localStorage.getItem('SKM_NETWORK')).toBe('PUBLIC');
   });
 
-  it('networkFromEvent nimmt ein gueltiges detail, sonst localStorage', () => {
+  // Review SFX-10: Massgeblich ist der Speicher. Ein abweichendes Detail (Falschmeldung) aendert die Anzeige nicht.
+  it('networkFromEvent liest immer SKM_NETWORK, nie das Detail', () => {
     window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
-    expect(networkFromEvent({ detail: 'PUBLIC' })).toBe('PUBLIC');
+    expect(networkFromEvent({ detail: 'PUBLIC' })).toBe('TESTNET');
     expect(networkFromEvent({ detail: 'FUTURENET' })).toBe('TESTNET');
     expect(networkFromEvent({})).toBe('TESTNET');
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    expect(networkFromEvent({ detail: 'TESTNET' })).toBe('PUBLIC');
+  });
+
+  it('SFX-10: Falschmeldung mit Detail PUBLIC laesst den Hook bei TESTNET, ein echter Wechsel danach gilt', async () => {
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    const { getByTestId } = render(<Probe />);
+    await act(async () => { window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' })); });
+    expect(getByTestId('net').textContent).toBe('TESTNET');
+    await act(async () => { setGlobalNetwork('PUBLIC'); });
+    expect(getByTestId('net').textContent).toBe('PUBLIC');
   });
 
   it('useGlobalNetwork folgt Wechseln per Event', async () => {

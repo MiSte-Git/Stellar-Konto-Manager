@@ -62,7 +62,8 @@ function useAccountOverview(publicKey, reloadToken) {
   const [state, setState] = React.useState(EMPTY_STATE);
 
   React.useEffect(() => {
-    const handler = (e) => setNetwork(typeof e?.detail === 'string' && e.detail === 'TESTNET' ? 'TESTNET' : readNetwork());
+    // Gespeichertes Netz, nicht das Detail des Events (Review SFX-10).
+    const handler = () => setNetwork(readNetwork());
     window.addEventListener('stm-network-changed', handler);
     return () => window.removeEventListener('stm-network-changed', handler);
   }, []);

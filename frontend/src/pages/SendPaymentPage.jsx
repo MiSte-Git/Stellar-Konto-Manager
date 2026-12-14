@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useState, useRef, useCallback } from 'react';
-import { getNetworkConfig, isNetworkEnabled, normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
+import { getNetworkConfig, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
 import AmountInput from '../components/AmountInput.jsx';
 import { canonicalAmount } from '../utils/amountInput.js';
@@ -1515,10 +1515,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, [publicKey, initial, clearSuccess]);
 
   useEffect(() => {
-    const handler = (e) => {
+    const handler = () => {
       try {
-        const v = (typeof e?.detail === 'string') ? e.detail : (window.localStorage?.getItem('SKM_NETWORK') || 'PUBLIC');
-        const next = isNetworkEnabled(v) ? normalizeNetworkId(v) : 'PUBLIC';
+        // Gespeichertes Netz, nicht das Detail des Events (Review SFX-10): ein abweichendes Detail darf das Netz
+        // der Seite (Passphrase, Server) nicht vom gespeicherten trennen.
+        const next = readStoredNetworkId();
         // Sofort beim Event, nicht erst im Reset-Effekt nach dem Render: Ablaeufe, die
         // dazwischen aus einem await zurueckkommen, sehen den Wechsel schon.
         if (next !== currentNetworkRef.current) networkEpochRef.current += 1;

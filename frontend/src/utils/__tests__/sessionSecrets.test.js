@@ -490,3 +490,27 @@ describe('sessionSecrets (Sperr-Epoche, Review M-1)', () => {
     expect(await pending).toEqual([]);
   });
 });
+
+// Review SFX-6: Der Aufrufer kann seine eigene Pruefung bis in den Schreibvorgang mitgeben (z. B. Netzwechsel hin und
+// zurueck seit dem Start). Wird sie waehrend des asynchronen Lesens oder Verschluesselns wahr, wird nichts gespeichert.
+describe('isStale bis in den Schreibvorgang (SFX-6)', () => {
+  it('schon zu Beginn wahr: nichts gemerkt', async () => {
+    expect(await rememberAfterSuccess(ACCOUNT, [{ keypair: fakeKeypair(SIGNER, SECRET) }], true, undefined, getLockEpoch(), { isStale: () => true })).toBe(false);
+    expect(await getSessionSecret(ACCOUNT, SIGNER)).toBe('');
+  });
+
+  it('waehrend des Lesens oder Verschluesselns wahr geworden: nichts gemerkt', async () => {
+    for (const flipAfter of [1, 2]) {
+      sessionStorage.clear();
+      let calls = 0;
+      const isStale = () => { calls += 1; return calls > flipAfter; };
+      expect(await rememberSessionSecrets(ACCOUNT, [{ keypair: fakeKeypair(SIGNER, SECRET) }], undefined, getLockEpoch(), { isStale })).toBe(false);
+      expect(await getSessionSecret(ACCOUNT, SIGNER)).toBe('');
+    }
+  });
+
+  it('Gegenprobe: ohne Wechsel gemerkt', async () => {
+    expect(await rememberAfterSuccess(ACCOUNT, [{ keypair: fakeKeypair(SIGNER, SECRET) }], true, undefined, getLockEpoch(), { isStale: () => false })).toBe(true);
+    expect(await getSessionSecret(ACCOUNT, SIGNER)).toBe(SECRET);
+  });
+});

@@ -114,7 +114,14 @@ Folgen daraus:
   Token-Abruf ab, wenn er gestiegen ist (Review SFR-2). Der XDR-Import ist wie das Signieren nur im Netz des Jobs
   möglich (Review SFR-15). `setGlobalNetwork` meldet einen Wechsel erst, wenn `SKM_NETWORK` den neuen Wert enthält;
   eine Meldung für ein anderes als das gespeicherte Netz verwirft im Job-Detail trotzdem Eingaben und Bestätigungen
-  (Review SFR-7).
+  (Review SFR-7). Der Zähler gilt in jeder Wartephase (Review SFX-6): Nach einem Wechsel wird die Challenge nicht mehr
+  lokal signiert, kein Token gecacht, der Ablehnen-Dialog nicht geöffnet, nicht abgelehnt und kein Key gemerkt; das
+  Merken prüft das bis in den Schreibvorgang (`rememberAfterSuccess` mit `isStale`). Ergebnisse schon gesendeter
+  Änderungen (Ablehnung, Merge) bleiben sichtbar. Der XDR-Import liest vor dem Token und vor dem Merge das gespeicherte
+  Netz, nicht nur den letzten Render, und sperrt bei unbekanntem Jobnetz (Review SFX-5). Kopf, Seiten und
+  `useGlobalNetwork` nehmen das Netz nach einem `stm-network-changed` immer aus `SKM_NETWORK`, nie aus dem Detail des
+  Ereignisses: Jeder echte Wechsel schreibt zuerst den Speicher, ein abweichendes Detail ist eine Falschmeldung und
+  trennt angezeigtes und signierendes Netz nicht mehr (Review SFX-10).
 - Zahlungsfreigabe (SKM-07): Die Bestätigung in „Zahlung senden“ ist an Quelle, Netz, aufgelöstes Ziel mit M-ID,
   Memo-XDR und die vollständige Operationsfolge gebunden. Vor dem Signieren vergleicht SKM die tatsächlich gebaute
   Transaktion damit; jede Abweichung (z. B. andere Federation-Auflösung, Ziel inzwischen aktiviert oder nicht mehr)

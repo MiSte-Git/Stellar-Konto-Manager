@@ -113,9 +113,10 @@ const muxedId = useMemo(() => {
 
   // listen to global network changes
   useEffect(() => {
-    const handler = (e) => {
+    const handler = () => {
       try {
-        const v = (typeof e?.detail === 'string') ? e.detail : (window.localStorage?.getItem('SKM_NETWORK') || 'PUBLIC');
+        // Gespeichertes Netz, nicht das Detail des Events (Review SFX-10).
+        const v = window.localStorage?.getItem('SKM_NETWORK') || 'PUBLIC';
         setNetLabel(v === 'TESTNET' ? 'TESTNET' : 'PUBLIC');
       } catch { /* noop */ }
     };

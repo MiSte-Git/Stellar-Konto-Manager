@@ -2297,3 +2297,134 @@ it.each([
   await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
   expect(hoisted.sessionSecretMock).toHaveBeenCalledWith(SOURCE, SIGNER_A.publicKey, network);
 });
+
+// Review SFX-5, SFX-6 (14.12.2026): Netzwechsel, auch hin und zurueck oder noch ohne zugestelltes Ereignis, waehrend
+// Key-Lesen, Challenge, Token, Ablehnen oder Merken. Nichts wird danach signiert, abgelehnt, gecacht oder gemerkt.
+describe('SFX Gruppe 3: Job-Detail und Netzwechsel', () => {
+  const importButton = () => screen.getByRole('button', { name: 'Signiertes XDR mergen' });
+  const switchAndBack = () => act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'PUBLIC', newValue: 'TESTNET' }));
+  });
+  const hold = () => {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+    return { promise, release: (value) => release(value) };
+  };
+  afterEach(() => window.localStorage.setItem('SKM_NETWORK', 'TESTNET'));
+
+  it('SFX-5: anderes Netz gespeichert, Ereignis noch nicht zugestellt: kein Merge', async () => {
+    renderPage();
+    fireEvent.change(await screen.findByPlaceholderText('Signiertes XDR'), { target: { value: 'AAAA-signiert' } });
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    fireEvent.click(importButton());
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
+  it('SFX-5: anderes Netz gespeichert nach dem Klick, vor dem Merge (Token-Abruf), ohne Ereignis: kein Merge', async () => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.tokenMock.mockResolvedValue('tok-auto');
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MultisigJobDetail jobId="job-1" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+      </I18nextProvider>
+    );
+    fireEvent.change(await screen.findByPlaceholderText('Signiertes XDR'), { target: { value: 'AAAA-signiert' } });
+    fireEvent.click(importButton());
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
+  it('SFX-5 Gegenprobe: im Netz des Jobs wird gemergt', async () => {
+    renderPage();
+    fireEvent.change(await screen.findByPlaceholderText('Signiertes XDR'), { target: { value: 'AAAA-signiert' } });
+    fireEvent.click(importButton());
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('SFX-6: Token automatisch mit gemerktem Key, Wechsel waehrend der Challenge: nicht signiert, kein Token', async () => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    const challenge = hold();
+    hoisted.challengeMock.mockImplementation(() => challenge.promise);
+    hoisted.tokenMock.mockResolvedValue('tok');
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MultisigJobDetail jobId="job-1" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+      </I18nextProvider>
+    );
+    await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalled());
+    switchAndBack();
+    await act(async () => { challenge.release({ challenge: 'AAAA' }); await new Promise((r) => setTimeout(r, 10)); });
+    expect(hoisted.tokenMock).not.toHaveBeenCalled();
+  });
+
+  it('SFX-6: Wechsel waehrend des Key-Lesens fuer den Ablehnen-Dialog: Dialog oeffnet nicht', async () => {
+    const read = hold();
+    hoisted.sessionSecretMock.mockImplementation((account, _pk, network) => (account === SOURCE && network ? read.promise : Promise.resolve('')));
+    renderPage();
+    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
+    switchAndBack();
+    await act(async () => { read.release(''); await new Promise((r) => setTimeout(r, 10)); });
+    expect(screen.queryByTestId('job-decline')).toBeNull();
+  });
+
+  describe('Ablehnen mit eingetipptem Key', () => {
+    const REASON = 'Betrag stimmt nicht';
+    async function startDecline() {
+      renderPage();
+      fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
+      await screen.findByTestId('job-decline');
+      fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: REASON } });
+      fireEvent.change(await screen.findByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
+      fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    }
+
+    it('SFX-6: Wechsel waehrend der Challenge: keine Ablehnung, nichts gemerkt', async () => {
+      const challenge = hold();
+      hoisted.challengeMock.mockImplementation(() => challenge.promise);
+      hoisted.declineMock.mockResolvedValue({ ok: true, status: 'rejected', declinedSigners: [] });
+      await startDecline();
+      await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalled());
+      switchAndBack();
+      await act(async () => { challenge.release({ challenge: 'AAAA' }); await new Promise((r) => setTimeout(r, 10)); });
+      expect(hoisted.declineMock).not.toHaveBeenCalled();
+      expect(hoisted.rememberMock).not.toHaveBeenCalled();
+    });
+
+    it('SFX-6: Wechsel waehrend der gesendeten Ablehnung: Ergebnis bleibt, Key nicht gemerkt', async () => {
+      hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+      const decline = hold();
+      hoisted.declineMock.mockImplementation(() => decline.promise);
+      await startDecline();
+      await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledTimes(1));
+      switchAndBack();
+      await act(async () => { decline.release({ ok: true, status: 'pending_signatures', declinedSigners: [] }); await new Promise((r) => setTimeout(r, 10)); });
+      expect(hoisted.rememberMock).not.toHaveBeenCalled();
+    });
+
+    it('SFX-6 Gegenprobe: ohne Wechsel abgelehnt und gemerkt', async () => {
+      hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+      hoisted.declineMock.mockResolvedValue({ ok: true, status: 'pending_signatures', declinedSigners: [] });
+      await startDecline();
+      await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
+      expect(typeof hoisted.rememberMock.mock.calls[0][5]?.isStale).toBe('function');
+    });
+  });
+
+  it('SFX-6: Wechsel waehrend des Merges nach dem Signieren: Signatur steht, Key nicht gemerkt', async () => {
+    const merge = hold();
+    hoisted.mergeMock.mockImplementation(() => merge.promise);
+    renderPage();
+    fireEvent.click(await screen.findAllByRole('button', { name: 'Jetzt signieren' }).then((b) => b[0]));
+    await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
+    fireEvent.change(document.querySelector('input[type="password"]'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[1]);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    switchAndBack();
+    await act(async () => { merge.release(makeJob()); await new Promise((r) => setTimeout(r, 10)); });
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+});

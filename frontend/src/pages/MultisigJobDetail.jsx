@@ -57,6 +57,14 @@ const INTEGRITY_ISSUE_TEXTS = {
   fee_bump: 'multisig:detail.integrity.feeBump',
 };
 
+// Review SFX-6: Netzwechsel waehrend eines Ablaufs. Die Ansicht hat Eingaben schon verworfen, keine Meldung.
+function networkChangedError() {
+  return Object.assign(new Error('network_changed'), { code: 'network_changed' });
+}
+function isNetworkChangedError(e) {
+  return e?.code === 'network_changed';
+}
+
 function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listStatus = '', listLedgerCheckPending = false, onBusyChange }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
   const numLocale = numberLocale(i18n);
@@ -168,12 +176,16 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // haengender Server die Ansicht nicht dauerhaft blockiert.
   // Challenge holen und lokal signieren: Besitznachweis fuer Token und Ablehnen. Die Nonce geht
   // mit der Signatur zurueck, das Backend verbraucht nur genau diese.
-  const signFreshChallenge = useCallback(async (secret, purpose) => {
+  // isStale: Netzwechsel (auch hin und zurueck) seit dem Start des Ablaufs. Dann wird die Challenge nicht lokal
+  // signiert und kein Folgerequest gesendet (Review SFX-6). Der Fehler hat den Code network_changed; die Aufrufer
+  // zeigen ihn nicht an, die Ansicht hat Eingaben und Bestaetigungen beim Wechsel schon verworfen.
+  const signFreshChallenge = useCallback(async (secret, purpose, isStale = () => false) => {
     const { challenge } = await withTimeout(getMultisigJobChallenge(jobId, currentPublicKey));
+    if (isStale()) throw networkChangedError();
     return { challenge, signature: signMultisigJobChallenge(secret, challenge, purpose) };
   }, [jobId, currentPublicKey]);
-  const requestToken = useCallback(async (secret) => {
-    const { challenge, signature } = await signFreshChallenge(secret, 'token');
+  const requestToken = useCallback(async (secret, isStale = () => false) => {
+    const { challenge, signature } = await signFreshChallenge(secret, 'token', isStale);
     return withTimeout(getMultisigJobAccessToken(jobId, currentPublicKey, signature, challenge));
   }, [jobId, currentPublicKey, signFreshChallenge]);
 
@@ -188,11 +200,16 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     }
     if (tokenPromiseRef.current?.key === tokenKey) return tokenPromiseRef.current.promise;
     const promise = (async () => {
+      // Review SFX-6: Wechsel waehrend Key-Lesen, Challenge oder Token-Abruf: nichts signieren, nichts cachen.
+      const gen = networkGenRef.current;
+      const stale = () => gen !== networkGenRef.current;
       const secret = await getSessionSecret(currentPublicKey, currentPublicKey);
+      if (stale()) throw networkChangedError();
       if (!secret) {
         throw Object.assign(new Error('multisig:detail.noLocalSecretForToken'), { code: 'no_local_secret' });
       }
-      const token = await requestToken(secret);
+      const token = await requestToken(secret, stale);
+      if (stale()) throw networkChangedError();
       fetchedTokenRef.current = { key: tokenKey, token };
       return token;
     })();
@@ -220,6 +237,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setNeedsUnlock(false);
     } catch (e) {
       if (stale()) return;
+      if (isNetworkChangedError(e)) return;
       const fetchedTokenFailed = !!token && fetchedTokenRef.current?.token === token;
       if (e?.code === 'no_public_key') {
         setError(t('multisig:detail.noAccessToken', 'Kein Zugriffstoken verfügbar. Bitte zuerst das Konto laden, das Signer dieses Auftrags ist.'));
@@ -267,7 +285,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     const lockEpoch = getLockEpoch();
     setUnlocking(true);
     try {
-      const token = await requestToken(kp.secret());
+      const token = await requestToken(kp.secret(), () => gen !== networkGenRef.current);
       if (scope !== scopeRef.current) return;
       // Netzwechsel waehrend des Token-Abrufs, auch mit Rueckkehr: Key nicht freischalten (Review SFR-3).
       if (gen !== networkGenRef.current) return;
@@ -281,7 +299,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setNeedsUnlock(false);
       await fetchJob();
     } catch (e) {
-      if (scope === scopeRef.current) setUnlockError(accessErrorText(e));
+      if (scope === scopeRef.current && !isNetworkChangedError(e)) setUnlockError(accessErrorText(e));
     } finally {
       if (scope === scopeRef.current) setUnlocking(false);
     }
@@ -741,17 +759,22 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const handleMerge = useCallback(async () => {
     // Review SFR-15: Import nur im Netz des Jobs, wie das Signieren (SKM-01).
     if (!jobId || !importXdr.trim() || importBlocked || jobNetworkMismatch) return;
+    // Review SFX-5: das gespeicherte Netz lesen, nicht nur den letzten Render; ein anderer Tab kann es schon
+    // gewechselt haben, bevor das storage-Ereignis ankommt. Unbekanntes Jobnetz: kein Import.
+    const inJobNetwork = () => !!jobNetwork && normalizeNetworkId(jobNetwork) === readStoredNetworkId();
+    if (!inJobNetwork()) return;
     const gen = networkGenRef.current;
     setImporting(true);
     setError('');
     try {
       const token = await resolveToken();
-      if (gen !== networkGenRef.current) return;
+      if (gen !== networkGenRef.current || !inJobNetwork()) return;
       const data = await mergeSignedXdr({ jobId, signedXdr: importXdr.trim(), accessToken: token });
       setJob(data);
       setImportXdr('');
       setInfo(t('multisig:detail.signedXdr.success.body', { status: data?.status || '' }));
     } catch (e) {
+      if (isNetworkChangedError(e)) return;
       const raw = e?.message || 'merge_failed';
       if (e?.code === 'no_public_key') {
         setError(t('multisig:detail.noAccessToken', 'Kein Zugriffstoken verfügbar. Bitte zuerst das Konto laden, das Signer dieses Auftrags ist.'));
@@ -774,7 +797,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     } finally {
       setImporting(false);
     }
-  }, [importXdr, importBlocked, jobNetworkMismatch, jobId, resolveToken, t]);
+  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, resolveToken, t]);
 
   // gen: Stand von networkGenRef beim Klick (Review SFR-2); ohne Angabe der aktuelle.
   const signWithSecret = useCallback(async (secret, remember = false, gen = networkGenRef.current) => {
@@ -843,10 +866,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       // nichts) und nur, wenn er Signer des Jobs mit Gewicht ist (Review M-13). Erfolg heisst hier: Signatur
       // angenommen, auch wenn das danach ausgeloeste Senden scheitert oder unklar ist.
       const isJobSigner = (job.signers || []).some((sg) => sg.publicKey === kp.publicKey() && Number(sg.weight || 0) > 0);
-      if (isJobSigner && mountedRef.current && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], remember, jobNetwork, lockEpoch) === 'insecure') {
+      // Review SFX-6: Netzwechsel nach dem Merge (auch hin und zurueck): Signatur steht, Key wird nicht gemerkt.
+      const genStale = () => gen !== networkGenRef.current;
+      if (isJobSigner && mountedRef.current && !genStale()
+        && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], remember, jobNetwork, lockEpoch, { isStale: genStale }) === 'insecure') {
         setError(t('secretKey:remember.insecureContextError'));
       }
     } catch (e) {
+      if (isNetworkChangedError(e)) return;
       if (e?.code === 'no_public_key') {
         setError(t('multisig:detail.noAccessToken', 'Kein Zugriffstoken verfügbar. Bitte zuerst das Konto laden, das Signer dieses Auftrags ist.'));
       } else if (e?.code === 'no_local_secret') {
@@ -938,7 +965,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     setDeclineError('');
     setDeclineInput('');
     setDeclineReasonInput('');
+    const gen = networkGenRef.current;
     const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
+    // Review SFX-6: Wechsel waehrend des Lesens: den Dialog nicht mehr oeffnen.
+    if (gen !== networkGenRef.current) return;
     setDeclineNeedsKey(!stored && !unlockedKeypairRef.current);
     setShowDecline(true);
   }, [job, jobNetwork, currentPublicKey]);
@@ -988,15 +1018,20 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     }
     const scope = scopeRef.current;
     const lockEpoch = getLockEpoch();
+    // Review SFX-6: Wechsel (auch hin und zurueck) bis zur lokalen Challenge-Signatur: nicht ablehnen. Nach einer
+    // schon gesendeten Ablehnung wird ihr Ergebnis gezeigt, der Key aber nicht mehr gemerkt.
+    const genStale = () => gen !== networkGenRef.current;
+    // Nur ein hier eingetippter Key wird gemerkt (gemerkte und beim Oeffnen eingegebene sind schon behandelt).
+    const typed = !stored && !!declineInput.trim();
     setDeclining(true);
     try {
-      const { challenge, signature } = await signFreshChallenge(kp.secret(), 'decline');
+      const { challenge, signature } = await signFreshChallenge(kp.secret(), 'decline', genStale);
+      if (genStale()) return;
       const result = await withTimeout(declineMultisigJob(jobId, currentPublicKey, signature, challenge, reason));
       if (scope !== scopeRef.current) return;
       if (!stored) forgetUnlockedKey();
-      // Nur ein hier eingetippter Key wird gemerkt (gemerkte und beim Oeffnen eingegebene sind schon behandelt).
-      const typed = !stored && !!declineInput.trim();
-      if (typed && mountedRef.current && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], declineRemember, jobNetwork, lockEpoch) === 'insecure') {
+      if (typed && mountedRef.current && !genStale()
+        && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], declineRemember, jobNetwork, lockEpoch, { isStale: genStale }) === 'insecure') {
         setDeclineError(t('secretKey:remember.insecureContextError'));
       }
       setShowDecline(false);
@@ -1009,7 +1044,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
           : t('multisig:detail.decline.done', 'Abgelehnt. Die anderen Signer sehen deine Ablehnung.'));
       }
     } catch (e) {
-      if (scope === scopeRef.current) setDeclineError(accessErrorText(e));
+      if (scope === scopeRef.current && !isNetworkChangedError(e)) setDeclineError(accessErrorText(e));
     } finally {
       if (scope === scopeRef.current) setDeclining(false);
     }

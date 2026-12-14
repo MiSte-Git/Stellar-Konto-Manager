@@ -43,8 +43,9 @@ export default function useTradingAccount({ t, account, accountLoading = false }
       const next = String(event?.detail?.address || getStoredAccountInput() || '').trim();
       setAccountInput(next);
     };
-    const syncNetwork = (event) => {
-      const next = typeof event?.detail === 'string' ? event.detail : getStoredNetwork();
+    const syncNetwork = () => {
+      // Gespeichertes Netz, nicht das Detail des Events (Review SFX-10).
+      const next = getStoredNetwork();
       setNetwork(next === 'TESTNET' ? 'TESTNET' : 'PUBLIC');
     };
     window.addEventListener('stm:accountSelected', syncAccount);

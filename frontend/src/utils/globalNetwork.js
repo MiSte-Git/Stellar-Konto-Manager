@@ -58,10 +58,14 @@ export function assertFlowNetwork(flowNetwork, message = 'createAccount:networkC
   }
 }
 
-/** Netz aus einem stm-network-changed-Event, sonst aus SKM_NETWORK. */
-export function networkFromEvent(e) {
-  const detail = typeof e?.detail === 'string' ? e.detail : '';
-  return isNetworkEnabled(detail) ? normalizeNetworkId(detail) : readStoredNetworkId();
+/**
+ * Netz nach einem stm-network-changed-Event: immer das gespeicherte (SKM_NETWORK), nie das Detail des Events.
+ * Alle Ausloeser schreiben zuerst den Speicher; ein Detail, das davon abweicht, ist eine Falschmeldung und darf
+ * Kopf, Seiten und Signieransicht nicht auseinanderbringen (Review SFX-10). Das Job-Detail wertet ein abweichendes
+ * Detail weiter als Anlass zum Verwerfen. Der Parameter bleibt fuer bestehende Aufrufer.
+ */
+export function networkFromEvent() {
+  return readStoredNetworkId();
 }
 
 /**
