@@ -263,6 +263,64 @@ describe('MultisigJobList: Abruf und Pagination', () => {
     await waitFor(() => expect(screen.getByRole('checkbox', jobCheckbox('b'))).not.toBeDisabled());
   });
 
+  // Review SFY-5: Doppeltreffer nach Beweiskraft (Ledger, unklar, abgeleitet, offen); Widerspruch gleicher Beweiskraft
+  // macht den Stand unsicher.
+  const rowOf = (id) => screen.getAllByTestId('job-row').find((r) => within(r).queryByRole('checkbox', jobCheckbox(id)));
+  it.each([
+    ['abgeleitet gegen Ledger', { status: 'expired' }, { status: 'submitted_success' }, 'submitted_success'],
+    ['Ledger gegen abgeleitet', { status: 'submitted_success' }, { status: 'expired' }, 'submitted_success'],
+    ['offen gegen unklar', {}, { status: 'submit_unclear' }, 'submit_unclear'],
+    ['unklar gegen offen', { status: 'submit_unclear' }, {}, 'submit_unclear'],
+  ])('SFY-5: Erstladen %s: der belegte Stand gilt', async (_n, accountOverrides, signerOverrides, expected) => {
+    fetchMock.mockImplementation(serve({
+      account: [job('dup', { accountId: ME, ...accountOverrides })],
+      signer: [job('dup', { accountId: ME, ...signerOverrides })],
+    }));
+    render(list());
+    await findJob('dup');
+    expect(rowOf('dup').textContent).toContain(i18n.t(`multisig:list.status.${expected}`));
+  });
+
+  it('SFY-5: Erstladen, gesendet gegen fehlgeschlagen: unsicher, nicht auswaehlbar, Hinweis mit Neu laden', async () => {
+    fetchMock.mockImplementation(serve({
+      account: [job('dup', { accountId: ME, status: 'submitted_success' })],
+      signer: [job('dup', { accountId: ME, status: 'submitted_failed' })],
+    }));
+    render(list());
+    await findJob('dup');
+    expect(screen.getByRole('checkbox', jobCheckbox('dup'))).toBeDisabled();
+    const hints = screen.getAllByTestId('job-live-check-incomplete-hint');
+    expect(hints).toHaveLength(1);
+    expect(hints[0]).toHaveTextContent(i18n.t('multisig:list.conflictRow'));
+    // Eigener Hinweis mit Neu laden, nicht der Text zu Zeitlimit oder Horizon-Ausfall.
+    expect(screen.getByTestId('job-list-conflict')).toHaveTextContent(i18n.t('multisig:list.conflictCheck'));
+    expect(screen.queryByText(i18n.t('multisig:list.partialCheck'))).toBeNull();
+    expect(within(screen.getByTestId('job-list-partial')).getByRole('button', { name: i18n.t('common:refresh') })).toBeInTheDocument();
+  });
+
+  it('SFY-5: Nachladen mit abgeleitetem Stand ersetzt kein Ledger-Ergebnis', async () => {
+    let rows = [job('a'), job('b', { status: 'submitted_success' }), job('c')];
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: rows }, 2)(url)));
+    render(list());
+    await findJob('b');
+    rows = [job('a'), job('b', { status: 'expired' }), job('c')];
+    fireEvent.click(more());
+    await findJob('c');
+    expect(rowOf('b').textContent).toContain(i18n.t('multisig:list.status.submitted_success'));
+  });
+
+  it('SFY-5 Gegenprobe: Nachladen mit gleicher Beweiskraft uebernimmt den neueren Stand ohne Warnung', async () => {
+    let rows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: 'expired' }), job('c', { accountId: ME })];
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: rows }, 2)(url)));
+    render(list());
+    await findJob('b');
+    rows = rows.map((r) => (r.id === 'b' ? { ...r, status: 'obsolete_seq' } : r));
+    fireEvent.click(more());
+    await findJob('c');
+    await waitFor(() => expect(rowOf('b').textContent).toContain(i18n.t('multisig:list.status.obsolete_seq')));
+    expect(screen.queryAllByTestId('job-live-check-incomplete-hint')).toHaveLength(0);
+  });
+
   describe('SFR-11: unvollstaendige Live-Pruefung', () => {
     const partialJson = (rows, total) => new Response(JSON.stringify(rows), {
       headers: { 'X-Total-Count': String(total), 'X-Skm-List-Partial': '1' },

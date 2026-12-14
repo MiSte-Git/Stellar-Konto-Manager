@@ -75,7 +75,16 @@ async function fetchPage({ query, offset, anchorId, total: previousTotal, seen =
   return { jobs, next: nextOffset < total && last ? { query, offset: nextOffset, anchorId: last, total, seen: [...known] } : null, partial };
 }
 
-const isFinalJob = (job) => FINAL_JOB_STATUSES.has(String(job?.status || ''));
+// Review SFY-5: Beweiskraft eines Status. Ein Ergebnis aus dem Ledger (gesendet oder fehlgeschlagen) schlaegt einen
+// unklaren Submit, der schlaegt einen nur aus Zeit oder Sequence abgeleiteten Endzustand, der schlaegt offen.
+const LEDGER_STATUSES = new Set(['submitted_success', 'submitted_failed']);
+const statusRank = (job) => {
+  const status = String(job?.status || '');
+  if (LEDGER_STATUSES.has(status)) return 3;
+  if (status === 'submit_unclear') return 2;
+  if (FINAL_JOB_STATUSES.has(status)) return 1;
+  return 0;
+};
 const WARNING_FLAGS = ['liveCheckIncomplete', 'ledgerCheckPending'];
 const withFlagsOf = (base, other) => {
   const out = { ...base };
@@ -83,16 +92,25 @@ const withFlagsOf = (base, other) => {
   return out;
 };
 
-// Review SFX-15: Derselbe Job aus zwei Antworten. Ein belegter Endzustand wird nie durch einen offenen Stand ersetzt.
-// Gleichzeitig geladene Doppelmeldungen (Konto- und Signerabfrage desselben Abrufs) werden konservativ vereint: die
-// Warnungen (nicht live geprueft, Ledger-Pruefung offen) bleiben, wenn eine der beiden Antworten sie traegt. Beim
-// Nachladen ist die neue Antwort eine neue Pruefung: Ihr Stand und ihre Warnungen gelten, ausser sie wuerde einen
-// Endzustand auf offen zuruecksetzen (dann bleibt der Endzustand, die Warnungen beider bleiben).
+// Review SFX-15, SFY-5: Derselbe Job aus zwei Antworten. Der Stand mit hoeherer Beweiskraft gilt (statusRank), ein
+// niedrigerer ersetzt ihn nie, auch nicht beim Nachladen. Gleichzeitig geladene Doppelmeldungen (Konto- und
+// Signerabfrage desselben Abrufs) vereinen ausserdem ihre Warnungen; widersprechen sie sich bei gleicher Beweiskraft
+// (z. B. gesendet und fehlgeschlagen), ist der Stand unsicher: Warnung liveCheckIncomplete, damit nicht auswaehlbar,
+// und die Liste bietet Neu laden an (listConflict). Beim Nachladen ist eine Antwort gleicher Beweiskraft eine neue
+// Pruefung: ihr Stand und ihre Warnungen gelten.
 function mergeJob(existing, incoming, { sameBatch }) {
   if (!existing) return incoming;
-  if (isFinalJob(existing) && !isFinalJob(incoming)) return withFlagsOf(existing, incoming);
-  if (isFinalJob(incoming) && !isFinalJob(existing)) return sameBatch ? withFlagsOf(incoming, existing) : incoming;
-  return sameBatch ? withFlagsOf(existing, incoming) : incoming;
+  const a = statusRank(existing);
+  const b = statusRank(incoming);
+  if (a > b) return withFlagsOf(existing, incoming);
+  if (b > a) return sameBatch ? withFlagsOf(incoming, existing) : incoming;
+  if (!sameBatch) return incoming;
+  const merged = withFlagsOf(existing, incoming);
+  if (String(existing.status || '') !== String(incoming.status || '')) {
+    merged.liveCheckIncomplete = true;
+    merged.listConflict = true;
+  }
+  return merged;
 }
 
 export function useMultisigJobList({ network, accountId, includeSigner, refreshKey }) {
@@ -140,10 +158,12 @@ export function useMultisigJobList({ network, accountId, includeSigner, refreshK
         // partial gehoert zum Ladestand: Nachladen behaelt ihn, jedes Laden von vorn (Aktualisieren, Neustart nach
         // verschobener Liste) bestimmt ihn neu, ein Konto- oder Filterwechsel verwirft ihn mit den Daten.
         const partial = (append && prev.data.partial) || results.some((page) => page.partial);
+        // Widerspruch zwischen Doppeltreffern: eigener Hinweis mit Neu laden (SFY-5), wie partial beim Nachladen behalten.
+        const conflict = (append && prev.data.conflict) || [...batch.values()].some((job) => job.listConflict === true);
         return {
           scope: firstPages,
           loading: false,
-          data: { jobs: [...byId.values()], next: results.map((page) => page.next).filter(Boolean), partial },
+          data: { jobs: [...byId.values()], next: results.map((page) => page.next).filter(Boolean), partial, conflict },
           error: null,
         };
       });
@@ -184,6 +204,7 @@ export function useMultisigJobList({ network, accountId, includeSigner, refreshK
     loaded: !!data,
     hasMore: !!data?.next.length,
     partial: !!data?.partial,
+    conflict: !!data?.conflict,
     error: current?.error,
     refresh,
     loadMore,

@@ -83,7 +83,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     try { return (window.localStorage?.getItem('SKM_LAST_ACCOUNT') || '').trim(); } catch { return ''; }
   })();
 
-  const { jobs, loading, loaded, hasMore, partial, error, refresh, loadMore } = useMultisigJobList({
+  const { jobs, loading, loaded, hasMore, partial, conflict, error, refresh, loadMore } = useMultisigJobList({
     network: netLabel,
     accountId,
     // Auch bei fremden Konten kann meine Unterschrift fehlen.
@@ -499,9 +499,11 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
         </div>
       )}
       {/* SFR-11: Hinweis, kein Fehler (role status wie die uebrigen Hinweise der Liste); Fehler stehen oben als alert. */}
-      {partial && (
+      {(partial || conflict) && (
         <div className="space-y-1 text-sm text-amber-800 dark:text-amber-200" data-testid="job-list-partial">
-          <div role="status">{t('multisig:list.partialCheck')}</div>
+          {partial && <div role="status">{t('multisig:list.partialCheck')}</div>}
+          {/* SFY-5: zwei Abfragen lieferten fuer denselben Auftrag verschiedene Staende. */}
+          {conflict && <div role="status" data-testid="job-list-conflict">{t('multisig:list.conflictCheck')}</div>}
           <button type="button" className={BTN} onClick={refresh} disabled={loading}>{t('common:refresh')}</button>
         </div>
       )}
@@ -547,7 +549,8 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                       onChange={() => toggleSelected(j.id)}
                       aria-label={t('multisig:list.select', { id: j.id, defaultValue: 'Job {{id}} auswählen' })}
                       title={isDeletable(j) ? '' : j?.ledgerCheckPending === true ? t('multisig:list.ledgerCheckPending')
-                        : j?.liveCheckIncomplete === true ? t('multisig:list.liveCheckIncomplete')
+                        : j?.listConflict === true ? t('multisig:list.conflictRow')
+                          : j?.liveCheckIncomplete === true ? t('multisig:list.liveCheckIncomplete')
                           : retentionText(j) || t('multisig:list.notDeletable', 'Nur abgeschlossene Jobs können gelöscht werden. Offene Jobs ablehnen oder widerrufen.')}
                     />
                   </td>
@@ -572,7 +575,9 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                     )}
                     {/* SFR-11: nicht live geprueft, gespeicherter Stand; Grund, warum er gerade nicht loeschbar ist. */}
                     {j.liveCheckIncomplete === true && (
-                      <div className="text-xs text-amber-800 dark:text-amber-200" data-testid="job-live-check-incomplete-hint">{t('multisig:list.liveCheckIncomplete')}</div>
+                      <div className="text-xs text-amber-800 dark:text-amber-200" data-testid="job-live-check-incomplete-hint">
+                        {t(j.listConflict === true ? 'multisig:list.conflictRow' : 'multisig:list.liveCheckIncomplete')}
+                      </div>
                     )}
                     {/* ADR 0014: im Ledger gefunden, nicht ueber diesen Job gesendet (ES-10). */}
                     {j.submittedExternally === true && (j.status === 'submitted_success' || j.status === 'submitted_failed') && (
