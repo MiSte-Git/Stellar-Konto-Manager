@@ -47,7 +47,7 @@ import { AmbiguousSubmitResultError, PreSubmitCheckError, verifyMemoRequired } f
 import { formatValidUntil } from '../utils/multisig/formatValidUntil.js';
 import { accountRequiresMemo, isAccountRequiresMemoError, isNotFoundError, memoRequirement } from '../utils/stellar/memoRequired.js';
 import { isAccountNotFoundError } from '../utils/stellar/activationOutcome.js';
-import { loadWithBackoff } from '../utils/stellar/retryLoad.js';
+import { isTransientLoadError, loadWithBackoff } from '../utils/stellar/retryLoad.js';
 import { resolveFeePerOp } from '../utils/stellar/fees.js';
 import QrScanDialog from '../components/wallet/QrScanDialog.jsx';
 import { networkMismatch, parsePaymentInput } from '../utils/stellar/sep7.js';
@@ -1277,7 +1277,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // gesendet (fail-closed). Massgeblich ist beim Direktversand verifyMemoRequired an der gebauten
   // Transaktion, siehe submitPayment (die Aufloesung einer Federation-Adresse kann sich zwischen
   // Vorpruefung und Bauen unterscheiden).
-  const checkRecipientMemoRequired = useCallback(async () => {
+  // cancelled: Abbruch des Ablaufs (Escape, Netzwechsel, Sperre). Vor jedem Laden und jeder Wiederholung geprueft,
+  // abgebrochen wird nichts mehr geladen (Review SFZ-9).
+  const checkRecipientMemoRequired = useCallback(async (cancelled = () => false) => {
     const v = (dest || '').trim();
     if (!v) return { status: 'ok' };
 
@@ -1300,8 +1302,12 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     let account;
     try {
       // Nur das Laden (GET) wird bei kurzzeitigen Fehlern mit Wartezeit wiederholt.
-      account = await loadWithBackoff(() => server.loadAccount(resolved.accountId));
+      account = await loadWithBackoff(() => {
+        if (cancelled()) throw Object.assign(new Error('flow_cancelled'), { code: 'flow_cancelled' });
+        return server.loadAccount(resolved.accountId);
+      }, { isRetryable: (err) => err?.code !== 'flow_cancelled' && !cancelled() && isTransientLoadError(err) });
     } catch (e) {
+      if (e?.code === 'flow_cancelled' || cancelled()) return { status: 'cancelled' };
       // Unfunded (activation path): kein Konto, also keine Memo-Pflicht. Erkennung ueber die Klasse
       // des SDK, nicht ueber response.status (bei NotFoundError ist response der Body).
       if (isNotFoundError(e)) return { status: 'ok' };
@@ -1340,8 +1346,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return false;
     }
 
-    const memoRequiredStatus = await withPrecheckTimeout(checkRecipientMemoRequired());
-    if (cancelled()) return false;
+    const memoRequiredStatus = await withPrecheckTimeout(checkRecipientMemoRequired(cancelled));
+    if (cancelled() || memoRequiredStatus?.status === 'cancelled') return false;
     if (memoRequiredStatus === PRECHECK_TIMED_OUT) return timedOut();
     if (memoRequiredStatus.status === 'memo_required') {
       onHardBlock(t('common:payment.send.memoRequired.error'));
@@ -1390,10 +1396,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         // aufgeloester Empfaenger. Ein Fehler dabei heisst "nichts gesendet" (PreSubmitCheckError).
         // Der POST laedt das Empfaengerkonto danach nicht noch einmal (skipMemoRequiredCheck).
         skipMemoRequiredCheck: true,
-        buildTx: async ({ adjustAccount }) => {
+        buildTx: async ({ adjustAccount, isExpired }) => {
           setLockWaiting(false);
-          // verifyMemoRequired laeuft im Builder, vor dem Signieren (Review SFR-1).
-          return buildPaymentTx({ signers: signerList, signTx: true, requireSigners: true, immediateSubmit: true, expectedNetwork, adjustAccount, checkedRecipient, approval, lockEpoch });
+          // verifyMemoRequired laeuft im Builder, vor dem Signieren (Review SFR-1). Zeitlimit abgelaufen: nicht mehr
+          // signieren (Review SFZ-8).
+          return buildPaymentTx({ signers: signerList, signTx: true, requireSigners: true, immediateSubmit: true, expectedNetwork, adjustAccount, checkedRecipient, approval, lockEpoch, isAborted: isExpired });
         },
         entryData: ({ meta }) => ({
           origin: 'payment',
@@ -1447,9 +1454,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         signal,
         onWaiting: () => setLockWaiting(true),
         buildTimeoutMs: LOAD_IN_LOCK_TIMEOUT_MS,
-        build: ({ adjustAccount }) => {
+        build: ({ adjustAccount, isExpired }) => {
           setLockWaiting(false);
-          return buildPaymentTx({ ...args, adjustAccount });
+          // Review SFZ-8: Nach dem Zeitlimit zaehlt der Ablauf als abgebrochen, auch im noch laufenden Builder.
+          const isAborted = () => !!isExpired?.() || !!args.isAborted?.();
+          return buildPaymentTx({ ...args, adjustAccount, isAborted });
         },
       });
     } finally {
@@ -2516,13 +2525,27 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   directSendBusyRef.current = reviewProcessing || isProcessing;
   const confirmOpenRef = useRef(false);
   confirmOpenRef.current = showConfirmModal || !!reviewDialog.open || !!memoMismatchDialog;
+  // Review SFZ-4: offene Key-Abfrage (auch "Jetzt signieren" fuer einen angelegten Job) mit ihrem Ruecksprung.
+  const secretModalRef = useRef(null);
+  secretModalRef.current = { open: showSecretModal, context: secretContext, jobId: secretJobId, returnTo: secretReturnTo, last: lastResultDialog };
   useEffect(() => {
     const onStorage = (e) => {
       if (e?.key != null && e.key !== 'SKM_NETWORK') return;
       if (e?.key != null && (e.oldValue ?? null) === (e.newValue ?? null)) return;
       networkEpochRef.current += 1;
       const flow = unsignedFlowRef.current;
-      const wasOpen = confirmOpenRef.current;
+      const secret = secretModalRef.current;
+      // Review SFZ-4: Die Key-Abfrage gehoert zum alten Stand. "Jetzt signieren" fuer einen Job wird immer verworfen
+      // (der Merge prueft die Epoche zusaetzlich), andere Key-Abfragen nur, solange kein Direktsenden laeuft. Der
+      // Ergebnisdialog eines schon angelegten Jobs kommt zurueck, die Eingabe nicht.
+      const dropSecret = !!secret?.open && ((secret.context === 'job' && !!secret.jobId) || !directSendBusyRef.current);
+      const wasOpen = confirmOpenRef.current || dropSecret;
+      if (dropSecret) {
+        cancelSecretFlow();
+        const back = secret.returnTo === 'result' ? secret.last : null;
+        closeSecretModal();
+        if (back) setResultDialog(back);
+      }
       cancelUnsignedFlow();
       setShowConfirmModal(false);
       setMemoMismatchDialog(null);
@@ -2535,7 +2558,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [cancelUnsignedFlow, closeReviewDialog, t]);
+  }, [cancelUnsignedFlow, cancelSecretFlow, closeSecretModal, closeReviewDialog, t]);
 
   // Neue Eingaben nach dem Wechsel: Hinweis hat seinen Zweck erfuellt.
   useEffect(() => {
@@ -3395,7 +3418,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                     publicKey: s.public_key || s.publicKey || s.key || '',
                     weight: Number(s.weight || 0),
                   })).filter((s) => s.publicKey && s.weight > 0);
-                  if (flow.cancelled || lockEpoch !== getLockEpoch()) return;
+                  // Review SFZ-4: auch ein Netzwechsel hin und zurueck seit dem Bestaetigen (storage-Ereignis).
+                  if (flow.cancelled || lockEpoch !== getLockEpoch() || !isCurrentEpoch(epoch)) return;
                   const merged = await signAndMergeResultJob({
                     jobToSign,
                     keypairs: collected.map((s) => s.keypair),

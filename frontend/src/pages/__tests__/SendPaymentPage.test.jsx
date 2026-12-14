@@ -3161,3 +3161,152 @@ describe('SFY Gruppe 2: Zahlung senden', () => {
     expect(jobCalls()).toHaveLength(0);
   });
 });
+
+describe('SFZ Gruppe 2: Zahlung senden', () => {
+  let createCalls;
+  let mergeCalls;
+  let holdDest;
+  let heldDest;
+  let destLoads;
+  beforeEach(() => {
+    createCalls = [];
+    mergeCalls = [];
+    holdDest = null;
+    heldDest = [];
+    destLoads = 0;
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    hoisted.loadAccountMock.mockImplementation((pk) => {
+      if (pk === SENDER.publicKey) return Promise.resolve(makeTwoOfTwo(makeFundedAccount(pk)));
+      destLoads += 1;
+      const stack = String(new Error().stack || '');
+      if (holdDest && holdDest(stack)) {
+        return new Promise((resolve, reject) => { heldDest.push({ resolve: () => resolve(makeFundedAccount(pk)), reject }); });
+      }
+      return Promise.resolve(makeFundedAccount(pk));
+    });
+    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+      const u = String(url);
+      if (u.includes('/merge-signed-xdr')) {
+        mergeCalls.push(u);
+        return { ok: true, status: 200, json: async () => ({ status: 'pending_signatures', collectedSigners: [] }) };
+      }
+      if (u.includes('multisig/jobs') && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        createCalls.push(body);
+        return { ok: true, json: async () => ({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, accessToken: 'tok', collectedSigners: [] }) };
+      }
+      return { ok: false, json: async () => ({}) };
+    }));
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    const { resetAccountSendGuardMemory, writeAccountEntry } = await import('../../utils/submitGuard/accountSendGuard.js');
+    writeAccountEntry('PUBLIC', SENDER.publicKey, null);
+    resetAccountSendGuardMemory();
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+  });
+  const chooseJob = async () => {
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.change(amountInput(), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Multisig-Job erstellen/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
+    return screen.getByTestId('multisig-signing-options');
+  };
+  const otherTabSwitchAndBack = () => act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'PUBLIC', newValue: 'TESTNET' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+  });
+  const SECRET_TITLE = 'Geben Sie den Quell-Secret-Key (S-Key) ein';
+  const openSignNowWithTypedKey = async () => {
+    hoisted.getSessionSecretMock.mockResolvedValue('');
+    const dialog = await chooseJob();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await screen.findByText('Multisig-Job wurde erstellt. Die Transaktion wurde noch nicht gesendet.');
+    fireEvent.click(screen.getByTestId('multisig-result-sign-now'));
+    await screen.findByText(SECRET_TITLE);
+    const modal = screen.getByTestId('secret-key-modal');
+    fireEvent.change(within(modal).getAllByPlaceholderText('z.B.')[0], { target: { value: SENDER.secret } });
+    return modal;
+  };
+  // Signaturen mit dem Key des Senders (lokale Signatur im Builder).
+  const senderSignatures = () => {
+    const spy = vi.spyOn(Keypair.prototype, 'sign');
+    return () => spy.mock.instances.filter((kp) => kp.publicKey() === SENDER.publicKey).length;
+  };
+
+  it('SFZ-4: Wechsel im anderen Tab hin und zurueck bei gefuelltem Key-Dialog: Dialog zu, Ergebnis bleibt, kein Merge', async () => {
+    await openSignNowWithTypedKey();
+    otherTabSwitchAndBack();
+    expect(screen.queryByText(SECRET_TITLE)).toBeNull();
+    expect(await screen.findByText('Multisig-Job wurde erstellt. Die Transaktion wurde noch nicht gesendet.')).toBeInTheDocument();
+    expect(mergeCalls).toHaveLength(0);
+    // Erneut starten: frische, leere Eingabe.
+    fireEvent.click(screen.getByTestId('multisig-result-sign-now'));
+    await screen.findByText(SECRET_TITLE);
+    expect(within(screen.getByTestId('secret-key-modal')).getAllByPlaceholderText('z.B.')[0].value).toBe('');
+  });
+
+  it('SFZ-4 Gegenprobe: storage-Ereignis eines anderen Schluessels laesst den Dialog offen, Senden fuehrt zum Merge', async () => {
+    const modal = await openSignNowWithTypedKey();
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_XLM_PRICE', oldValue: '1', newValue: '2' })); });
+    expect(screen.getByText(SECRET_TITLE)).toBeInTheDocument();
+    fireEvent.click(within(modal).getByRole('button', { name: 'Senden' }));
+    await waitFor(() => expect(mergeCalls).toHaveLength(1));
+  });
+
+  it.each([
+    ['Escape', (dialog) => fireEvent.keyDown(dialog, { key: 'Escape' })],
+    ['Wechsel im anderen Tab hin und zurueck', () => otherTabSwitchAndBack()],
+  ])('SFZ-13: %s waehrend der finalen Memo-Pruefung: keine Signatur, kein Job', async (_n, abort) => {
+    const dialog = await chooseJob();
+    const signs = senderSignatures();
+    holdDest = (stack) => stack.includes('verifyMemoRequired');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(heldDest.length).toBe(1));
+    abort(dialog);
+    await act(async () => { heldDest.splice(0).forEach((h) => h.resolve()); await new Promise((r) => setTimeout(r, 30)); });
+    expect(signs()).toBe(0);
+    expect(createCalls).toHaveLength(0);
+  });
+
+  it('SFZ-13 Gegenprobe: ohne Abbruch genau eine Signatur und ein Job', async () => {
+    const dialog = await chooseJob();
+    const signs = senderSignatures();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(createCalls).toHaveLength(1));
+    expect(signs()).toBe(1);
+  });
+
+  it('SFZ-8: Zeitlimit des Jobbaus waehrend der finalen Memo-Pruefung: auch die spaete Antwort ergibt keine Signatur', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const dialog = await chooseJob();
+    const signs = senderSignatures();
+    holdDest = (stack) => stack.includes('verifyMemoRequired');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(heldDest.length).toBe(1));
+    await act(async () => { await vi.advanceTimersByTimeAsync(21000); });
+    await act(async () => { heldDest.splice(0).forEach((h) => h.resolve()); await vi.advanceTimersByTimeAsync(50); });
+    expect(signs()).toBe(0);
+    expect(createCalls).toHaveLength(0);
+  });
+
+  it('SFZ-9: Escape waehrend des Zielabrufs der Vorpruefung, danach voruebergehender Fehler: keine Wiederholung', async () => {
+    const dialog = await chooseJob();
+    holdDest = () => true;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(heldDest.length).toBe(1));
+    const before = destLoads;
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await act(async () => {
+      heldDest.splice(0).forEach((h) => h.reject(Object.assign(new Error('Service Unavailable'), { response: { status: 503 } })));
+      await new Promise((r) => setTimeout(r, 1300));
+    });
+    expect(destLoads).toBe(before);
+    expect(createCalls).toHaveLength(0);
+  });
+});
