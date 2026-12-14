@@ -186,6 +186,83 @@ describe('MultisigJobList: Abruf und Pagination', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('multisig:list.loadFailed'));
   });
 
+  // Review SFX-14: Eine Abfrage liefert ueber Seitengrenzen dieselbe ID erneut (nicht nur den Anker).
+  it('SFX-14: [A,B] und danach ab Offset 1 [B,A] bei Zaehler 3 ist ein Fehler, keine vollstaendige Liste', async () => {
+    let call = 0;
+    fetchMock.mockImplementation(async (url) => {
+      if (params(url).has('signer')) return json([], 0);
+      call += 1;
+      return call === 1 ? json([job('a'), job('b')], 3) : json([job('b'), job('a')], 3);
+    });
+    render(list());
+    await findJob('b');
+    fireEvent.click(more());
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('multisig:list.loadMoreFailed'));
+  });
+
+  it('SFX-14 Gegenprobe: dieselben IDs in Konto- und Signerabfrage ueber mehrere Seiten bleiben erlaubt', async () => {
+    fetchMock.mockImplementation(serve({
+      account: [job('x'), job('y'), job('z')],
+      signer: [job('y'), job('x'), job('z')],
+    }, 2));
+    render(list());
+    await findJob('y');
+    fireEvent.click(more());
+    await findJob('z');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getAllByTestId('job-row')).toHaveLength(3);
+  });
+
+  // Review SFX-15: Doppelmeldungen desselben Jobs werden konservativ zusammengefuehrt.
+  it.each([
+    ['Signerabfrage traegt die Warnung', false, true],
+    ['Kontoabfrage traegt die Warnung', true, false],
+  ])('SFX-15: Erstladen, %s: Zeile behaelt die Warnung und ist nicht auswaehlbar', async (_n, accountFlag, signerFlag) => {
+    fetchMock.mockImplementation(serve({
+      account: [job('dup', { accountId: ME, status: 'expired', liveCheckIncomplete: accountFlag })],
+      signer: [job('dup', { accountId: ME, status: 'expired', liveCheckIncomplete: signerFlag })],
+    }));
+    render(list());
+    await findJob('dup');
+    expect(screen.getByRole('checkbox', jobCheckbox('dup'))).toBeDisabled();
+    expect(screen.getAllByTestId('job-live-check-incomplete-hint')).toHaveLength(1);
+  });
+
+  it('SFX-15: Erstladen, Endzustand in einer Antwort und offen in der anderen: Endzustand bleibt', async () => {
+    fetchMock.mockImplementation(serve({
+      account: [job('dup')],
+      signer: [job('dup', { status: 'submitted_success' })],
+    }));
+    render(list());
+    await findJob('dup');
+    const row = screen.getAllByTestId('job-row')[0];
+    expect(row.textContent).toContain(i18n.t('multisig:list.status.submitted_success'));
+  });
+
+  it('SFX-15: Nachladen mit offenem Stand setzt einen belegten Endzustand nicht zurueck', async () => {
+    let rows = [job('a'), job('b', { status: 'submitted_success' }), job('c')];
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: rows }, 2)(url)));
+    render(list());
+    await findJob('b');
+    rows = [job('a'), job('b'), job('c')];
+    fireEvent.click(more());
+    await findJob('c');
+    const row = screen.getAllByTestId('job-row').find((r) => within(r).queryByRole('checkbox', jobCheckbox('b')));
+    expect(row.textContent).toContain(i18n.t('multisig:list.status.submitted_success'));
+  });
+
+  it('SFX-15 Gegenprobe: Nachladen mit neuer, vollstaendiger Pruefung hebt die Warnung auf', async () => {
+    let rows = [job('a', { accountId: ME, status: 'expired' }), job('b', { accountId: ME, status: 'expired', liveCheckIncomplete: true }), job('c', { accountId: ME, status: 'expired' })];
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: rows }, 2)(url)));
+    render(list());
+    await findJob('b');
+    expect(screen.getByRole('checkbox', jobCheckbox('b'))).toBeDisabled();
+    rows = rows.map((r) => (r.id === 'b' ? { ...r, liveCheckIncomplete: false } : r));
+    fireEvent.click(more());
+    await findJob('c');
+    await waitFor(() => expect(screen.getByRole('checkbox', jobCheckbox('b'))).not.toBeDisabled());
+  });
+
   describe('SFR-11: unvollstaendige Live-Pruefung', () => {
     const partialJson = (rows, total) => new Response(JSON.stringify(rows), {
       headers: { 'X-Total-Count': String(total), 'X-Skm-List-Partial': '1' },

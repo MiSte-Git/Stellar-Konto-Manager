@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiUrl } from '../apiBase.js';
+import { FINAL_JOB_STATUSES } from './jobSigningState.js';
 
 const PAGE_SIZE = 100;
 // PHP laedt je Seite bis zu 100 Jobs mit Live-Signern und klaert danach unklare Jobs ueber Horizon; bei kaltem
@@ -26,7 +27,10 @@ const LIST_SHIFTED = 'job_list_shifted';
 // anchorId: letzter Job der vorigen Seite dieser Abfrage. Die Folgeseite beginnt einen Eintrag frueher und muss mit
 // ihm anfangen, sonst haette der Offset nach einer Loeschung einen Job uebersprungen (Review SF-7).
 // total: Zaehler der vorigen Seite dieser Abfrage. Aendert er sich, hat sich die Liste verschoben (Review SFR-9).
-async function fetchPage({ query, offset, anchorId, total: previousTotal }, signal) {
+// seen: IDs, die diese Abfrage auf frueheren Seiten schon geliefert hat. Nur der Anker darf wiederkommen; jede weitere
+// Wiederholung ist eine widerspruechliche Folge und ein Fehler (Review SFX-14). Ueberschneidungen zwischen Konto- und
+// Signerabfrage bleiben erlaubt, jede Abfrage fuehrt ihre eigene Menge.
+async function fetchPage({ query, offset, anchorId, total: previousTotal, seen = [] }, signal) {
   const from = anchorId ? offset - 1 : offset;
   const response = await fetch(apiUrl(`multisig/jobs?${query}&limit=${PAGE_SIZE}&offset=${from}`), {
     signal,
@@ -59,13 +63,36 @@ async function fetchPage({ query, offset, anchorId, total: previousTotal }, sign
   // auch Loeschen und Hinzukommen gleichzeitig nicht ab, wenn beide sich aufheben; dann zeigt die Liste bis zum
   // Aktualisieren einen alten Stand (nur Anzeige, Aktionen prueft der Server).
   if (anchorId && ((previousTotal != null && total !== previousTotal) || jobs[0]?.id !== anchorId)) throw new Error(LIST_SHIFTED);
+  const known = new Set(seen);
+  if ((anchorId ? jobs.slice(1) : jobs).some((job) => known.has(job.id))) throw new Error('invalid_job_list');
   // Jede gelieferte Zeile zählt für den Offset, auch wenn wir ihre ID schon kennen.
   const nextOffset = from + jobs.length;
   if (!jobs.length && from < total) throw new Error('invalid_job_list');
   // Folgeseite ohne Fortschritt (nur der Anker) bei offenem Rest: Antwort passt nicht zum Zaehler.
   if (anchorId && nextOffset <= offset && nextOffset < total) throw new Error('invalid_job_list');
   const last = jobs[jobs.length - 1]?.id;
-  return { jobs, next: nextOffset < total && last ? { query, offset: nextOffset, anchorId: last, total } : null, partial };
+  for (const job of jobs) known.add(job.id);
+  return { jobs, next: nextOffset < total && last ? { query, offset: nextOffset, anchorId: last, total, seen: [...known] } : null, partial };
+}
+
+const isFinalJob = (job) => FINAL_JOB_STATUSES.has(String(job?.status || ''));
+const WARNING_FLAGS = ['liveCheckIncomplete', 'ledgerCheckPending'];
+const withFlagsOf = (base, other) => {
+  const out = { ...base };
+  for (const flag of WARNING_FLAGS) if (base[flag] === true || other[flag] === true) out[flag] = true;
+  return out;
+};
+
+// Review SFX-15: Derselbe Job aus zwei Antworten. Ein belegter Endzustand wird nie durch einen offenen Stand ersetzt.
+// Gleichzeitig geladene Doppelmeldungen (Konto- und Signerabfrage desselben Abrufs) werden konservativ vereint: die
+// Warnungen (nicht live geprueft, Ledger-Pruefung offen) bleiben, wenn eine der beiden Antworten sie traegt. Beim
+// Nachladen ist die neue Antwort eine neue Pruefung: Ihr Stand und ihre Warnungen gelten, ausser sie wuerde einen
+// Endzustand auf offen zuruecksetzen (dann bleibt der Endzustand, die Warnungen beider bleiben).
+function mergeJob(existing, incoming, { sameBatch }) {
+  if (!existing) return incoming;
+  if (isFinalJob(existing) && !isFinalJob(incoming)) return withFlagsOf(existing, incoming);
+  if (isFinalJob(incoming) && !isFinalJob(existing)) return sameBatch ? withFlagsOf(incoming, existing) : incoming;
+  return sameBatch ? withFlagsOf(existing, incoming) : incoming;
 }
 
 export function useMultisigJobList({ network, accountId, includeSigner, refreshKey }) {
@@ -102,14 +129,14 @@ export function useMultisigJobList({ network, accountId, includeSigner, refreshK
       if (active.current !== controller) return;
       signal.throwIfAborted();
       setState((prev) => {
-        const byId = new Map(append ? prev.data.jobs.map((j) => [j.id, j]) : []);
+        // Erst die Antworten dieses Abrufs untereinander (gleichzeitig, konservativ), dann gegen den bisherigen Stand
+        // (Nachladen: neuere Pruefung, an der bisherigen Stelle; Review SFR-9, SFX-15). Reihenfolge Konto vor Signer.
+        const batch = new Map();
         for (const page of results) {
-          for (const job of page.jobs) {
-            // Beim Nachladen gilt der neuere Stand eines schon bekannten Jobs (z. B. der Anker, inzwischen geklaert),
-            // an seiner bisherigen Stelle (Review SFR-9). Beim ersten Laden zaehlt der erste Treffer (Konto vor Signer).
-            if (append || !byId.has(job.id)) byId.set(job.id, job);
-          }
+          for (const job of page.jobs) batch.set(job.id, mergeJob(batch.get(job.id), job, { sameBatch: true }));
         }
+        const byId = new Map(append ? prev.data.jobs.map((j) => [j.id, j]) : []);
+        for (const [id, job] of batch) byId.set(id, mergeJob(byId.get(id), job, { sameBatch: false }));
         // partial gehoert zum Ladestand: Nachladen behaelt ihn, jedes Laden von vorn (Aktualisieren, Neustart nach
         // verschobener Liste) bestimmt ihn neu, ein Konto- oder Filterwechsel verwirft ihn mit den Daten.
         const partial = (append && prev.data.partial) || results.some((page) => page.partial);
