@@ -43,6 +43,7 @@ async function copyText(text, onDone) {
  *   copyDetailsText?: string,            // nur 'sent': Text fuer "Details kopieren"
  *   jobStatus?: string,                  // nur 'job': Status aus der Backend-Antwort (Anlegen, Merge)
  *   submitReason?: string,               // nur 'job': Grund aus submittedResult (Fehler, unklar)
+ *   outcomeOpen?: boolean,               // nur 'job': Ausgang einer gestarteten Signatur offen (Review SGA-2)
  *   onClose: () => void, onBack?: () => void, onSignNow?: () => void, onOpenJob?: () => void,
  * }} props
  */
@@ -66,6 +67,7 @@ export default function MultisigResultDialog({
   activeSignerId = '',
   jobStatus = '',
   submitReason = '',
+  outcomeOpen = false,
 }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
   const [copiedXdr, setCopiedXdr] = useState(false);
@@ -89,7 +91,8 @@ export default function MultisigResultDialog({
   // "noch nicht gesendet" oder "kann jetzt gesendet werden" und kein "Jetzt signieren" (nichts mehr zu
   // signieren; bei submit_unclear und Erfolg waere jeder neue Versuch falsch).
   const backendSent = type === 'job' && isBackendSentStatus(jobStatus);
-  const showSignNow = !!onSignNow && !backendSent;
+  // Review SGA-2: Offener Ausgang einer gestarteten Signatur: kein "noch nicht gesendet", kein Jetzt signieren.
+  const showSignNow = !!onSignNow && !backendSent && !outcomeOpen;
 
   // Ergebnis (B2c): Rahmen aus ui/DialogShell.jsx, z-55 wie bisher. Schliessen unten rechts mit Fokus, optional
   // Zurueck links daneben. "Jetzt signieren" im Inhalt schliesst diesen Dialog selbst, bevor der Key abgefragt wird.
@@ -135,7 +138,7 @@ export default function MultisigResultDialog({
         )}
         {type === 'job' && (
           <div className="text-sm text-blue-700 dark:text-blue-200 mb-3 space-y-1">
-            {!backendSent && <div>{t('multisig:confirm.result.job.status')}</div>}
+            {!backendSent && !outcomeOpen && <div>{t('multisig:confirm.result.job.status')}</div>}
             {signing && signing.required > 0 && (
               <div data-testid="multisig-result-progress">
                 {t('multisig:confirm.result.job.progress', { collected: signing.collected, required: signing.required })}
@@ -144,6 +147,11 @@ export default function MultisigResultDialog({
           </div>
         )}
         {backendSent && <JobSubmitStatusNotice jobStatus={jobStatus} submitReason={submitReason} />}
+        {type === 'job' && outcomeOpen && !backendSent && (
+          <div role="alert" className="mb-3 text-sm text-orange-800 dark:text-orange-200" data-testid="multisig-result-outcome-open">
+            {t('multisig:confirm.result.job.outcomeOpen')}
+          </div>
+        )}
         {type === 'xdr' && (
           <div className="text-sm text-amber-700 dark:text-amber-300 mb-3 space-y-1">
             <div>{t('multisig:confirm.result.xdr.status')}</div>
@@ -312,7 +320,7 @@ export default function MultisigResultDialog({
           </div>
         )}
 
-        {type === 'job' && !backendSent && (
+        {type === 'job' && !backendSent && !outcomeOpen && (
           <div className="mt-3 text-sm space-y-1 text-amber-700 dark:text-amber-400">
             <p>{t('multisig:prepare.notSentHint')}</p>
             <p className="text-gray-700 dark:text-gray-300">{t('multisig:prepare.closeHint', 'Du kannst diesen Dialog schließen, sobald Du unterzeichnet hast und der Multisig-Auftrag erstellt wurde; der nächste Signer findet die Job-ID im Menü „Multisig-Jobs“.')}</p>

@@ -164,7 +164,15 @@ Folgen daraus:
   Bestätigens; der Merge prüft die Epoche vor dem Senden (Review SFZ-4). Die Vorprüfung der Memo-Pflicht lädt nach
   einem Abbruch nicht mehr und wiederholt nicht (Review SFZ-9). Läuft das Zeitlimit des Baus ab, zählt das im
   Builder als Abbruch: keine Signatur aus einer verspäteten Antwort (`isExpired` aus `runWithLoadTimeout`, Review
-  SFZ-8). Tests beobachten dafür den Signierer direkt (Review SFZ-13).
+  SFZ-8). Tests beobachten dafür den Signierer direkt (Review SFZ-13). Ist der Merge von „Jetzt signieren“ schon
+  gestartet, bricht ein Wechsel ihn nicht ab und holt nicht den alten Ergebnisdialog „noch nicht gesendet“ zurück:
+  Der Dialog zeigt den Job mit offenem Ausgang, ohne „Jetzt signieren“. Endet der Merge nach einem Wechsel, mit 409
+  (etwa `submit_unclear` oder inzwischen gesendet) oder ohne HTTP-Antwort, lädt SKM den Stand des Jobs nach und
+  übernimmt ihn nur bei passender Job-ID und passendem Hash; sonst bleibt der Ausgang offen (Review SGA-2). Merken
+  nach dem Merge und nach Job-Anlage oder Direktversand prüft Abbruch, Netzepoche bzw. Sendenetz, Sperr-Epoche und
+  Konto bis in den Schreibvorgang (Review SGA-7). Der Direktversand bricht nach dem Verlassen der Seite vor der
+  Signatur ab (Review SGA-12), und nach dem Zeitlimit der Memo-Vorprüfung startet keine Wiederholung mehr einen
+  Abruf (Review SGA-11).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in
   `frontend/src/utils/secretKeyDetection.js`, mit Prüfsumme, auch über Trennzeichen). Die Eingabe-Historie
   (`utils/inputHistory.js`, alle `TEXT_INPUT_HISTORY_KEYS`: Empfänger, Beträge, Memos, `recentWallets`) lässt beim
