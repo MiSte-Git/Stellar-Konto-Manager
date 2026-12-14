@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n.js';
 import MultisigJobList from '../MultisigJobList.jsx';
@@ -132,6 +132,52 @@ describe('MultisigJobList: Abruf und Pagination', () => {
     fireEvent.click(more());
     expect(await findJob('j-4')).toBeInTheDocument();
     expect(screen.getAllByTestId('job-row')).toHaveLength(4);
+  });
+
+  // Review SFR-9: neuerer Stand des Ankers, veraenderter Zaehler und widerspruechliche Seiten.
+  it('SFR-9: beim Nachladen gilt der neuere Stand eines bekannten Jobs', async () => {
+    let rows = [job('a'), job('b'), job('c')];
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: rows }, 2)(url)));
+    render(list());
+    await findJob('b');
+    const row = () => screen.getAllByTestId('job-row').find((r) => within(r).queryByRole('checkbox', jobCheckbox('b')));
+    expect(row().textContent).toContain(i18n.t('multisig:list.status.pending_signatures'));
+    rows = [job('a'), job('b', { status: 'submitted_success' }), job('c')];
+    fireEvent.click(more());
+    await findJob('c');
+    await waitFor(() => expect(row().textContent).toContain(i18n.t('multisig:list.status.submitted_success')));
+  });
+
+  it('SFR-9: neuer Job vorn (Zaehler waechst) laedt von vorn', async () => {
+    let rows = [job('a'), job('b'), job('c')];
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: rows }, 2)(url)));
+    render(list());
+    await findJob('b');
+    rows = [job('neu'), job('a'), job('b'), job('c')];
+    fireEvent.click(more());
+    expect(await findJob('neu')).toBeInTheDocument();
+    expect(offsets().filter((o) => o === '0').length).toBeGreaterThanOrEqual(3);
+  });
+
+  it.each([
+    ['doppelte ID in einer Folgeseite', [job('a'), job('b')], () => json([job('b'), job('b')], 3), 'loadMoreFailed'],
+  ])('SFR-9: %s ist ein Fehler', async (_name, first, second, key) => {
+    let call = 0;
+    fetchMock.mockImplementation(async (url) => {
+      if (params(url).has('signer')) return json([], 0);
+      call += 1;
+      return call === 1 ? json(first, 3) : second();
+    });
+    render(list());
+    await findJob('b');
+    fireEvent.click(more());
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t(`multisig:list.${key}`));
+  });
+
+  it('SFR-9: mehr Zeilen als der Zaehler ist ein Fehler', async () => {
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : json([job('a'), job('b'), job('c')], 1)));
+    render(list());
+    expect(await screen.findByRole('alert')).toHaveTextContent(i18n.t('multisig:list.loadFailed'));
   });
 
   it('SF-7: volle Seite ohne Gesamtzaehler gilt als Fehler, nicht als vollstaendige Liste', async () => {

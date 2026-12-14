@@ -25,7 +25,8 @@ const LIST_SHIFTED = 'job_list_shifted';
 
 // anchorId: letzter Job der vorigen Seite dieser Abfrage. Die Folgeseite beginnt einen Eintrag frueher und muss mit
 // ihm anfangen, sonst haette der Offset nach einer Loeschung einen Job uebersprungen (Review SF-7).
-async function fetchPage({ query, offset, anchorId }, signal) {
+// total: Zaehler der vorigen Seite dieser Abfrage. Aendert er sich, hat sich die Liste verschoben (Review SFR-9).
+async function fetchPage({ query, offset, anchorId, total: previousTotal }, signal) {
   const from = anchorId ? offset - 1 : offset;
   const response = await fetch(apiUrl(`multisig/jobs?${query}&limit=${PAGE_SIZE}&offset=${from}`), {
     signal,
@@ -35,6 +36,8 @@ async function fetchPage({ query, offset, anchorId }, signal) {
   const data = await response.json();
   if (!Array.isArray(data)) throw new Error('invalid_job_list');
   const jobs = data.map(readJob);
+  // Dieselbe ID zweimal in einer Antwort: widerspruechliche Seite (Review SFR-9).
+  if (new Set(jobs.map((job) => job.id)).size !== jobs.length) throw new Error('invalid_job_list');
 
   // SFR-11: Der Server hat nicht alle Jobs live bei Horizon geprueft (Zeitbudget oder Horizon-Fehler). Header oder
   // Feld je Job, damit ein Proxy, der den Header verwirft, den Hinweis nicht verschluckt.
@@ -50,14 +53,19 @@ async function fetchPage({ query, offset, anchorId }, signal) {
   if (!/^\d+$/.test(header ?? '') || !Number.isSafeInteger(total)) {
     throw new Error('invalid_job_list');
   }
-  if (anchorId && jobs[0]?.id !== anchorId) throw new Error(LIST_SHIFTED);
+  // Mehr Zeilen, als laut Zaehler ab diesem Offset uebrig sind: widerspruechlich (Review SFR-9).
+  if (jobs.length > Math.max(0, total - from)) throw new Error('invalid_job_list');
+  // Anderer Zaehler als auf der vorigen Seite oder anderer Anker: Liste verschoben, von vorn laden. Der Zaehler faengt
+  // auch Loeschen und Hinzukommen gleichzeitig nicht ab, wenn beide sich aufheben; dann zeigt die Liste bis zum
+  // Aktualisieren einen alten Stand (nur Anzeige, Aktionen prueft der Server).
+  if (anchorId && ((previousTotal != null && total !== previousTotal) || jobs[0]?.id !== anchorId)) throw new Error(LIST_SHIFTED);
   // Jede gelieferte Zeile zählt für den Offset, auch wenn wir ihre ID schon kennen.
   const nextOffset = from + jobs.length;
   if (!jobs.length && from < total) throw new Error('invalid_job_list');
   // Folgeseite ohne Fortschritt (nur der Anker) bei offenem Rest: Antwort passt nicht zum Zaehler.
   if (anchorId && nextOffset <= offset && nextOffset < total) throw new Error('invalid_job_list');
   const last = jobs[jobs.length - 1]?.id;
-  return { jobs, next: nextOffset < total && last ? { query, offset: nextOffset, anchorId: last } : null, partial };
+  return { jobs, next: nextOffset < total && last ? { query, offset: nextOffset, anchorId: last, total } : null, partial };
 }
 
 export function useMultisigJobList({ network, accountId, includeSigner, refreshKey }) {
@@ -97,7 +105,9 @@ export function useMultisigJobList({ network, accountId, includeSigner, refreshK
         const byId = new Map(append ? prev.data.jobs.map((j) => [j.id, j]) : []);
         for (const page of results) {
           for (const job of page.jobs) {
-            if (!byId.has(job.id)) byId.set(job.id, job);
+            // Beim Nachladen gilt der neuere Stand eines schon bekannten Jobs (z. B. der Anker, inzwischen geklaert),
+            // an seiner bisherigen Stelle (Review SFR-9). Beim ersten Laden zaehlt der erste Treffer (Konto vor Signer).
+            if (append || !byId.has(job.id)) byId.set(job.id, job);
           }
         }
         // partial gehoert zum Ladestand: Nachladen behaelt ihn, jedes Laden von vorn (Aktualisieren, Neustart nach
