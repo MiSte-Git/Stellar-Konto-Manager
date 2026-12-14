@@ -321,6 +321,51 @@ describe('MultisigJobList: Abruf und Pagination', () => {
     expect(screen.queryAllByTestId('job-live-check-incomplete-hint')).toHaveLength(0);
   });
 
+  // Review SFZ-5: gegensaetzliche Ledger-Ergebnisse auch ueber die Seitengrenze; Versandhinweis bleibt.
+  it.each([
+    ['gesendet, dann fehlgeschlagen', 'submitted_success', 'submitted_failed'],
+    ['fehlgeschlagen, dann gesendet', 'submitted_failed', 'submitted_success'],
+  ])('SFZ-5: Nachladen %s (gleicher Hash): Konflikt, gesendet bleibt, nicht auswaehlbar, Hinweis', async (_n, first, second) => {
+    let rows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: first, txHash: 'h-b' }), job('c', { accountId: ME })];
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: rows }, 2)(url)));
+    render(list());
+    await findJob('b');
+    expect(screen.queryByTestId('job-list-conflict')).toBeNull();
+    rows = rows.map((r) => (r.id === 'b' ? { ...r, status: second } : r));
+    fireEvent.click(more());
+    await findJob('c');
+    expect(rowOf('b').textContent).toContain(i18n.t('multisig:list.status.submitted_success'));
+    expect(screen.getByRole('checkbox', jobCheckbox('b'))).toBeDisabled();
+    expect(screen.getByTestId('job-list-conflict')).toHaveTextContent(i18n.t('multisig:list.conflictCheck'));
+  });
+
+  // Review SFZ-10: belegte Klaerung eines unklaren Submits gilt auch beim Nachladen; ein nur abgeleiteter Ablauf nicht.
+  it.each([
+    ['expired mit resolvedAt', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckedAt: '2026-12-14T10:00:00Z' }, 'expired'],
+    ['obsolete_seq mit resolvedAt', { status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckedAt: '2026-12-14T10:00:00Z' }, 'obsolete_seq'],
+    ['expired ohne resolvedAt', { status: 'expired' }, 'submit_unclear'],
+    ['expired mit resolvedAt, Pruefung ausstehend', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckPending: true }, 'submit_unclear'],
+  ])('SFZ-10: Nachladen, unklar gegen %s', async (_n, later, expected) => {
+    let rows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: 'submit_unclear' }), job('c', { accountId: ME })];
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: rows }, 2)(url)));
+    render(list());
+    await findJob('b');
+    rows = rows.map((r) => (r.id === 'b' ? { ...r, ...later } : r));
+    fireEvent.click(more());
+    await findJob('c');
+    await waitFor(() => expect(rowOf('b').textContent).toContain(i18n.t(`multisig:list.status.${expected}`)));
+  });
+
+  it('SFZ-10: Erstladen, geklaerter Stand neben unklarem in der anderen Abfrage: Klaerung gilt', async () => {
+    fetchMock.mockImplementation(serve({
+      account: [job('dup', { accountId: ME, status: 'submit_unclear' })],
+      signer: [job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00Z' })],
+    }));
+    render(list());
+    await findJob('dup');
+    expect(rowOf('dup').textContent).toContain(i18n.t('multisig:list.status.expired'));
+  });
+
   describe('SFR-11: unvollstaendige Live-Pruefung', () => {
     const partialJson = (rows, total) => new Response(JSON.stringify(rows), {
       headers: { 'X-Total-Count': String(total), 'X-Skm-List-Partial': '1' },

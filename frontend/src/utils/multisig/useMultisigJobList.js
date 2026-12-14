@@ -77,10 +77,15 @@ async function fetchPage({ query, offset, anchorId, total: previousTotal, seen =
 
 // Review SFY-5: Beweiskraft eines Status. Ein Ergebnis aus dem Ledger (gesendet oder fehlgeschlagen) schlaegt einen
 // unklaren Submit, der schlaegt einen nur aus Zeit oder Sequence abgeleiteten Endzustand, der schlaegt offen.
+// Review SFZ-10: Eine abgeschlossene Klaerung eines unklaren Submits (beide Server setzen resolvedAt nur, wenn sie
+// den Status nach dem Ledger-Abgleich aendern) schlaegt den unklaren Submit; ohne resolvedAt oder mit noch
+// ausstehender Pruefung bleibt ein Endzustand abgeleitet und verdeckt keinen unklaren Submit.
 const LEDGER_STATUSES = new Set(['submitted_success', 'submitted_failed']);
+const isResolvedClarification = (job) => !!job?.resolvedAt && job?.ledgerCheckPending !== true;
 const statusRank = (job) => {
   const status = String(job?.status || '');
   if (LEDGER_STATUSES.has(status)) return 3;
+  if (FINAL_JOB_STATUSES.has(status) && status !== 'submit_unclear' && isResolvedClarification(job)) return 2.5;
   if (status === 'submit_unclear') return 2;
   if (FINAL_JOB_STATUSES.has(status)) return 1;
   return 0;
@@ -90,6 +95,12 @@ const withFlagsOf = (base, other) => {
   const out = { ...base };
   for (const flag of WARNING_FLAGS) if (base[flag] === true || other[flag] === true) out[flag] = true;
   return out;
+};
+// Review SFZ-5: zwei verschiedene Ledger-Ergebnisse fuer denselben Job sind ein Widerspruch, auch ueber Seiten. Die
+// Zeile behaelt den Versandhinweis (gesendet geht vor fehlgeschlagen), damit niemand die Zahlung neu anlegt.
+const ledgerConflict = (existing, incoming) => {
+  const [shown, other] = incoming.status === 'submitted_success' ? [incoming, existing] : [existing, incoming];
+  return { ...withFlagsOf(shown, other), liveCheckIncomplete: true, listConflict: true };
 };
 
 // Review SFX-15, SFY-5: Derselbe Job aus zwei Antworten. Der Stand mit hoeherer Beweiskraft gilt (statusRank), ein
@@ -104,7 +115,9 @@ function mergeJob(existing, incoming, { sameBatch }) {
   const b = statusRank(incoming);
   if (a > b) return withFlagsOf(existing, incoming);
   if (b > a) return sameBatch ? withFlagsOf(incoming, existing) : incoming;
-  if (!sameBatch) return incoming;
+  if (a === 3 && String(existing.status || '') !== String(incoming.status || '')) return ledgerConflict(existing, incoming);
+  // Ein schon erkannter Widerspruch bleibt beim Nachladen stehen, bis die Liste neu geladen wird.
+  if (!sameBatch) return existing.listConflict === true ? withFlagsOf(existing, incoming) : incoming;
   const merged = withFlagsOf(existing, incoming);
   if (String(existing.status || '') !== String(incoming.status || '')) {
     merged.liveCheckIncomplete = true;
@@ -159,7 +172,8 @@ export function useMultisigJobList({ network, accountId, includeSigner, refreshK
         // verschobener Liste) bestimmt ihn neu, ein Konto- oder Filterwechsel verwirft ihn mit den Daten.
         const partial = (append && prev.data.partial) || results.some((page) => page.partial);
         // Widerspruch zwischen Doppeltreffern: eigener Hinweis mit Neu laden (SFY-5), wie partial beim Nachladen behalten.
-        const conflict = (append && prev.data.conflict) || [...batch.values()].some((job) => job.listConflict === true);
+        // Review SFZ-5: aus den zusammengefuehrten Zeilen, damit auch ein Widerspruch ueber Seiten den Hinweis zeigt.
+        const conflict = [...byId.values()].some((job) => job.listConflict === true);
         return {
           scope: firstPages,
           loading: false,

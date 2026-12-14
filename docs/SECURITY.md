@@ -1,7 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 14.12.2026 (zuletzt SFZ-11 und SFZ-12: Federation-Antwort strikt als UTF-8 mit Tiefengrenze wie
-`json_decode`, strenger Netzfilter der Jobliste; davor SFY-1 bis SFY-16 aus dem Codex-Review der SFX-Fixes: Ablaufwächter im Job-Detail,
+Stand: 14.12.2026 (zuletzt SFZ-1 bis SFZ-14 aus dem Codex-Review der SFY-Fixes: Ablaufwächter bis vor Signatur,
+Senden und Merge, Key-Abfrage bei Netzwechsel, Zeitlimit im Builder, Beweiskraft über Seiten, Federation-Antwort
+strikt als UTF-8 mit Tiefengrenze wie `json_decode`, strenger Netzfilter der Jobliste; davor SFY-1 bis SFY-16 aus dem Codex-Review der SFX-Fixes: Ablaufwächter im Job-Detail,
 Netzwechsel aus anderem Tab in Zahlung senden, Memo-Prüfung immer ohne SDK, kanonisches Base64, Beweiskraft in der
 Jobliste, eine Auswertung für Prüfung und Werte der Listenfilter, spätes Konto-404 als nicht live geprüft; davor SFX-11 bis SFX-13 aus dem Codex-Review der
 SFR-Fixes: mehrfache Filter der Jobliste 400, Budget als harte Transportgrenze ohne Weiterleitungen, Ablauf während
@@ -375,7 +376,11 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   desselben Jobs, gilt der mit mehr Beweiskraft: Ledger-Ergebnis (`submitted_success`, `submitted_failed`) vor
   `submit_unclear` vor abgeleitetem Endzustand vor offen. Zwei gleich starke, verschiedene Stände im selben Abruf
   kennzeichnen den Job mit `liveCheckIncomplete`, die Liste zeigt einen eigenen Hinweis. Nur Anzeige, Aktionen prüft
-  der Server.
+  der Server. Zwei verschiedene Ledger-Ergebnisse gelten auch beim Nachladen über die Seitengrenze als Widerspruch;
+  die Zeile behält „gesendet“, der Hinweis wird aus allen zusammengeführten Zeilen abgeleitet (Review SFZ-5). Eine
+  belegte Klärung (`resolvedAt`, beide Server setzen es nur, wenn der Ledger-Abgleich den Status ändert, und keine
+  ausstehende Prüfung) steht über `submit_unclear`; ein nur aus Zeit oder Sequence abgeleiteter Endzustand verdeckt
+  einen unklaren Submit weiter nicht (Review SFZ-10).
 - **Filter und Zähler der Jobliste (SFR-10):** `accountId` und `signer` werden exakt verglichen; leer, nur Leerraum (PHP
   `trim`, Node `asciiTrim`, dieselben Zeichen) oder kein String gilt als fehlend: ohne beide 400
   `accountId_or_signer_required` (vorher listete Node mit `signer=%20` alle Jobs des Netzes). Ein unbekannter `status`
