@@ -1,0 +1,18 @@
+{
+  "_comment": "SFZ-12: Netznamen fuer test/stellarNetworks.test.js und test/stellarNetworks.test.php. normalize: Ergebnis von normalizeNetwork bzw. skm_normalize_network (trimmt, faltet Gross- und Kleinschreibung), fromQuery: networkFromQuery bzw. skm_network_from_query (Rueckfall public), listFilter: networkIdForListFilter bzw. skm_network_id_for_list_filter (ohne Trimmen, nur ASCII A-Z gefaltet). Die Prototyp-Schluessel (constructor, __proto__, toString, hasOwnProperty) liefern in beiden Backends null bzw. public; vorher warf Node bei constructor und __proto__ einen TypeError.",
+  "cases": [
+    { "raw": "testnet", "normalize": "testnet", "fromQuery": "testnet", "listFilter": "testnet" },
+    { "raw": "TESTNET", "normalize": "testnet", "fromQuery": "testnet", "listFilter": "testnet" },
+    { "raw": "Test", "normalize": "testnet", "fromQuery": "testnet", "listFilter": "testnet" },
+    { "raw": "publicnet", "normalize": "public", "fromQuery": "public", "listFilter": "public" },
+    { "raw": " testnet ", "normalize": "testnet", "fromQuery": "testnet", "listFilter": null },
+    { "raw": "futurenet", "normalize": null, "fromQuery": "public", "listFilter": null },
+    { "raw": "", "normalize": null, "fromQuery": "public", "listFilter": null },
+    { "raw": "constructor", "normalize": null, "fromQuery": "public", "listFilter": null },
+    { "raw": "__proto__", "normalize": null, "fromQuery": "public", "listFilter": null },
+    { "raw": "toString", "normalize": null, "fromQuery": "public", "listFilter": null },
+    { "raw": "hasOwnProperty", "normalize": null, "fromQuery": "public", "listFilter": null },
+    { "raw": "PUBLİC", "normalize": null, "fromQuery": "public", "listFilter": null }
+  ],
+  "configThrows": ["constructor", "__proto__", "toString", "mainnet2"]
+}

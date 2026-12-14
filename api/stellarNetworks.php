@@ -43,6 +43,17 @@ function skm_normalize_network(?string $raw): ?string {
     return ($id !== null && SKM_NETWORKS[$id]['enabled']) ? $id : null;
 }
 
+/**
+ * SFZ-12: Netzfilter der Jobliste (GET /api/multisig/jobs). Ohne trim, Gross- und Kleinschreibung nur fuer ASCII A-Z
+ * egal (strtolower ab PHP 8.2). Aktives Netz oder null; leer behandelt die Route selbst als fehlend. Gleich wie
+ * networkIdForListFilter in services/stellarNetworks.js.
+ */
+function skm_network_id_for_list_filter($raw): ?string {
+    if (!is_string($raw)) return null;
+    $id = SKM_NETWORK_ALIASES[strtolower($raw)] ?? null;
+    return ($id !== null && SKM_NETWORKS[$id]['enabled']) ? $id : null;
+}
+
 /** Konfiguration fuer ein gespeichertes Netz; wirft bei unbekanntem Wert. */
 function skm_network_config(string $id): array {
     $key = SKM_NETWORK_ALIASES[strtolower(trim($id))] ?? null;

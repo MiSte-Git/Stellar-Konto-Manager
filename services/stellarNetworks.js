@@ -37,9 +37,27 @@ const ALIASES = Object.freeze({
   futurenet: 'futurenet',
 });
 
+// SFZ-12 Zusatz: Nur eigene Schluessel von ALIASES zaehlen. Ohne Object.hasOwn traf 'constructor' oder '__proto__'
+// den Prototyp, und normalizeNetwork warf einen TypeError (500 statt 400 bzw. Rueckfall auf public). PHP liefert
+// fuer diese Werte null, Faelle in test/assets/network-names.json.
+function aliasFor(key) {
+  return Object.hasOwn(ALIASES, key) ? ALIASES[key] : undefined;
+}
+
 /** Aktiviertes Backend-Netz ('public' | 'testnet') oder null. */
 function normalizeNetwork(raw) {
-  const id = ALIASES[String(raw ?? '').trim().toLowerCase()];
+  const id = aliasFor(String(raw ?? '').trim().toLowerCase());
+  return id && NETWORKS[id].enabled ? id : null;
+}
+
+/**
+ * SFZ-12: Netzfilter der Jobliste (GET /api/multisig/jobs). Ohne Trimmen, Gross- und Kleinschreibung nur fuer ASCII
+ * A-Z egal (toLowerCase faltete auch Unicode, strtolower in PHP nicht). Aktives Netz oder null; leer behandelt die
+ * Route selbst als fehlend. Gleich wie skm_network_id_for_list_filter in api/stellarNetworks.php.
+ */
+function networkIdForListFilter(raw) {
+  if (typeof raw !== 'string') return null;
+  const id = aliasFor(raw.replace(/[A-Z]/g, (c) => c.toLowerCase()));
   return id && NETWORKS[id].enabled ? id : null;
 }
 
@@ -48,7 +66,7 @@ function normalizeNetwork(raw) {
  * Wirft bei unbekanntem Wert, statt still auf ein anderes Netz zu fallen.
  */
 function getNetworkConfig(id) {
-  const cfg = NETWORKS[ALIASES[String(id ?? '').trim().toLowerCase()]];
+  const cfg = NETWORKS[aliasFor(String(id ?? '').trim().toLowerCase())];
   if (!cfg) throw new Error(`unknown_network:${id}`);
   return cfg;
 }
@@ -67,6 +85,7 @@ function networkFromQuery(raw) {
 module.exports = {
   NETWORKS,
   normalizeNetwork,
+  networkIdForListFilter,
   getNetworkConfig,
   passphraseFor,
   horizonUrlFor,

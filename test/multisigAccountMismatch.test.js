@@ -251,7 +251,8 @@ test('Merge: signedXdr fehlt oder ist kein String: erst Job (404) und Token (403
 test('Create: network ist kein String -> 400 invalid_network', async () => {
   const owner = Keypair.random();
   const txXdr = paymentTx(new Account(owner.publicKey(), '100')).toXDR();
-  for (const network of [['testnet'], 5, { a: 1 }, null, true, 'gibt-es-nicht']) {
+  // SFZ-12 Zusatz: Prototyp-Schluessel ergaben in Node vorher 500 (TypeError in normalizeNetwork), PHP 400.
+  for (const network of [['testnet'], 5, { a: 1 }, null, true, 'gibt-es-nicht', 'constructor', '__proto__', 'toString']) {
     const { status, body } = await post(BASE, { network, accountId: owner.publicKey(), txXdr });
     assert.equal(status, 400, JSON.stringify(network));
     assert.equal(body.error, 'invalid_network', JSON.stringify(network));

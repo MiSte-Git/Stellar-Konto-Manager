@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 14.12.2026 (zuletzt SFY-1 bis SFY-16 aus dem Codex-Review der SFX-Fixes: Ablaufwächter im Job-Detail,
+Stand: 14.12.2026 (zuletzt SFZ-11 und SFZ-12: Federation-Antwort strikt als UTF-8 mit Tiefengrenze wie
+`json_decode`, strenger Netzfilter der Jobliste; davor SFY-1 bis SFY-16 aus dem Codex-Review der SFX-Fixes: Ablaufwächter im Job-Detail,
 Netzwechsel aus anderem Tab in Zahlung senden, Memo-Prüfung immer ohne SDK, kanonisches Base64, Beweiskraft in der
 Jobliste, eine Auswertung für Prüfung und Werte der Listenfilter, spätes Konto-404 als nicht live geprüft; davor SFX-11 bis SFX-13 aus dem Codex-Review der
 SFR-Fixes: mehrfache Filter der Jobliste 400, Budget als harte Transportgrenze ohne Weiterleitungen, Ablauf während
@@ -148,6 +149,11 @@ Folgen daraus:
   Ein Netzwechsel in einem anderen Tab (`storage`-Ereignis für `SKM_NETWORK`) zählt genauso, auch wenn noch kein
   `stm-network-changed` kam; der Prüfdialog schließt, außer während des Direktsendens (Review SFY-1). Der Bau prüft
   den Abbruch nach jedem Laden und vor der Freigabe, auch in der Memo-Prüfung, ohne Wiederholung (Review SFY-7).
+  Derselbe Wechsel schließt die Key-Abfrage, bei „Jetzt signieren“ für einen angelegten Job auch während des
+  Bestätigens; der Merge prüft die Epoche vor dem Senden (Review SFZ-4). Die Vorprüfung der Memo-Pflicht lädt nach
+  einem Abbruch nicht mehr und wiederholt nicht (Review SFZ-9). Läuft das Zeitlimit des Baus ab, zählt das im
+  Builder als Abbruch: keine Signatur aus einer verspäteten Antwort (`isExpired` aus `runWithLoadTimeout`, Review
+  SFZ-8). Tests beobachten dafür den Signierer direkt (Review SFZ-13).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in
   `frontend/src/utils/secretKeyDetection.js`, mit Prüfsumme, auch über Trennzeichen). Die Eingabe-Historie
   (`utils/inputHistory.js`, alle `TEXT_INPUT_HISTORY_KEYS`: Empfänger, Beträge, Memos, `recentWallets`) lässt beim
@@ -386,6 +392,18 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   kodierter Name wie `%73tatus` ist wörtlich `status` und bleibt erlaubt. Werte werden wie bisher dekodiert (Plus zu
   Leerzeichen, `%XX`; Node liest sie als UTF-8). Alles vor dem Lesen der Jobdatei. `X-Total-Count` zählt in beiden Backends nach Netz, Konto und
   Signer, vor dem Statusfilter. Gemeinsame Fälle `test/assets/job-list-filter.json`.
+- **Netzfilter der Jobliste (SFZ-12):** Ein mitgeschickter Wert von `network` muss auf `GET /api/multisig/jobs` ohne
+  Trimmen genau ein aktives Netz oder ein Alias sein (`public`, `publicnet`, `testnet`, `test`). Groß- und
+  Kleinschreibung zählt nur für ASCII A–Z nicht (Node faltet nur A–Z, PHP `strtolower`). Jeder andere nicht leere Wert
+  ergibt in beiden Backends 400 `invalid_network`, nach `invalid_query` und vor `accountId_or_signer_required`, ohne
+  die Jobdatei zu lesen. Das gilt auch für Randzeichen, Nullbytes, NBSP, unbekannte Namen und das deaktivierte
+  `futurenet` (`networkIdForListFilter` bzw. `skm_network_id_for_list_filter`). Vorher entfernten Node und PHP
+  unterschiedliche Randzeichen (`%00testnet` filterte nur in PHP, `%C2%A0testnet` nur in Node), und ein unbekannter
+  Wert hob den Netzfilter still auf. Ein leerer Wert oder `network` ohne `=` gilt weiter als fehlend. Die anderen
+  Routen nutzen weiter `normalizeNetwork` bzw. `skm_normalize_network` (mit Trimmen). In Node prüfen beide Funktionen
+  seit SFZ-12 nur eigene Schlüssel der Alias-Tabelle (`Object.hasOwn`). Vorher warfen `constructor` und `__proto__`
+  einen TypeError: Anlegen ergab 500 statt 400 `invalid_network`, `networkFromQuery` ergab 500 statt `public`. Fälle in
+  `test/assets/job-list-filter.json` und `test/assets/network-names.json`.
 - **`createdBy` ist ungeprüfter Fremdtext (Bündel 2, Punkt 4):** Beim Anlegen kann ein Client `createdBy` mitschicken. Beide
   Backends speichern es nur, wenn es dieselbe Prüfung besteht wie der Ablehnungsgrund (eine Zeile, NFC, getrimmt, keine
   Steuer-, Bidi- und unsichtbaren Zeichen, höchstens drei Kombinationszeichen hintereinander, kein Secret Key mit
@@ -545,6 +563,16 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (Review Fable, F-7). Die stellar.toml und jede von Hand verfolgte Weiterleitung gehen nur über https
   (`nextRedirectUrl` bzw. `skm_next_redirect_url`, in PHP zusätzlich `CURLOPT_PROTOCOLS` und
   `CURLOPT_REDIR_PROTOCOLS`); Federation folgt keinen Weiterleitungen.
+- **Federation-Antwort als Bytes (SFZ-11):** Node dekodiert die Antwort des FEDERATION_SERVER strikt als UTF-8
+  (`TextDecoder` mit `fatal` und `ignoreBOM`, über `readBytesWithLimit`), wie PHP `json_decode`. Ungültige Bytes (z. B.
+  `ED A0 80`, ein als UTF-8 kodiertes Surrogat) und ein BOM vor dem JSON ergeben in beiden Backends 502
+  `federation.unavailable`. Vorher machte Node daraus U+FFFD, und ein verändertes Memo konnte als gültig erscheinen. Ein
+  tatsächlich übertragenes U+FFFD und Zeichen außerhalb der Basisebene bleiben gültig. Die Verschachtelung ist in beiden
+  Backends auf 511 Ebenen begrenzt, das Antwortobjekt mitgezählt (PHP `json_decode` mit Standardtiefe 512, per Probe
+  bestimmt). Node zählt beim selben Durchlauf über den Rohtext, der auch einzelne Surrogate sucht
+  (`inspectJsonText`). Die stellar.toml und die Trading-Abrufe lesen weiter mit `readTextWithLimit`, dort ändern
+  ersetzte Bytes das Ergebnis nicht: `FEDERATION_SERVER` muss druckbares ASCII sein. Gemeinsame Fälle in
+  `test/assets/federationCases.json`, Antwortkörper als `bytes` (base64).
   DNS-Auflösung mit Frist (Review HD-11): je Host höchstens 2 s für A und AAAA zusammen, nie über die Restzeit
   des Abrufs hinaus (PHP zählt sie zum Gesamtlimit von `fetch_url`, auch bei jeder Weiterleitung). PHP fragt über
   einen eigenen Client (`api/dnsResolve.php`) per UDP, bei TC per TCP, die Nameserver aus `/etc/resolv.conf`

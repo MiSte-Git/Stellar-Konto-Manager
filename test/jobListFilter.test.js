@@ -81,9 +81,12 @@ for (const k of fixture.keyCases) {
   });
 }
 
-for (const c of fixture.cases) {
+// Je Fall eine eigene Client-IP (trust proxy loopback): Es gibt mehr Faelle als das Listen-Limit (60 je Minute) erlaubt.
+const clientIp = (group, i) => ({ 'x-forwarded-for': `10.${group}.${Math.floor(i / 250)}.${(i % 250) + 1}` });
+
+fixture.cases.forEach((c, i) => {
   test(`SFR-10 ${c.name}`, async () => {
-    const r = await fetch(urlFor(c));
+    const r = await fetch(urlFor(c), { headers: clientIp(1, i) });
     const body = await r.json();
     assert.equal(r.status, c.status, JSON.stringify(body));
     if (c.status !== 200) {
@@ -97,15 +100,15 @@ for (const c of fixture.cases) {
     assert.equal(r.headers.get('x-skm-list-partial'), null);
     for (const j of body) assert.equal(j.liveCheckIncomplete, false, j.id);
   });
-}
+});
 
 test('SFR-10 Fehlerfaelle lesen die Jobdatei nicht (auch kaputte Datei ergibt 400, nicht 500)', async () => {
   const saved = fs.readFileSync(dbPath, 'utf8');
   fs.writeFileSync(dbPath, '{kaputt');
   try {
-    for (const c of fixture.cases.filter((x) => x.status === 400)) {
-      // Eigene Client-IP (trust proxy loopback), sonst antworten spaete Faelle wegen des Listen-Limits 429 statt 400.
-      const r = await fetch(urlFor(c), { headers: { 'x-forwarded-for': '10.0.0.2' } });
+    for (const [i, c] of fixture.cases.filter((x) => x.status === 400).entries()) {
+      // Eigene Client-IP je Fall, sonst antworten spaete Faelle wegen des Listen-Limits 429 statt 400.
+      const r = await fetch(urlFor(c), { headers: clientIp(2, i) });
       assert.equal(r.status, 400, c.name);
     }
   } finally {

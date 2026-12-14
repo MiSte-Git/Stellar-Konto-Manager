@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared cases for test/federationService.test.js and test/federationService.test.php. Response keys are canonical URLs: origin+path, then the query params sorted by name, decoded. A response is {text}, {json} or {error}.",
+  "_comment": "Shared cases for test/federationService.test.js and test/federationService.test.php. Response keys are canonical URLs: origin+path, then the query params sorted by name, decoded. A response is {text}, {json}, {bytes} or {error}. SFZ-11: A response may also be {bytes} (base64 of the exact response body), so both runners pass the same raw bytes: invalid UTF-8 is refused (PHP json_decode JSON_ERROR_UTF8, Node TextDecoder fatal), a real U+FFFD stays valid. Nesting: at most 511 levels of objects or arrays including the response object (json_decode default depth 512), checked in Node on the raw text.",
   "accounts": {
     "valid": [
       "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
@@ -2198,6 +2198,257 @@
         },
         "https://fed.example.com/federation?q=alice*example.com&type=name": {
           "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[\"\\ud83d\\ude00\"]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: memo with invalid UTF-8 bytes ED A0 80 (encoded surrogate) is refused like PHP (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "bytes": "eyJhY2NvdW50X2lkIjoiR0FMUVpHT1VCV0FJNE9TVkxGNFVLRVdHM0tHRFJVRUNGN0FPNzM3UEdFQ0VIR1FGWlMzRkZYQ08iLCJtZW1vX3R5cGUiOiJ0ZXh0IiwibWVtbyI6ImFi7aCAIn0="
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: memo with a truncated UTF-8 sequence (C3 at the end) is refused (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "bytes": "eyJhY2NvdW50X2lkIjoiR0FMUVpHT1VCV0FJNE9TVkxGNFVLRVdHM0tHRFJVRUNGN0FPNzM3UEdFQ0VIR1FGWlMzRkZYQ08iLCJtZW1vX3R5cGUiOiJ0ZXh0IiwibWVtbyI6ImFiwyJ9"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: invalid UTF-8 byte FF outside of strings is refused (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "bytes": "eyJhY2NvdW50X2lkIjoiR0FMUVpHT1VCV0FJNE9TVkxGNFVLRVdHM0tHRFJVRUNGN0FPNzM3UEdFQ0VIR1FGWlMzRkZYQ08iLCJtZW1vX3R5cGUiOiJ0ZXh0IiwibWVtbyI6ImFiIv99"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: a genuinely sent U+FFFD (EF BF BD) stays valid (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "bytes": "eyJhY2NvdW50X2lkIjoiR0FMUVpHT1VCV0FJNE9TVkxGNFVLRVdHM0tHRFJVRUNGN0FPNzM3UEdFQ0VIR1FGWlMzRkZYQ08iLCJtZW1vX3R5cGUiOiJ0ZXh0IiwibWVtbyI6ImHvv70ifQ=="
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+          "memo_type": "text",
+          "memo": "a�"
+        }
+      }
+    },
+    {
+      "description": "forward: a character outside the BMP (U+1F600 as F0 9F 98 80) stays valid (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "bytes": "eyJhY2NvdW50X2lkIjoiR0FMUVpHT1VCV0FJNE9TVkxGNFVLRVdHM0tHRFJVRUNGN0FPNzM3UEdFQ0VIR1FGWlMzRkZYQ08iLCJtZW1vX3R5cGUiOiJ0ZXh0IiwibWVtbyI6ImHwn5iAIn0="
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+          "memo_type": "text",
+          "memo": "a😀"
+        }
+      }
+    },
+    {
+      "description": "forward: a UTF-8 BOM before the JSON is refused like PHP json_decode (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "bytes": "77u/eyJhY2NvdW50X2lkIjoiR0FMUVpHT1VCV0FJNE9TVkxGNFVLRVdHM0tHRFJVRUNGN0FPNzM3UEdFQ0VIR1FGWlMzRkZYQ08iLCJtZW1vX3R5cGUiOiJ0ZXh0IiwibWVtbyI6ImhlbGxvIn0="
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: 511 nested levels (json_decode limit with depth 512) are accepted (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: 512 nested levels are refused like PHP json_decode (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: 512 nested empty levels are refused as well (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: brackets inside a string do not count as nesting (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":\"[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{{\"}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: 511 levels as bytes with escaped quotes before them are accepted (SFZ-11)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "bytes": "eyJhY2NvdW50X2lkIjoiR0FMUVpHT1VCV0FJNE9TVkxGNFVLRVdHM0tHRFJVRUNGN0FPNzM3UEdFQ0VIR1FGWlMzRkZYQ08iLCJ5IjoiXCJbIiwieCI6W1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbW1tbXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dXV1dfQ=="
         }
       },
       "expect": {

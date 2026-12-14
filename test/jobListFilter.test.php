@@ -117,6 +117,8 @@ try {
     check('sanity: PHP-Server laeuft', $up);
 
     foreach ($fixture['cases'] as $c) {
+        // Neues Fenster des Listen-Limits (60 je Minute) je Fall: Es gibt mehr Faelle als das Limit erlaubt.
+        @unlink($apiDir . '/job_list_rl.json');
         $r = getList($urlFor($c));
         if ($c['status'] !== 200) {
             check("SFR-10 {$c['name']}: {$c['status']} {$c['error']}", $r['status'] === $c['status'] && $r['body'] === ['ok' => false, 'error' => $c['error']]);
@@ -132,9 +134,9 @@ try {
 
     // Fehlerfaelle vor dem Lesen der Jobdatei: eine kaputte Datei aendert sie nicht (sonst 500 list_failed).
     file_put_contents($jobsFile, '{kaputt');
-    // Neues Fenster des Listen-Limits (60 je Minute), sonst antworten spaete Faelle mit 429 statt 400.
-    @unlink($apiDir . '/job_list_rl.json');
     foreach (array_filter($fixture['cases'], fn($c) => $c['status'] === 400) as $c) {
+        // Neues Fenster des Listen-Limits je Fall, sonst antworten spaete Faelle mit 429 statt 400.
+        @unlink($apiDir . '/job_list_rl.json');
         check("SFR-10 {$c['name']}: 400 auch bei kaputter Jobdatei", getList($urlFor($c))['status'] === 400);
     }
 } finally {

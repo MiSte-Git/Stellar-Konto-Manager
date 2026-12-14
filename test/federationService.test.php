@@ -52,6 +52,8 @@ function fake_fetch(array $responses, array &$calls): callable {
             // Keep {} as an object (PHP would encode an empty array as []).
             return $response['json'] === [] ? '{}' : json_encode($response['json']);
         }
+        // SFZ-11: {bytes} sind die exakten Rohbytes des Antwortkoerpers (base64), unveraendert weitergegeben.
+        if (array_key_exists('bytes', $response)) return base64_decode((string)$response['bytes'], true);
         return (string)$response['text'];
     };
 }

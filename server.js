@@ -564,7 +564,7 @@ app.patch('/api/bugreport/:id', requireAllowedOrigin, requireJsonContentType, as
 });
 
 // --- Pending multisig jobs (file-backed, no secrets stored) ---
-const { normalizeNetwork } = stellarNetworks;
+const { normalizeNetwork, networkIdForListFilter } = stellarNetworks;
 
 // Fee-Bump-Transaktionen sind als Multisig-Job nicht vorgesehen (#15): Beim Anlegen und beim Merge
 // wird ausdruecklich mit 'fee_bump_not_supported' abgelehnt, nicht nur beilaeufig als ungueltiges
@@ -1201,7 +1201,15 @@ app.get('/api/multisig/jobs', jobListLimiter, async (req, res) => {
     const parsedQuery = parseJobListQuery(rawQuery);
     if (!parsedQuery.ok) return res.status(400).json({ ok: false, error: 'invalid_query' });
     const query = parsedQuery.values;
-    const { network, status } = query;
+    const { status } = query;
+    // SFZ-12: Ein mitgeschickter Netzwert muss ohne Trimmen ein aktives Netz oder ein Alias sein (Gross- und
+    // Kleinschreibung nur fuer A-Z egal), sonst 400 invalid_network, vor der Scope-Pruefung. Leer gilt als fehlend.
+    // Vorher entfernten Node und PHP unterschiedliche Randzeichen, und ein unbekannter Wert hob den Netzfilter still
+    // auf. Gleich wie api/multisig.php, Faelle in test/assets/job-list-filter.json.
+    const listNetwork = query.network === undefined || query.network === '' ? null : networkIdForListFilter(query.network);
+    if (query.network !== undefined && query.network !== '' && listNetwork === null) {
+      return res.status(400).json({ ok: false, error: 'invalid_network' });
+    }
     // SFR-10: Leer, nur Leerraum (asciiTrim, gleiche Zeichen wie trim in PHP) oder kein String gilt als fehlend.
     // Sonst wird exakt verglichen, ohne trim (vorher listete signer=%20 ohne accountId alle Jobs des Netzes).
     // Gleich wie api/multisig.php, Faelle in test/assets/job-list-filter.json.
@@ -1224,10 +1232,7 @@ app.get('/api/multisig/jobs', jobListLimiter, async (req, res) => {
     }
     const storedItems = await loadMultisigItems();
     let items = storedItems;
-    if (network) {
-      const net = normalizeNetwork(network);
-      if (net) items = items.filter((j) => j.network === net);
-    }
+    if (listNetwork !== null) items = items.filter((j) => j.network === listNetwork);
     if (accountId !== null) items = items.filter((j) => j.accountId === accountId);
     if (signer !== null) {
       items = items.filter((j) => Array.isArray(j.signers) && j.signers.some((si) => si.publicKey === signer));

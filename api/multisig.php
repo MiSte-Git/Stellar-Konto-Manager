@@ -969,7 +969,15 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
         return sendJson(['ok' => false, 'error' => 'invalid_query'], 400);
     }
     $query = $parsedQuery['values'];
-    $net = normalizeNetwork($query['network'] ?? null);
+    // SFZ-12: Ein mitgeschickter Netzwert muss ohne trim ein aktives Netz oder ein Alias sein (Gross- und
+    // Kleinschreibung nur fuer A-Z egal), sonst 400 invalid_network, vor der Scope-Pruefung. Leer gilt als fehlend.
+    // Vorher entfernten Node und PHP unterschiedliche Randzeichen, und ein unbekannter Wert hob den Netzfilter still
+    // auf. Gleich wie server.js, Faelle in test/assets/job-list-filter.json.
+    $rawNetwork = $query['network'] ?? null;
+    $net = ($rawNetwork === null || $rawNetwork === '') ? null : skm_network_id_for_list_filter($rawNetwork);
+    if ($rawNetwork !== null && $rawNetwork !== '' && $net === null) {
+        return sendJson(['ok' => false, 'error' => 'invalid_network'], 400);
+    }
     // SFR-10: Leer, nur Leerraum (trim, gleiche Zeichen wie asciiTrim in Node) oder kein String gilt als fehlend.
     // Sonst wird exakt verglichen, ohne trim. Gleich wie server.js, Faelle in test/assets/job-list-filter.json.
     $scopeParam = function (string $key) use ($query): ?string {
@@ -995,7 +1003,7 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
 
     $items = loadJobsForRequest($jobFile, 'multisig.jobs.list_failed');
     $items = array_filter($items, function ($j) use ($net, $accountId, $signer) {
-        if ($net && ($j['network'] ?? '') !== $net) return false;
+        if ($net !== null && ($j['network'] ?? '') !== $net) return false;
         if ($accountId !== null && ($j['accountId'] ?? '') !== $accountId) return false;
         if ($signer !== null) {
             $s = array_filter($j['signers'] ?? [], fn($si) => ($si['publicKey'] ?? '') === $signer);

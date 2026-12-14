@@ -20,13 +20,19 @@ function canonicalUrl(raw) {
 
 function fakeFetch(responses, calls) {
   const byUrl = new Map(Object.entries(responses).map(([k, v]) => [canonicalUrl(k), v]));
-  return async (url) => {
+  return async (url, opts = {}) => {
     calls.push(url);
     assert.ok(url.startsWith('https://'), `only https is ever requested (${url})`);
     const response = byUrl.get(canonicalUrl(url));
     if (!response) throw new Error('connection_error');
     if (response.error) throw new Error(response.error);
     if (response.json !== undefined) return JSON.stringify(response.json);
+    // SFZ-11: {bytes} sind die exakten Rohbytes (base64). Wie safeFetchText: Bytes, wenn angefordert (Federation-
+    // Antwort), sonst Text wie readTextWithLimit.
+    if (response.bytes !== undefined) {
+      const buf = Buffer.from(response.bytes, 'base64');
+      return opts.bytes ? buf : buf.toString('utf8');
+    }
     return response.text;
   };
 }
@@ -143,4 +149,57 @@ test('loop guard: outbound requests carry the hop header, server.js checks it be
   assert.match(php, /'headers' => \[FEDERATION_HOP_HEADER \. ': 1'\]/);
   const endpoint = fs.readFileSync(path.join(__dirname, '..', 'api', 'federation.php'), 'utf8');
   assert.ok(endpoint.indexOf("HTTP_X_SKM_FEDERATION_HOP") < endpoint.indexOf('federation_rate_limit_check_and_record('), 'PHP: hop check before rate limit');
+});
+
+// SFZ-11: der echte Weg ueber safeFetchText (Standard ohne eingeschleusten fetchText) mit einem echten Response-Objekt.
+// Die stellar.toml kommt als Text, die Federation-Antwort als Bytes; ungueltiges UTF-8 darf nicht zu U+FFFD werden.
+async function withFetchStub(bodies, fn) {
+  const original = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const body = bodies[new URL(url).pathname];
+    if (!body) return new Response('', { status: 404 });
+    return new Response(body, { status: 200 });
+  };
+  try {
+    return await fn();
+  } finally {
+    globalThis.fetch = original;
+  }
+}
+const stubToml = 'FEDERATION_SERVER = "https://fed.example.com/federation"\n';
+const stubAccount = fixture.accounts.valid[0];
+const memoBody = (memoBytes) => Buffer.concat([
+  Buffer.from(`{"account_id":"${stubAccount}","memo_type":"text","memo":"`),
+  memoBytes,
+  Buffer.from('"}'),
+]);
+
+test('SFZ-11 safeFetchText: ungueltiges UTF-8 (ED A0 80) in der Antwort ergibt unavailable, kein Ersatzzeichen', async () => {
+  await withFetchStub({ '/.well-known/stellar.toml': stubToml, '/federation': memoBody(Buffer.from([0x61, 0xed, 0xa0, 0x80])) }, async () => {
+    await assert.rejects(fed.resolveFederationName('alice*example.com'), (e) => e instanceof fed.FederationError && e.code === 'unavailable');
+  });
+});
+
+test('SFZ-11 safeFetchText: ein echtes U+FFFD und ein Zeichen ausserhalb der Basisebene bleiben gueltig', async () => {
+  await withFetchStub({ '/.well-known/stellar.toml': stubToml, '/federation': memoBody(Buffer.from('a�\u{1F600}', 'utf8')) }, async () => {
+    const record = await fed.resolveFederationName('alice*example.com');
+    assert.equal(record.memo, 'a�\u{1F600}');
+  });
+});
+
+test('SFZ-11 safeFetchText: BOM vor der Antwort wird nicht still entfernt (wie json_decode)', async () => {
+  await withFetchStub({ '/.well-known/stellar.toml': stubToml, '/federation': Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), memoBody(Buffer.from('hi'))]) }, async () => {
+    await assert.rejects(fed.resolveFederationName('alice*example.com'), (e) => e.code === 'unavailable');
+  });
+});
+
+test('SFZ-11 readTextWithLimit (Trading) ersetzt weiter, statt zu werfen', async () => {
+  const { readTextWithLimit } = require('../services/ssrfGuard.js');
+  const text = await readTextWithLimit(new Response(Buffer.from([0x61, 0xed, 0xa0, 0x80])), 100);
+  assert.equal(text, 'a���');
+});
+
+test('SFZ-11 Tiefengrenze: Konstante wie json_decode-Standardtiefe 512 minus 1', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'services', 'federationService.js'), 'utf8');
+  assert.match(src, /const MAX_FEDERATION_JSON_NESTING = 511;/);
 });

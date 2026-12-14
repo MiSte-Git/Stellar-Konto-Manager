@@ -231,7 +231,8 @@ try {
     $netXdr = paymentTx($attacker)->toEnvelopeXdrBase64();
     // Anlegen ist pro IP auf 20 je 5 Minuten begrenzt, und der Test liegt nah daran: Zaehler zuruecksetzen.
     @unlink($apiDir . '/data/multisig_job_rate_limit.json');
-    foreach ([['testnet'], 5, ['a' => 1], null, true, 'gibt-es-nicht'] as $i => $network) {
+    // SFZ-12 Zusatz: Prototyp-Schluessel wie in Node (dort vorher 500).
+    foreach ([['testnet'], 5, ['a' => 1], null, true, 'gibt-es-nicht', 'constructor', '__proto__', 'toString'] as $i => $network) {
         $res = post(BASE_URL, ['network' => $network, 'accountId' => $attacker->getAccountId(), 'txXdr' => $netXdr]);
         check("Create: network ungueltig (#$i) -> 400 invalid_network", $res['status'] === 400 && ($res['body']['error'] ?? '') === 'invalid_network');
     }

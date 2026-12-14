@@ -27,12 +27,19 @@
 //    account_id.
 // Any failed step means "no result" - never an error the UI has to show.
 // F-7: dieselbe Stelle wie tradeService.js (Adresspruefung binaer, DNS-Pinning, Groessenlimit).
-const { assertSafeScheme, readTextWithLimit, ssrfSafeAgent } = require('./ssrfGuard.js');
+const { assertSafeScheme, readBytesWithLimit, readTextWithLimit, ssrfSafeAgent } = require('./ssrfGuard.js');
 const { asciiTrim, isClassicAccount, isContractAddress } = require('./addressKind.js');
 
 const FEDERATION_FETCH_TIMEOUT_MS = 5000;
 const MAX_TOML_BYTES = 256 * 1024;
 const MAX_FEDERATION_RESPONSE_BYTES = 64 * 1024;
+// SFZ-11: PHP json_decode mit Standardtiefe 512 nimmt hoechstens 511 ineinander verschachtelte Objekte bzw. Arrays an
+// (die Antwort selbst zaehlt mit, per Probe mit PHP 8.4 bestimmt). Node lehnt ab derselben Ebene ab.
+const MAX_FEDERATION_JSON_NESTING = 511;
+// SFZ-11: Die Federation-Antwort wird strikt als UTF-8 dekodiert, wie PHP json_decode (JSON_ERROR_UTF8). Ungueltige
+// Bytes (z. B. ED A0 80) ergeben einen Fehler statt U+FFFD; ein tatsaechlich uebertragenes U+FFFD bleibt gueltig.
+// ignoreBOM: Ein BOM bleibt im Text und laesst JSON.parse scheitern wie json_decode (sonst entfernte TextDecoder es still).
+const strictUtf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 const MAX_ADDRESS_LENGTH = 256;
 const MAX_NAME_LENGTH = 128;
 const MAX_HOME_DOMAIN_LENGTH = 32; // Stellar protocol limit for home_domain
@@ -148,7 +155,7 @@ function validateFederationServerUrl(raw) {
  * SSRF-safe GET: https only, no redirects (a 3xx is a failure, same as the
  * Stellar SDK's own stellar.toml resolver), timeout, size cap.
  */
-async function safeFetchText(url, { accept, maxBytes }) {
+async function safeFetchText(url, { accept, maxBytes, bytes = false }) {
   const parsed = assertSafeScheme(url);
   if (parsed.protocol !== 'https:') throw new Error('ssrf.blocked:scheme');
   const controller = new AbortController();
@@ -162,7 +169,10 @@ async function safeFetchText(url, { accept, maxBytes }) {
     });
     if (response.status >= 300 && response.status < 400) throw new Error('federation.redirectNotAllowed');
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    return await readTextWithLimit(response, maxBytes);
+    // bytes: die groessenbegrenzten Rohbytes (Federation-Antwort, strikt dekodiert in queryFederationServer).
+    // Sonst Text wie bisher (stellar.toml): FEDERATION_SERVER muss druckbares ASCII sein, ersetzte Bytes aendern dort
+    // das Ergebnis gegenueber PHP nicht.
+    return bytes ? await readBytesWithLimit(response, maxBytes) : await readTextWithLimit(response, maxBytes);
   } finally {
     clearTimeout(timer);
   }
@@ -189,16 +199,31 @@ async function queryFederationServer(serverUrl, q, type, fetchText) {
   const url = new URL(serverUrl);
   url.searchParams.set('q', q);
   url.searchParams.set('type', type);
-  let text;
+  let raw;
   try {
-    text = await fetchText(url.toString(), { accept: 'application/json', maxBytes: MAX_FEDERATION_RESPONSE_BYTES });
+    raw = await fetchText(url.toString(), { accept: 'application/json', maxBytes: MAX_FEDERATION_RESPONSE_BYTES, bytes: true });
   } catch (error) {
     throw new FederationError(/^HTTP 404$/.test(String(error?.message)) ? 'notFound' : 'unavailable');
   }
+  // SFZ-11: Bytes strikt als UTF-8 (siehe strictUtf8). Ein eingeschleuster fetchText darf weiter Text liefern.
+  let text;
+  if (typeof raw === 'string') {
+    text = raw;
+  } else {
+    try {
+      text = strictUtf8.decode(raw ?? new Uint8Array(0));
+    } catch {
+      throw new FederationError('unavailable');
+    }
+  }
   // Einzelnes Surrogat (z. B. \ud800) irgendwo im Text der Antwort: PHP json_decode lehnt das ganze Dokument ab
-  // (JSON_ERROR_UTF16), Node gleich (Review SFX-9). Geprueft wird der Rohtext vor JSON.parse, ohne Tiefengrenze und
-  // auch in doppelten Feldnamen, deren erster Wert beim Parsen verloren ginge (Review SFY-10).
-  if (hasLoneSurrogateInJsonText(String(text ?? ''))) throw new FederationError('unavailable');
+  // (JSON_ERROR_UTF16), Node gleich (Review SFX-9). Geprueft wird der Rohtext vor JSON.parse, in jeder Tiefe und
+  // auch in doppelten Feldnamen, deren erster Wert beim Parsen verloren ginge (Review SFY-10). Im selben Durchlauf die
+  // Verschachtelung: tiefer als json_decode erlaubt ergibt dasselbe wie in PHP (SFZ-11).
+  const inspected = inspectJsonText(text);
+  if (inspected.loneSurrogate || inspected.maxNesting > MAX_FEDERATION_JSON_NESTING) {
+    throw new FederationError('unavailable');
+  }
   let data;
   try {
     data = JSON.parse(text);
@@ -210,17 +235,23 @@ async function queryFederationServer(serverUrl, q, type, fetchText) {
 }
 
 // Ein Durchlauf ueber den JSON-Text: in Zeichenketten jedes \uXXXX und jedes rohe UTF-16-Zeichen. Ein hohes Surrogat
-// muss direkt von einem tiefen gefolgt sein (als Escape oder roh), ein tiefes nie allein stehen.
-function hasLoneSurrogateInJsonText(text) {
+// muss direkt von einem tiefen gefolgt sein (als Escape oder roh), ein tiefes nie allein stehen. Ausserhalb von
+// Zeichenketten zaehlt der Durchlauf die Verschachtelung ({ und [ auf, } und ] ab). Ungueltiges JSON scheitert danach
+// ohnehin an JSON.parse; fuer gueltiges JSON ist maxNesting genau die Ebene, die json_decode zaehlt.
+function inspectJsonText(text) {
   const isHigh = (c) => c >= 0xd800 && c <= 0xdbff;
   const isLow = (c) => c >= 0xdc00 && c <= 0xdfff;
   const escapeAt = (i) => (text[i] === '\\' && text[i + 1] === 'u' && /^[0-9a-fA-F]{4}$/.test(text.slice(i + 2, i + 6))
     ? parseInt(text.slice(i + 2, i + 6), 16) : null);
   let inString = false;
+  let depth = 0;
+  let maxNesting = 0;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
     if (!inString) {
       if (ch === '"') inString = true;
+      else if (ch === '{' || ch === '[') { depth += 1; if (depth > maxNesting) maxNesting = depth; }
+      else if (ch === '}' || ch === ']') depth -= 1;
       continue;
     }
     if (ch === '"') { inString = false; continue; }
@@ -234,17 +265,17 @@ function hasLoneSurrogateInJsonText(text) {
       code = text.charCodeAt(i);
       width = 1;
     }
-    if (isLow(code)) return true;
+    if (isLow(code)) return { loneSurrogate: true, maxNesting };
     if (isHigh(code)) {
       const j = i + width;
       const next = text[j] === '\\' ? escapeAt(j) : text.charCodeAt(j);
-      if (next === null || !isLow(next)) return true;
+      if (next === null || !isLow(next)) return { loneSurrogate: true, maxNesting };
       i = j + (text[j] === '\\' ? 6 : 1) - 1;
       continue;
     }
     i += width - 1;
   }
-  return false;
+  return { loneSurrogate: false, maxNesting };
 }
 
 // C... und W... (SEP-23 muxed contract, Protocol 30 / CAP-84) per SDK, inkl. Checksumme.
