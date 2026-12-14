@@ -94,6 +94,15 @@ describe('checkRowOnNetwork', () => {
     const server = serverWith({ [DST]: horizonAccount(DST, { balances: [{ asset_type: 'native', balance: '1' }, { asset_code: 'FOO', asset_issuer: ISSUER, balance: '0', is_authorized: false }] }) });
     expect((await checkRowOnNetwork({ server, row: row({ assetKey: `FOO:${ISSUER}` }) })).code).toBe('notAuthorized');
   });
+  it('SFR-8: unvollstaendige Kontodaten sperren ohne Memo als nicht pruefbar, mit Memo nicht', async () => {
+    for (const data_attr of [undefined, null, [], { 'config.memo_required': null }]) {
+      const acct = horizonAccount(DST);
+      if (data_attr === undefined) delete acct.data_attr; else acct.data_attr = data_attr;
+      const server = serverWith({ [DST]: acct });
+      expect((await checkRowOnNetwork({ server, row: row({ memoVal: '' }) })).code).toBe('memoUnverifiable');
+      expect((await checkRowOnNetwork({ server, row: row() })).code).toBeNull();
+    }
+  });
   it('blocks a missing memo when the destination requires one (SEP-29)', async () => {
     const server = serverWith({ [DST]: horizonAccount(DST, { data: { 'config.memo_required': 'MQ==' } }) });
     expect((await checkRowOnNetwork({ server, row: row({ memoVal: '' }) })).code).toBe('memoRequired');

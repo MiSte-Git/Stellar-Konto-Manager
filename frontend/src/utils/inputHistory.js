@@ -61,10 +61,11 @@ export function writeHistoryArray(key, list, { silent = false } = {}) {
   if (!silent) emitInputHistoryChanged([key]);
 }
 
-export function removeHistoryValue(key, value) {
-  const target = String(value || '').trim();
-  if (!target) return [];
-  const next = readHistoryArray(key).filter((entry) => String(entry || '').trim() !== target);
+// exact: nur den genau gleichen Wert entfernen (Memo-Verlauf mit Leerraum am Rand, Review SFR-5).
+export function removeHistoryValue(key, value, { exact = false } = {}) {
+  const target = exact ? String(value ?? '') : String(value || '').trim();
+  if (!target.trim()) return [];
+  const next = readHistoryArray(key).filter((entry) => (exact ? String(entry ?? '') : String(entry || '').trim()) !== target);
   writeHistoryArray(key, next);
   return next;
 }

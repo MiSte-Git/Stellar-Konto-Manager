@@ -270,6 +270,18 @@ describe('guardedSubmit', () => {
     expect(submit).not.toHaveBeenCalled();
   });
 
+  // Review SFR-6: die Ursache unverified (SF-8) ueberlebt das Speichern samt Kurzform des empfangenen Hashs.
+  it('SFR-6: unklar wegen Antwort ohne passenden Hash speichert die Ursache unverified', async () => {
+    const other = 'ab'.repeat(32);
+    await expect(guardedSubmit({
+      network: 'PUBLIC', account, server: {}, networkPassphrase: Networks.PUBLIC, buildTx: build(),
+      submit: async (_s, tx) => { throw new AmbiguousSubmitResultError(txHashHex(tx), new UnverifiedSubmitResponseError(other)); },
+    })).rejects.toBeInstanceOf(AmbiguousSubmitResultError);
+    expect(readAccountEntry('PUBLIC', account).cause).toEqual({ kind: 'unverified', status: null, received: 'abababab\u2026abababab' });
+    writeAccountEntry('PUBLIC', account, { ...readAccountEntry('PUBLIC', account), cause: { kind: 'unverified', received: '<b>x</b>' } });
+    expect(readAccountEntry('PUBLIC', account).cause).toEqual({ kind: 'unverified', status: null });
+  });
+
   it('eindeutig abgelehnt: vorheriger Stand wird wiederhergestellt', async () => {
     const err = Object.assign(new Error('bad'), { response: { status: 400, data: { extras: { result_codes: { transaction: 'tx_insufficient_balance' } } } } });
     await expect(guardedSubmit({ network: 'PUBLIC', account, server: {}, buildTx: build(), submit: async () => { throw err; } })).rejects.toBe(err);

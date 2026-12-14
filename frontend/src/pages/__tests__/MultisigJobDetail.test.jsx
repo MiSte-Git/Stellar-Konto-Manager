@@ -1054,6 +1054,79 @@ describe('Fremdes Quellkonto einer Operation', () => {
     }
   });
 
+  // Review SFR-2: Wechsel ins andere Netz und zurueck, waehrend der gemerkte Key gelesen wird: kein Merge, die
+  // Bestaetigung dieses Klicks gilt nicht mehr. storage-Ereignisse wie im Browser (mit oldValue/newValue), erst nach
+  // der Rueckkehr zugestellt.
+  it('SFR-2: Netzwechsel mit Rueckkehr waehrend des Key-Lesens signiert nicht', async () => {
+    let release;
+    hoisted.sessionSecretMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(SIGNER_A.secret); }));
+    hoisted.getJobMock.mockImplementation(async () => jobFor(paymentTx(OTHER_SOURCE)));
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN }));
+    fireEvent.click(signButton());
+    await waitFor(() => expect(release).toBeDefined());
+    act(() => {
+      window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'PUBLIC', newValue: 'TESTNET' }));
+    });
+    await act(async () => { release(); });
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', { name: FOREIGN })).not.toBeChecked();
+  });
+
+  it('SFR-2: Wechsel im eigenen Tab und zurueck waehrend des Key-Lesens signiert nicht', async () => {
+    let release;
+    hoisted.sessionSecretMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve(SIGNER_A.secret); }));
+    hoisted.getJobMock.mockImplementation(async () => jobFor(paymentTx(OTHER_SOURCE)));
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN }));
+    fireEvent.click(signButton());
+    await waitFor(() => expect(release).toBeDefined());
+    try {
+      act(() => {
+        window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+        window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' }));
+        window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+        window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' }));
+      });
+      await act(async () => { release(); });
+      expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    }
+  });
+
+  it('SFR-7: Meldung eines anderen Netzes, das nicht gespeichert ist, verwirft die Bestaetigung', async () => {
+    hoisted.getJobMock.mockImplementation(async () => jobFor(paymentTx(OTHER_SOURCE)));
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN }));
+    act(() => { window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' })); });
+    expect(screen.getByRole('checkbox', { name: FOREIGN })).not.toBeChecked();
+  });
+
+  // Review SFR-15: XDR-Import nur im Netz des Jobs; ein eingefuegtes XDR verfaellt beim Netzwechsel.
+  it('SFR-15: XDR-Import ist bei anderem Netz gesperrt, eingefuegtes XDR wird beim Wechsel verworfen', async () => {
+    hoisted.getJobMock.mockImplementation(async () => jobFor(paymentTx(OTHER_SOURCE)));
+    renderPage();
+    fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN }));
+    fireEvent.change(importInput(), { target: { value: SIGNED_XDR } });
+    expect(importButton()).toBeEnabled();
+    try {
+      act(() => {
+        window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+        window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'PUBLIC' }));
+      });
+      expect(importInput().value).toBe('');
+      fireEvent.change(importInput(), { target: { value: SIGNED_XDR } });
+      expect(importButton()).toBeDisabled();
+      fireEvent.click(importButton());
+      expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    } finally {
+      window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    }
+  });
+
   it('sperrt auch den XDR-Import, mit Hinweis, und gibt ihn nach Bestaetigung frei', async () => {
     hoisted.getJobMock.mockImplementation(async () => jobFor(paymentTx(OTHER_SOURCE)));
     renderPage();
@@ -1779,6 +1852,33 @@ describe('Job ohne Token oeffnen und signieren', () => {
     fireEvent.click(signButton());
     await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
     expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
+  // Review SFR-3: Netzwechsel leert alle Key-Felder und laesst einen laufenden Token-Abruf nicht freischalten,
+  // auch wenn das Netz vor der Antwort zurueckkehrt.
+  it('SFR-3: Netzwechsel mit Rueckkehr waehrend der Anmeldung schaltet den Key nicht frei', async () => {
+    let release;
+    hoisted.tokenMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve('tok-unlock'); }));
+    render(pageFor('job-1'));
+    await unlock();
+    await waitFor(() => expect(release).toBeDefined());
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'PUBLIC', newValue: 'TESTNET' }));
+    });
+    await act(async () => { release(); });
+    expect(screen.queryByTestId('job-key-ready')).toBeNull();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
+  it('SFR-3: Netzwechsel leert den eingetippten Key im Oeffnen-Feld', async () => {
+    render(pageFor('job-1'));
+    await screen.findByTestId('job-unlock');
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+    });
+    expect(screen.getByLabelText('Secret Key').value).toBe('');
   });
 
   it('uebernimmt bei Jobwechsel waehrend der Anmeldung weder Token noch Key', async () => {

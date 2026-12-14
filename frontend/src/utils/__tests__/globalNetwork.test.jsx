@@ -96,3 +96,25 @@ describe('Netz eines Ablaufs (isFlowNetworkCurrent, assertFlowNetwork)', () => {
     expect(() => assertFlowNetwork('TESTNET')).toThrow('createAccount:networkChanged.funderAborted');
   });
 });
+
+// Review SFR-7: Scheitert das Schreiben, meldet setGlobalNetwork keinen Wechsel und gibt das gespeicherte Netz zurueck.
+describe('setGlobalNetwork bei Schreibfehler', () => {
+  it('kein Event, Rueckgabe ist das gespeicherte Netz', async () => {
+    const { setGlobalNetwork } = await import('../globalNetwork.js');
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    const events = [];
+    const onChange = (e) => events.push(e.detail);
+    window.addEventListener('stm-network-changed', onChange);
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementationOnce(() => { throw new Error('QuotaExceededError'); });
+    try {
+      expect(setGlobalNetwork('PUBLIC')).toBe('TESTNET');
+      expect(events).toEqual([]);
+      expect(setGlobalNetwork('PUBLIC')).toBe('PUBLIC');
+      expect(events).toEqual(['PUBLIC']);
+    } finally {
+      spy.mockRestore();
+      window.removeEventListener('stm-network-changed', onChange);
+      window.localStorage.removeItem('SKM_NETWORK');
+    }
+  });
+});

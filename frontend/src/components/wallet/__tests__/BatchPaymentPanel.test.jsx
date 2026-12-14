@@ -83,6 +83,8 @@ function account(id, sequence = '100') {
     balances: [{ asset_type: 'native', balance: '1000' }],
     signers: [{ key: id, weight: 1 }],
     thresholds: { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
+    // Horizon liefert data_attr immer (leer ohne Data-Entries); fehlt es, gilt die Memo-Pflicht als nicht pruefbar (SFR-8).
+    data_attr: {},
   });
 }
 
@@ -2239,7 +2241,7 @@ it.each([true, false])('prüft das typisierte Federation-Memo vor dem Batch-Vers
       expect(sign).not.toHaveBeenCalled();
       expect(hoisted.submitMock).not.toHaveBeenCalled();
     } else {
-      expect(document.body.textContent).toContain(memo.replace(/^ | $/g, '\u2420') + ' (Text)');
+      expect(document.body.textContent).toContain(memo.replace(/^ | $/g, '\u27e8U+0020\u27e9') + ' (Text)');
       fireEvent.click(screen.getByRole('button', { name: '1 Zahlung senden' }));
       await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledOnce());
       const [, tx] = hoisted.submitMock.mock.calls[0];

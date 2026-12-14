@@ -416,8 +416,8 @@ function Main() {
   }
   function switchHeaderNetwork(nextId) {
     requestNavigation(() => {
-      setDevTestnet(nextId === 'TESTNET');
-      setGlobalNetwork(nextId);
+      // Massgeblich ist, was gespeichert wurde (Review SFR-7): scheitert das Schreiben, bleibt der Schalter beim alten Netz.
+      setDevTestnet(setGlobalNetwork(nextId) === 'TESTNET');
     });
   }
 

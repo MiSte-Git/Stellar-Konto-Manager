@@ -401,7 +401,7 @@ export default function BatchPaymentPanel({ onNetworkChangeClose, focusHeading =
 
   const errorText = useCallback((code, params) => {
     if (code === 'federationMemoMismatch') {
-      return t(`batchPayment:errors.${code}`, { memo: `${params.memo} (${t(`batchPayment:memoTypes.${params.memoType}`)})` });
+      return t(`batchPayment:errors.${code}`, { memo: `${formatMemoValue(params.memoType, params.memo)} (${t(`batchPayment:memoTypes.${params.memoType}`)})` });
     }
     return t(`batchPayment:errors.${code}`, params || {});
   }, [t]);

@@ -1189,7 +1189,7 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
   });
 
   // Review SF-1: ein Text-Memo nur aus Leerraum gilt nicht als Memo (vor SKM-09 getrimmt, danach als Memo gesendet).
-  it.each([' ', '  ', '\u00a0', '\t'])('Memo nur aus Leerraum (%j): Hinweis bleibt, nichts signiert und nichts gesendet', async (blank) => {
+  it.each([' ', '  ', '\u00a0', '\t', '\u200b', '\u2800', '\u0085'])('Memo ohne sichtbares Zeichen (%j): Hinweis bleibt, nichts signiert und nichts gesendet', async (blank) => {
     renderPage();
     fireEvent.change(amountInput(), { target: { value: '10' } });
     fireEvent.change(destInput(), { target: { value: DEST_PK } });
@@ -1197,20 +1197,32 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
     fireEvent.change(memoInput(), { target: { value: blank } });
     expect(screen.getByText(MEMO_REQUIRED_HINT)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
-    expect((await screen.findAllByText(/Das Memo besteht nur aus Leerzeichen/)).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText(/Das Memo enthält kein sichtbares Zeichen/)).length).toBeGreaterThan(0);
     expect(screen.queryByText('Transaktion bestätigen')).not.toBeInTheDocument();
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
   });
 
-  it('Leerraum am Rand eines eingegebenen Memos: Hinweis am Feld, Anzeige mit ␠, gesendet genau wie eingegeben', async () => {
+  it('SFR-5: Memo-Verlauf speichert Text mit Leerraum am Rand genau, zeigt ihn unterscheidbar und loescht nur den genauen Wert', async () => {
+    localStorage.setItem('stm.hist.memos', JSON.stringify(['A']));
+    renderPage();
+    fireEvent.change(memoInput(), { target: { value: ' A ' } });
+    fireEvent.blur(memoInput());
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('stm.hist.memos'))).toEqual([' A ', 'A']));
+    fireEvent.change(memoInput(), { target: { value: '\u200b' } });
+    fireEvent.blur(memoInput());
+    expect(JSON.parse(localStorage.getItem('stm.hist.memos'))).toEqual([' A ', 'A']);
+    localStorage.removeItem('stm.hist.memos');
+  });
+
+  it('Leerraum am Rand eines eingegebenen Memos: Hinweis am Feld, Anzeige als Code, gesendet genau wie eingegeben', async () => {
     renderPage();
     fireEvent.change(amountInput(), { target: { value: '10' } });
     fireEvent.change(destInput(), { target: { value: DEST_PK } });
     fireEvent.change(memoInput(), { target: { value: ' kunde-123 ' } });
-    await screen.findByText(/beginnt oder endet mit Leerzeichen/);
+    await screen.findByText(/Leerzeichen am Rand oder unsichtbare Zeichen/);
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     const dialog = await screen.findByTestId('send-review-dialog');
-    expect(dialog.textContent).toContain('\u2420kunde-123\u2420');
+    expect(dialog.textContent).toContain('\u27e8U+0020\u27e9kunde-123\u27e8U+0020\u27e9');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Jetzt senden' }));
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
     const [, tx] = hoisted.submitTransactionSafelyMock.mock.calls[0];
@@ -1221,6 +1233,20 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
   it('sperrt den Versand ohne Memo', async () => {
     await fillAndConfirm();
     await screen.findByText(MEMO_REQUIRED_ERROR);
+    expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
+  });
+
+  it('SFR-8: Zielkonto ohne data_attr sperrt ohne Memo als nicht pruefbar, nichts gesendet', async () => {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      if (pk === SENDER.publicKey) return makeFundedAccount(pk, { extraBalances: [SENDER_FOO_BALANCE] });
+      const acct = makeFundedAccount(pk);
+      delete acct.data_attr;
+      return acct;
+    });
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await fillAndConfirm();
+    warn.mockRestore();
+    expect((await screen.findAllByText(/Nichts gesendet: Der Empfänger konnte nicht auf Memo-Pflicht/)).length).toBeGreaterThan(0);
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
   });
 
@@ -1385,6 +1411,84 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
     await screen.findByText(MEMO_REQUIRED_ERROR);
     expect(screen.queryByText('XDR vorbereitet (nicht gesendet)')).not.toBeInTheDocument();
+  });
+});
+
+// Review SFR-1: Job und XDR-Export pruefen die Memo-Pflicht an der fertigen Transaktion, nicht nur in der
+// Vorpruefung, und sind an das gepruefte Ziel gebunden.
+describe('SFR-1: Memo-Pflicht und Ziel fuer Job und XDR-Export an der gebauten Transaktion', () => {
+  const MEMO_REQUIRED_ERROR = /Bitte das Memo eintragen/;
+  // armed: ab dem Klick auf Weiter. Die Aenderung (Memo-Pflicht bzw. anderes Ziel) tritt erst ein, wenn der
+  // Bau das Senderkonto laedt, also nach allen Vorpruefungen.
+  let armed;
+  let atBuild;
+  let requireMemo;
+  let buildTarget;
+  beforeEach(() => {
+    armed = false;
+    atBuild = null;
+    requireMemo = false;
+    buildTarget = null;
+    hoisted.resolveOrValidateAccountMock.mockImplementation(async (input) => {
+      const id = buildTarget || input;
+      return { accountId: id, muxedAddress: null, address: id };
+    });
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+      if (pk === SENDER.publicKey) {
+        makeTwoOfTwo(acct);
+        if (armed && atBuild) atBuild();
+      } else if (requireMemo) acct.data_attr = { 'config.memo_required': 'MQ==' };
+      return acct;
+    });
+  });
+  afterEach(async () => {
+    const { resetAccountSendGuardMemory, writeAccountEntry } = await import('../../utils/submitGuard/accountSendGuard.js');
+    writeAccountEntry('PUBLIC', SENDER.publicKey, null);
+    resetAccountSendGuardMemory();
+    vi.unstubAllGlobals();
+  });
+
+  async function openChoice(xdr) {
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('XDR exportieren (nicht senden)');
+    if (xdr) fireEvent.click(screen.getByRole('radio', { name: /XDR exportieren/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
+  }
+
+  it.each([['XDR-Export', true], ['Job', false]])('%s: Memo-Pflicht erst beim Bau, nichts exportiert oder angelegt', async (_name, xdr) => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await openChoice(xdr);
+    atBuild = () => { requireMemo = true; };
+    armed = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect((await screen.findAllByText(MEMO_REQUIRED_ERROR)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('XDR vorbereitet (nicht gesendet)')).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('multisig/jobs'))).toHaveLength(0);
+  });
+
+  it.each([['XDR-Export', true], ['Job', false]])('%s: anderes Ziel beim Bau als in der Pruefung, nichts exportiert oder angelegt', async (_name, xdr) => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    await openChoice(xdr);
+    const other = Keypair.random().publicKey();
+    atBuild = () => { buildTarget = other; };
+    armed = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect((await screen.findAllByText(/Die Zahlung hat sich seit der Prüfung geändert/)).length).toBeGreaterThan(0);
+    expect(screen.queryByText('XDR vorbereitet (nicht gesendet)')).not.toBeInTheDocument();
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('multisig/jobs'))).toHaveLength(0);
+  });
+
+  it('Gegenprobe: ohne Aenderung wird der XDR exportiert', async () => {
+    await openChoice(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(await screen.findByText('XDR vorbereitet (nicht gesendet)')).toBeInTheDocument();
   });
 });
 
@@ -2589,7 +2693,7 @@ describe('Zahlungsfreigabe SKM-09 bis SKM-11', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
     const dialog = await screen.findByTestId('send-review-dialog');
     // Rand-Leerzeichen erscheinen im Pruefdialog als ␠ (Review SF-1), gesendet wird bytegenau.
-    expect(dialog.textContent).toContain('Text ' + memo.replace(/^ | $/g, '\u2420'));
+    expect(dialog.textContent).toContain('Text ' + memo.replace(/^ | $/g, '\u27e8U+0020\u27e9'));
     const sign = vi.spyOn(Keypair.prototype, 'signDecorated');
     try {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Jetzt senden' }));

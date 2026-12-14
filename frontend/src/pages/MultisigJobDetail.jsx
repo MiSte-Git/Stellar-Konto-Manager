@@ -262,12 +262,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       return;
     }
     const scope = scopeRef.current;
+    const gen = networkGenRef.current;
     const key = tokenKey;
     const lockEpoch = getLockEpoch();
     setUnlocking(true);
     try {
       const token = await requestToken(kp.secret());
       if (scope !== scopeRef.current) return;
+      // Netzwechsel waehrend des Token-Abrufs, auch mit Rueckkehr: Key nicht freischalten (Review SFR-3).
+      if (gen !== networkGenRef.current) return;
       fetchedTokenRef.current = { key, token };
       // Der Key bleibt zuerst nur im Speicher dieser Ansicht. Gemerkt wird erst, wenn der Job geladen ist, und nur
       // im Netz des Jobs (Review M-4: ein Testnet-Job, auf Mainnet geoeffnet, darf keinen Mainnet-Eintrag erzeugen).
@@ -434,18 +437,38 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const foreignNoAutoSubmit = foreignSources.length > 0 && !isFinalState && job?.status !== 'submit_unclear';
   const [activeNetwork, setActiveNetwork] = useState(readStoredNetworkId);
   const activeNetworkRef = useRef(activeNetwork);
+  // Zaehler fuer Netzwechsel (Review SFR-2, SFR-3): steigt bei jedem Wechsel, auch bei Hin und zurueck. Signieren,
+  // Oeffnen, Ablehnen und XDR-Import halten ihn beim Start fest und brechen nach jedem await ab, wenn er gestiegen
+  // ist. Ein Vergleich nur der aktuellen Netz-ID uebersieht einen Wechsel mit Rueckkehr.
+  const networkGenRef = useRef(0);
+  const [networkGen, setNetworkGen] = useState(0);
   useEffect(() => {
-    // Nur ein echter Netzwechsel verwirft Key, Eingabe und Bestaetigungen (SKM-01). storage-Ereignisse anderer
+    // Nur ein echter Netzwechsel verwirft Key, Eingaben und Bestaetigungen (SKM-01). storage-Ereignisse anderer
     // Schluessel (Kurs-Cache, Sende-Lock, andere Tabs) und Ereignisse ohne Wechsel lassen sie stehen (Review SF-2).
+    // Ein Wechsel ist: neue gespeicherte Netz-ID, ein storage-Ereignis fuer SKM_NETWORK mit altem und neuem Wert
+    // verschieden (auch wenn der Endstand gleich ist, Review SFR-2), localStorage geleert (key null), oder eine
+    // Meldung fuer ein anderes Netz als das gespeicherte (Review SFR-7, fail-closed).
     const update = (e) => {
-      if (e?.type === 'storage' && e.key != null && e.key !== 'SKM_NETWORK') return;
+      let changed = false;
+      if (e?.type === 'storage') {
+        if (e.key != null && e.key !== 'SKM_NETWORK') return;
+        if (e.key == null || (e.oldValue ?? null) !== (e.newValue ?? null)) changed = true;
+      } else if (typeof e?.detail === 'string' && e.detail && normalizeNetworkId(e.detail) !== readStoredNetworkId()) {
+        changed = true;
+      }
       const next = readStoredNetworkId();
-      if (next === activeNetworkRef.current) return;
+      if (next !== activeNetworkRef.current) changed = true;
+      if (!changed) return;
+      networkGenRef.current += 1;
+      setNetworkGen(networkGenRef.current);
       activeNetworkRef.current = next;
       setActiveNetwork(next);
       forgetUnlockedKey();
+      pendingUnlockRememberRef.current = null;
       setSecretInput('');
       setShowSecretPrompt(false);
+      setUnlockInput('');
+      setImportXdr('');
       setConfirmedFor({});
     };
     window.addEventListener('stm-network-changed', update);
@@ -716,11 +739,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   }, [describeRevokeError, fetchJob, reportConsumed, revokePrep, t]);
 
   const handleMerge = useCallback(async () => {
-    if (!jobId || !importXdr.trim() || importBlocked) return;
+    // Review SFR-15: Import nur im Netz des Jobs, wie das Signieren (SKM-01).
+    if (!jobId || !importXdr.trim() || importBlocked || jobNetworkMismatch) return;
+    const gen = networkGenRef.current;
     setImporting(true);
     setError('');
     try {
       const token = await resolveToken();
+      if (gen !== networkGenRef.current) return;
       const data = await mergeSignedXdr({ jobId, signedXdr: importXdr.trim(), accessToken: token });
       setJob(data);
       setImportXdr('');
@@ -748,10 +774,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     } finally {
       setImporting(false);
     }
-  }, [importXdr, importBlocked, jobId, resolveToken, t]);
+  }, [importXdr, importBlocked, jobNetworkMismatch, jobId, resolveToken, t]);
 
-  const signWithSecret = useCallback(async (secret, remember = false) => {
+  // gen: Stand von networkGenRef beim Klick (Review SFR-2); ohne Angabe der aktuelle.
+  const signWithSecret = useCallback(async (secret, remember = false, gen = networkGenRef.current) => {
     if (!job || signingBlocked || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
+    if (gen !== networkGenRef.current) return;
     const lockEpoch = getLockEpoch();
     if (!canCurrentSign) {
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
@@ -788,6 +816,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         weight: signerMeta.find((s) => s.publicKey === kp.publicKey())?.weight ?? 0,
       }];
       const token = await resolveToken();
+      // Netzwechsel waehrend des Token-Abrufs (auch mit Rueckkehr): nicht einreichen (Review SFR-2).
+      if (gen !== networkGenRef.current || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
       const merged = await mergeSignedXdr({
         jobId,
         signedXdr: tx.toXDR(),
@@ -845,8 +875,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
       return;
     }
+    const gen = networkGenRef.current;
     const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
-    if (normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
+    // Auch ein Wechsel mit Rueckkehr waehrend des Lesens bricht ab: die Bestaetigungen dieses Klicks gelten nicht mehr
+    // (Review SFR-2).
+    if (gen !== networkGenRef.current || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
     const secret = stored || unlockedKeypairRef.current?.secret() || '';
     if (!secret) {
       setError(t('multisig:detail.signatures.noSessionSecret', 'Kein Secret Key im Browser gespeichert. Bitte Secret eingeben oder signiertes XDR importieren.'));
@@ -854,7 +887,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       return;
     }
     try {
-      await signWithSecret(secret);
+      await signWithSecret(secret, false, gen);
     } finally {
       // Der eingegebene Key gilt fuer genau einen Signierversuch, ob erfolgreich oder nicht.
       if (!stored) forgetUnlockedKey();
@@ -896,6 +929,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     setDeclineError('');
     setDeclining(false);
   }, [jobId, currentPublicKey]);
+  // Netzwechsel: eingetippten Key im Ablehnen-Feld verwerfen (Review SFR-3).
+  useEffect(() => {
+    if (networkGen) setDeclineInput('');
+  }, [networkGen]);
 
   const openDecline = useCallback(async () => {
     setDeclineError('');
@@ -934,7 +971,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setDeclineError(t('multisig:detail.decline.invalidReason'));
       return;
     }
+    const gen = networkGenRef.current;
     const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
+    if (gen !== networkGenRef.current) return;
     const secret = stored || unlockedKeypairRef.current?.secret() || declineInput.trim();
     let kp;
     try {
@@ -1707,7 +1746,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                 type="button"
                 className="px-4 py-2 rounded-sm bg-blue-600 text-white disabled:opacity-50"
                 onClick={handleMerge}
-                disabled={importing || !importXdr.trim() || importBlocked}
+                disabled={importing || !importXdr.trim() || importBlocked || jobNetworkMismatch}
               >
                 {importing ? t('common:common.loading') : t('multisig:detail.signedXdr.submit')}
               </button>

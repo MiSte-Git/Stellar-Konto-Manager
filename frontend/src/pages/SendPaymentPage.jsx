@@ -9,7 +9,7 @@ import { btnClass } from '../components/ui/buttonStyles.js';
 import { useStallRelease } from '../components/ui/useStallRelease.js';
 import { getHorizonServerForNetwork, resolveOrValidateAccount, isValidAccountId, extractBasePublicKeyFromMuxed, reverseFederationLookup } from '../utils/stellar/stellarUtils';
 import { Asset, Operation, TransactionBuilder, Memo, StrKey } from '@stellar/stellar-sdk';
-import { buildMemo, federationMemoToLocal, formatMemoValue, memoHasEdgeWhitespace, memoInputValue, memoMatches } from '../utils/paymentMemo.js';
+import { buildMemo, federationMemoToLocal, formatMemoValue, isBlankTextMemo, memoHasInvisibleChars, memoInputValue, memoMatches } from '../utils/paymentMemo.js';
 import SecretKeyModal from '../components/SecretKeyModal';
 import MultisigSigningOptions from '../components/multisig/MultisigSigningOptions.jsx';
 import MultisigResultDialog from '../components/multisig/MultisigResultDialog.jsx';
@@ -45,7 +45,7 @@ import {
 import { containsSecretKey } from '../utils/secretKeyDetection.js';
 import { AmbiguousSubmitResultError, PreSubmitCheckError, verifyMemoRequired } from '../utils/stellar/submitTransactionSafely.js';
 import { formatValidUntil } from '../utils/multisig/formatValidUntil.js';
-import { accountRequiresMemo, isAccountRequiresMemoError, isNotFoundError } from '../utils/stellar/memoRequired.js';
+import { accountRequiresMemo, isAccountRequiresMemoError, isNotFoundError, memoRequirement } from '../utils/stellar/memoRequired.js';
 import { isAccountNotFoundError } from '../utils/stellar/activationOutcome.js';
 import { loadWithBackoff } from '../utils/stellar/retryLoad.js';
 import { resolveFeePerOp } from '../utils/stellar/fees.js';
@@ -108,6 +108,8 @@ function HistoryInput({
   // amount: Betragsfeld mit Tausendertrennern (AmountInput), onChange bekommt dann den rohen Wert.
   amount = false,
   formatSuggestion = (s) => s,
+  // exact: Vorschlaege mit Leerraum am Rand nicht kuerzen (Memo-Verlauf, Review SFR-5).
+  exact = false,
 }) {
   const { t, i18n } = useTranslation(['common']);
   const amountDecimal = numberSeparators(numberLocale(i18n)).decimal;
@@ -121,15 +123,16 @@ function HistoryInput({
     const unique = [];
     const seen = new Set();
     for (const suggestion of suggestions) {
-      const item = String(suggestion || '').trim();
-      if (!item || seen.has(item)) continue;
+      const raw = String(suggestion || '');
+      const item = exact ? raw : raw.trim();
+      if (!item.trim() || seen.has(item)) continue;
       if (!query || item.toLowerCase().includes(query)) {
         seen.add(item);
         unique.push(item);
       }
     }
     return unique;
-  }, [suggestions, value]);
+  }, [exact, suggestions, value]);
 
   useEffect(() => {
     if (!open) return;
@@ -1056,12 +1059,20 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     }
     const tx = builder.setTimeout(txTimeout).build();
 
+    // Memo-Pflicht (SEP-29) an der FERTIGEN Transaktion, auf allen Wegen (Direktversand, lokale
+    // Multisig-Signatur, Job, XDR-Export) und vor dem Signieren (Review SFR-1). Vorher pruefte nur der
+    // Direktversand, und erst nach dem Signieren; Job und Export verliessen sich auf die Vorpruefung.
+    // Fail-closed: Ziel nicht ladbar heisst PreSubmitCheckError, nichts signiert, gesendet oder exportiert.
+    await verifyMemoRequired(server, tx);
+
     // Nach allen Horizon-Aufrufen und unmittelbar vor dem Signieren erneut: zwischen
     // Bestaetigen und hier kann das Netz gewechselt haben. Gilt auch ohne Signatur
     // (Export, Job ohne lokalen Key), damit kein Ergebnis des alten Netzes herauskommt.
     assertFormNetwork(formNetwork, expectedNetwork);
-    if (signTx && signerList.length) {
-      if (lockEpoch !== getLockEpoch()) throw new SendBlockedError('lockCancelled');
+    if (signTx && signerList.length && lockEpoch !== getLockEpoch()) throw new SendBlockedError('lockCancelled');
+    // Freigabe (SKM-07): Pflicht beim Signieren; liegt eine vor, gilt sie auch fuer unsignierte Ergebnisse
+    // (Job ohne lokalen Key, XDR-Export), damit kein anderes Ziel als das gepruefte herauskommt (Review SFR-1).
+    if (approval || (signTx && signerList.length)) {
       if (!approval || approval.source !== tx.source || approval.passphrase !== tx.networkPassphrase
         || approval.destination !== resolvedDest
         || approval.memo !== tx.memo.toXDRObject().toXDR('base64')
@@ -1069,6 +1080,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         || approval.operations.some((op, index) => op.toXDR('base64') !== tx.tx.operations[index].toXDR('base64'))) {
         throw Object.assign(new Error(t('common:payment.send.reviewChanged')), { code: 'payment_review_changed' });
       }
+    }
+    if (signTx && signerList.length) {
       try {
         attachSignatures(tx, signerList.map((kp) => toCollectedSigner(kp)));
       } catch (err) {
@@ -1260,7 +1273,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       // Fail-closed: Ohne Pruefung nicht senden (das SDK-Nachladen vor dem POST entfaellt).
       return { status: 'unverifiable', error: e };
     }
-    return accountRequiresMemo(account) ? { status: 'memo_required' } : { status: 'ok' };
+    const requirement = memoRequirement(account);
+    if (requirement === 'required') return { status: 'memo_required' };
+    // Review SFR-8: fehlende oder unlesbare Kontodaten heissen nicht pruefbar, nicht keine Pflicht.
+    if (requirement !== 'none') return { status: 'unverifiable', error: new Error('memo_requirement_unknown') };
+    return { status: 'ok' };
   }, [buildMemoObject, dest, server]);
 
   // Runs all pre-submit guards - trustline and SEP-29 memo_required (hard blocks, no override),
@@ -1335,9 +1352,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         skipMemoRequiredCheck: true,
         buildTx: async ({ adjustAccount }) => {
           setLockWaiting(false);
-          const built = await buildPaymentTx({ signers: signerList, signTx: true, requireSigners: true, immediateSubmit: true, expectedNetwork, adjustAccount, checkedRecipient, approval, lockEpoch });
-          await verifyMemoRequired(server, built.tx);
-          return built;
+          // verifyMemoRequired laeuft im Builder, vor dem Signieren (Review SFR-1).
+          return buildPaymentTx({ signers: signerList, signTx: true, requireSigners: true, immediateSubmit: true, expectedNetwork, adjustAccount, checkedRecipient, approval, lockEpoch });
         },
         entryData: ({ meta }) => ({
           origin: 'payment',
@@ -1422,7 +1438,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
 
       const proceed = async (checkedRecipient) => {
         try {
-          const { tx, meta } = await buildUnsignedGuarded({ checkedRecipient, signTx: false, requireSigners: false }, { signal: flow?.controller.signal });
+          const { tx, meta } = await buildUnsignedGuarded({ checkedRecipient, signTx: false, requireSigners: false, approval: confirmedPayment(preflight) }, { signal: flow?.controller.signal });
           if (isCancelled()) return;
           const hashHex = txHashHex(tx);
           const xdr = tx.toXDR();
@@ -1451,7 +1467,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     } catch (err) {
       handlePaymentError(err);
     }
-  }, [buildUnsignedGuarded, closeConfirmDialogs, handlePaymentError, markSent, netLabel, preflight, publicKey, runPreSubmitChecks, showErrorMessage, t, sendAmountFmt]);
+  }, [buildUnsignedGuarded, closeConfirmDialogs, confirmedPayment, handlePaymentError, markSent, netLabel, preflight, publicKey, runPreSubmitChecks, showErrorMessage, t, sendAmountFmt]);
 
   useEffect(() => {
     clearSuccess();
@@ -1579,7 +1595,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         try {
           const { tx, meta } = await buildUnsignedGuarded(
             { checkedRecipient, signers, signTx: signers.length > 0, requireSigners: false,
-              approval: signers.length ? confirmedPayment(preflight) : null, lockEpoch },
+              approval: confirmedPayment(preflight), lockEpoch },
             { signal: flow?.controller.signal },
           );
           if (isCancelled()) return;
@@ -1691,7 +1707,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         } catch (err) {
           if (isCancelled()) return;
           // Sperre oder Pin (guardedUnsignedBuild): gleiche Behandlung wie im XDR-Weg, nie der Rohschluessel.
-          if (err instanceof SendBlockedError) { handlePaymentError(err); return; }
+          // Memo-Pflicht und nicht pruefbares Ziel (SFR-1, Pruefung im Builder): uebersetzter Text statt SDK-Meldung.
+          if (err instanceof SendBlockedError || err instanceof PreSubmitCheckError || isAccountRequiresMemoError(err)) {
+            handlePaymentError(err);
+            return;
+          }
           const detail = err?.message || handlePaymentError(err);
           showErrorMessage(detail || '');
           closeConfirmDialogs();
@@ -2266,9 +2286,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     // Abschnitt mit Marken (Review AF-3).
     return options;
   }, [historyRecipients, walletInfoMap, t, recipientTestnetMap]);
-  const pushHistory = (key, val, setter, limit=15) => {
+  // exact: Wert ungekuerzt speichern (Text-Memo mit Leerraum am Rand, Review SFR-5); leer oder nur unsichtbare
+  // Zeichen wird nie gespeichert.
+  const pushHistory = (key, val, setter, limit=15, { exact = false } = {}) => {
     try {
-      const v = String(val||'').trim(); if (!v) return;
+      const raw = String(val||'');
+      if (exact ? isBlankTextMemo(raw) || !raw : !raw.trim()) return;
+      const v = exact ? raw : raw.trim();
       // F-4: Ein eingefuegter Secret Key kommt weder in die Vorschlagsliste (State) noch ins localStorage.
       if (containsSecretKey(v)) return;
       setter(prev => {
@@ -2278,8 +2302,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       });
     } catch { /* noop */ }
   };
-  const removeFromHistory = (key, value, setter) => {
-    setter(removeHistoryValue(key, value));
+  const removeFromHistory = (key, value, setter, options) => {
+    setter(removeHistoryValue(key, value, options));
   };
   const removeRecipientFromHistory = (value) => {
     const target = normalizeRecipientHistoryValue(value);
@@ -2739,16 +2763,18 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                 inputProps={{ id: memoValueId }}
                 value={memoVal}
                 suggestions={historyMemos}
+                exact
+                formatSuggestion={(s) => formatMemoValue('text', s)}
                 className="border rounded-sm w-full pr-9 px-2 py-1 text-base md:text-sm"
                 onChange={(e)=>{ clearSuccess(); markMemoManuallyEdited(); setMemoVal(e.target.value); }}
-                onBlur={()=>pushHistory(PAYMENT_MEMO_HISTORY_KEY, memoVal, setHistoryMemos)}
+                onBlur={()=>pushHistory(PAYMENT_MEMO_HISTORY_KEY, memoVal, setHistoryMemos, 15, { exact: true })}
                 onSelect={(next) => {
                   clearSuccess();
                   markMemoManuallyEdited();
                   setMemoVal(next);
-                  pushHistory(PAYMENT_MEMO_HISTORY_KEY, next, setHistoryMemos);
+                  pushHistory(PAYMENT_MEMO_HISTORY_KEY, next, setHistoryMemos, 15, { exact: true });
                 }}
-                onRemoveSuggestion={(next) => removeFromHistory(PAYMENT_MEMO_HISTORY_KEY, next, setHistoryMemos)}
+                onRemoveSuggestion={(next) => removeFromHistory(PAYMENT_MEMO_HISTORY_KEY, next, setHistoryMemos, { exact: true })}
                 onClearSuggestions={() => clearHistory(PAYMENT_MEMO_HISTORY_KEY, setHistoryMemos)}
                 rightAdornment={memoVal ? (
                   <ClearInputButton onClick={()=>{ clearSuccess(); markMemoManuallyEdited(); setMemoVal(''); }} />
@@ -2757,11 +2783,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
               {inputWasFederation && federationMemoApplied && (
                 <div className="text-xs text-amber-700 dark:text-amber-400 mt-1">{t('common:payment.send.memoFederationHint')}</div>
               )}
-              {destMemoRequired && !StrKey.isValidMed25519PublicKey(trimmedRecipient) && (memoType === 'none' || !memoInputValue(memoType, memoVal).trim()) && (
+              {destMemoRequired && !StrKey.isValidMed25519PublicKey(trimmedRecipient) && (memoType === 'none' || !memoInputValue(memoType, memoVal).trim() || (memoType === 'text' && isBlankTextMemo(memoVal))) && (
                 <div role="alert" className="text-xs text-red-700 dark:text-red-400 mt-1">{t('common:payment.send.memoRequired.hint')}</div>
               )}
-              {memoHasEdgeWhitespace(memoType, memoVal) && (
-                <div className="text-xs text-amber-700 dark:text-amber-400 mt-1">{t('common:payment.send.memoEdgeWhitespace')}</div>
+              {memoHasInvisibleChars(memoType, memoVal) && (
+                <div className="text-xs text-amber-700 dark:text-amber-400 mt-1">{t('common:payment.send.memoInvisibleChars')}</div>
               )}
             </div>
           </div>
@@ -2808,7 +2834,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           </div>
           <div className="flex items-start justify-between gap-2">
             <span className="text-gray-600 dark:text-gray-400">{t('common:payment.send.memo')}:</span>
-            <span {...BIDI_ISOLATE} className="font-mono text-right break-all whitespace-pre-wrap">{memoType === 'none' || !memoVal ? '-' : `${t(`common:payment.send.memoTypes.${memoType}`)} ${memoVal}`}</span>
+            <span {...BIDI_ISOLATE} className="font-mono text-right break-all whitespace-pre-wrap">{memoType === 'none' || !memoVal ? '-' : `${t(`common:payment.send.memoTypes.${memoType}`)} ${formatMemoValue(memoType, memoVal)}`}</span>
           </div>
           {netLabel && (
             <div className="flex items-start justify-between gap-2">
@@ -3047,7 +3073,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             <p className="text-sm text-gray-700 dark:text-gray-300 mb-3 whitespace-pre-wrap">
               {memoMismatchDialog.mappable
                 ? t('common:payment.send.memoMismatch.textMappable', 'The federation server expects the memo "{{expected}}", but your current memo is "{{current}}".', {
-                    expected: `${t(`common:payment.send.memoTypes.${memoMismatchDialog.expectedMemoType}`)}: ${memoMismatchDialog.expectedMemo}`,
+                    expected: `${t(`common:payment.send.memoTypes.${memoMismatchDialog.expectedMemoType}`)}: ${formatMemoValue(memoMismatchDialog.expectedMemoType, memoMismatchDialog.expectedMemo)}`,
                     current: memoMismatchDialog.currentMemoType ? `${t(`common:payment.send.memoTypes.${memoMismatchDialog.currentMemoType}`)}: ${memoMismatchDialog.currentMemo}` : t('common:payment.send.memoMismatch.empty', '(empty)'),
                   })
                 : t('common:payment.send.memoMismatch.textUnmappable', 'The federation server expects a memo that could not be applied automatically. Your current memo is "{{current}}".', {

@@ -11,10 +11,22 @@ import { AccountRequiresMemoError, NotFoundError } from '@stellar/stellar-sdk';
 export const MEMO_REQUIRED_DATA_KEY = 'config.memo_required';
 const MEMO_REQUIRED_VALUE_B64 = 'MQ==';
 
-export function accountRequiresMemo(account) {
+// Memo-Pflicht eines geladenen Kontos: 'required', 'none' oder 'unknown'. Horizon liefert data_attr fuer
+// jedes Konto als Objekt (leer, wenn es keine Data-Entries gibt). Fehlt es, ist es kein Objekt oder ist der
+// Eintrag kein Text, laesst sich die Pflicht nicht feststellen: 'unknown', die Aufrufer sperren dann
+// (fail-closed, Review SFR-8). Vorher galt das als keine Pflicht.
+export function memoRequirement(account) {
   const data = account?.data_attr;
-  if (!data || typeof data !== 'object') return false;
-  return data[MEMO_REQUIRED_DATA_KEY] === MEMO_REQUIRED_VALUE_B64;
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return 'unknown';
+  if (!Object.prototype.hasOwnProperty.call(data, MEMO_REQUIRED_DATA_KEY)) return 'none';
+  const value = data[MEMO_REQUIRED_DATA_KEY];
+  if (typeof value !== 'string') return 'unknown';
+  return value === MEMO_REQUIRED_VALUE_B64 ? 'required' : 'none';
+}
+
+// Nur fuer Hinweise: true, wenn die Pflicht sicher besteht.
+export function accountRequiresMemo(account) {
+  return memoRequirement(account) === 'required';
 }
 
 // stellar-sdk wirft in checkMemoRequired() einen AccountRequiresMemoError, wenn ein Ziel ein Memo

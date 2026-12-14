@@ -12,7 +12,7 @@ import { Asset, Keypair, Operation, StrKey, TransactionBuilder } from '@stellar/
 import { buildMemo, federationMemoToLocal, memoMatches } from '../paymentMemo.js';
 import { Buffer } from 'buffer';
 import { resolveOrValidateAccount } from '../stellar/stellarUtils.js';
-import { accountRequiresMemo } from '../stellar/memoRequired.js';
+import { memoRequirement } from '../stellar/memoRequired.js';
 import { normalizeAmount } from './batchPaymentStore.js';
 import { containsSecretKey } from '../secretKeyDetection.js';
 import { canonicalMemo, routingFingerprint } from '../paymentIdentity.js';
@@ -132,8 +132,11 @@ export async function checkRowOnNetwork({ server, row }) {
     if (line.is_authorized === false) return { code: 'notAuthorized', params: { asset: assetDisplay(row.assetKey) } };
   }
 
-  if (!resolved.muxedAddress && !buildMemo(row.memoType, row.memoVal) && accountRequiresMemo(destAccount)) {
-    return { code: 'memoRequired' };
+  if (!resolved.muxedAddress && !buildMemo(row.memoType, row.memoVal)) {
+    const requirement = memoRequirement(destAccount);
+    if (requirement === 'required') return { code: 'memoRequired' };
+    // Review SFR-8: unvollstaendige Kontodaten sind keine Entwarnung.
+    if (requirement !== 'none') return { code: 'memoUnverifiable' };
   }
 
   const federation = String(row.dest).includes('*') ? String(row.dest).trim() : '';

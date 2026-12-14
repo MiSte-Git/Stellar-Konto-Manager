@@ -82,3 +82,15 @@ describe('recentWallets: Schreiben ueber writeHistoryArray (F-4)', () => {
     }
   });
 });
+
+// Review SFR-5: Memo-Verlauf loescht nur den genauen Wert, ohne exact wie bisher getrimmt.
+describe('removeHistoryValue exact', () => {
+  it('entfernt mit exact nur den genau gleichen Eintrag', async () => {
+    const { removeHistoryValue, writeHistoryArray, readHistoryArray } = await import('../inputHistory.js');
+    writeHistoryArray('stm.hist.memos', [' A ', 'A'], { silent: true });
+    expect(removeHistoryValue('stm.hist.memos', ' A ', { exact: true })).toEqual(['A']);
+    writeHistoryArray('stm.hist.memos', [' A ', 'A'], { silent: true });
+    expect(removeHistoryValue('stm.hist.memos', 'A')).toEqual([]);
+    expect(readHistoryArray('stm.hist.memos')).toEqual([]);
+  });
+});

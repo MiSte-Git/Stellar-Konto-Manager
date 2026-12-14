@@ -12,7 +12,12 @@ import { NETWORKS, isNetworkEnabled, normalizeNetworkId, readStoredNetworkId } f
 
 export const NETWORK_CHANGED_EVENT = 'stm-network-changed';
 
-/** Setzt das globale Netz. Unbekannte oder deaktivierte Werte ergeben PUBLIC. */
+/**
+ * Setzt das globale Netz. Unbekannte oder deaktivierte Werte ergeben PUBLIC. Gemeldet wird der Wechsel erst,
+ * wenn SKM_NETWORK den neuen Wert auch wirklich enthaelt (Rueckgelesen, Review SFR-7): Scheitert das Schreiben,
+ * bleibt das gespeicherte Netz massgeblich, es gibt kein Event, und zurueck kommt das gespeicherte Netz. Sonst
+ * zeigten Kopfleiste und Seiten ein anderes Netz als das, mit dem signiert wird.
+ */
 export function setGlobalNetwork(raw) {
   const id = isNetworkEnabled(raw) ? normalizeNetworkId(raw) : 'PUBLIC';
   if (typeof window === 'undefined') return id;
@@ -24,6 +29,8 @@ export function setGlobalNetwork(raw) {
       else ls.removeItem('SKM_HORIZON_URL');
     }
   } catch { /* noop */ }
+  const stored = readStoredNetworkId();
+  if (stored !== id) return stored;
   window.dispatchEvent(new CustomEvent(NETWORK_CHANGED_EVENT, { detail: id }));
   return id;
 }

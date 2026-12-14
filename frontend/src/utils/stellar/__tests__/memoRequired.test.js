@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { accountRequiresMemo, isAccountRequiresMemoError, MEMO_REQUIRED_DATA_KEY } from '../memoRequired.js';
+import { accountRequiresMemo, isAccountRequiresMemoError, memoRequirement, MEMO_REQUIRED_DATA_KEY } from '../memoRequired.js';
 
 describe('accountRequiresMemo (SEP-29)', () => {
   it('erkennt config.memo_required = "1" (base64 MQ==)', () => {
@@ -13,6 +13,20 @@ describe('accountRequiresMemo (SEP-29)', () => {
     expect(accountRequiresMemo({ data_attr: {} })).toBe(false);
     expect(accountRequiresMemo({})).toBe(false);
     expect(accountRequiresMemo(null)).toBe(false);
+  });
+});
+
+// Review SFR-8: fehlende oder unlesbare Kontodaten sind keine Entwarnung.
+describe('memoRequirement', () => {
+  it('required, none und unknown', () => {
+    expect(memoRequirement({ data_attr: { [MEMO_REQUIRED_DATA_KEY]: 'MQ==' } })).toBe('required');
+    expect(memoRequirement({ data_attr: {} })).toBe('none');
+    expect(memoRequirement({ data_attr: { other: 'MQ==' } })).toBe('none');
+    expect(memoRequirement({ data_attr: { [MEMO_REQUIRED_DATA_KEY]: 'MA==' } })).toBe('none');
+    for (const account of [{}, null, { data_attr: null }, { data_attr: [] }, { data_attr: 'x' },
+      { data_attr: { [MEMO_REQUIRED_DATA_KEY]: null } }, { data_attr: { [MEMO_REQUIRED_DATA_KEY]: 1 } }]) {
+      expect(memoRequirement(account)).toBe('unknown');
+    }
   });
 });
 

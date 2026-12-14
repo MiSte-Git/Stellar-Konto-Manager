@@ -50,7 +50,9 @@ export const UNREADABLE_SEEN_PREFIX = 'skm_unreadable_seen_v1:';
 // Balance einloesen, Sammel-Tausch. Nur Anzeige und Diagnose, die Sperre gilt fuer alle gleich.
 export const SEND_ORIGINS = ['payment', 'trade', 'liquidity', 'claimable', 'convert'];
 const ORIGINS = SEND_ORIGINS;
-const CAUSE_KINDS = ['network', 'timeout', 'server'];
+// unverified: Antwort ohne passenden Hash (SF-8, Review SFR-6), received ist die Kurzform des empfangenen Hashs.
+const CAUSE_KINDS = ['network', 'timeout', 'server', 'unverified'];
+const RECEIVED_SHORT_RE = /^[0-9a-f]{8}\u2026[0-9a-f]{8}$/;
 // Warum ein frueher als nicht ausgefuehrt gefuehrter Eintrag wieder unklar ist.
 const RECHECK_REASONS = ['pinConsumed', 'badSeq'];
 const HASH_RE = /^[0-9a-f]{64}$/i;
@@ -88,7 +90,12 @@ function cleanFields(raw, fields) {
 function sanitizeCause(raw) {
   if (!raw || typeof raw !== 'object' || !CAUSE_KINDS.includes(raw.kind)) return undefined;
   const status = Number(raw.status);
-  return { kind: raw.kind, status: Number.isInteger(status) && status >= 100 && status < 600 ? status : null };
+  const cause = { kind: raw.kind, status: Number.isInteger(status) && status >= 100 && status < 600 ? status : null };
+  // Nur eine gueltige Kurzform uebernehmen, sonst bleibt nur der Typ (Anzeige mit Strich).
+  if (raw.kind === 'unverified' && typeof raw.received === 'string' && RECEIVED_SHORT_RE.test(raw.received)) {
+    cause.received = raw.received;
+  }
+  return cause;
 }
 
 const positive = (v) => {

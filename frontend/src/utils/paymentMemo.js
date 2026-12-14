@@ -8,23 +8,50 @@ export function memoInputValue(type, raw) {
   return type === 'text' ? value : value.trim();
 }
 
-// Leerraum am Rand eines Text-Memos geht mit in die Transaktion. Damit er nicht unsichtbar mitgeht, zeigen
-// Hinweis und Pruefdialog ihn an (Review SF-1).
-export function memoHasEdgeWhitespace(type, raw) {
-  if (type !== 'text') return false;
-  const value = String(raw ?? '');
-  return value.trim() !== '' && value !== value.trim();
+// Zeichen ohne sichtbare Form: Leerraum jeder Art (auch U+0085), Steuer- und Formatzeichen (z. B. U+200B, U+FEFF,
+// U+2060) und Fuellzeichen, die als leer erscheinen (Braille-Leerzeichen U+2800, Hangul-Fueller). Review SFR-4.
+const INVISIBLE_RE = /[\p{White_Space}\p{Cc}\p{Cf}\u2800\u115F\u1160\u3164\uFFA0\u180E]/u;
+const ALL_INVISIBLE_RE = /^[\p{White_Space}\p{Cc}\p{Cf}\u2800\u115F\u1160\u3164\uFFA0\u180E]*$/u;
+// Markierung in der Anzeige: U+27E8 und U+27E9. Steht U+27E8 selbst im Memo, wird es ebenfalls als Code gezeigt,
+// damit die Anzeige eindeutig bleibt.
+const MARK_OPEN = '\u27E8';
+const MARK_CLOSE = '\u27E9';
+
+const codeOf = (ch) => `${MARK_OPEN}U+${ch.codePointAt(0).toString(16).toUpperCase().padStart(4, '0')}${MARK_CLOSE}`;
+
+// Text-Memo ohne ein einziges sichtbares Zeichen (nicht leer): gilt nicht als Memo (Review SF-1, SFR-4).
+export function isBlankTextMemo(value) {
+  const v = String(value ?? '');
+  return v !== '' && ALL_INVISIBLE_RE.test(v);
 }
 
-// Anzeige eines Memo-Werts: Leerraum am Rand eines Text-Memos als sichtbares Zeichen (U+2420).
+// Hinweis am Feld noetig: Text-Memo mit Leerraum am Rand oder mit unsichtbaren Zeichen (ausser gewoehnlichen
+// Leerzeichen zwischen sichtbaren Zeichen). Diese Zeichen gehen bytegenau mit in die Transaktion.
+export function memoHasInvisibleChars(type, raw) {
+  if (type !== 'text') return false;
+  const value = String(raw ?? '');
+  if (value === '' || isBlankTextMemo(value)) return false;
+  return formatMemoValue(type, value.split(MARK_OPEN).join('')) !== value.split(MARK_OPEN).join('');
+}
+
+// Eindeutige Anzeige eines Memo-Werts (Pruefdialog, Abweichungsdialog, Sammelzahlung): Bei Text-Memos erscheinen
+// Leerraum am Rand, jedes unsichtbare Zeichen und U+27E8 als Code, z. B. \u27E8U+0020\u27E9A\u27E8U+200B\u27E9.
+// Gewoehnliche Leerzeichen zwischen sichtbaren Zeichen bleiben. Nur Anzeige: nie in Transaktion, Vergleich oder
+// Eingabe-Historie verwenden. Andere Typen wie bisher.
 export function formatMemoValue(type, raw) {
   const value = memoInputValue(type, raw);
   if (type !== 'text') return value;
-  const start = value.length - value.trimStart().length;
-  const end = value.length - value.trimEnd().length;
-  if (!start && !end) return value;
-  if (value.trim() === '') return '\u2420'.repeat(value.length);
-  return '\u2420'.repeat(start) + value.trim() + '\u2420'.repeat(end);
+  const chars = Array.from(value);
+  let first = chars.findIndex((ch) => !INVISIBLE_RE.test(ch));
+  let last = chars.length - 1;
+  while (last >= 0 && INVISIBLE_RE.test(chars[last])) last -= 1;
+  if (first === -1) first = chars.length;
+  return chars.map((ch, i) => {
+    if (ch === MARK_OPEN) return codeOf(ch);
+    if (!INVISIBLE_RE.test(ch)) return ch;
+    if (ch === ' ' && i > first && i < last) return ch;
+    return codeOf(ch);
+  }).join('');
 }
 
 // Text-Memos behalten ihre Bytes (Federation-Vorgaben bytegenau, SKM-09). Ein Text nur aus Leerraum ist aber kein
@@ -33,7 +60,7 @@ export function buildMemo(type, raw) {
   const value = memoInputValue(type, raw);
   if (type === 'none' || value === '') return undefined;
   if (type === 'text') {
-    if (value.trim() === '') throw new Error('memoBlank');
+    if (isBlankTextMemo(value)) throw new Error('memoBlank');
     return Memo.text(value);
   }
   if (type === 'id' && /^\d+$/.test(value) && BigInt(value) <= 0xffffffffffffffffn) {
