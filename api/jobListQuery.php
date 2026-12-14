@@ -38,3 +38,21 @@ function skm_parse_job_list_query(?string $rawQueryString): array {
     }
     return ['ok' => true, 'values' => $values];
 }
+
+// Zusatz zu SGA-16: network fuer die toleranten Routen (trade.php, federation.php) aus dem rohen Query-String statt
+// aus $_GET (dort gewann bei network=a&network=b der letzte Wert, Node bekam per qs ein Array). Gilt nur genau ein
+// Parameter mit woertlichem Namen network und skalarem Wert; sonst null, also fehlend (skm_network_from_query: public).
+// Gleich wie networkParamFromQuery in services/jobListQuery.js, Faelle in test/assets/network-names.json.
+function skm_network_param_from_query(?string $rawQueryString): ?string {
+    $value = null;
+    foreach (explode('&', (string)$rawQueryString) as $part) {
+        if ($part === '') continue;
+        $eq = strpos($part, '=');
+        $rawName = $eq === false ? $part : substr($part, 0, $eq);
+        $k = skm_normalize_query_key($rawName);
+        if ($k['name'] !== 'network') continue;
+        if ($k['nested'] || urldecode($rawName) !== $k['name'] || $value !== null) return null;
+        $value = $eq === false ? '' : urldecode(substr($part, $eq + 1));
+    }
+    return $value;
+}

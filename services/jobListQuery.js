@@ -59,4 +59,24 @@ function parseJobListQuery(rawQueryString) {
   return { ok: true, values };
 }
 
-module.exports = { JOB_LIST_QUERY_KEYS, parseJobListQuery, normalizeQueryKey, phpUrlDecode };
+// Zusatz zu SGA-16: network fuer die toleranten Routen (Trade, Konto, Logo, Domain, Federation) aus dem rohen
+// Query-String. qs machte aus network=a&network=b und network[]=a gleich ein Array, PHP $_GET nahm den letzten Wert.
+// Gilt nur genau ein Parameter mit woertlichem Namen network und skalarem Wert; sonst (fehlt, mehrfach, auch gleich,
+// Liste, Objekt, Alias wie +network oder network%00x) null, also fehlend, und networkFromQuery ergibt public.
+// Gleich wie skm_network_param_from_query in api/jobListQuery.php, Faelle in test/assets/network-names.json.
+function networkParamFromQuery(rawQueryString) {
+  const qs = typeof rawQueryString === 'string' ? rawQueryString : '';
+  let value = null;
+  for (const part of qs.split('&')) {
+    if (part === '') continue;
+    const eq = part.indexOf('=');
+    const rawName = eq === -1 ? part : part.slice(0, eq);
+    const { name, nested } = normalizeQueryKey(rawName);
+    if (name !== 'network') continue;
+    if (nested || phpUrlDecode(rawName) !== name || value !== null) return null;
+    value = eq === -1 ? '' : phpUrlDecodeBytes(part.slice(eq + 1)).toString('utf8');
+  }
+  return value;
+}
+
+module.exports = { JOB_LIST_QUERY_KEYS, parseJobListQuery, networkParamFromQuery, normalizeQueryKey, phpUrlDecode };

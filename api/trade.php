@@ -18,6 +18,7 @@ require_once __DIR__ . '/stellarToml.php';
 require_once __DIR__ . '/assetIdentity.php';
 require_once __DIR__ . '/assetLogo.php';
 require_once __DIR__ . '/domainListing.php';
+require_once __DIR__ . '/jobListQuery.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store');
@@ -55,8 +56,14 @@ function request_path(): string {
     return is_string($path) ? $path : '';
 }
 
+// Zusatz zu SGA-16: network aus dem rohen Query-String statt aus $_GET (dort gewann bei network=a&network=b der
+// letzte Wert, Node bekam ein Array). Mehrdeutig oder fehlend: null, also public. Gleich wie networkParam in server.js.
+function network_param(): ?string {
+    return skm_network_param_from_query((string)($_SERVER['QUERY_STRING'] ?? ''));
+}
+
 function horizon_base_url(): string {
-    return skm_horizon_url(skm_network_from_query($_GET['network'] ?? null));
+    return skm_horizon_url(skm_network_from_query(network_param()));
 }
 
 function normalize_asset_search_input(): array {
@@ -269,7 +276,7 @@ function expert_directory(): void {
 
     // The directory covers the public network; testnet issuers can never be
     // listed, so skip the upstream call entirely.
-    if (skm_network_from_query($_GET['network'] ?? null) !== 'public') json_out($entry);
+    if (skm_network_from_query(network_param()) !== 'public') json_out($entry);
 
     try {
         $data = fetch_json('https://api.stellar.expert/explorer/directory/' . rawurlencode($issuer));
@@ -339,7 +346,7 @@ function domain_listing_route(): void {
     }
     $listing = skm_fetch_domain_listing(
         skm_domain_param_from_query((string)($_SERVER['QUERY_STRING'] ?? ''), $_GET['domain'] ?? null),
-        skm_network_from_query($_GET['network'] ?? null),
+        skm_network_from_query(network_param()),
         fn(string $url) => fetch_text($url)
     );
     if ($listing === null) json_out(['ok' => false, 'error' => 'domainSearch.invalidInput:domainInvalid'], 400);

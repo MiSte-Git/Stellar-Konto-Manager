@@ -8,6 +8,7 @@ declare(strict_types=1);
 
 require __DIR__ . '/cors.php';
 require __DIR__ . '/federationService.php';
+require_once __DIR__ . '/jobListQuery.php';
 require_once __DIR__ . '/stellarNetworks.php';
 
 header('Content-Type: application/json; charset=utf-8');
@@ -42,7 +43,8 @@ if ($retryAfter > 0) {
     exit;
 }
 
-$horizonBase = skm_horizon_url(skm_network_from_query($_GET['network'] ?? null));
+// Zusatz zu SGA-16: network aus dem rohen Query-String wie in trade.php und server.js (mehrdeutig: public).
+$horizonBase = skm_horizon_url(skm_network_from_query(skm_network_param_from_query((string)($_SERVER['QUERY_STRING'] ?? ''))));
 
 $result = federation_handle_request($_GET, function (string $accountId) use ($horizonBase): string {
     $account = fetch_json($horizonBase . '/accounts/' . rawurlencode($accountId));

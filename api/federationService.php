@@ -22,11 +22,14 @@ const FEDERATION_MAX_ADDRESS_LENGTH = 256;
 const FEDERATION_MAX_NAME_LENGTH = 128;
 const FEDERATION_MAX_HOME_DOMAIN_LENGTH = 32;
 const FEDERATION_MAX_SERVER_URL_LENGTH = 512;
-const FEDERATION_HOSTNAME_RE = '/^(?=.{1,253}$)(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}$/';
+// SGA-15: \z statt $ in allen Pruefregexen: PHP-$ passt auch vor einem abschliessenden LF ("123\n" war eine gueltige
+// Memo-ID, ein Hash mit LF am Ende ebenso, weil base64_decode strikt das LF ueberspringt). JavaScript-$ ohne m-Flag
+// ist das echte Ende, Node bleibt unveraendert. Faelle in test/assets/federationCases.json.
+const FEDERATION_HOSTNAME_RE = '/^(?=.{1,253}\z)(?:(?!-)[a-z0-9-]{1,63}(?<!-)\.)+[a-z]{2,63}\z/';
 // Printable ASCII without '*' and '>' (see NAME_RE in the JS twin: blocks
 // Unicode lookalikes / bidi tricks in displayed names, keeps parity exact).
-const FEDERATION_NAME_RE = '/^[\x21-\x29\x2b-\x3d\x3f-\x7e]+$/';
-const FEDERATION_PRINTABLE_ASCII_RE = '/^[\x21-\x7e]+$/';
+const FEDERATION_NAME_RE = '/^[\x21-\x29\x2b-\x3d\x3f-\x7e]+\z/';
+const FEDERATION_PRINTABLE_ASCII_RE = '/^[\x21-\x7e]+\z/';
 // Outbound marker, incoming requests carrying it are refused (loop guard,
 // see HOP_HEADER in the JS twin).
 const FEDERATION_HOP_HEADER = 'X-SKM-Federation-Hop';
@@ -94,7 +97,7 @@ function federation_extract_server(string $tomlText): ?string {
         $line = trim($rawLine);
         if ($line === '' || $line[0] === '#') continue;
         if ($line[0] === '[') break;
-        if (preg_match('/^FEDERATION_SERVER\s*=\s*(?:"([^"\\\\]*)"|\'([^\']*)\')\s*(?:#.*)?$/', $line, $m)) {
+        if (preg_match('/^FEDERATION_SERVER\s*=\s*(?:"([^"\\\\]*)"|\'([^\']*)\')\s*(?:#.*)?\z/', $line, $m)) {
             return ($m[1] ?? '') !== '' ? $m[1] : ($m[2] ?? '');
         }
         if (preg_match('/^FEDERATION_SERVER\s*=/', $line)) $seenKey = true;
@@ -155,13 +158,13 @@ function federation_is_valid_memo(string $type, $memo): bool {
     if (!is_string($memo) || $memo === '') return false;
     if ($type === 'text') return strlen($memo) <= 28;
     if ($type === 'id') {
-        if (!preg_match('/^\d{1,20}$/', $memo)) return false;
+        if (!preg_match('/^\d{1,20}\z/', $memo)) return false;
         $trimmed = ltrim($memo, '0');
         if ($trimmed === '') return true;
         return strlen($trimmed) < 20 || strcmp($trimmed, '18446744073709551615') <= 0;
     }
     if ($type === 'hash') {
-        if (!preg_match('/^[A-Za-z0-9+\/]{43}=$/', $memo)) return false;
+        if (!preg_match('/^[A-Za-z0-9+\/]{43}=\z/', $memo)) return false;
         $decoded = base64_decode($memo, true);
         return $decoded !== false && strlen($decoded) === 32;
     }

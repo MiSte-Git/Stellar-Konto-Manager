@@ -26,17 +26,54 @@ test('networkFromQuery faellt auf public zurueck', () => {
   assert.equal(net.networkFromQuery('FUTURENET'), 'public');
 });
 
-// SFZ-12: gemeinsame Faelle mit test/stellarNetworks.test.php, auch Prototyp-Schluessel (vorher TypeError in Node).
+// SFZ-12, SGA-16: gemeinsame Faelle mit test/stellarNetworks.test.php, je Helfer eine eigene Erwartung, auch
+// Prototyp-Schluessel (vorher TypeError in Node) und Randzeichen (vorher trim mit NBSP, ohne NUL).
 const names = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'network-names.json'), 'utf8'));
+const { networkParamFromQuery } = require('../services/jobListQuery.js');
 for (const c of names.cases) {
-  test(`SFZ-12 Netzname ${JSON.stringify(c.raw)} wie PHP`, () => {
-    assert.equal(net.normalizeNetwork(c.raw), c.normalize);
-    assert.equal(net.networkFromQuery(c.raw), c.fromQuery);
-    assert.equal(net.networkIdForListFilter(c.raw), c.listFilter);
+  test(`SGA-16 Netzname ${JSON.stringify(c.raw)} wie PHP`, () => {
+    assert.equal(net.normalizeNetwork(c.raw), c.normalize, 'normalize');
+    assert.equal(net.networkFromQuery(c.raw), c.fromQuery, 'fromQuery');
+    assert.equal(net.networkIdForListFilter(c.raw), c.listFilter, 'listFilter');
+    if (c.config === null) assert.throws(() => net.getNetworkConfig(c.raw), /unknown_network/, 'config');
+    else assert.equal(net.getNetworkConfig(c.raw).id, c.config, 'config');
   });
 }
 test('SFZ-12 getNetworkConfig wirft fuer Prototyp-Schluessel unknown_network wie PHP', () => {
+  assert.ok(names.configThrows.includes('constructor') && names.configThrows.includes('__proto__'));
   for (const raw of names.configThrows) assert.throws(() => net.getNetworkConfig(raw), /unknown_network/, raw);
+});
+test('Nebenbefund SGA-16: Nicht-Strings gelten als fehlend wie in PHP', () => {
+  for (const c of names.nonStringFromQuery) {
+    assert.equal(net.networkFromQuery(c.raw), c.fromQuery, JSON.stringify(c.raw));
+    assert.equal(net.normalizeNetwork(c.raw), null, JSON.stringify(c.raw));
+  }
+});
+for (const c of names.queryCases) {
+  test(`Zusatz SGA-16 Query ${JSON.stringify(c.query)} wie PHP`, () => {
+    assert.equal(net.networkFromQuery(networkParamFromQuery(c.query)), c.fromQuery);
+  });
+}
+
+// Zusatz SGA-16: Die toleranten Routen lesen network nur ueber die gemeinsame Auswertung des rohen Query-Strings.
+// Ein Routentest braeuchte Horizon bzw. stellar.expert; die Auswertung pruefen die queryCases oben.
+test('Zusatz SGA-16: Routen lesen network nicht aus req.query bzw. $_GET', () => {
+  const root = path.join(__dirname, '..');
+  const server = fs.readFileSync(path.join(root, 'server.js'), 'utf8');
+  assert.doesNotMatch(server, /req\.query\??\.network|\bnetwork\b[^}\n]*\}\s*=\s*req\.query/);
+  assert.match(server, /function networkParam\(req\) \{[\s\S]*?networkParamFromQuery\(/);
+  for (const route of ['/api/trade/assets/search', '/api/trade/assets/facts', '/api/trade/assets/expert', '/api/trade/assets/logo', '/api/trade/domain']) {
+    const start = server.indexOf(`app.get('${route}'`);
+    assert.ok(start !== -1, route);
+    assert.match(server.slice(start, server.indexOf('\n});', start)), /networkParam\(req\)/, route);
+  }
+  const fed = server.indexOf("app.get('/api/federation'");
+  assert.match(server.slice(fed, server.indexOf('\n});', fed)), /getTradeHorizon\(networkParam\(req\)\)/);
+  for (const file of ['api/trade.php', 'api/federation.php']) {
+    const php = fs.readFileSync(path.join(root, file), 'utf8');
+    assert.doesNotMatch(php, /\$_GET\[['"]network['"]\]/, file);
+    assert.match(php, /skm_network_param_from_query\(\(string\)\(\$_SERVER\['QUERY_STRING'\] \?\? ''\)\)/, file);
+  }
 });
 
 // SFZ-12: Nur A-Z falten wie strtolower in PHP. Fuer die heutigen Aliase ist toLowerCase nicht unterscheidbar (nur das

@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared cases for test/federationService.test.js and test/federationService.test.php. Response keys are canonical URLs: origin+path, then the query params sorted by name, decoded. A response is {text}, {json}, {bytes} or {error}. SFZ-11: A response may also be {bytes} (base64 of the exact response body), so both runners pass the same raw bytes: invalid UTF-8 is refused (PHP json_decode JSON_ERROR_UTF8, Node TextDecoder fatal), a real U+FFFD stays valid. Nesting: at most 511 levels of objects or arrays including the response object (json_decode default depth 512), checked in Node on the raw text.",
+  "_comment": "Shared cases for test/federationService.test.js and test/federationService.test.php. Response keys are canonical URLs: origin+path, then the query params sorted by name, decoded. A response is {text}, {json}, {bytes} or {error}. SFZ-11: A response may also be {bytes} (base64 of the exact response body), so both runners pass the same raw bytes: invalid UTF-8 is refused (PHP json_decode JSON_ERROR_UTF8, Node TextDecoder fatal), a real U+FFFD stays valid. Nesting: at most 511 levels of objects or arrays including the response object (json_decode default depth 512), checked in Node on the raw text. SGA-14: An object key whose first decoded character is U+0000 (raw or \\u0000) is refused at any level, also as a duplicate key; NUL in a value or later in a key stays valid (PHP json_decode as object). SGA-15: memo id and hash must end at the string end (PHP \\z, no trailing LF).",
   "accounts": {
     "valid": [
       "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
@@ -2457,6 +2457,548 @@
           "ok": true,
           "stellar_address": "alice*example.com",
           "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: an extra key starting with NUL (\\u0000) is refused like PHP json_decode (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"\\u0000x\":1}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: a key that is only NUL is refused (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"\\u0000\":1}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: a NUL-led key in a nested object is refused (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":{\"a\":1,\"\\u0000y\":1}}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: a NUL-led key in an object inside an array is refused (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":[1,{\"\\u0000y\":1}]}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: a NUL-led key in a duplicate key's first value is refused (lost by parsing, SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":{\"\\u0000y\":1},\"x\":2}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: a NUL-led key next to the same key without NUL is refused (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":1,\"\\u0000x\":2}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: NUL later in a key stays valid (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\\u0000\":1}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: NUL at the start of a value stays valid (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":\"\\u0000y\"}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: NUL-led strings inside an array are values, not keys (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"x\":[\"a\",\"\\u0000y\"]}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: an escaped backslash before u0000 is no NUL (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"\\\\u0000\":1}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: a key starting with \\u000A is no NUL (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"\\u000Ax\":1}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: an empty key stays valid (SGA-14)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"\":1}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "forward: memo id without line feed is kept (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "id",
+            "memo": "123"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+          "memo_type": "id",
+          "memo": "123"
+        }
+      }
+    },
+    {
+      "description": "forward: memo id with a trailing LF is refused like Node (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "id",
+            "memo": "123\n"
+          }
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: memo id with a trailing CRLF is refused (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "id",
+            "memo": "123\r\n"
+          }
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: memo id with a leading LF is refused (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "id",
+            "memo": "\n123"
+          }
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: memo id at the uint64 limit is kept (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "id",
+            "memo": "18446744073709551615"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+          "memo_type": "id",
+          "memo": "18446744073709551615"
+        }
+      }
+    },
+    {
+      "description": "forward: memo id above the uint64 limit is refused (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "id",
+            "memo": "18446744073709551616"
+          }
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: memo id at the uint64 limit with a trailing LF is refused (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "id",
+            "memo": "18446744073709551615\n"
+          }
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: memo hash is kept (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "hash",
+            "memo": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+          "memo_type": "hash",
+          "memo": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE="
+        }
+      }
+    },
+    {
+      "description": "forward: memo hash with a trailing LF is refused like Node (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "hash",
+            "memo": "YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=\n"
+          }
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: text memo with a trailing LF stays byte-exact (SGA-15)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+            "memo_type": "text",
+            "memo": "hi\n"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+          "memo_type": "text",
+          "memo": "hi\n"
         }
       }
     }

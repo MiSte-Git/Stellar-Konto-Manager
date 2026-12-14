@@ -1,18 +1,419 @@
 {
-  "_comment": "SFZ-12: Netznamen fuer test/stellarNetworks.test.js und test/stellarNetworks.test.php. normalize: Ergebnis von normalizeNetwork bzw. skm_normalize_network (trimmt, faltet Gross- und Kleinschreibung), fromQuery: networkFromQuery bzw. skm_network_from_query (Rueckfall public), listFilter: networkIdForListFilter bzw. skm_network_id_for_list_filter (ohne Trimmen, nur ASCII A-Z gefaltet). Die Prototyp-Schluessel (constructor, __proto__, toString, hasOwnProperty) liefern in beiden Backends null bzw. public; vorher warf Node bei constructor und __proto__ einen TypeError.",
+  "_comment": "SFZ-12, SGA-16: Netznamen fuer test/stellarNetworks.test.js und test/stellarNetworks.test.php. Je Helfer eine eigene Erwartung: normalize = normalizeNetwork bzw. skm_normalize_network, fromQuery = networkFromQuery bzw. skm_network_from_query (Rueckfall public), listFilter = networkIdForListFilter bzw. skm_network_id_for_list_filter (ohne Trimmen), config = getNetworkConfig bzw. skm_network_config (ID, null heisst wirft unknown_network; auch das deaktivierte futurenet hat eine Konfiguration). Die toleranten Helfer entfernen am Rand nur U+0020, U+0009, U+000A, U+000D, U+000B und U+000C (SGA-16); NUL, NBSP, U+2003, U+FEFF, U+2028 bleiben stehen, der Wert ist dann unbekannt. Gross- und Kleinschreibung nur fuer A-Z. Prototyp-Schluessel liefern null bzw. public (SFZ-12). nonStringFromQuery: nur Node (PHP nimmt dort nur Strings an), Array oder Objekt gelten als fehlend. queryCases: roher Query-String fuer networkParamFromQuery bzw. skm_network_param_from_query, danach networkFromQuery; nur genau ein network mit woertlichem Namen und skalarem Wert zaehlt, mehrfach, Liste, Objekt oder Alias ergeben public.",
   "cases": [
-    { "raw": "testnet", "normalize": "testnet", "fromQuery": "testnet", "listFilter": "testnet" },
-    { "raw": "TESTNET", "normalize": "testnet", "fromQuery": "testnet", "listFilter": "testnet" },
-    { "raw": "Test", "normalize": "testnet", "fromQuery": "testnet", "listFilter": "testnet" },
-    { "raw": "publicnet", "normalize": "public", "fromQuery": "public", "listFilter": "public" },
-    { "raw": " testnet ", "normalize": "testnet", "fromQuery": "testnet", "listFilter": null },
-    { "raw": "futurenet", "normalize": null, "fromQuery": "public", "listFilter": null },
-    { "raw": "", "normalize": null, "fromQuery": "public", "listFilter": null },
-    { "raw": "constructor", "normalize": null, "fromQuery": "public", "listFilter": null },
-    { "raw": "__proto__", "normalize": null, "fromQuery": "public", "listFilter": null },
-    { "raw": "toString", "normalize": null, "fromQuery": "public", "listFilter": null },
-    { "raw": "hasOwnProperty", "normalize": null, "fromQuery": "public", "listFilter": null },
-    { "raw": "PUBLİC", "normalize": null, "fromQuery": "public", "listFilter": null }
+    {
+      "raw": "testnet",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": "testnet",
+      "config": "testnet"
+    },
+    {
+      "raw": "TESTNET",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": "testnet",
+      "config": "testnet"
+    },
+    {
+      "raw": "Test",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": "testnet",
+      "config": "testnet"
+    },
+    {
+      "raw": "publicnet",
+      "normalize": "public",
+      "fromQuery": "public",
+      "listFilter": "public",
+      "config": "public"
+    },
+    {
+      "raw": "Public",
+      "normalize": "public",
+      "fromQuery": "public",
+      "listFilter": "public",
+      "config": "public"
+    },
+    {
+      "raw": "futurenet",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": "futurenet"
+    },
+    {
+      "raw": "",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": " ",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": " testnet ",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "constructor",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "__proto__",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "toString",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "hasOwnProperty",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "PUBL\u0130C",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "mainnet2",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "\u0000testnet",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "testnet\u0000",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "\u00a0testnet",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "testnet\u00a0",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": " testnet",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "testnet ",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "\ttestnet",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "testnet\t",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "\r\ntestnet",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "testnet\r\n",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "\u000btestnet",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "testnet\u000b",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "\ftestnet",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "testnet\f",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "\u2003testnet",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "testnet\u2003",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "\ufefftestnet",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "testnet\ufeff",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "\u2028testnet",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "testnet\u2028",
+      "normalize": null,
+      "fromQuery": "public",
+      "listFilter": null,
+      "config": null
+    },
+    {
+      "raw": "\t TESTNET \r\n",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    },
+    {
+      "raw": "\f\u000btest\f",
+      "normalize": "testnet",
+      "fromQuery": "testnet",
+      "listFilter": null,
+      "config": "testnet"
+    }
   ],
-  "configThrows": ["constructor", "__proto__", "toString", "mainnet2"]
+  "configThrows": [
+    "",
+    " ",
+    "constructor",
+    "__proto__",
+    "toString",
+    "hasOwnProperty",
+    "PUBL\u0130C",
+    "mainnet2",
+    "\u0000testnet",
+    "testnet\u0000",
+    "\u00a0testnet",
+    "testnet\u00a0",
+    "\u2003testnet",
+    "testnet\u2003",
+    "\ufefftestnet",
+    "testnet\ufeff",
+    "\u2028testnet",
+    "testnet\u2028"
+  ],
+  "nonStringFromQuery": [
+    {
+      "raw": [
+        "testnet"
+      ],
+      "fromQuery": "public"
+    },
+    {
+      "raw": [
+        "public",
+        "testnet"
+      ],
+      "fromQuery": "public"
+    },
+    {
+      "raw": {
+        "0": "testnet"
+      },
+      "fromQuery": "public"
+    },
+    {
+      "raw": null,
+      "fromQuery": "public"
+    }
+  ],
+  "queryCases": [
+    {
+      "query": "",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network=testnet",
+      "fromQuery": "testnet"
+    },
+    {
+      "query": "network=TESTNET&foo=1",
+      "fromQuery": "testnet"
+    },
+    {
+      "query": "foo=1&network=test",
+      "fromQuery": "testnet"
+    },
+    {
+      "query": "network=public&network=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network=testnet&network=public",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network=testnet&network=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network[]=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network%5B%5D=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network=testnet&network[]=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network[x]=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "+network=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "%20network=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network%00x=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network%00=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "%6Eetwork=testnet",
+      "fromQuery": "testnet"
+    },
+    {
+      "query": "network=test%6Eet",
+      "fromQuery": "testnet"
+    },
+    {
+      "query": "network=%20testnet%0D%0A",
+      "fromQuery": "testnet"
+    },
+    {
+      "query": "network=+testnet+",
+      "fromQuery": "testnet"
+    },
+    {
+      "query": "network=%00testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network=%C2%A0testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network=",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network.x=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network_x=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "networks=testnet",
+      "fromQuery": "public"
+    },
+    {
+      "query": "network=testnet&+network=public",
+      "fromQuery": "public"
+    }
+  ]
 }

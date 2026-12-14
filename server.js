@@ -16,7 +16,7 @@ const { handleFederationRequest, HOP_HEADER: FEDERATION_HOP_HEADER } = require('
 const { updateJsonFileLocked } = require('./services/jsonFileStore.js');
 const { createSignerCache } = require('./services/signerCache.js');
 const { createHorizonBudget, resolveListBudgetMs } = require('./services/horizonBudget.js');
-const { parseJobListQuery } = require('./services/jobListQuery.js');
+const { networkParamFromQuery, parseJobListQuery } = require('./services/jobListQuery.js');
 const { boundedHorizonServer } = require('./services/horizonTransport.js');
 const { createAccountMetaFetch } = require('./services/accountMetaFetch.js');
 const { createMultisigJobStore, replaceJobIfUnchanged } = require('./services/multisigJobStore.js');
@@ -85,6 +85,14 @@ app.set('trust proxy', 'loopback');
 const port = parseInt(process.env.PORT, 10) || 3000;
 const HORIZON_URL = stellarNetworks.horizonUrlFor('public');
 const horizon = new StellarSdk.Horizon.Server(HORIZON_URL);
+
+// Zusatz zu SGA-16: network der toleranten Routen (Trade, Konto der Federation, Logo, Domain) aus dem rohen
+// Query-String, nicht aus req.query (qs machte aus network=a&network=b ein Array, PHP nahm den letzten Wert).
+// Mehrdeutig oder fehlend: null, networkFromQuery ergibt public. Gleich wie api/trade.php und api/federation.php.
+function networkParam(req) {
+  const url = String(req.originalUrl ?? '');
+  return networkParamFromQuery(url.includes('?') ? url.slice(url.indexOf('?') + 1) : '');
+}
 
 function getTradeHorizon(network = 'PUBLIC') {
   const net = stellarNetworks.networkFromQuery(network);
@@ -1812,7 +1820,7 @@ async function refuseFederationHop(req, res, next) {
 app.get('/api/federation', refuseFederationHop, federationLimiter, async (req, res) => {
   const { status, body } = await handleFederationRequest(req.query || {}, {
     loadHomeDomain: async (accountId) => {
-      const account = await getTradeHorizon(req.query?.network).loadAccount(accountId);
+      const account = await getTradeHorizon(networkParam(req)).loadAccount(accountId);
       return account?.home_domain || '';
     },
   });
@@ -1821,7 +1829,8 @@ app.get('/api/federation', refuseFederationHop, federationLimiter, async (req, r
 });
 
 app.get('/api/trade/assets/search', async (req, res) => {
-  const { code, issuer, limit, network } = req.query;
+  const { code, issuer, limit } = req.query;
+  const network = networkParam(req);
   try {
     const items = await searchAssets({
       assetCode: code,
@@ -1838,7 +1847,8 @@ app.get('/api/trade/assets/search', async (req, res) => {
 });
 
 app.get('/api/trade/assets/facts', async (req, res) => {
-  const { code, issuer, network } = req.query;
+  const { code, issuer } = req.query;
+  const network = networkParam(req);
   try {
     const facts = await fetchAssetFacts({
       assetCode: code,
@@ -1859,7 +1869,7 @@ const domainListingLimiter = createDomainListingLimiter();
 // no-store vor dem Limiter, damit auch 429 nicht zwischengespeichert wird (Review HD-5, PHP setzt es fuer trade.php).
 app.get('/api/trade/domain', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, domainListingLimiter, async (req, res) => {
   try {
-    const listing = await fetchDomainListing({ domain: req.query?.domain, network: stellarNetworks.networkFromQuery(req.query?.network) });
+    const listing = await fetchDomainListing({ domain: req.query?.domain, network: stellarNetworks.networkFromQuery(networkParam(req)) });
     res.json(listing);
   } catch (error) {
     const message = String(error?.message || '');
@@ -1875,7 +1885,8 @@ app.get('/api/trade/domain', (req, res, next) => { res.set('Cache-Control', 'no-
 // fetchExpertDirectoryEntry never throws on upstream failure (it degrades to
 // status "unavailable"), so an outage there can't block the token display.
 app.get('/api/trade/assets/expert', async (req, res) => {
-  const { issuer, network } = req.query;
+  const { issuer } = req.query;
+  const network = networkParam(req);
   try {
     const entry = await fetchExpertDirectoryEntry({ issuer, network });
     res.json(entry);
@@ -1899,7 +1910,8 @@ function refuseLogoRequest(req, res, next) {
   return res.status(refusal.status).json({ ok: false, error: `assetLogo.${refusal.error}` });
 }
 app.get('/api/trade/assets/logo', refuseLogoRequest, assetLogoLimiter, async (req, res) => {
-  const { code, issuer, network } = req.query;
+  const { code, issuer } = req.query;
+  const network = networkParam(req);
   let result;
   try {
     result = await fetchAssetLogo({ assetCode: code, issuer, horizon: getTradeHorizon(network) });

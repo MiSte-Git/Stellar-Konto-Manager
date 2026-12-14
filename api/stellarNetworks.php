@@ -37,9 +37,18 @@ const SKM_NETWORK_ALIASES = [
     'futurenet' => 'futurenet',
 ];
 
+// SGA-16: Gemeinsame Randzeichen der toleranten Helfer, gleich wie NETWORK_EDGE_RE in services/stellarNetworks.js:
+// nur U+0020, U+0009, U+000A, U+000D, U+000B, U+000C. trim() entfernte auch NUL, aber kein \f; NBSP und anderer
+// Unicode-Leerraum bleiben ohnehin stehen. Der Wert ist dann unbekannt.
+const SKM_NETWORK_EDGE_CHARS = " \t\n\r\x0B\x0C";
+
+function skm_trim_network_name(string $raw): string {
+    return trim($raw, SKM_NETWORK_EDGE_CHARS);
+}
+
 /** Aktiviertes Backend-Netz ('public' | 'testnet') oder null. */
 function skm_normalize_network(?string $raw): ?string {
-    $id = SKM_NETWORK_ALIASES[strtolower(trim((string)$raw))] ?? null;
+    $id = SKM_NETWORK_ALIASES[strtolower(skm_trim_network_name((string)$raw))] ?? null;
     return ($id !== null && SKM_NETWORKS[$id]['enabled']) ? $id : null;
 }
 
@@ -56,7 +65,7 @@ function skm_network_id_for_list_filter($raw): ?string {
 
 /** Konfiguration fuer ein gespeichertes Netz; wirft bei unbekanntem Wert. */
 function skm_network_config(string $id): array {
-    $key = SKM_NETWORK_ALIASES[strtolower(trim($id))] ?? null;
+    $key = SKM_NETWORK_ALIASES[strtolower(skm_trim_network_name($id))] ?? null;
     if ($key === null) {
         throw new InvalidArgumentException('unknown_network:' . $id);
     }

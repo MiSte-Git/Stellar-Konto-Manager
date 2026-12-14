@@ -156,5 +156,20 @@ $r = federation_handle_request(['type' => 'name', 'q' => 'alice*example.com'], h
     function () use (&$fetched): string { $fetched = true; return ''; }, true);
 check('loop guard refuses an incoming hop', $r === ['status' => 508, 'body' => ['ok' => false, 'error' => 'federation.loopDetected']] && !$fetched);
 
+// SGA-15: Endanker \z statt $ auch dort, wo die Route heute vorher trimmt (PHP-$ passt vor einem abschliessenden LF).
+$hash = base64_encode(str_repeat('a', 32));
+check('SGA-15 memo id ohne LF gueltig, mit LF/CRLF ungueltig',
+    federation_is_valid_memo('id', '123') && !federation_is_valid_memo('id', "123\n") && !federation_is_valid_memo('id', "123\r\n"));
+check('SGA-15 memo hash ohne LF gueltig, mit LF ungueltig',
+    federation_is_valid_memo('hash', $hash) && !federation_is_valid_memo('hash', $hash . "\n"));
+check('SGA-15 Hostname, Name und druckbares ASCII lehnen ein LF am Ende ab',
+    preg_match(FEDERATION_HOSTNAME_RE, "example.com\n") === 0 && preg_match(FEDERATION_HOSTNAME_RE, 'example.com') === 1
+    && preg_match(FEDERATION_NAME_RE, "alice\n") === 0 && preg_match(FEDERATION_NAME_RE, 'alice') === 1
+    && preg_match(FEDERATION_PRINTABLE_ASCII_RE, "abc\n") === 0 && preg_match(FEDERATION_PRINTABLE_ASCII_RE, 'abc') === 1);
+check('SGA-15 stellar.toml: FEDERATION_SERVER-Zeile weiter erkannt',
+    federation_extract_server("FEDERATION_SERVER = \"https://fed.example.com/f\"\r\n") === 'https://fed.example.com/f');
+check('SGA-15 classify_toml_error: HTTP 404 mit LF ist kein notFound',
+    classify_toml_error('HTTP 404') === 'notFound' && classify_toml_error("HTTP 404\n") !== 'notFound');
+
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

@@ -44,9 +44,23 @@ function aliasFor(key) {
   return Object.hasOwn(ALIASES, key) ? ALIASES[key] : undefined;
 }
 
+// SGA-16: Gemeinsame Randzeichen der toleranten Helfer, gleich wie skm_trim_network_name in api/stellarNetworks.php:
+// nur U+0020, U+0009, U+000A, U+000D, U+000B, U+000C. String.trim entfernte auch NBSP, U+2003 oder U+FEFF, aber kein
+// NUL, PHP trim umgekehrt; dadurch waehlten Node und PHP fuer denselben Wert verschiedene Netze. Alles andere bleibt
+// stehen, der Wert ist dann unbekannt.
+const NETWORK_EDGE_RE = /^[ \t\n\r\v\f]+|[ \t\n\r\v\f]+$/g;
+// Gross- und Kleinschreibung nur fuer A-Z wie strtolower in PHP (auch im Listenfilter).
+const asciiLower = (value) => value.replace(/[A-Z]/g, (c) => c.toLowerCase());
+
+// Schluessel fuer die toleranten Helfer. Nur ein String ist ein Netzname: Array, Zahl, Objekt gelten als fehlend wie
+// in PHP (vorher machte String(['testnet']) daraus testnet, Nebenbefund zu SGA-16).
+function tolerantAliasKey(raw) {
+  return typeof raw === 'string' ? asciiLower(raw.replace(NETWORK_EDGE_RE, '')) : '';
+}
+
 /** Aktiviertes Backend-Netz ('public' | 'testnet') oder null. */
 function normalizeNetwork(raw) {
-  const id = aliasFor(String(raw ?? '').trim().toLowerCase());
+  const id = aliasFor(tolerantAliasKey(raw));
   return id && NETWORKS[id].enabled ? id : null;
 }
 
@@ -66,7 +80,7 @@ function networkIdForListFilter(raw) {
  * Wirft bei unbekanntem Wert, statt still auf ein anderes Netz zu fallen.
  */
 function getNetworkConfig(id) {
-  const cfg = NETWORKS[aliasFor(String(id ?? '').trim().toLowerCase())];
+  const cfg = NETWORKS[aliasFor(tolerantAliasKey(id))];
   if (!cfg) throw new Error(`unknown_network:${id}`);
   return cfg;
 }

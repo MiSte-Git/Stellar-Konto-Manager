@@ -122,7 +122,8 @@ function resolve_safe_host(string $host, ?float $deadline = null): array {
     // syntax on its own - strip them so a bracketed literal is recognized and
     // validated explicitly below, instead of merely failing to resolve as an
     // (accidentally still-blocked, but not for the right reason) hostname.
-    $bareHost = preg_match('/^\[(.+)\]$/', $host, $m) ? $m[1] : $host;
+    // SGA-15: \z statt $ (PHP-$ passt auch vor einem abschliessenden LF), wie in api/federationService.php.
+    $bareHost = preg_match('/^\[(.+)\]\z/', $host, $m) ? $m[1] : $host;
     // Genau ein abschliessender Punkt (absoluter Name), wie Node und skm_dns_query_name (Review DF-5).
     $normalized = strtolower(substr($bareHost, -1) === '.' ? substr($bareHost, 0, -1) : $bareHost);
     if ($normalized === 'localhost' || substr($normalized, -10) === '.localhost') {
@@ -545,7 +546,7 @@ function classify_toml_error(string $error): string {
     if ($error === 'connection_error') return 'connectionError';
     if ($error === 'toml_invalid_format') return 'invalidFormat';
 
-    if (preg_match('/^HTTP (\d+)$/', $error, $m)) {
+    if (preg_match('/^HTTP (\d+)\z/', $error, $m)) {
         return $m[1] === '404' ? 'notFound' : 'httpError';
     }
     // DNS never resolving at all is a domain-availability problem, not our

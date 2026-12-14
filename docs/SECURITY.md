@@ -409,6 +409,26 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   seit SFZ-12 nur eigene Schlüssel der Alias-Tabelle (`Object.hasOwn`). Vorher warfen `constructor` und `__proto__`
   einen TypeError: Anlegen ergab 500 statt 400 `invalid_network`, `networkFromQuery` ergab 500 statt `public`. Fälle in
   `test/assets/job-list-filter.json` und `test/assets/network-names.json`.
+- **Netznamen in den toleranten Helfern (SGA-16):** `normalizeNetwork`, `getNetworkConfig` und `networkFromQuery`
+  in Node bzw. `skm_normalize_network`, `skm_network_config` und `skm_network_from_query` in PHP entfernen am Rand nur
+  noch dieselbe feste Menge: U+0020, U+0009, U+000A, U+000D, U+000B, U+000C (`NETWORK_EDGE_RE` bzw.
+  `SKM_NETWORK_EDGE_CHARS`). NUL, NBSP, U+2003, U+FEFF und anderer Unicode-Leerraum bleiben stehen, der Wert ist dann
+  unbekannt: null, Rückfall auf `public` bei Query-Abfragen, `unknown_network` bei der Konfiguration. Vorher entfernte
+  JavaScript `trim` auch NBSP und U+FEFF, aber kein NUL, PHP `trim` umgekehrt, und dasselbe `network` wählte in Node
+  und PHP verschiedene Netze. Groß- und Kleinschreibung zählt in allen Helfern nur für A–Z nicht. Nur ein String ist
+  ein Netzname: Node wertete `['testnet']` per `String()` als `testnet`, PHP als fehlend; jetzt in beiden fehlend.
+  Der strenge Listenfilter (SFZ-12) bleibt unverändert. Fälle je Helfer in `test/assets/network-names.json`.
+- **Netz der toleranten Routen aus dem rohen Query-String (SGA-16):** Trade-Suche, Fakten, Verzeichnis, Logo,
+  Domain-Liste und die Kontoabfrage der Federation lesen `network` in beiden Backends über `networkParamFromQuery`
+  bzw. `skm_network_param_from_query` (`services/jobListQuery.js`, `api/jobListQuery.php`), nicht aus `req.query` oder
+  `$_GET`. Vorher nahm PHP bei `network=public&network=testnet` den letzten Wert, Node bekam per qs ein Array (das
+  qs von `network[]=a` nicht unterscheidet). Es gilt nur genau ein Parameter mit wörtlichem Namen `network` und
+  skalarem Wert; fehlend, mehrfach (auch mit gleichem Wert), Liste, Objekt oder ein Aliasname wie in der Jobliste
+  (`+network`, `network%00x`) gelten als fehlend, also `public`. Fälle als `queryCases` in
+  `test/assets/network-names.json`.
+- **Massenlöschung mit `network[]` (PHP):** `DELETE /api/multisig/jobs` prüft vor `normalizeNetwork`, ob `network`
+  ein String ist, und antwortet sonst 400 `invalid_network` (vorher TypeError, 500, noch vor der Token-Prüfung). Node
+  hat diese Route nicht. Test in `test/corsReject.test.php`.
 - **`createdBy` ist ungeprüfter Fremdtext (Bündel 2, Punkt 4):** Beim Anlegen kann ein Client `createdBy` mitschicken. Beide
   Backends speichern es nur, wenn es dieselbe Prüfung besteht wie der Ablehnungsgrund (eine Zeile, NFC, getrimmt, keine
   Steuer-, Bidi- und unsichtbaren Zeichen, höchstens drei Kombinationszeichen hintereinander, kein Secret Key mit
@@ -568,16 +588,6 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (Review Fable, F-7). Die stellar.toml und jede von Hand verfolgte Weiterleitung gehen nur über https
   (`nextRedirectUrl` bzw. `skm_next_redirect_url`, in PHP zusätzlich `CURLOPT_PROTOCOLS` und
   `CURLOPT_REDIR_PROTOCOLS`); Federation folgt keinen Weiterleitungen.
-- **Federation-Antwort als Bytes (SFZ-11):** Node dekodiert die Antwort des FEDERATION_SERVER strikt als UTF-8
-  (`TextDecoder` mit `fatal` und `ignoreBOM`, über `readBytesWithLimit`), wie PHP `json_decode`. Ungültige Bytes (z. B.
-  `ED A0 80`, ein als UTF-8 kodiertes Surrogat) und ein BOM vor dem JSON ergeben in beiden Backends 502
-  `federation.unavailable`. Vorher machte Node daraus U+FFFD, und ein verändertes Memo konnte als gültig erscheinen. Ein
-  tatsächlich übertragenes U+FFFD und Zeichen außerhalb der Basisebene bleiben gültig. Die Verschachtelung ist in beiden
-  Backends auf 511 Ebenen begrenzt, das Antwortobjekt mitgezählt (PHP `json_decode` mit Standardtiefe 512, per Probe
-  bestimmt). Node zählt beim selben Durchlauf über den Rohtext, der auch einzelne Surrogate sucht
-  (`inspectJsonText`). Die stellar.toml und die Trading-Abrufe lesen weiter mit `readTextWithLimit`, dort ändern
-  ersetzte Bytes das Ergebnis nicht: `FEDERATION_SERVER` muss druckbares ASCII sein. Gemeinsame Fälle in
-  `test/assets/federationCases.json`, Antwortkörper als `bytes` (base64).
   DNS-Auflösung mit Frist (Review HD-11): je Host höchstens 2 s für A und AAAA zusammen, nie über die Restzeit
   des Abrufs hinaus (PHP zählt sie zum Gesamtlimit von `fetch_url`, auch bei jeder Weiterleitung). PHP fragt über
   einen eigenen Client (`api/dnsResolve.php`) per UDP, bei TC per TCP, die Nameserver aus `/etc/resolv.conf`
@@ -613,6 +623,27 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Eingabe, und ist bei cyon privat (10.91.0.4). Fallback ohne Frist (`gethostbynamel`, `dns_get_record`) nur, wenn
   `resolv.conf` nicht lesbar ist, keinen gültigen nameserver hat oder die Socket-Funktionen gesperrt sind; bei cyon
   greift er nicht (Probe 30.11.2026). Gemeinsame Fälle: `test/assets/dns-responses.json`.
+- **Federation-Antwort als Bytes (SFZ-11):** Node dekodiert die Antwort des FEDERATION_SERVER strikt als UTF-8
+  (`TextDecoder` mit `fatal` und `ignoreBOM`, über `readBytesWithLimit`), wie PHP `json_decode`. Ungültige Bytes (z. B.
+  `ED A0 80`, ein als UTF-8 kodiertes Surrogat) und ein BOM vor dem JSON ergeben in beiden Backends 502
+  `federation.unavailable`. Vorher machte Node daraus U+FFFD, und ein verändertes Memo konnte als gültig erscheinen. Ein
+  tatsächlich übertragenes U+FFFD und Zeichen außerhalb der Basisebene bleiben gültig. Die Verschachtelung ist in beiden
+  Backends auf 511 Ebenen begrenzt, das Antwortobjekt mitgezählt (PHP `json_decode` mit Standardtiefe 512, per Probe
+  bestimmt). Node zählt beim selben Durchlauf über den Rohtext, der auch einzelne Surrogate sucht
+  (`inspectJsonText`). Die stellar.toml und die Trading-Abrufe lesen weiter mit `readTextWithLimit`, dort ändern
+  ersetzte Bytes das Ergebnis nicht: `FEDERATION_SERVER` muss druckbares ASCII sein. Gemeinsame Fälle in
+  `test/assets/federationCases.json`, Antwortkörper als `bytes` (base64).
+- **Feldnamen mit führendem NUL in der Federation-Antwort (SGA-14):** PHP `json_decode` als Objekt lehnt jedes
+  Dokument ab, in dem ein Objektschlüssel mit U+0000 beginnt, auf jeder Ebene. Node lehnt jetzt genauso ab (502
+  `federation.unavailable`). `inspectJsonText` kennt dafür die offenen Container und erkennt Schlüssel im Rohtext vor
+  `JSON.parse`, auch einen doppelten Schlüssel, dessen erster Wert beim Parsen verloren ginge, roh und als `\u0000`.
+  NUL im Wert oder später im Schlüssel bleibt in beiden gültig; Zeichenketten in Arrays sind keine Schlüssel.
+- **Endanker in der PHP-Federation (SGA-15):** Alle Prüfregexe in `api/federationService.php` (Memo-ID, Memo-Hash,
+  Hostname, Name, druckbares ASCII, `FEDERATION_SERVER`-Zeile) und die beiden in `api/ssrfGuard.php` enden mit `\z`
+  statt `$`. PHP-`$` passt auch vor einem abschließenden LF: Die Memo-ID `"123\n"` und ein Hash mit LF am Ende
+  (`base64_decode` strikt überspringt das LF) galten in PHP als gültig, in Node nicht. JavaScript-`$` ohne `m`-Flag ist
+  das echte Ende, Node bleibt unverändert. Text-Memos bleiben bytegenau, auch mit LF. Fälle in
+  `test/assets/federationCases.json`.
 - Domain-Liste (`GET /api/trade/domain`, `services/domainListing.js`, `api/domainListing.php`): Das Ziel bestimmt der Nutzer mit der Eingabe. Abruf nur über den SSRF-Schutz oben, nur https (auch jede Weiterleitung), nur `/.well-known/stellar.toml`. Eingabe nur als ASCII-Hostname (Zeichenklasse vor der Kleinschreibung geprüft, kein Unicode wie das Kelvin-Zeichen), ohne Port, Zugangsdaten und Steuerzeichen (PHP mit `\z`, kein Zeilenumbruch vor `$`), die letzte Stufe keine Zahl, auch nicht hexadezimal (`127.0x1` gilt sonst in URL-Parsern als IPv4), mehrfaches `domain=` ungültig, sonst 400 ohne Abruf (Review HD-2 bis HD-4, HD-14). Eigenes Rate-Limit 30 pro Minute und IP bzw. /64, Antwort `no-store` auch bei 429, kein Cache im Backend. Gelesen werden nur Code und Issuer aus `[[CURRENCIES]]`, `ACCOUNTS` und `NETWORK_PASSPHRASE`, je höchstens 50 Einträge, mit denselben Strukturgrenzen wie `/facts`. Das Netz der Datei geht nur als Kennung zurück (`fileNetwork`: public, testnet, futurenet, unknown oder null), nie ihr Text, weil er sonst als Freitext der Domain in einem SKM-Satz stünde (Review HD-1); Code und Adressen sind durch Zeichenklasse und Prüfsumme begrenzt. Node und PHP liefern wertgleiches JSON (PHP escapt `/` und Nicht-ASCII, wie bei `/facts`). Die Liste ist die Aussage der Domain, kein Beleg: Eine Domain kann jeden Issuer nennen, ein Konto jede Home-Domain. Die Oberfläche zeigt deshalb beide Richtungen als Fakten (dieselbe Domain, eine andere, keine, Konto im Netz nicht gefunden, nicht ladbar) und bewertet nicht (Regel 4). Dasselbe gilt für den Filter nach Home-Domain auf der Wallet-Startseite und in Token suchen (Home-Domain direkt von Horizon, Zeilenlabel „Home-Domain laut Issuer-Konto“, fester Hinweis, nicht ladbar zählt nie als Treffer, höchstens 200 Issuer je Liste, damit ein Konto mit vielen Spam-Trustlines nicht das Horizon-Budget der IP aufbraucht, der Rest zählt als nicht geprüft). Die DNS-Auflösung hat eine Frist von 2 s je Host (SSRF-Schutz oben, Review HD-11); eine selbst gewählte Domain mit langsamem Nameserver hält einen PHP-Worker also höchstens bis zum Ende der Frist bzw. des Abruflimits fest.
 - Logo-Proxy (`GET /api/trade/assets/logo`, `services/assetLogo.js`, `api/assetLogo.php`): Das Bild nennt der Issuer
   in seiner stellar.toml, das Ziel bestimmt also ein Dritter. Abruf nur über den SSRF-Schutz oben, nur https (auch

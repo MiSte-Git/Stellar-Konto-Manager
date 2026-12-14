@@ -1556,7 +1556,10 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/merge-
 
 // DELETE /api/multisig/jobs?network=testnet&confirm=DELETE TESTNET JOBS
 if ($method === 'DELETE' && $path === '/api/multisig/jobs') {
-    $net = normalizeNetwork($_GET['network'] ?? null);
+    // Nebenbefund zu SGA-16: Nur ein String ist ein Netz. network[]=x gab vorher einen TypeError (500) vor der
+    // Token-Pruefung, jetzt 400 invalid_network wie beim Anlegen.
+    $rawNet = $_GET['network'] ?? null;
+    $net = normalizeNetwork(is_string($rawNet) ? $rawNet : null);
     $confirm = $_GET['confirm'] ?? '';
     $adminToken = $_SERVER['HTTP_X_ADMIN_TOKEN'] ?? '';
     $requiredToken = getenv('MULTISIG_ADMIN_TOKEN') ?: '';

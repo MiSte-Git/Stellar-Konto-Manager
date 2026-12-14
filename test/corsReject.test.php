@@ -257,6 +257,12 @@ try {
         && !isset($res['headers']['access-control-allow-credentials'])
         && strpos($res['headers']['access-control-allow-methods'] ?? '', 'DELETE') !== false
         && strpos($res['headers']['access-control-allow-headers'] ?? '', 'x-job-token') !== false);
+    // Nebenbefund zu SGA-16: Massenloeschung mit network als Liste -> 400 invalid_network (vorher TypeError, 500),
+    // vor der Token-Pruefung; ein gueltiges Netz kommt bis zur Token-Pruefung (401).
+    $res = send('DELETE', BASE . '/multisig/jobs?network%5B%5D=testnet&confirm=DELETE%20TESTNET%20JOBS', GOOD_ORIGIN, null, null, null, ['x-admin-token: egal']);
+    check('erlaubte Origin: DELETE multisig/jobs mit network[] -> 400 invalid_network', $res['status'] === 400 && ($res['body']['error'] ?? '') === 'invalid_network');
+    $res = send('DELETE', BASE . '/multisig/jobs?network=testnet&confirm=DELETE%20TESTNET%20JOBS', GOOD_ORIGIN, null, null, null, ['x-admin-token: egal']);
+    check('erlaubte Origin: DELETE multisig/jobs mit gueltigem Netz -> nicht 400/500 (Token-Pruefung)', $res['status'] === 401);
     $res = send('OPTIONS', BASE . '/trade/assets/search', GOOD_ORIGIN, null, null, null, $preflight);
     check('erlaubte Origin: OPTIONS trade -> 204 mit Origin', $res['status'] === 204 && ($res['headers']['access-control-allow-origin'] ?? '') === GOOD_ORIGIN);
     $res = send('GET', BASE . '/trade/assets/search?code=!!', GOOD_ORIGIN);

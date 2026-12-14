@@ -112,7 +112,15 @@ test('PHP twin uses the same hostname pattern, limits and memo types', () => {
   const php = fs.readFileSync(path.join(__dirname, '..', 'api', 'federationService.php'), 'utf8');
   const m = php.match(/const FEDERATION_HOSTNAME_RE = '\/(.*)\/';/);
   assert.ok(m);
-  assert.equal(m[1], fed.HOSTNAME_RE.source);
+  // SGA-15: PHP verankert mit \z (PHP-$ passt auch vor einem abschliessenden LF), JavaScript-$ ohne m-Flag ist dasselbe.
+  assert.ok(!m[1].includes('$'), 'PHP: kein $-Anker im Hostname-Muster');
+  assert.equal(m[1].replace(/\\z/g, '$'), fed.HOSTNAME_RE.source);
+  for (const name of ['FEDERATION_NAME_RE', 'FEDERATION_PRINTABLE_ASCII_RE']) {
+    const re = php.match(new RegExp(`const ${name} = '(.*)';`));
+    assert.ok(re && re[1].endsWith('\\z/') && !re[1].includes('$'), `PHP: ${name} endet mit \\z`);
+  }
+  assert.match(php, /preg_match\('\/\^\\d\{1,20\}\\z\/', \$memo\)/);
+  assert.match(php, /preg_match\('\/\^\[A-Za-z0-9\+\\\/\]\{43\}=\\z\/', \$memo\)/);
   assert.match(php, /const FEDERATION_FETCH_TIMEOUT_SECONDS = 5;/);
   assert.match(php, /const FEDERATION_MAX_TOML_BYTES = 256 \* 1024;/);
   assert.match(php, /const FEDERATION_MAX_RESPONSE_BYTES = 64 \* 1024;/);

@@ -220,8 +220,9 @@ async function queryFederationServer(serverUrl, q, type, fetchText) {
   // (JSON_ERROR_UTF16), Node gleich (Review SFX-9). Geprueft wird der Rohtext vor JSON.parse, in jeder Tiefe und
   // auch in doppelten Feldnamen, deren erster Wert beim Parsen verloren ginge (Review SFY-10). Im selben Durchlauf die
   // Verschachtelung: tiefer als json_decode erlaubt ergibt dasselbe wie in PHP (SFZ-11).
+  // Ebenso ein Objektschluessel mit fuehrendem U+0000 (SGA-14).
   const inspected = inspectJsonText(text);
-  if (inspected.loneSurrogate || inspected.maxNesting > MAX_FEDERATION_JSON_NESTING) {
+  if (inspected.loneSurrogate || inspected.nulKey || inspected.maxNesting > MAX_FEDERATION_JSON_NESTING) {
     throw new FederationError('unavailable');
   }
   let data;
@@ -238,6 +239,11 @@ async function queryFederationServer(serverUrl, q, type, fetchText) {
 // muss direkt von einem tiefen gefolgt sein (als Escape oder roh), ein tiefes nie allein stehen. Ausserhalb von
 // Zeichenketten zaehlt der Durchlauf die Verschachtelung ({ und [ auf, } und ] ab). Ungueltiges JSON scheitert danach
 // ohnehin an JSON.parse; fuer gueltiges JSON ist maxNesting genau die Ebene, die json_decode zaehlt.
+// SGA-14: Der Durchlauf kennt ausserdem die offenen Container und weiss so, welche Zeichenkette ein Objektschluessel
+// ist (nach { und nach , in einem Objekt). Beginnt ein Schluessel mit U+0000 (roh oder als \u0000), ist nulKey true:
+// PHP json_decode als Objekt lehnt das ganze Dokument ab (The decoded property name is invalid), auf jeder Ebene und
+// auch fuer doppelte Schluessel, deren erster Wert beim Parsen verloren ginge. NUL im Wert oder spaeter im Schluessel
+// bleibt erlaubt, wie in PHP.
 function inspectJsonText(text) {
   const isHigh = (c) => c >= 0xd800 && c <= 0xdbff;
   const isLow = (c) => c >= 0xdc00 && c <= 0xdfff;
@@ -246,12 +252,31 @@ function inspectJsonText(text) {
   let inString = false;
   let depth = 0;
   let maxNesting = 0;
+  const containers = [];
+  let expectKey = false;
   for (let i = 0; i < text.length; i += 1) {
     const ch = text[i];
     if (!inString) {
-      if (ch === '"') inString = true;
-      else if (ch === '{' || ch === '[') { depth += 1; if (depth > maxNesting) maxNesting = depth; }
-      else if (ch === '}' || ch === ']') depth -= 1;
+      if (ch === '"') {
+        inString = true;
+        if (expectKey && (text.charCodeAt(i + 1) === 0 || escapeAt(i + 1) === 0)) {
+          return { loneSurrogate: false, nulKey: true, maxNesting };
+        }
+        expectKey = false;
+      } else if (ch === '{' || ch === '[') {
+        depth += 1;
+        if (depth > maxNesting) maxNesting = depth;
+        containers.push(ch);
+        expectKey = ch === '{';
+      } else if (ch === '}' || ch === ']') {
+        depth -= 1;
+        containers.pop();
+        expectKey = false;
+      } else if (ch === ',') {
+        expectKey = containers[containers.length - 1] === '{';
+      } else if (ch === ':') {
+        expectKey = false;
+      }
       continue;
     }
     if (ch === '"') { inString = false; continue; }
@@ -265,17 +290,17 @@ function inspectJsonText(text) {
       code = text.charCodeAt(i);
       width = 1;
     }
-    if (isLow(code)) return { loneSurrogate: true, maxNesting };
+    if (isLow(code)) return { loneSurrogate: true, nulKey: false, maxNesting };
     if (isHigh(code)) {
       const j = i + width;
       const next = text[j] === '\\' ? escapeAt(j) : text.charCodeAt(j);
-      if (next === null || !isLow(next)) return { loneSurrogate: true, maxNesting };
+      if (next === null || !isLow(next)) return { loneSurrogate: true, nulKey: false, maxNesting };
       i = j + (text[j] === '\\' ? 6 : 1) - 1;
       continue;
     }
     i += width - 1;
   }
-  return { loneSurrogate: false, maxNesting };
+  return { loneSurrogate: false, nulKey: false, maxNesting };
 }
 
 // C... und W... (SEP-23 muxed contract, Protocol 30 / CAP-84) per SDK, inkl. Checksumme.
