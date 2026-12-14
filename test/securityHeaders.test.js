@@ -378,9 +378,13 @@ test('workflows: nur bekannte Workflow-Dateien und genau die festgehaltenen Schr
   assert.deepEqual(workflowProblems(currentWorkflows()), []);
 });
 
+// Review SFZ-14: Varianten aus dem wie beim Hash normalisierten Text (LF), damit eine Arbeitskopie mit CRLF keinen
+// Fehlalarm beim Erzeugen gibt.
+const lfText = (text) => String(text).replace(/\r\n/g, '\n');
+
 test('workflows SFX-17: zusaetzlicher Deploy-Schritt, geaenderter Block oder fehlender Trigger-Pfad fallen auf', () => {
   const base = currentWorkflows();
-  const ci = base['i18n-and-lint.yml'];
+  const ci = lfText(base['i18n-and-lint.yml']);
   const withDeploy = ci.replace('      - name: ESLint\n', '      - name: Ausliefern\n        run: npm run deploy\n\n      - name: ESLint\n');
   assert.notEqual(withDeploy, ci);
   assert.notDeepEqual(workflowProblems({ ...base, 'i18n-and-lint.yml': withDeploy }), []);
@@ -409,17 +413,23 @@ test('workflows SFX-17: zusaetzlicher Deploy-Schritt, geaenderter Block oder feh
 // Review SFY-14: Formen, die der Leser nicht erfasst, fallen ueber den Hash der ganzen Datei auf.
 test('workflows SFY-14: Job in einer Zeile, Negation des Workflow-Pfads und falsche Bedingung fallen auf', () => {
   const base = currentWorkflows();
-  const ci = base['i18n-and-lint.yml'];
+  const ci = lfText(base['i18n-and-lint.yml']);
   const variants = {
     extraJob: `${ci.replace(/\n*$/, '\n')}  extra: { runs-on: ubuntu-latest, steps: [ { run: echo hallo } ] }\n`,
     negatedPath: ci.replace("      - '.github/workflows/**'\n  push:", "      - '.github/workflows/**'\n      - '!.github/workflows/**'\n  push:"),
     wrongCondition: ci.replace('  locales-valid:\n    name: Sprachdateien gueltig\n', "  locales-valid:\n    name: Sprachdateien gueltig\n    if: false\n"),
     commentOnly: ci.replace('name: i18n and Lint', 'name: i18n and Lint # geaendert'),
   };
-  for (const [name, text] of Object.entries(variants)) {
-    assert.notEqual(text, ci, `${name}: Variante muss sich unterscheiden`);
-    const problems = workflowProblems({ ...base, 'i18n-and-lint.yml': text });
-    assert.ok(problems.some((p) => p.startsWith('i18n-and-lint.yml: Inhalt geaendert')), `${name}: ${problems.join(' | ')}`);
+  // Review SFZ-14: mit LF und mit CRLF; die unveraenderte Datei ist in beiden Formen gueltig.
+  for (const eol of ['\n', '\r\n']) {
+    const asEol = (text) => text.replace(/\n/g, eol);
+    assert.deepEqual(workflowProblems({ ...base, 'i18n-and-lint.yml': asEol(ci) }), [], `unveraendert mit ${JSON.stringify(eol)}`);
+    for (const [name, variant] of Object.entries(variants)) {
+      assert.notEqual(variant, ci, `${name}: Variante muss sich unterscheiden`);
+      const text = asEol(variant);
+      const problems = workflowProblems({ ...base, 'i18n-and-lint.yml': text });
+      assert.ok(problems.some((p) => p.startsWith('i18n-and-lint.yml: Inhalt geaendert')), `${name} ${JSON.stringify(eol)}: ${problems.join(' | ')}`);
+    }
   }
 });
 
