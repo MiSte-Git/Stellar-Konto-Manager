@@ -8,6 +8,8 @@
 // SFX-12: Guzzle folgt keiner Weiterleitung mehr (vorher mit neuer Frist, die Liste ueberschritt das Budget); eine
 // Antwort nach Budgetende wird verworfen (allowsResult). Nur PHP, Node prueft das in test/horizonTransport.test.js.
 // SFX-13: Szenario mit maxTimeAfterStart, Ablauf waehrend des Abrufs wird vor Statusfilter und Ausgabe nachgezogen.
+// SFY-13: Konto-404 vor und nach Fristende (Stub plus Uhrversatz der Testkopie): nach Fristende nicht live geprueft,
+// Partial-Header, in beiden Faellen kein Cache-Eintrag. Belegt das unveraenderte PHP-Verhalten.
 //
 // Run with: php test/jobListBudget.test.php
 
@@ -119,7 +121,7 @@ foreach ($fixture['scenarios'] as $s) {
     foreach ($s['accounts'] as $name => $kind) {
         $kp = KeyPair::random();
         $s['keys'][$name] = $kp;
-        if ($kind === 'slow') continue;
+        if (!in_array($kind, ['fast', 'fastConsumed'], true)) continue;
         $cache['testnet:' . $kp->getAccountId()] = [
             'data' => ['ok' => true, 'signers' => [$sig($kp)], 'thresholds' => ['low' => 1, 'med' => 1, 'high' => 1],
                 'sequence' => $kind === 'fastConsumed' ? '101' : '100'],
@@ -151,7 +153,13 @@ file_put_contents($apiDir . '/stellarNetworks.php', $patchedNetworks);
 $budgetSource = (string)file_get_contents($apiDir . '/horizonBudget.php');
 $patchedBudget = str_replace('const SKM_LIST_BUDGET_SECONDS = 40.0;', 'const SKM_LIST_BUDGET_SECONDS = ' . number_format((float)$fixture['budgetSeconds'], 1, '.', '') . ';', $budgetSource);
 check('sanity: Budget in der Testkopie ersetzt', $patchedBudget !== $budgetSource);
-file_put_contents($apiDir . '/horizonBudget.php', $patchedBudget);
+// SFY-13: Uhr der Testkopie geht eine Stunde vor, solange die Markerdatei existiert. Der Stub legt sie beim Konto
+// lateNotFound an und antwortet 404: Das Ergebnis kommt so nach Fristende an (ein echter spaeter 404 ist nicht
+// steuerbar, Guzzle bricht vorher ab).
+$skewFile = $sideDir . '/clock_skew';
+$skewedBudget = str_replace('fn(): float => hrtime(true) / 1e9;', 'fn(): float => hrtime(true) / 1e9 + (is_file(' . var_export($skewFile, true) . ') ? 3600.0 : 0.0);', $patchedBudget);
+check('sanity: Uhr der Testkopie mit Versatz', $skewedBudget !== $patchedBudget);
+file_put_contents($apiDir . '/horizonBudget.php', $skewedBudget);
 
 // Stub: Konten (nur langsame, die schnellen stehen im Cache) und Transaktionen (tx slow) antworten erst nach
 // slowSeconds (dann 404), GET / sofort. Das Weiterleitungskonto (redirect_account) wird nach REDIRECT_DELAY s auf
@@ -159,6 +167,14 @@ file_put_contents($apiDir . '/horizonBudget.php', $patchedBudget);
 file_put_contents($sideDir . '/slow_seconds', (string)$fixture['slowSeconds']);
 file_put_contents($sideDir . '/redirect_account', $redirectAccount->getAccountId());
 file_put_contents($sideDir . '/redirect_delay', (string)REDIRECT_DELAY);
+// SFY-13: Konten mit 404 sofort (notFound) und nach Fristende (lateNotFound, legt die Markerdatei an).
+$kindAccounts = ['notFound' => [], 'lateNotFound' => []];
+foreach ($scenarios as $s) {
+    foreach ($s['accounts'] as $name => $kind) {
+        if (isset($kindAccounts[$kind])) $kindAccounts[$kind][] = $s['keys'][$name]->getAccountId();
+    }
+}
+file_put_contents($sideDir . '/kind_accounts.json', json_encode($kindAccounts));
 file_put_contents($sideDir . '/stub.php', <<<'PHP'
 <?php
 $path = (string)parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH);
@@ -167,6 +183,17 @@ file_put_contents(__DIR__ . '/requests.log', $path . "\n", FILE_APPEND);
 if ($path === '/') {
     echo json_encode(['history_latest_ledger_closed_at' => gmdate('Y-m-d\TH:i:s\Z')]);
     return;
+}
+$kinds = json_decode((string)file_get_contents(__DIR__ . '/kind_accounts.json'), true);
+foreach (['notFound', 'lateNotFound'] as $kind) {
+    if (in_array(substr($path, strlen('/accounts/')), $kinds[$kind], true) && str_starts_with($path, '/accounts/')) {
+        if ($kind === 'lateNotFound') touch(__DIR__ . '/clock_skew');
+        // Form wie Horizon (mit detail; ohne detail wirft das PHP-SDK einen Error statt HorizonRequestException).
+        http_response_code(404);
+        echo json_encode(['type' => 'https://stellar.org/horizon-errors/not_found', 'title' => 'Resource Missing', 'status' => 404,
+            'detail' => 'The resource at the url requested was not found.']);
+        return;
+    }
 }
 $redirectDelay = (int)round((float)file_get_contents(__DIR__ . '/redirect_delay') * 1e6);
 if ($path === '/accounts/' . file_get_contents(__DIR__ . '/redirect_account')) {
@@ -246,6 +273,13 @@ try {
             check("SFR-11 {$name}: {$j['id']} gespeichert unveraendert, Feld nie gespeichert",
                 ($now[$j['id']]['status'] ?? null) === $j['status'] && !array_key_exists('liveCheckIncomplete', $now[$j['id']] ?? []));
         }
+        // SFY-13: Ein 404 (vor oder nach Fristende) kommt nie in den Signer-Cache.
+        $cacheNow = json_decode((string)file_get_contents($apiDir . '/data/signers_cache_v2.json'), true) ?: [];
+        foreach ($s['accounts'] as $accName => $kind) {
+            if ($kind !== 'notFound' && $kind !== 'lateNotFound') continue;
+            check("SFY-13 {$name}: kein Cache-Eintrag fuer Konto {$accName}", !array_key_exists('testnet:' . $s['keys'][$accName]->getAccountId(), $cacheNow));
+        }
+        @unlink($skewFile);
     }
 
     // SFX-12: Weiterleitung wird nicht verfolgt. Die Abfrage endet mit der 302-Antwort nach REDIRECT_DELAY s.

@@ -1,7 +1,9 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 14.12.2026 (zuletzt SFX-11 bis SFX-13 aus dem Codex-Review der SFR-Fixes: mehrfache Filter der Jobliste 400,
-Budget als harte Transportgrenze ohne Weiterleitungen, Ablauf während des Abrufs; davor SFR-10 und SFR-11 aus dem
+Stand: 14.12.2026 (zuletzt SFY-12 und SFY-13 aus dem Codex-Review der SFX-Fixes: eine Auswertung für Prüfung und
+Werte der Listenfilter, spätes Konto-404 als nicht live geprüft; davor SFX-11 bis SFX-13 aus dem Codex-Review der
+SFR-Fixes: mehrfache Filter der Jobliste 400, Budget als harte Transportgrenze ohne Weiterleitungen, Ablauf während
+des Abrufs; davor SFR-10 und SFR-11 aus dem
 Codex-Review der SF-Fixes: Zeitbudget der Jobliste mit Kennzeichnung unvollständiger Prüfung, Zähler und Statusfilter
 der Liste gleich in Node und PHP; davor 13.12.2026 Fixes aus dem Opus-Review der SKM-Fixes, SF-1 bis SF-9: Memo nur aus Leerraum, Netzwechsel im Job-Detail, Ursache bei Hash-Abweichung, Nachladen der Jobliste; dazu nachgetragen SKM-01, SKM-07, SKM-08 und SKM-09; davor 09.12.2026 Sperr-Epoche beim Merken, SKM-02; davor 06.12.2026 Fix des Opus-Reviews zu Bündel 2, N2-1 bis N2-8; davor Bündel 2: Node-Parität und createdBy; davor Fix des Opus-Reviews zu J1 und J2, J-1 bis J-10; davor J2: Ablehnen eines Multisig-Jobs nur mit Grund; davor J1: Aufbewahrung gesendeter Multisig-Jobs 90 Tage, Admin ohne Frist; davor 29.11.2026 Bündel 5: Navigationswächter auf allen Sendewegen, Abbruch-Merker nach dem Verlassen, Fix von dessen Review; davor 24.11.2026 LP Stufe 3: Pool-gebundene Trustlines und Pool-Trustline entfernen; davor 08.11.2026 nach Bündel 4b', Fee-Bump-Sperre und Fix von dessen Review). Pflichtlektüre vor jedem Security-Review, ob durch Mensch oder KI.
 
@@ -335,7 +337,10 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   cURL folgte nie). Vorher folgte Guzzle einer Weiterleitung mit neuer Frist, die Liste konnte das Budget
   überschreiten. Eine Weiterleitung ist ein Abfragefehler (wie Horizon nicht erreichbar: 503 bzw. gespeicherter Stand),
   nie „Konto unbekannt“. Kommt eine Antwort trotzdem nach Budgetende an, wird sie vor der Übernahme verworfen
-  (`allowsResult`): nicht im Signer-Cache, nicht im Ergebnis, der Job gilt als nicht live geprüft.
+  (`allowsResult`): nicht im Signer-Cache, nicht im Ergebnis, der Job gilt als nicht live geprüft. Das gilt für Erfolg
+  wie Fehler, auch für ein 404: Node gleicht seit SFY-13 auch im Fehlerzweig vor der Auswertung ab
+  (`services/accountMetaFetch.js`), vorher ergab ein spätes 404 „Konto unbekannt“ ohne Warnflag; PHP prüft nach jedem
+  Ergebnis. Gemeinsame Fälle 404 vor und nach Fristende in `test/assets/job-list-budget.json`.
   `MULTISIG_LIST_BUDGET_MS` (nur Tests, Node) kann das Budget nur verkleinern. Senden ist davon nicht betroffen.
 - **Ablauf während des Abrufs (SFX-13):** Nach allen Horizon-Abrufen der Liste (Signer und Klärung) nehmen beide
   Backends einen gemeinsamen Zeitpunkt und ziehen offene Jobs (`pending_signatures`, `ready_to_submit`) auf `expired`,
@@ -351,9 +356,14 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   filtert nicht. Ein mehrfach gesetzter oder nicht skalarer Filter (`status`, `accountId`, `signer`, `network`,
   `limit`, `offset`, auch `key[]` und `key[x]`) ergibt in beiden Backends 400 `invalid_query`, vor allen anderen
   Prüfungen (SFX-11; vorher gewann in PHP der letzte Wert, `network[]` ergab 500, Node antwortete anders). Beide
-  werten dafür den rohen Query-String aus und bilden die Schlüssel-Umformung von PHP nach (urldecode, führende
-  Leerzeichen weg, Leerzeichen und Punkt im Namen zu `_`; `services/jobListQuery.js`, `api/jobListQuery.php`). Alles
-  vor dem Lesen der Jobdatei. `X-Total-Count` zählt in beiden Backends nach Netz, Konto und
+  werten dafür den rohen Query-String aus und bilden die Schlüssel-Umformung von PHP nach (urldecode, am ersten
+  Nullbyte gekürzt, führende Leerzeichen weg, Leerzeichen und Punkt im Namen zu `_`; `services/jobListQuery.js`,
+  `api/jobListQuery.php`). Seit SFY-12 nehmen beide Routen Namen und Werte dieser Filter nur aus dieser einen
+  Auswertung, nie aus `$_GET` oder `req.query` (PHP kürzte `status%00x` zu `status` und machte aus `+status` einen
+  Statusfilter, Express nicht). Ergibt ein Name nach der Umformung einen der Filter, ist aber nicht wörtlich dessen
+  Name (führendes Plus oder Leerzeichen, Nullbyte mit oder ohne Suffix), kommt ebenfalls 400 `invalid_query`; ein
+  kodierter Name wie `%73tatus` ist wörtlich `status` und bleibt erlaubt. Werte werden wie bisher dekodiert (Plus zu
+  Leerzeichen, `%XX`; Node liest sie als UTF-8). Alles vor dem Lesen der Jobdatei. `X-Total-Count` zählt in beiden Backends nach Netz, Konto und
   Signer, vor dem Statusfilter. Gemeinsame Fälle `test/assets/job-list-filter.json`.
 - **`createdBy` ist ungeprüfter Fremdtext (Bündel 2, Punkt 4):** Beim Anlegen kann ein Client `createdBy` mitschicken. Beide
   Backends speichern es nur, wenn es dieselbe Prüfung besteht wie der Ablehnungsgrund (eine Zeile, NFC, getrimmt, keine

@@ -71,7 +71,11 @@ foreach ($fixture['jobs'] as $spec) {
 $fill = fn(string $v): string => str_replace(['$OWNER', '$SIGNER'], [$owner->getAccountId(), $signer->getAccountId()], $v);
 $urlFor = function (array $c) use ($fill): string {
     // SFX-11: rawQuery unveraendert senden (Wiederholungen und Klammern bleiben erhalten).
-    if (isset($c['rawQuery'])) return BASE_URL . '?' . $fill($c['rawQuery']);
+    if (isset($c['rawQuery'])) {
+        $n = (int)($c['padding'] ?? 0);
+        $padding = $n > 0 ? implode('', array_map(fn(int $i): string => "p{$i}=1&", range(0, $n - 1))) : '';
+        return BASE_URL . '?' . $padding . $fill($c['rawQuery']);
+    }
     $pairs = ['network=testnet'];
     foreach (($c['scope'] ?? ['accountId' => '$OWNER']) as $k => $v) $pairs[] = rawurlencode($k) . '=' . rawurlencode($fill($v));
     foreach (($c['query'] ?? []) as $k => $v) $pairs[] = rawurlencode($k) . '=' . rawurlencode($v);
@@ -128,6 +132,8 @@ try {
 
     // Fehlerfaelle vor dem Lesen der Jobdatei: eine kaputte Datei aendert sie nicht (sonst 500 list_failed).
     file_put_contents($jobsFile, '{kaputt');
+    // Neues Fenster des Listen-Limits (60 je Minute), sonst antworten spaete Faelle mit 429 statt 400.
+    @unlink($apiDir . '/job_list_rl.json');
     foreach (array_filter($fixture['cases'], fn($c) => $c['status'] === 400) as $c) {
         check("SFR-10 {$c['name']}: 400 auch bei kaputter Jobdatei", getList($urlFor($c))['status'] === 400);
     }

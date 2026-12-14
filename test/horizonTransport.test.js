@@ -145,7 +145,10 @@ test('SFX-12 server.js: Lese-Abfragen begrenzt, verspaetete Antworten verworfen,
   assert.match(src, /return boundedHorizonServer\(stellarNetworks\.horizonUrlFor\(net\), timeoutMs\);/);
   // Kein Kontoabruf mehr ueber den unbegrenzten Server (nur Senden nutzt horizonServerForNet).
   assert.doesNotMatch(src, /loadAccount\(horizonServerForNet/);
-  assert.match(src, /const account = await loadAccount\(net, accountId, timeoutMs\);\n\s+\/\/ SFX-12[^\n]*\n\s+if \(budget && !budget\.allowsResult\(\)\) \{/);
+  // Kontoabfrage der Liste: services/accountMetaFetch.js (seit SFY-13), Erfolg und Fehler dort abgeglichen.
+  const metaSrc = fs.readFileSync(path.join(__dirname, '..', 'services', 'accountMetaFetch.js'), 'utf8');
+  assert.match(metaSrc, /const account = await loadAccount\(net, accountId, timeoutMs\);\n\s+\/\/ SFX-12[^\n]*\n\s+if \(budget && !budget\.allowsResult\(\)\) return budgetExhaustedMeta\(\);/);
+  assert.match(src, /createAccountMetaFetch\(\{\n\s+loadAccount, extractSignerMeta, isAccountNotFound, defaultTimeoutMs: HORIZON_LOAD_TIMEOUT_MS,/);
   assert.match(src, /if \(budget && !budget\.allowsResult\(\)\) lookup = \{ kind: 'error' \};/);
   assert.match(src, /fetchLedgerClosedAt\(net, timeoutMs\)\.then\(\(at\) => \(budget && !budget\.allowsResult\(\) \? null : at\)\)/);
   assert.match(src, /const LIST_BUDGET_EFFECTIVE_MS = resolveListBudgetMs\(process\.env\.MULTISIG_LIST_BUDGET_MS\);/);

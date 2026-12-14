@@ -8,7 +8,7 @@
 // Die Datei wird bei jedem Aufruf neu gelesen, ein Test kann Signer also waehrend des Laufs
 // entfernen. Fehlt das Konto, wirft loadAccount wie Horizon bei einem Fehler (ohne HTTP-Status,
 // also "Horizon nicht erreichbar"). Ein Eintrag { "notFound": true } wirft wie Horizon bei einem
-// unbekannten Konto (NotFoundError, Status 404), { "hang": true } antwortet nie (Timeout-Test), "delayMs" verzoegert.
+// unbekannten Konto (NotFoundError, Status 404), { "hang": true } antwortet nie (Timeout-Test), "delayMs" verzoegert, "blockMs" blockiert synchron (SFY-13).
 const fs = require('fs');
 const StellarSdk = require('@stellar/stellar-sdk');
 // Das Senden macht services/horizonSubmit.js (eigenes POST, Buendel 2); die Mocks unten ersetzen postTransaction.
@@ -27,6 +27,12 @@ StellarSdk.Horizon.Server.prototype.loadAccount = async function loadAccount(acc
   if (acc.hang) return new Promise(() => {});
   // Review Buendel 2, N2-4: delayMs verzoegert die Antwort (Wettlauf zwischen Lesen und Schreiben eines Jobs).
   if (acc.delayMs) await new Promise((r) => setTimeout(r, acc.delayMs));
+  // SFY-13: blockMs blockiert synchron (kein Timer kann feuern) und antwortet danach. So kommt ein Ergebnis (z. B. 404)
+  // nach Fristende des Listenbudgets, aber vor dem Timeout von Promise.race an: simuliert ein spaetes Horizon-Ergebnis.
+  if (acc.blockMs) {
+    const until = Date.now() + acc.blockMs;
+    while (Date.now() < until) { /* blockieren */ }
+  }
   if (acc.notFound) {
     throw Object.assign(new Error('Not Found'), { name: 'NotFoundError', response: { status: 404 } });
   }

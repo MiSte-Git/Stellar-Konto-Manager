@@ -16,8 +16,9 @@ const { handleFederationRequest, HOP_HEADER: FEDERATION_HOP_HEADER } = require('
 const { updateJsonFileLocked } = require('./services/jsonFileStore.js');
 const { createSignerCache } = require('./services/signerCache.js');
 const { createHorizonBudget, resolveListBudgetMs } = require('./services/horizonBudget.js');
-const { JOB_LIST_QUERY_KEYS, isJobListQueryScalar } = require('./services/jobListQuery.js');
+const { parseJobListQuery } = require('./services/jobListQuery.js');
 const { boundedHorizonServer } = require('./services/horizonTransport.js');
+const { createAccountMetaFetch } = require('./services/accountMetaFetch.js');
 const { createMultisigJobStore, replaceJobIfUnchanged } = require('./services/multisigJobStore.js');
 // Als Modul, nicht destrukturiert: Tests ersetzen postTransaction (test/helpers/horizonAccountsMock.js).
 const horizonSubmit = require('./services/horizonSubmit.js');
@@ -697,25 +698,10 @@ function horizonReadServerForNet(net, timeoutMs) {
 // SFR-11: Mit options.budget (nur die Liste) startet ein Abruf nur bei freiem Zeitbudget und endet spaetestens mit ihm.
 // Ist es erschoepft, kommt dasselbe Ergebnis wie bei nicht erreichbarem Horizon (ok false, nie gecacht) mit
 // budgetExhausted: Es gilt der gespeicherte Stand. Gleich wie fetchAccountSignersCached in api/multisig.php.
-const fetchAccountMetaCached = createSignerCache(async (net, accountId, { budget } = {}) => {
-  const timeoutMs = budget ? budget.callTimeout(HORIZON_LOAD_TIMEOUT_MS) : HORIZON_LOAD_TIMEOUT_MS;
-  if (timeoutMs === null) {
-    return { ok: false, signers: [], thresholds: { low: 0, med: 0, high: 0 }, sequence: null, notFound: false, budgetExhausted: true };
-  }
-  try {
-    const account = await loadAccount(net, accountId, timeoutMs);
-    // SFX-12: Eine Antwort nach Ablauf des Budgets gilt wie ein Abbruch: nicht im Cache, nicht im Ergebnis.
-    if (budget && !budget.allowsResult()) {
-      return { ok: false, signers: [], thresholds: { low: 0, med: 0, high: 0 }, sequence: null, notFound: false, budgetExhausted: true };
-    }
-    return { ok: true, ...extractSignerMeta(account) };
-  } catch (e) {
-    // Never cache a failed lookup (same rationale as the PHP version): a
-    // transient Horizon hiccup would otherwise be served as "this account
-    // has no signers" for the full TTL. notFound wie in api/multisig.php (Horizon 404 = Konto unbekannt).
-    return { ok: false, signers: [], thresholds: { low: 0, med: 0, high: 0 }, sequence: null, notFound: isAccountNotFound(e) };
-  }
-});
+// SFY-13: Ladefunktion in services/accountMetaFetch.js (Budgetabgleich vor jeder Auswertung, auch eines 404).
+const fetchAccountMetaCached = createSignerCache(createAccountMetaFetch({
+  loadAccount, extractSignerMeta, isAccountNotFound, defaultTimeoutMs: HORIZON_LOAD_TIMEOUT_MS,
+}));
 
 // Gespeichertes XDR eines Jobs fuer Lesen, Klaerung und Ablehnen. Liest wie parseTx in api/multisig.php auch
 // einen Fee-Bump (Altjob von vor #15); Anlegen und Merge nehmen keinen an (parseTxAndHash). Nicht lesbar: null.
@@ -1208,19 +1194,20 @@ const LIST_BUDGET_EFFECTIVE_MS = resolveListBudgetMs(process.env.MULTISIG_LIST_B
 app.get('/api/multisig/jobs', jobListLimiter, async (req, res) => {
   try {
     // SFX-11: Mehrfach gesetzte oder nicht skalare Filter (status, accountId, signer, network, limit, offset) vor allem
-    // anderen 400, aus dem rohen Query-String nach derselben Regel wie PHP. Gleich wie api/multisig.php.
+    // anderen 400, aus dem rohen Query-String nach derselben Regel wie PHP. SFY-12: Auch Aliase (fuehrendes Plus oder
+    // Leerzeichen, Nullbyte im Namen) ergeben 400, und die Werte kommen nur aus dieser Auswertung, nie aus req.query
+    // (qs liest Namen anders als PHP). Gleich wie api/multisig.php.
     const rawQuery = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?') + 1) : '';
-    if (!isJobListQueryScalar(rawQuery)
-      || JOB_LIST_QUERY_KEYS.some((k) => req.query[k] !== undefined && typeof req.query[k] !== 'string')) {
-      return res.status(400).json({ ok: false, error: 'invalid_query' });
-    }
-    const { network, status } = req.query;
+    const parsedQuery = parseJobListQuery(rawQuery);
+    if (!parsedQuery.ok) return res.status(400).json({ ok: false, error: 'invalid_query' });
+    const query = parsedQuery.values;
+    const { network, status } = query;
     // SFR-10: Leer, nur Leerraum (asciiTrim, gleiche Zeichen wie trim in PHP) oder kein String gilt als fehlend.
     // Sonst wird exakt verglichen, ohne trim (vorher listete signer=%20 ohne accountId alle Jobs des Netzes).
     // Gleich wie api/multisig.php, Faelle in test/assets/job-list-filter.json.
     const scopeParam = (value) => (typeof value === 'string' && asciiTrim(value) !== '' ? value : null);
-    const accountId = scopeParam(req.query.accountId);
-    const signer = scopeParam(req.query.signer);
+    const accountId = scopeParam(query.accountId);
+    const signer = scopeParam(query.signer);
     // Without a scoping filter this would enumerate every job of every
     // account (accountId/signer/status/createdBy metadata across all users) -
     // the frontend's two legitimate discovery flows ("my own jobs" by

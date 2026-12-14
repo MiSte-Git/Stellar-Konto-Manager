@@ -3,6 +3,7 @@
 // offene Jobs der gespeicherte Stand, Klaerungen entfallen; betroffene Jobs tragen liveCheckIncomplete, die Antwort
 // den Header X-Skm-List-Partial. Gespeichert wird dabei nichts. Budget im Test per MULTISIG_LIST_BUDGET_MS, Horizon per
 // test/helpers/horizonAccountsMock.js (hang, delayMs). Faelle: test/assets/job-list-budget.json.
+// SFY-13: Konto-404 vor und nach Fristende (Mock-Option blockMs); den leeren Cache prueft test/accountMetaFetch.test.js.
 // SFX-13: Szenario mit maxTimeAfterStart, Ablauf waehrend des Abrufs wird vor Statusfilter und Ausgabe nachgezogen.
 // Pendant: test/jobListBudget.test.php.
 const test = require('node:test');
@@ -31,6 +32,11 @@ const items = [];
 for (const s of scenarios) {
   for (const [name, kind] of Object.entries(s.accounts)) {
     const kp = s.keys[name];
+    if (kind === 'notFound' || kind === 'lateNotFound') {
+      // SFY-13: 404 sofort bzw. nach Fristende (synchron blockiert, laenger als das Budget).
+      accounts[kp.publicKey()] = kind === 'notFound' ? { notFound: true } : { notFound: true, blockMs: fixture.budgetSeconds * 1000 + 300 };
+      continue;
+    }
     accounts[kp.publicKey()] = kind === 'slow'
       ? { hang: true }
       : {

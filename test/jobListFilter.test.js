@@ -39,7 +39,10 @@ const seeded = fixture.jobs.map(({ id, status }) => {
 const fill = (value) => value.replaceAll('$OWNER', owner.publicKey()).replaceAll('$SIGNER', signer.publicKey());
 const urlFor = (c) => {
   // SFX-11: rawQuery unveraendert senden (Wiederholungen und Klammern bleiben erhalten).
-  if (c.rawQuery !== undefined) return `${BASE}?${fill(c.rawQuery)}`;
+  if (c.rawQuery !== undefined) {
+    const padding = Array.from({ length: c.padding || 0 }, (_, i) => `p${i}=1&`).join('');
+    return `${BASE}?${padding}${fill(c.rawQuery)}`;
+  }
   const params = new URLSearchParams({ network: 'testnet' });
   for (const [k, v] of Object.entries(c.scope || { accountId: '$OWNER' })) params.append(k, fill(v));
   for (const [k, v] of Object.entries(c.query || {})) params.append(k, v);
@@ -101,7 +104,8 @@ test('SFR-10 Fehlerfaelle lesen die Jobdatei nicht (auch kaputte Datei ergibt 40
   fs.writeFileSync(dbPath, '{kaputt');
   try {
     for (const c of fixture.cases.filter((x) => x.status === 400)) {
-      const r = await fetch(urlFor(c));
+      // Eigene Client-IP (trust proxy loopback), sonst antworten spaete Faelle wegen des Listen-Limits 429 statt 400.
+      const r = await fetch(urlFor(c), { headers: { 'x-forwarded-for': '10.0.0.2' } });
       assert.equal(r.status, 400, c.name);
     }
   } finally {

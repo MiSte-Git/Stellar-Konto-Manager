@@ -961,25 +961,24 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
         return sendJson(['ok' => false, 'error' => 'too_many_requests', 'retryAfter' => $retryAfter], 429);
     }
     // SFX-11: Mehrfach gesetzte oder nicht skalare Filter (status, accountId, signer, network, limit, offset) vor
-    // allem anderen 400, aus dem rohen Query-String (in $_GET bliebe nur der letzte Wert). Gleich wie server.js.
-    if (!skm_job_list_query_is_scalar($_SERVER['QUERY_STRING'] ?? '')) {
+    // allem anderen 400, aus dem rohen Query-String (in $_GET bliebe nur der letzte Wert). SFY-12: Auch Aliase
+    // (fuehrendes Plus oder Leerzeichen, Nullbyte im Namen) ergeben 400, und die Werte kommen nur aus dieser Auswertung,
+    // nie aus $_GET (parse_str kuerzt am Nullbyte, Express nicht). Gleich wie server.js.
+    $parsedQuery = skm_parse_job_list_query($_SERVER['QUERY_STRING'] ?? '');
+    if (!$parsedQuery['ok']) {
         return sendJson(['ok' => false, 'error' => 'invalid_query'], 400);
     }
-    foreach (SKM_JOB_LIST_QUERY_KEYS as $queryKey) {
-        if (isset($_GET[$queryKey]) && !is_string($_GET[$queryKey])) {
-            return sendJson(['ok' => false, 'error' => 'invalid_query'], 400);
-        }
-    }
-    $net = normalizeNetwork($_GET['network'] ?? null);
+    $query = $parsedQuery['values'];
+    $net = normalizeNetwork($query['network'] ?? null);
     // SFR-10: Leer, nur Leerraum (trim, gleiche Zeichen wie asciiTrim in Node) oder kein String gilt als fehlend.
     // Sonst wird exakt verglichen, ohne trim. Gleich wie server.js, Faelle in test/assets/job-list-filter.json.
-    $scopeParam = function (string $key): ?string {
-        $value = $_GET[$key] ?? null;
+    $scopeParam = function (string $key) use ($query): ?string {
+        $value = $query[$key] ?? null;
         return is_string($value) && trim($value) !== '' ? $value : null;
     };
     $accountId = $scopeParam('accountId');
     $signer = $scopeParam('signer');
-    $status = $_GET['status'] ?? null;
+    $status = $query['status'] ?? null;
 
     // Without a scoping filter this would enumerate every job of every
     // account (accountId/signer/status/createdBy metadata across all users) -
@@ -1019,8 +1018,8 @@ if ($method === 'GET' && $path === '/api/multisig/jobs') {
     // counts the same way (SFR-10) but has no pagination: it ignores
     // limit/offset and returns the whole status-filtered list.
     $total = count($items);
-    $limit = isset($_GET['limit']) ? max(1, min(200, (int)$_GET['limit'])) : 100;
-    $offset = isset($_GET['offset']) ? max(0, (int)$_GET['offset']) : 0;
+    $limit = isset($query['limit']) ? max(1, min(200, (int)$query['limit'])) : 100;
+    $offset = isset($query['offset']) ? max(0, (int)$query['offset']) : 0;
     $page = array_slice($items, $offset, $limit);
 
     // SFR-11: ein Zeitbudget fuer alle Horizon-Abrufe dieser Anfrage (Signer, Klaerung, Ledger-Zeit).

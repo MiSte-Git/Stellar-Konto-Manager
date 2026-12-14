@@ -1,5 +1,5 @@
 {
-  "_comment": "SFR-10: Statusfilter, Zaehler und Pflichtparameter der Jobliste (GET /api/multisig/jobs), gemeinsam fuer test/jobListFilter.test.js und test/jobListFilter.test.php. Gespeichert (neueste zuerst) f0 submitted_failed, f1 und f2 submitted_success, alle vom Konto $OWNER mit Signer $SIGNER im Testnet; Endzustaende, also ohne Horizon. query ergaenzt network=testnet und, wenn scope fehlt, accountId=$OWNER. paged: Antwort von PHP (Seiten mit limit und offset, Standard 100), unpaged: Antwort von Node (ignoriert limit und offset). total: X-Total-Count, gezaehlt nach Netz, Konto und Signer, vor dem Statusfilter. Fehlerfaelle: HTTP-Status und error, vor dem Lesen der Jobdatei. SFX-11: rawQuery ist der ganze Query-String und wird unveraendert gesendet (nur $OWNER und $SIGNER ersetzt), weil JSON-Objekte Wiederholungen nicht darstellen. Mehrfach gesetzte oder nicht skalare Filter (status, accountId, signer, network, limit, offset, auch key[] und key[x]) ergeben in beiden Backends 400 invalid_query, vor allen anderen Pruefungen. Beide Backends werten dafuer den rohen Query-String aus und bilden die Schluessel-Umformung von PHP gleich nach (urldecode, fuehrende Leerzeichen weg, Leerzeichen und Punkt im Namen zu _), services/jobListQuery.js und api/jobListQuery.php. keyCases: roher Schluessel und erwarteter Name (wie in $_GET) sowie ob eine Klammer folgt, direkt gegen normalizeQueryKey bzw. skm_normalize_query_key geprueft (die Umformung zu _ aendert fuer die geprueften Filter kein Ergebnis, weil keiner _ enthaelt, wird aber gleich nachgebildet).",
+  "_comment": "SFR-10: Statusfilter, Zaehler und Pflichtparameter der Jobliste (GET /api/multisig/jobs), gemeinsam fuer test/jobListFilter.test.js und test/jobListFilter.test.php. Gespeichert (neueste zuerst) f0 submitted_failed, f1 und f2 submitted_success, alle vom Konto $OWNER mit Signer $SIGNER im Testnet; Endzustaende, also ohne Horizon. query ergaenzt network=testnet und, wenn scope fehlt, accountId=$OWNER. paged: Antwort von PHP (Seiten mit limit und offset, Standard 100), unpaged: Antwort von Node (ignoriert limit und offset). total: X-Total-Count, gezaehlt nach Netz, Konto und Signer, vor dem Statusfilter. Fehlerfaelle: HTTP-Status und error, vor dem Lesen der Jobdatei. SFX-11: rawQuery ist der ganze Query-String und wird unveraendert gesendet (nur $OWNER und $SIGNER ersetzt), weil JSON-Objekte Wiederholungen nicht darstellen. Mehrfach gesetzte oder nicht skalare Filter (status, accountId, signer, network, limit, offset, auch key[] und key[x]) ergeben in beiden Backends 400 invalid_query, vor allen anderen Pruefungen. Beide Backends werten dafuer den rohen Query-String aus und bilden die Schluessel-Umformung von PHP gleich nach (urldecode, fuehrende Leerzeichen weg, Leerzeichen und Punkt im Namen zu _), services/jobListQuery.js und api/jobListQuery.php. keyCases: roher Schluessel und erwarteter Name (wie in $_GET) sowie ob eine Klammer folgt, direkt gegen normalizeQueryKey bzw. skm_normalize_query_key geprueft (die Umformung zu _ aendert fuer die geprueften Filter kein Ergebnis, weil keiner _ enthaelt, wird aber gleich nachgebildet). SFY-12: Beide Routen nehmen Namen und Werte der Filter nur aus dieser Auswertung, nicht aus $_GET bzw. req.query. Ein Name, der wie in $_GET (auch am Nullbyte gekuerzt) einen Filter ergibt, aber nicht woertlich dessen Namen hat (fuehrendes Plus oder Leerzeichen, Nullbyte), ergibt 400 invalid_query. Werte werden wie bisher dekodiert (Plus zu Leerzeichen, %XX). padding (optional): so viele fremde Parameter p0=1 bis pN=1 vor rawQuery; PHP ($_GET, max_input_vars 1000) und Express (qs, parameterLimit 1000) verwerfen alles danach, die gemeinsame Auswertung nicht, also filtern beide Routen.",
   "jobs": [
     { "id": "f0", "status": "submitted_failed" },
     { "id": "f1", "status": "submitted_success" },
@@ -13,7 +13,11 @@
     { "raw": "a.b%20c[x.y]", "name": "a_b_c", "nested": true },
     { "raw": "status%5B%5D", "name": "status", "nested": true },
     { "raw": "net%2Ework", "name": "net_work", "nested": false },
-    { "raw": "x%zz", "name": "x%zz", "nested": false }
+    { "raw": "x%zz", "name": "x%zz", "nested": false },
+    { "raw": "status%00x", "name": "status", "nested": false },
+    { "raw": "stat%00us", "name": "stat", "nested": false },
+    { "raw": "status%00[x]", "name": "status", "nested": false },
+    { "raw": "%20status%00", "name": "status", "nested": false }
   ],
   "cases": [
     { "name": "ohne Statusfilter", "query": {}, "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
@@ -45,6 +49,23 @@
     { "name": "accountId mit fuehrendem Leerzeichen im Schluessel doppelt", "rawQuery": "network=testnet&accountId=$OWNER&%20accountId=x", "status": 400, "error": "invalid_query" },
     { "name": "accountId mit Plus im Schluessel doppelt", "rawQuery": "network=testnet&+accountId=x&accountId=$OWNER", "status": 400, "error": "invalid_query" },
     { "name": "fremder Schluessel doppelt zaehlt nicht", "rawQuery": "network=testnet&accountId=$OWNER&foo=1&foo=2", "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
-    { "name": "Schluessel mit Punkt ist ein anderer Filter", "rawQuery": "network=testnet&accountId=$OWNER&status.x=bad", "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 }
+    { "name": "Schluessel mit Punkt ist ein anderer Filter", "rawQuery": "network=testnet&accountId=$OWNER&status.x=bad", "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
+    { "name": "SFY-12 Status doppelt, zweiter mit Nullbyte und Suffix", "rawQuery": "network=testnet&accountId=$OWNER&status=bad&status%00x=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "SFY-12 Status nur mit Nullbyte und Suffix", "rawQuery": "network=testnet&accountId=$OWNER&status%00x=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "SFY-12 Status mit Nullbyte am Ende", "rawQuery": "network=testnet&accountId=$OWNER&status%00=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "SFY-12 Status mit Nullbyte vor Klammer", "rawQuery": "network=testnet&accountId=$OWNER&status%00[x]=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "SFY-12 Status mit Plus eingeleitet", "rawQuery": "network=testnet&accountId=$OWNER&+status=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "SFY-12 Status mit Leerzeichen eingeleitet", "rawQuery": "network=testnet&accountId=$OWNER&%20status=submitted_success", "status": 400, "error": "invalid_query" },
+    { "name": "SFY-12 accountId mit Plus eingeleitet, kein anderer Scope", "rawQuery": "network=testnet&+accountId=$OWNER", "status": 400, "error": "invalid_query" },
+    { "name": "SFY-12 Signer mit Nullbyte, kein anderer Scope", "rawQuery": "network=testnet&signer%00=$SIGNER", "status": 400, "error": "invalid_query" },
+    { "name": "SFY-12 Netz mit Plus eingeleitet", "rawQuery": "accountId=$OWNER&+network=public", "status": 400, "error": "invalid_query" },
+    { "name": "SFY-12 kodierter Name %73tatus ist status", "rawQuery": "network=testnet&accountId=$OWNER&%73tatus=submitted_success", "status": 200, "paged": ["f1", "f2"], "unpaged": ["f1", "f2"], "total": 3 },
+    { "name": "SFY-12 Punkt im Namen ist ein fremder Schluessel", "rawQuery": "network=testnet&accountId=$OWNER&st.atus=bad", "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
+    { "name": "SFY-12 Wert mit %XX dekodiert (Status)", "rawQuery": "network=testnet&accountId=$OWNER&status=submitted%5Fsuccess", "status": 200, "paged": ["f1", "f2"], "unpaged": ["f1", "f2"], "total": 3 },
+    { "name": "SFY-12 Wert mit %XX dekodiert (Netz)", "rawQuery": "network=test%6Eet&accountId=$OWNER", "status": 200, "paged": ["f0", "f1", "f2"], "unpaged": ["f0", "f1", "f2"], "total": 3 },
+    { "name": "SFY-12 Wert mit Plus dekodiert: accountId nur Leerzeichen", "rawQuery": "network=testnet&accountId=++", "status": 400, "error": "accountId_or_signer_required" },
+    { "name": "SFY-12 Wert mit %20 dekodiert: Signer nur Leerzeichen", "rawQuery": "network=testnet&signer=%20%20", "status": 400, "error": "accountId_or_signer_required" },
+    { "name": "SFY-12 Nullbyte im Wert ist ein unbekannter Status", "rawQuery": "network=testnet&accountId=$OWNER&status=submitted_success%00", "status": 400, "error": "invalid_status" },
+    { "name": "SFY-12 Filter hinter 1000 fremden Parametern wirkt in beiden Routen", "padding": 1000, "rawQuery": "network=testnet&accountId=$OWNER&status=submitted_success", "status": 200, "paged": ["f1", "f2"], "unpaged": ["f1", "f2"], "total": 3 }
   ]
 }
