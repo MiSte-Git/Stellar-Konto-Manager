@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { buildMuxedAddress } from '../utils/muxed.js';
 import usePageMeta from '../utils/usePageMeta.js';
 import { listMuxed, addMuxed, removeMuxed, exportMuxedCsv, importMuxedCsvText, exportMuxedTemplateCsv, getNextMuxedId, setNextMuxedId } from '../utils/muxedStore.js';
+import { readStoredNetworkId } from '../config/networks.js';
 
 // TEMP DEBUG for muxed page investigations
 const DBG = {
@@ -40,9 +41,8 @@ export default function MuxedAccountsPage({ publicKey }) {
 
   const [netLabel, setNetLabel] = React.useState(() => {
     try {
-      return (typeof window !== 'undefined' && window.localStorage?.getItem('SKM_NETWORK') === 'TESTNET')
-        ? 'TESTNET'
-        : 'PUBLIC';
+      // Gleiche Auslegung wie Kopf und Zahlung senden (readStoredNetworkId, Review SFY-11).
+      return readStoredNetworkId() === 'TESTNET' ? 'TESTNET' : 'PUBLIC';
     } catch {
       return 'PUBLIC';
     }
@@ -130,9 +130,9 @@ export default function MuxedAccountsPage({ publicKey }) {
     const handler = (e) => {
       try {
         // Gespeichertes Netz, nicht das Detail des Events (Review SFX-10).
-        const v = window.localStorage?.getItem('SKM_NETWORK') || 'PUBLIC';
+        const v = readStoredNetworkId() === 'TESTNET' ? 'TESTNET' : 'PUBLIC';
         DBG.log('stm-network-changed', { detail: e?.detail, resolved: v });
-        setNetLabel(v === 'TESTNET' ? 'TESTNET' : 'PUBLIC');
+        setNetLabel(v);
       } catch { /* noop */ }
     };
     window.addEventListener('stm-network-changed', handler);

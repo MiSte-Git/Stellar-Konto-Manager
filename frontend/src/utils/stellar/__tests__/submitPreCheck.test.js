@@ -141,10 +141,34 @@ describe('submitTransactionSafely: Pruefung vor dem POST', () => {
     expect(server.submitTransaction).toHaveBeenCalledTimes(1);
   });
 
-  it('Server ohne checkMemoRequired (z.B. Test-Doubles): wie bisher, POST ohne zweiten Parameter', async () => {
+  // Review SFY-8: keine stille Ausnahme mehr fuer Server ohne die alte SDK-Methode.
+  it('SFY-8: Server ohne checkMemoRequired, aber mit loadAccount: eigene Pruefung laeuft, kaputte Daten sperren', async () => {
+    const server = { loadAccount: vi.fn(async () => ({ data_attr: [] })), submitTransaction: vi.fn(async (tx) => ({ hash: txHashHex(tx) })) };
+    await expect(submitTransactionSafely(server, paymentTx(), { sleep: noWait })).rejects.toBeInstanceOf(PreSubmitCheckError);
+    expect(server.loadAccount).toHaveBeenCalledTimes(1);
+    expect(server.submitTransaction).not.toHaveBeenCalled();
+  });
+
+  it('SFY-8: Server ohne loadAccount: PreSubmitCheckError, kein POST', async () => {
     const server = { submitTransaction: vi.fn(async (tx) => ({ hash: txHashHex(tx) })) };
+    await expect(submitTransactionSafely(server, paymentTx())).rejects.toBeInstanceOf(PreSubmitCheckError);
+    expect(server.submitTransaction).not.toHaveBeenCalled();
+  });
+
+  it('SFY-8: unlesbarer Memo-Typ ist nicht pruefbar, kein POST', async () => {
+    const server = { loadAccount: vi.fn(async () => ({ data_attr: {} })), submitTransaction: vi.fn() };
+    const tx = paymentTx();
+    for (const memo of [undefined, { type: 'unbekannt' }]) {
+      const fake = { hash: () => tx.hash(), operations: tx.operations, memo };
+      await expect(submitTransactionSafely(server, fake)).rejects.toBeInstanceOf(PreSubmitCheckError);
+    }
+    expect(server.submitTransaction).not.toHaveBeenCalled();
+  });
+
+  it('SFY-8 Gegenprobe: gueltige Daten, POST einmal mit skip-Option', async () => {
+    const server = { loadAccount: vi.fn(async () => ({ data_attr: {} })), submitTransaction: vi.fn(async (tx) => ({ hash: txHashHex(tx) })) };
     await submitTransactionSafely(server, paymentTx());
-    expect(server.submitTransaction.mock.calls[0]).toHaveLength(1);
+    expect(server.submitTransaction.mock.calls[0][1]).toEqual({ skipMemoRequiredCheck: true });
   });
 });
 
@@ -253,6 +277,17 @@ describe('verifyMemoRequired: Dreizustandspruefung (SFX-3)', () => {
     const err = await verifyMemoRequired(serverWith(account), paymentTx()).catch((e) => e);
     expect(err).toBeInstanceOf(PreSubmitCheckError);
     expect(isAccountRequiresMemoError(err)).toBe(false);
+  });
+
+  // Review SFY-4: gleiche Bytes wie MQ==, aber nicht kanonisch (Fuellbits), oder zu lang: nicht pruefbar.
+  it.each([
+    ['MR== (Fuellbits gesetzt)', 'MR=='],
+    ['Mf== (Fuellbits gesetzt)', 'Mf=='],
+    ['66 Nullbytes (laenger als 64)', 'A'.repeat(88)],
+  ])('SFY-4: %s: PreSubmitCheckError', async (_n, value) => {
+    const err = await verifyMemoRequired(serverWith({ data_attr: { 'config.memo_required': value } }), paymentTx()).catch((e) => e);
+    expect(err).toBeInstanceOf(PreSubmitCheckError);
+    expect(err.reason).toBe('unknown');
   });
 
   it('gueltiger anderer Wert (MA==) und leeres data_attr: keine Pflicht', async () => {

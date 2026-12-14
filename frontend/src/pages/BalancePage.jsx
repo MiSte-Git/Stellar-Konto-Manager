@@ -20,13 +20,15 @@ import { loadClaimableActivity, mergeActivityRecords } from '../utils/stellar/cl
 import ClearInputButton from '../components/ClearInputButton.jsx';
 import { joinedMemo, joinedMemoType, joinedTransaction } from '../utils/stellar/joinedTransaction.js';
 import { activityPoolPair } from '../components/wallet/activityPoolPair.js';
+import { readStoredNetworkId } from '../config/networks.js';
 
 
 export default function BalancePage({ publicKey, muxedAddress }) {
 const { t, i18n } = useTranslation(['common', 'wallet']);
 const { decimalsMode, explorers: explorerList, defaultExplorerKey } = useSettings();
 const [netLabel, setNetLabel] = useState(() => {
-  try { return (localStorage.getItem('SKM_NETWORK') === 'TESTNET') ? 'TESTNET' : 'PUBLIC'; } catch { return 'PUBLIC'; }
+  // Gleiche Auslegung wie Kopf und Zahlung senden (readStoredNetworkId, Review SFY-11).
+  return readStoredNetworkId() === 'TESTNET' ? 'TESTNET' : 'PUBLIC';
 });
 const [balances, setBalances] = useState([]);
 const [payments, setPayments] = useState([]);
@@ -116,8 +118,7 @@ const muxedId = useMemo(() => {
     const handler = () => {
       try {
         // Gespeichertes Netz, nicht das Detail des Events (Review SFX-10).
-        const v = window.localStorage?.getItem('SKM_NETWORK') || 'PUBLIC';
-        setNetLabel(v === 'TESTNET' ? 'TESTNET' : 'PUBLIC');
+        setNetLabel(readStoredNetworkId() === 'TESTNET' ? 'TESTNET' : 'PUBLIC');
       } catch { /* noop */ }
     };
     window.addEventListener('stm-network-changed', handler);

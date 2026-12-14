@@ -9,7 +9,7 @@ import { xdr } from '@stellar/stellar-sdk';
 import { txHashHex } from './txHash.js';
 import { feeBumpHashOf, recordMatchesHash } from '../submitGuard/ambiguousResolve.js';
 import { isNotFoundError, makeMemoRequiredError, memoRequirement } from './memoRequired.js';
-import { loadWithBackoff } from './retryLoad.js';
+import { isTransientLoadError, loadWithBackoff } from './retryLoad.js';
 
 import { hasUsableResultCodes, matchesSubmitHash } from './submitEvidence.js';
 
@@ -186,6 +186,7 @@ export function txResultCodeFromXdr(resultXdr) {
   }
 }
 
+const KNOWN_MEMO_TYPES = new Set(['none', 'text', 'id', 'hash', 'return']);
 // Operationen mit Ziel, die SEP-29 betrifft (wie checkMemoRequired des SDK).
 const MEMO_CHECK_OPERATIONS = new Set(['payment', 'pathPaymentStrictReceive', 'pathPaymentStrictSend', 'accountMerge']);
 
@@ -198,13 +199,22 @@ const MEMO_CHECK_OPERATIONS = new Set(['payment', 'pathPaymentStrictReceive', 'p
  * (Konto gibt es nicht) ist keine Pflicht (Aktivierung). Ein Ladefehler (Netz, Server) oder ein Server ohne
  * loadAccount ist PreSubmitCheckError. Wiederholt wird nur das Laden (GET). sleep: nur fuer Tests.
  */
-export async function verifyMemoRequired(server, tx, { sleep } = {}) {
+// isAborted (optional): Abbruch des Aufrufers, vor jedem Laden und nach jeder Antwort geprueft (Review SFY-7); wirft
+// dann einen Fehler mit code flow_cancelled, ohne weitere Anfrage.
+export async function verifyMemoRequired(server, tx, { sleep, isAborted } = {}) {
+  const checkAborted = () => {
+    if (typeof isAborted === 'function' && isAborted()) throw Object.assign(new Error('flow_cancelled'), { code: 'flow_cancelled' });
+  };
   if (typeof server?.loadAccount !== 'function') {
     throw new PreSubmitCheckError(new Error('loadAccount unavailable'));
   }
   const inner = tx?.innerTransaction || tx;
   if (!inner || !Array.isArray(inner.operations)) throw new PreSubmitCheckError(new Error('transaction unreadable'));
-  if (inner.memo?.type !== 'none') return;
+  // Nur ein lesbarer Memo-Typ entscheidet: gesetztes Memo heisst keine Pruefung, kein Memo heisst pruefen, alles andere
+  // (fehlend, unbekannt) ist nicht pruefbar (Review SFY-8).
+  const memoType = inner.memo?.type;
+  if (!KNOWN_MEMO_TYPES.has(memoType)) throw new PreSubmitCheckError(new Error('memo type unreadable'));
+  if (memoType !== 'none') return;
   const checked = new Set();
   for (let index = 0; index < inner.operations.length; index += 1) {
     const op = inner.operations[index];
@@ -213,13 +223,21 @@ export async function verifyMemoRequired(server, tx, { sleep } = {}) {
     if (checked.has(destination)) continue;
     checked.add(destination);
     if (typeof destination === 'string' && destination.startsWith('M')) continue;
+    checkAborted();
     let account;
     try {
-      account = await loadWithBackoff(() => server.loadAccount(destination), sleep ? { sleep } : {});
+      account = await loadWithBackoff(() => { checkAborted(); return server.loadAccount(destination); }, {
+        ...(sleep ? { sleep } : {}),
+        // Abbruch nie wiederholen, sondern sofort weitergeben.
+        isRetryable: (err) => err?.code !== 'flow_cancelled' && isTransientLoadError(err),
+      });
     } catch (loadErr) {
+      if (loadErr?.code === 'flow_cancelled') throw loadErr;
+      checkAborted();
       if (isNotFoundError(loadErr)) continue;
       throw new PreSubmitCheckError(loadErr);
     }
+    checkAborted();
     const requirement = memoRequirement(account);
     if (requirement === 'required') throw makeMemoRequiredError(destination, index);
     if (requirement !== 'none') throw new PreSubmitCheckError(new Error('memo_requirement_unknown'), 'unknown');
@@ -237,12 +255,10 @@ export async function submitTransactionSafely(server, tx, { skipMemoRequiredChec
   const hash = txHashHex(tx);
   const startedAt = Date.now();
   let opts;
-  if (skipMemoRequiredCheck) {
-    opts = { skipMemoRequiredCheck: true };
-  } else if (typeof server?.checkMemoRequired === 'function') {
-    await verifyMemoRequired(server, tx, { sleep });
-    opts = { skipMemoRequiredCheck: true };
-  }
+  // Ohne ausdrueckliches skip immer die eigene Pruefung, unabhaengig davon, ob der Server die alte SDK-Methode hat;
+  // ein Server ohne loadAccount ist dann PreSubmitCheckError, nichts gesendet (Review SFY-8).
+  if (!skipMemoRequiredCheck) await verifyMemoRequired(server, tx, { sleep });
+  opts = { skipMemoRequiredCheck: true };
   let result;
   try {
     result = await (opts ? server.submitTransaction(tx, opts) : server.submitTransaction(tx));

@@ -18,7 +18,8 @@ function httpError(status, resultCodes) {
 function fakeTx(hashHex) {
   // Echte Bytes wie vom SDK (ab v17 ein reines Uint8Array), nicht nur ein toString-Stub.
   const bytes = Uint8Array.from(hashHex.match(/../g), (h) => parseInt(h, 16));
-  return { hash: () => bytes };
+  // Ohne Memo und ohne Zahlungsoperation: die Memo-Pruefung (seit SFY-8 immer ohne skip) laedt kein Konto.
+  return { hash: () => bytes, memo: { type: 'none' }, operations: [] };
 }
 
 function fakeServer({ transactionImpl, submitImpl } = {}) {
@@ -29,6 +30,7 @@ function fakeServer({ transactionImpl, submitImpl } = {}) {
       }),
     }),
     submitTransaction: submitImpl || vi.fn(),
+    loadAccount: vi.fn(async () => ({ data_attr: {} })),
   };
 }
 

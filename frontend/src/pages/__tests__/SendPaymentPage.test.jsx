@@ -1214,6 +1214,24 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
     localStorage.removeItem('stm.hist.memos');
   });
 
+  // Review SFY-9: Altbestand mit einzelnem Surrogat wird beim Lesen entfernt und kommt nach dem Loeschen eines
+  // anderen Eintrags nicht zurueck.
+  it('SFY-9: Loeschen eines Vorschlags bringt einen ungueltigen Altbestand nicht zurueck', async () => {
+    localStorage.setItem('stm.hist.memos', JSON.stringify(['gut', '\ud800', ' rand ']));
+    renderPage();
+    // Beim Lesen bereinigt, Reihenfolge und Randzeichen der uebrigen bleiben.
+    expect(JSON.parse(localStorage.getItem('stm.hist.memos'))).toEqual(['gut', ' rand ']);
+    fireEvent.focus(memoInput());
+    fireEvent.click(memoInput());
+    const removeButtons = await screen.findAllByRole('button', { name: 'Aus Verlauf entfernen' });
+    expect(removeButtons).toHaveLength(2);
+    fireEvent.mouseDown(removeButtons[0]);
+    await waitFor(() => expect(JSON.parse(localStorage.getItem('stm.hist.memos'))).toEqual([' rand ']));
+    expect(screen.getAllByRole('button', { name: 'Aus Verlauf entfernen' })).toHaveLength(1);
+    expect(screen.queryByText('\ud800')).toBeNull();
+    localStorage.removeItem('stm.hist.memos');
+  });
+
   it('Leerraum am Rand eines eingegebenen Memos: Hinweis am Feld, Anzeige als Code, gesendet genau wie eingegeben', async () => {
     renderPage();
     fireEvent.change(amountInput(), { target: { value: '10' } });
@@ -3049,5 +3067,97 @@ describe('SFX-3: beschaedigte Kontodaten des Ziels', () => {
     await openExport();
     fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
     expect(await screen.findByText('XDR vorbereitet (nicht gesendet)')).toBeInTheDocument();
+  });
+});
+
+// Review SFY-1, SFY-7 (14.12.2026): Wechsel in einem anderen Tab hin und zurueck kommt als zwei storage-Ereignisse mit
+// gleichem Endstand an; er bricht Job und Export trotzdem ab. Ein abgebrochener Ablauf stellt danach keine weiteren
+// Anfragen mehr.
+describe('SFY Gruppe 2: Zahlung senden', () => {
+  let holdBuild;
+  let held;
+  let destLoads;
+  beforeEach(() => {
+    holdBuild = false;
+    held = [];
+    destLoads = 0;
+    hoisted.loadAccountMock.mockImplementation((pk) => new Promise((resolve) => {
+      const done = () => {
+        const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+        if (pk === SENDER.publicKey) makeTwoOfTwo(acct);
+        resolve(acct);
+      };
+      if (pk !== SENDER.publicKey) destLoads += 1;
+      if (holdBuild && pk === SENDER.publicKey) held.push(done); else done();
+    }));
+  });
+  afterEach(async () => {
+    const { resetAccountSendGuardMemory, writeAccountEntry } = await import('../../utils/submitGuard/accountSendGuard.js');
+    writeAccountEntry('PUBLIC', SENDER.publicKey, null);
+    resetAccountSendGuardMemory();
+    vi.unstubAllGlobals();
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+  });
+  const jobFetch = () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    return () => fetchMock.mock.calls.filter(([u]) => String(u).includes('multisig/jobs'));
+  };
+  async function startHeldBuild(xdr) {
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('XDR exportieren (nicht senden)');
+    if (xdr) fireEvent.click(screen.getByRole('radio', { name: /XDR exportieren/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
+    const dialog = screen.getByTestId('multisig-signing-options');
+    holdBuild = true;
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Weiter' }));
+    await waitFor(() => expect(held.length).toBeGreaterThan(0));
+    return dialog;
+  }
+  const otherTabSwitchAndBack = () => act(() => {
+    // Speicher steht schon wieder auf PUBLIC; beide Ereignisse kommen erst jetzt an.
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'PUBLIC', newValue: 'TESTNET' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+  });
+
+  it.each([['Job', false], ['XDR-Export', true]])('SFY-1 %s: Wechsel im anderen Tab hin und zurueck waehrend des Baus: nichts signiert, gesendet oder exportiert', async (_n, xdr) => {
+    const jobCalls = jobFetch();
+    await startHeldBuild(xdr);
+    otherTabSwitchAndBack();
+    await act(async () => { held.splice(0).forEach((fn) => fn()); await new Promise((r) => setTimeout(r, 30)); });
+    expect(jobCalls()).toHaveLength(0);
+    expect(screen.queryByText('XDR vorbereitet (nicht gesendet)')).not.toBeInTheDocument();
+    expect(screen.getByText(/Abgebrochen: Das Netz wurde gewechselt/)).toBeInTheDocument();
+  });
+
+  it('SFY-1 Gegenprobe: storage-Ereignis eines anderen Schluessels bricht nicht ab', async () => {
+    const jobCalls = jobFetch();
+    await startHeldBuild(false);
+    act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_XLM_PRICE', oldValue: '1', newValue: '2' })); });
+    await act(async () => { held.splice(0).forEach((fn) => fn()); });
+    await waitFor(() => expect(jobCalls()).toHaveLength(1));
+  });
+
+  it('SFY-1: ohne offene Bestaetigung kein Hinweis bei einem Wechsel im anderen Tab', async () => {
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    otherTabSwitchAndBack();
+    expect(screen.queryByText(/Abgebrochen: Das Netz wurde gewechselt/)).toBeNull();
+  });
+
+  it('SFY-7: nach Escape waehrend des Baus keine weiteren Anfragen zum Ziel', async () => {
+    const jobCalls = jobFetch();
+    const dialog = await startHeldBuild(false);
+    const before = destLoads;
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await act(async () => { held.splice(0).forEach((fn) => fn()); await new Promise((r) => setTimeout(r, 30)); });
+    expect(destLoads).toBe(before);
+    expect(jobCalls()).toHaveLength(0);
   });
 });

@@ -1034,9 +1034,16 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     const formNetwork = netLabel;
     assertFormNetwork(formNetwork, expectedNetwork);
     const net = passphraseFor(formNetwork);
+    // Review SFY-7: abgebrochener Ablauf nach jedem Warten pruefen, nicht erst vor der Signatur: sonst laufen weitere
+    // Anfragen (Gebuehr, Aufloesung, Ziel, Memo-Pflicht) und halten den Sende-Lock.
+    const checkAborted = () => {
+      if (typeof isAborted === 'function' && isAborted()) throw Object.assign(new Error('flow_cancelled'), { code: 'flow_cancelled' });
+    };
     const loadedAccount = await server.loadAccount(publicKey);
+    checkAborted();
     const account = adjustAccount ? adjustAccount(loadedAccount) : loadedAccount;
     const fee = await resolveFeePerOp(server, { deferred: !immediateSubmit });
+    checkAborted();
     const { memo, display: memoDisplay } = buildMemoObject();
     let resolvedDest;
     let resolvedAccountId;
@@ -1050,6 +1057,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     } catch (resolveError) {
       throw new Error(t(resolveError?.message || 'resolveOrValidatePublicKey.invalid'));
     }
+    checkAborted();
     if (!sameFederationRequirement(checkedRecipient, resolved)) {
       throw Object.assign(new Error(t('common:payment.send.reviewChanged')), { code: 'payment_review_changed' });
     }
@@ -1065,6 +1073,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     }
 
     const destExists = await destinationExists(server, resolvedAccountId, t('errors:submitTransaction.failed.destinationUnreachable'));
+    checkAborted();
 
     const txTimeout = immediateSubmit
       ? LOCAL_SUBMIT_TIMEOUT_SECONDS
@@ -1087,7 +1096,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     // Multisig-Signatur, Job, XDR-Export) und vor dem Signieren (Review SFR-1). Vorher pruefte nur der
     // Direktversand, und erst nach dem Signieren; Job und Export verliessen sich auf die Vorpruefung.
     // Fail-closed: Ziel nicht ladbar heisst PreSubmitCheckError, nichts signiert, gesendet oder exportiert.
-    await verifyMemoRequired(server, tx);
+    await verifyMemoRequired(server, tx, { isAborted });
 
     // Nach allen Horizon-Aufrufen und unmittelbar vor dem Signieren erneut: zwischen
     // Bestaetigen und hier kann das Netz gewechselt haben. Gilt auch ohne Signatur
@@ -1096,7 +1105,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     if (signTx && signerList.length && lockEpoch !== getLockEpoch()) throw new SendBlockedError('lockCancelled');
     // Ablauf abgebrochen (Abbrechen, X, Escape), Netz gewechselt (auch hin und zurueck) oder gesperrt, waehrend
     // gebaut wurde: nichts signieren und nichts zurueckgeben (Review SFX-2).
-    if (typeof isAborted === 'function' && isAborted()) throw Object.assign(new Error('flow_cancelled'), { code: 'flow_cancelled' });
+    checkAborted();
     // Freigabe (SKM-07): Pflicht beim Signieren; liegt eine vor, gilt sie auch fuer unsignierte Ergebnisse
     // (Job ohne lokalen Key, XDR-Export), damit kein anderes Ziel als das gepruefte herauskommt (Review SFR-1).
     if (approval || (signTx && signerList.length)) {
@@ -1673,6 +1682,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           // sein), nur nach JOB_CREATE_TIMEOUT_MS. Angelegt wird dann noch angezeigt.
           const jobController = new AbortController();
           const jobTimer = setTimeout(() => jobController.abort(), JOB_CREATE_TIMEOUT_MS);
+          // Ab hier kann ein Job entstehen: ein spaeterer Abbruch meldet nicht mehr "nichts gesendet" (Review SFY-1).
+          if (flow) flow.posted = true;
           try {
             let r;
             let data;
@@ -2306,8 +2317,14 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // Histories for inputs
   const [historyRecipients, setHistoryRecipients] = useState(() => readHistoryArray(PAYMENT_RECIPIENT_HISTORY_KEY));
   const [historyAmounts, setHistoryAmounts] = useState(() => readHistoryArray(PAYMENT_AMOUNT_HISTORY_KEY));
-  // Altbestand mit einzelnem Surrogat wird nicht mehr vorgeschlagen (kein gueltiges Memo, Review SFX-9).
-  const readMemoHistory = () => readHistoryArray(PAYMENT_MEMO_HISTORY_KEY).filter((entry) => !hasLoneSurrogate(entry));
+  // Altbestand mit einzelnem Surrogat wird nicht mehr vorgeschlagen (kein gueltiges Memo, Review SFX-9) und beim Lesen
+  // einmal still aus dem Speicher entfernt, damit ihn auch ein spaeteres Loeschen nicht zurueckbringt (Review SFY-9).
+  const readMemoHistory = () => {
+    const all = readHistoryArray(PAYMENT_MEMO_HISTORY_KEY);
+    const clean = all.filter((entry) => !hasLoneSurrogate(entry));
+    if (clean.length !== all.length) writeHistoryArray(PAYMENT_MEMO_HISTORY_KEY, clean, { silent: true });
+    return clean;
+  };
   const [historyMemos, setHistoryMemos] = useState(readMemoHistory);
   const [recipientTestnetMap, setRecipientTestnetMap] = useState({});
   useEffect(() => {
@@ -2384,7 +2401,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     } catch { /* noop */ }
   };
   const removeFromHistory = (key, value, setter, options) => {
-    setter(removeHistoryValue(key, value, options));
+    const next = removeHistoryValue(key, value, options);
+    // Memo-Verlauf: dieselbe Auswahl wie beim Lesen (Review SFY-9).
+    setter(key === PAYMENT_MEMO_HISTORY_KEY ? next.filter((entry) => !hasLoneSurrogate(entry)) : next);
   };
   const removeRecipientFromHistory = (value) => {
     const target = normalizeRecipientHistoryValue(value);
@@ -2487,6 +2506,36 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     // Nur auf den Netzwechsel reagieren; die uebrigen Werte sind stabile Setter/Callbacks.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [netLabel]);
+
+  // Review SFY-1: Ein Wechsel in einem anderen Tab hin und zurueck kommt hier oft als zwei storage-Ereignisse an, die
+  // die Bruecke (installCrossTabNetworkSync) beide mit dem Endstand meldet; netLabel aendert sich dann nicht und die
+  // Epoche stieg nicht. Wie im Job-Detail zaehlt deshalb jedes storage-Ereignis fuer SKM_NETWORK mit verschiedenem
+  // alten und neuen Wert (oder geleerter Speicher) als Wechsel: Epoche hoch, Job- oder Export-Ablauf abbrechen,
+  // offene Bestaetigungen schliessen. Ein laufendes Direktsenden wird nicht abgebrochen (wie beim Netzwechsel).
+  const directSendBusyRef = useRef(false);
+  directSendBusyRef.current = reviewProcessing || isProcessing;
+  const confirmOpenRef = useRef(false);
+  confirmOpenRef.current = showConfirmModal || !!reviewDialog.open || !!memoMismatchDialog;
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e?.key != null && e.key !== 'SKM_NETWORK') return;
+      if (e?.key != null && (e.oldValue ?? null) === (e.newValue ?? null)) return;
+      networkEpochRef.current += 1;
+      const flow = unsignedFlowRef.current;
+      const wasOpen = confirmOpenRef.current;
+      cancelUnsignedFlow();
+      setShowConfirmModal(false);
+      setMemoMismatchDialog(null);
+      pendingMemoActionRef.current = null;
+      if (!directSendBusyRef.current) closeReviewDialog();
+      // Hinweis nur, wenn wirklich etwas vorbereitet war und nichts unterwegs ist (kein Direktsenden, kein Job-POST).
+      if (flow ? !flow.posted : (wasOpen && !directSendBusyRef.current)) {
+        setNetworkNotice(t('common:payment.send.networkChanged.aborted'));
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, [cancelUnsignedFlow, closeReviewDialog, t]);
 
   // Neue Eingaben nach dem Wechsel: Hinweis hat seinen Zweck erfuellt.
   useEffect(() => {

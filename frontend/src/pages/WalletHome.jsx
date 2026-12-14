@@ -24,6 +24,7 @@ import { getAssetCode } from '../components/trading/assetSearchUtils.js';
 import { FakeNativeBadge } from '../components/wallet/ActivityWarnings.jsx';
 import { poolAssetLabels } from '../components/liquidity/poolAssetLabels.js';
 import { hasNativeLookalike, nativeXlmText } from '../utils/stellar/nativeLookalike.js';
+import { readStoredNetworkId } from '../config/networks.js';
 
 // Paar eines Pools mit eindeutigen Namen wie in der Pool-Ansicht (Review NL-6)
 function poolPairNames(a, b, t) {
@@ -43,12 +44,9 @@ function poolValueText(t, fmt, v) {
 }
 
 
+// Gleiche Auslegung wie Kopf und Zahlung senden (readStoredNetworkId, Review SFY-11).
 function readNetwork() {
-  try {
-    return window.localStorage?.getItem('SKM_NETWORK') === 'TESTNET' ? 'TESTNET' : 'PUBLIC';
-  } catch {
-    return 'PUBLIC';
-  }
+  return readStoredNetworkId() === 'TESTNET' ? 'TESTNET' : 'PUBLIC';
 }
 
 const ASSETS_OPEN_KEY = 'skm.wallet.assetsOpen';

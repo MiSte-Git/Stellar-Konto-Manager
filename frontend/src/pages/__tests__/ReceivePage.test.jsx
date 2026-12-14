@@ -66,6 +66,24 @@ describe('ReceivePage', () => {
     expect(screen.getByTestId('receive-address').textContent.replace(/\s/g, '')).toBe(PK);
   });
 
+  // Review SFY-11: gleiche Auslegung wie Kopf und Zahlung senden (readStoredNetworkId), auch nach einem Ereignis.
+  it('SFY-11: liest abweichende Schreibweise wie der Kopf (testnet mit Leerzeichen)', () => {
+    window.localStorage.setItem('SKM_NETWORK', ' testnet ');
+    renderPage({ publicKey: PK });
+    expect(screen.getByText(/Du bist im Testnet/)).toBeInTheDocument();
+  });
+
+  it('SFY-11: Ereignis nach Wechsel auf testnet in Kleinbuchstaben', () => {
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    renderPage({ publicKey: PK });
+    expect(screen.queryByText(/Du bist im Testnet/)).toBeNull();
+    act(() => {
+      window.localStorage.setItem('SKM_NETWORK', 'testnet');
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'testnet' }));
+    });
+    expect(screen.getByText(/Du bist im Testnet/)).toBeInTheDocument();
+  });
+
   it('warnt im Testnet', () => {
     window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
     renderPage({ publicKey: PK });

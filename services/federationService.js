@@ -195,6 +195,10 @@ async function queryFederationServer(serverUrl, q, type, fetchText) {
   } catch (error) {
     throw new FederationError(/^HTTP 404$/.test(String(error?.message)) ? 'notFound' : 'unavailable');
   }
+  // Einzelnes Surrogat (z. B. \ud800) irgendwo im Text der Antwort: PHP json_decode lehnt das ganze Dokument ab
+  // (JSON_ERROR_UTF16), Node gleich (Review SFX-9). Geprueft wird der Rohtext vor JSON.parse, ohne Tiefengrenze und
+  // auch in doppelten Feldnamen, deren erster Wert beim Parsen verloren ginge (Review SFY-10).
+  if (hasLoneSurrogateInJsonText(String(text ?? ''))) throw new FederationError('unavailable');
   let data;
   try {
     data = JSON.parse(text);
@@ -202,18 +206,45 @@ async function queryFederationServer(serverUrl, q, type, fetchText) {
     throw new FederationError('unavailable');
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new FederationError('unavailable');
-  // Einzelnes Surrogat (z. B. \ud800) irgendwo in der Antwort: PHP json_decode lehnt das ganze Dokument ab
-  // (JSON_ERROR_UTF16), Node gleich (Review SFX-9). Sonst wuerde ein Text-Memo beim Kodieren zu U+FFFD.
-  if (containsLoneSurrogate(data)) throw new FederationError('unavailable');
   return data;
 }
 
-const LONE_SURROGATE_RE = /\p{Cs}/u;
-function containsLoneSurrogate(value, depth = 0) {
-  if (typeof value === 'string') return LONE_SURROGATE_RE.test(value);
-  if (!value || typeof value !== 'object' || depth > 32) return false;
-  const entries = Array.isArray(value) ? value : Object.entries(value).flat();
-  return entries.some((item) => containsLoneSurrogate(item, depth + 1));
+// Ein Durchlauf ueber den JSON-Text: in Zeichenketten jedes \uXXXX und jedes rohe UTF-16-Zeichen. Ein hohes Surrogat
+// muss direkt von einem tiefen gefolgt sein (als Escape oder roh), ein tiefes nie allein stehen.
+function hasLoneSurrogateInJsonText(text) {
+  const isHigh = (c) => c >= 0xd800 && c <= 0xdbff;
+  const isLow = (c) => c >= 0xdc00 && c <= 0xdfff;
+  const escapeAt = (i) => (text[i] === '\\' && text[i + 1] === 'u' && /^[0-9a-fA-F]{4}$/.test(text.slice(i + 2, i + 6))
+    ? parseInt(text.slice(i + 2, i + 6), 16) : null);
+  let inString = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    if (!inString) {
+      if (ch === '"') inString = true;
+      continue;
+    }
+    if (ch === '"') { inString = false; continue; }
+    let code;
+    let width;
+    if (ch === '\\') {
+      code = escapeAt(i);
+      if (code === null) { i += 1; continue; }
+      width = 6;
+    } else {
+      code = text.charCodeAt(i);
+      width = 1;
+    }
+    if (isLow(code)) return true;
+    if (isHigh(code)) {
+      const j = i + width;
+      const next = text[j] === '\\' ? escapeAt(j) : text.charCodeAt(j);
+      if (next === null || !isLow(next)) return true;
+      i = j + (text[j] === '\\' ? 6 : 1) - 1;
+      continue;
+    }
+    i += width - 1;
+  }
+  return false;
 }
 
 // C... und W... (SEP-23 muxed contract, Protocol 30 / CAP-84) per SDK, inkl. Checksumme.

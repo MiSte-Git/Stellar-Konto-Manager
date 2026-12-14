@@ -51,3 +51,14 @@ describe('memoRequirement: beschaedigte Darstellung (SFX-3)', () => {
     expect(memoRequirement({ data_attr: { [MEMO_REQUIRED_DATA_KEY]: value } })).toBe('none');
   });
 });
+
+// Review SFY-4: kanonisches Base64 (Fuellbits null, 1 bis 64 Bytes, unveraendert beim erneuten Kodieren).
+describe('memoRequirement: nicht kanonisch (SFY-4)', () => {
+  it.each(['MR==', 'Mf==', 'MZ==', 'A'.repeat(88)])('%j: unknown', (value) => {
+    expect(memoRequirement({ data_attr: { [MEMO_REQUIRED_DATA_KEY]: value } })).toBe('unknown');
+  });
+
+  it.each([['MQ==', 'required'], ['MA==', 'none'], ['AAAA', 'none'], ['A'.repeat(84) + 'AA==', 'none']])('%j: %s', (value, expected) => {
+    expect(memoRequirement({ data_attr: { [MEMO_REQUIRED_DATA_KEY]: value } })).toBe(expected);
+  });
+});

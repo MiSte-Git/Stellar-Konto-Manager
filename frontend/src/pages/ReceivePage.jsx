@@ -8,13 +8,11 @@ import { copyText } from '../utils/clipboard.js';
 import { splitAddressForCompare } from '../utils/stellar/walletSummary.js';
 import { buildSep7Pay, validateRequestFields } from '../utils/stellar/sep7.js';
 import { parseTargetAsset } from '../utils/stellar/batchConvert.js';
+import { readStoredNetworkId } from '../config/networks.js';
 
+// Gleiche Auslegung wie Kopf und Zahlung senden (readStoredNetworkId, Review SFY-11).
 function readNetwork() {
-  try {
-    return window.localStorage?.getItem('SKM_NETWORK') === 'TESTNET' ? 'TESTNET' : 'PUBLIC';
-  } catch {
-    return 'PUBLIC';
-  }
+  return readStoredNetworkId() === 'TESTNET' ? 'TESTNET' : 'PUBLIC';
 }
 
 const cardCls =
