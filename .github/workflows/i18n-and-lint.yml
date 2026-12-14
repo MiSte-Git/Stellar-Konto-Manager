@@ -14,8 +14,7 @@ on:
       - 'api/securityHeaders.php'
       - 'api/cors.php'
       - 'api/.htaccess'
-      - '.github/workflows/deploy.yml'
-      - '.github/workflows/i18n-and-lint.yml'      
+      - '.github/workflows/**'
   push:
     branches:
       - main
@@ -31,8 +30,7 @@ on:
       - 'api/securityHeaders.php'
       - 'api/cors.php'
       - 'api/.htaccess'
-      - '.github/workflows/deploy.yml'
-      - '.github/workflows/i18n-and-lint.yml'
+      - '.github/workflows/**'
 
 permissions:
   contents: read

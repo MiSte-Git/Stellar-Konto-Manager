@@ -95,8 +95,11 @@ Empfohlene Reihenfolge, wenn beides vorkommt:
 ## Locale-Backup bei Pushes
 
 Der Workflow `i18n and Lint` startet den Backup-Job für Pushes auf `main` und `content/update-*` nach dem Job
-`locales-valid` (`scripts/check_locales_json.mjs`: jede Sprachdatei ist gültiges JSON mit Objekt als Wurzel, jede
-Sprache hat dieselben Dateien wie `de`). Fehlende Übersetzungen einzelner Schlüssel halten das Backup nicht auf; die
+`locales-valid` (`scripts/check_locales_json.mjs`: Sollsprachen aus `frontend/src/config/languages.js`, je Sprache
+die direkt im Ordner liegenden Dateien wie beim Laden der App, strikt gültiges UTF-8 und JSON mit Objekt als Wurzel,
+`de` nicht leer und mit `common.json`, jede Sprache mit genau denselben Dateien wie `de`, keine Unterordner, Links oder
+fremden Sprachordner; Review SFR-12). Der Workflow startet bei jeder Änderung unter `.github/workflows/`, und ein Test
+lässt nur `deploy.yml` und `i18n-and-lint.yml` ohne Upload zum Webserver zu (Review SFR-13). Fehlende Übersetzungen einzelner Schlüssel halten das Backup nicht auf; die
 meldet weiter `i18n_ci_check.js` im Prüfjob, der bis zum nächsten Übersetzungslauf rot sein kann (Review SF-5). Er erstellt ein Archiv, wenn sich `frontend/src/locales/` oder `scripts/backup_locales.sh`
 zwischen den beiden Git-Ständen geändert hat. Beim ersten Push eines Zweigs dient der leere Git-Baum als
 Vergleichsbasis. Ein Vergleich ohne Änderungen endet erfolgreich ohne Artefakt. Git-, Backup- und Upload-Fehler

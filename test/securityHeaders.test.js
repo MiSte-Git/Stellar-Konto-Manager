@@ -225,6 +225,19 @@ test('workflows: deploy is manual and never ships to cyon, no canary workflow', 
   assert.equal(fs.existsSync(path.join(root, '.github/workflows/deploy-canary.yml')), false);
 });
 
+// Review SFR-13: Jede Workflow-Datei loest diese Pruefung aus, und nur bekannte Workflows ohne Weg zum Webserver sind
+// erlaubt, auch unter anderem Namen.
+test('workflows: nur bekannte Workflow-Dateien, keine mit Upload zum Webserver, jede Aenderung startet die CI', () => {
+  const dir = path.join(root, '.github/workflows');
+  const files = fs.readdirSync(dir).sort();
+  assert.deepEqual(files, ['deploy.yml', 'i18n-and-lint.yml']);
+  for (const file of files) {
+    assert.doesNotMatch(read(`.github/workflows/${file}`), /cyon|SFTP|CYON_|rsync|scp |ssh /i, file);
+  }
+  const ci = read('.github/workflows/i18n-and-lint.yml');
+  assert.equal(ci.match(/^      - '\.github\/workflows\/\*\*'$/gm)?.length, 2, 'push und pull_request beobachten alle Workflows');
+});
+
 test('no stale root .htaccess (old /StellarTrustlineManager/ base) is tracked', () => {
   assert.equal(fs.existsSync(path.join(root, '.htaccess')), false);
 });

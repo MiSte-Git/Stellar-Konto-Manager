@@ -112,19 +112,25 @@ test('ein Fehler des Backup-Skripts schlägt den Schritt fehl', posixFixture, (t
   assert.equal(fs.existsSync(f.output), false);
 });
 
-// Review SF-5: Integritaetspruefung der Sprachdateien, Grundlage fuer das Backup.
-function localeFixture(t, files) {
+// Review SF-5 und SFR-12: Integritaetspruefung der Sprachdateien, Grundlage fuer das Backup.
+function localeFixture(t, files, languages = 'de,en') {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skm-locales-valid-'));
   t.after(() => fs.rmSync(root, { recursive: true, force: true }));
-  for (const [rel, text] of Object.entries(files)) {
+  for (const [rel, content] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
-    fs.writeFileSync(path.join(root, rel), text);
+    fs.writeFileSync(path.join(root, rel), content);
   }
-  return spawnSync(process.execPath, [path.join(__dirname, '../scripts/check_locales_json.mjs'), root], { encoding: 'utf8' });
+  return spawnSync(process.execPath, [path.join(__dirname, '../scripts/check_locales_json.mjs'), root, '--languages', languages], { encoding: 'utf8' });
 }
+const ok = { 'de/common.json': '{"a":"A","b":"B"}', 'en/common.json': '{"a":"A"}' };
 
 test('check_locales_json: gueltige Dateien, auch mit fehlenden Schluesseln, bestehen', (t) => {
-  const r = localeFixture(t, { 'de/common.json': '{"a":"A","b":"B"}', 'en/common.json': '{"a":"A"}' });
+  const r = localeFixture(t, ok);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('check_locales_json: Stand des Repos besteht mit der Sprachliste der App', () => {
+  const r = spawnSync(process.execPath, [path.join(__dirname, '../scripts/check_locales_json.mjs')], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
 });
 
@@ -132,9 +138,26 @@ test('check_locales_json: kaputtes JSON, Wurzel ohne Objekt und fehlende Datei s
   const r = localeFixture(t, {
     'de/common.json': '{"a":"A"}', 'de/menu.json': '{}',
     'en/common.json': '{"a":', 'fr/common.json': '[]', 'fr/menu.json': '{}',
-  });
+  }, 'de,en,fr');
   assert.equal(r.status, 1);
   assert.match(r.stderr, /en\/common\.json: /);
   assert.match(r.stderr, /en\/menu\.json: Datei fehlt/);
   assert.match(r.stderr, /fr\/common\.json: Wurzel ist kein Objekt/);
+});
+
+test('check_locales_json SFR-12: fehlende Sprache, leeres de, Zusatzdatei, Unterordner, ungueltiges UTF-8, fremder Sprachordner', (t) => {
+  const cases = [
+    [{ 'de/common.json': '{}' }, /en: Sprachordner fehlt/],
+    [{ 'de/.keep': '', 'en/.keep': '' }, /de: keine Sprachdateien/],
+    [{ 'de/menu.json': '{}', 'en/menu.json': '{}' }, /de\/common\.json: Pflichtdatei fehlt/],
+    [{ ...ok, 'en/extra.json': '{}' }, /en\/extra\.json: Datei ohne Gegenstueck in de/],
+    [{ 'de/json/common.json': '{}', 'en/json/common.json': '{}' }, /de\/json: Unterordner nicht erlaubt/],
+    [{ ...ok, 'en/common.json': Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d]) }, /en\/common\.json: kein gueltiges UTF-8/],
+    [{ ...ok, 'xx/common.json': '{}' }, /xx: Sprachordner nicht in der Sprachliste/],
+  ];
+  for (const [files, message] of cases) {
+    const r = localeFixture(t, files);
+    assert.equal(r.status, 1, `erwartet Fehler: ${message}`);
+    assert.match(r.stderr, message);
+  }
 });
