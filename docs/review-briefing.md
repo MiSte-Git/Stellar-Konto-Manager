@@ -18,6 +18,8 @@ Begründung nicht greift.
 
 - **Stand:** Commit `<hash>` auf `main`. Vorher `git fetch origin && git log --oneline HEAD..origin/main` (muss leer
   sein) und `git log -1` ins Ergebnis schreiben.
+- **Modell und Stufe:** `<z. B. GPT-6.3 Astra, Hoch>`. Trägt ein, wer das Review startet: Ein Modell kennt seine
+  eingestellte Version und Reasoning-Stufe meist nicht. Die Kopfzeile übernimmt diesen Wert.
 - **Bereich:** `<Commit-Bereich oder Dateien>`
 - **Schwerpunkt:** `<z. B. neue Endpunkte, Signieren, i18n>`
 - **Bekannte offene Punkte, nicht neu melden:** `<Liste aus dem Backlog>`
@@ -41,8 +43,8 @@ Datei `lokal/reviews/review_<thema>_<modell>.md` (wird nicht versioniert).
 
 0. **Kopfzeile** (Pflicht, erste Zeile unter dem Titel): Datum · exakter Modellname mit Version und Reasoning-Stufe,
    so wie im Werkzeug angezeigt (z. B. `GPT-6.3 Astra, Hoch` oder `Claude Opus 5.5`), bei Menschen der Name ·
-   Branch · geprüfter Bereich (Commits) · wer umgesetzt hat. Sind Modell oder Stufe nicht sicher bekannt, steht das
-   ausdrücklich da, nicht geraten.
+   Branch · geprüfter Bereich (Commits) · wer umgesetzt hat. Quelle ist die Angabe im Auftrag; fehlt sie und sind Modell
+   oder Stufe nicht sicher bekannt, steht das ausdrücklich da, nicht geraten.
 1. **Kurzurteil:** zwei bis vier Sätze.
 2. **Befunde**, je Befund:
    - ID, Schwere (kritisch, hoch, mittel, klein), Status (**bestätigt** = am Code nachvollzogen oder per Probe
