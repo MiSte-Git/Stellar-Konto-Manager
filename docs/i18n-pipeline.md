@@ -95,11 +95,18 @@ Empfohlene Reihenfolge, wenn beides vorkommt:
 ## Locale-Backup bei Pushes
 
 Der Workflow `i18n and Lint` startet den Backup-Job für Pushes auf `main` und `content/update-*` nach dem Job
-`locales-valid` (`scripts/check_locales_json.mjs`: Sollsprachen aus `frontend/src/config/languages.js`, je Sprache
+`locales-valid` (`scripts/check_locales_json.mjs`: Sollsprachen aus dem Export `languages` von
+`frontend/src/config/languages.js`, per Import gelesen, jeder Code gültig und eindeutig, `de` dabei; je Sprache
 die direkt im Ordner liegenden Dateien wie beim Laden der App, strikt gültiges UTF-8 und JSON mit Objekt als Wurzel,
-`de` nicht leer und mit `common.json`, jede Sprache mit genau denselben Dateien wie `de`, keine Unterordner, Links oder
-fremden Sprachordner; Review SFR-12). Der Workflow startet bei jeder Änderung unter `.github/workflows/`, und ein Test
-lässt nur `deploy.yml` und `i18n-and-lint.yml` ohne Upload zum Webserver zu (Review SFR-13). Fehlende Übersetzungen einzelner Schlüssel halten das Backup nicht auf; die
+`de` nicht leer und mit `common.json`, jede Sprache mit genau denselben Dateien wie `de`, keine Unterordner oder Links;
+auf der obersten Ebene kein Link und kein Ordner außer den konfigurierten Sprachen, unabhängig vom Namen; erlaubt
+bleiben Hilfsdateien, Ordner mit Punkt am Anfang, die Vite nicht lädt, und `__pycache__` ohne JSON; Review SFR-12,
+SFX-16; Tests mit eigener Sprachliste über `--languages-file`). Der Workflow startet bei jeder Änderung unter
+`.github/workflows/`; beide Trigger (`pull_request`, `push`) beobachten das, geprüft je Trigger. Ein Test lässt nur
+`deploy.yml` und `i18n-and-lint.yml` zu und hält deren Schritte je Job fest: jede Action und jeder einzeilige
+`run`-Befehl wörtlich, mehrzeilige `run`-Blöcke über einen Hash. Ein zusätzlicher Schritt (etwa `npm run deploy`),
+ein geänderter Block oder ein fehlender Trigger-Pfad macht ihn rot; bei einer gewollten Änderung den Schritt dort
+nachtragen (Review SFR-13, SFX-17). Eine Wortliste allein reichte dafür nicht. Fehlende Übersetzungen einzelner Schlüssel halten das Backup nicht auf; die
 meldet weiter `i18n_ci_check.js` im Prüfjob, der bis zum nächsten Übersetzungslauf rot sein kann (Review SF-5). Er erstellt ein Archiv, wenn sich `frontend/src/locales/` oder `scripts/backup_locales.sh`
 zwischen den beiden Git-Ständen geändert hat. Beim ersten Push eines Zweigs dient der leere Git-Baum als
 Vergleichsbasis. Ein Vergleich ohne Änderungen endet erfolgreich ohne Artefakt. Git-, Backup- und Upload-Fehler

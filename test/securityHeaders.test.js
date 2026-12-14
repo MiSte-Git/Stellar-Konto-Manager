@@ -227,15 +227,168 @@ test('workflows: deploy is manual and never ships to cyon, no canary workflow', 
 
 // Review SFR-13: Jede Workflow-Datei loest diese Pruefung aus, und nur bekannte Workflows ohne Weg zum Webserver sind
 // erlaubt, auch unter anderem Namen.
-test('workflows: nur bekannte Workflow-Dateien, keine mit Upload zum Webserver, jede Aenderung startet die CI', () => {
-  const dir = path.join(root, '.github/workflows');
-  const files = fs.readdirSync(dir).sort();
-  assert.deepEqual(files, ['deploy.yml', 'i18n-and-lint.yml']);
-  for (const file of files) {
-    assert.doesNotMatch(read(`.github/workflows/${file}`), /cyon|SFTP|CYON_|rsync|scp |ssh /i, file);
+// Review SFX-17: Eine Wortliste erkennt nicht jeden neuen Weg (z. B. einen Schritt mit npm run deploy). Deshalb sind die
+// Schritte jedes Jobs explizit festgehalten: uses woertlich, einzeilige run-Befehle woertlich, mehrzeilige run-Bloecke
+// ueber sha256 (bei einer gewollten Aenderung den neuen Wert aus der Fehlermeldung uebernehmen und den Block pruefen).
+// Dazu die Pfade je Trigger, damit beide Trigger der CI jede Workflow-Aenderung beobachten.
+const crypto = require('crypto');
+
+// Kleiner Leser fuer die Form dieser Workflows (kein YAML-Paket im Projekt): Jobs unter jobs: (2 Leerzeichen),
+// Schritte als Listeneintraege (6), Schluessel eines Schritts (8), run einzeilig oder als Block (|).
+function workflowSteps(text) {
+  const lines = text.split(/\r?\n/);
+  const jobs = {};
+  let inJobs = false;
+  let job = null;
+  let step = null;
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (/^\S/.test(line)) { inJobs = /^jobs:\s*$/.test(line); job = null; step = null; continue; }
+    if (!inJobs) continue;
+    const jobMatch = line.match(/^  ([A-Za-z0-9_-]+):\s*$/);
+    if (jobMatch) { job = jobMatch[1]; jobs[job] = []; step = null; continue; }
+    if (!job) continue;
+    const stepStart = line.match(/^      - (.*)$/);
+    if (stepStart) { step = []; jobs[job].push(step); }
+    if (!step) continue;
+    const keyLine = stepStart ? `        ${stepStart[1]}` : line;
+    const uses = keyLine.match(/^        uses:\s*(\S+)\s*$/);
+    if (uses) step.push(`uses ${uses[1]}`);
+    const run = keyLine.match(/^        run:\s*(.*)$/);
+    if (run) {
+      if (run[1].trim() === '|') {
+        const block = [];
+        while (i + 1 < lines.length && (/^          /.test(lines[i + 1]) || lines[i + 1].trim() === '')) {
+          i += 1;
+          block.push(lines[i].replace(/^          /, '').replace(/\s+$/, ''));
+        }
+        while (block.length && block[block.length - 1] === '') block.pop();
+        step.push(`run-block sha256:${crypto.createHash('sha256').update(block.join('\n')).digest('hex').slice(0, 16)}`);
+      } else {
+        step.push(`run ${run[1].trim()}`);
+      }
+    }
   }
-  const ci = read('.github/workflows/i18n-and-lint.yml');
-  assert.equal(ci.match(/^      - '\.github\/workflows\/\*\*'$/gm)?.length, 2, 'push und pull_request beobachten alle Workflows');
+  return Object.fromEntries(Object.entries(jobs).map(([name, steps]) => [name, steps.map((parts) => parts.join(' + '))]));
+}
+
+// Pfade je Trigger unter on: (Trigger mit 2, paths mit 4, Eintraege mit 6 Leerzeichen).
+function workflowTriggerPaths(text) {
+  const out = {};
+  let inOn = false;
+  let trigger = null;
+  let inPaths = false;
+  for (const line of text.split(/\r?\n/)) {
+    if (/^\S/.test(line)) { inOn = /^on:\s*$/.test(line); trigger = null; continue; }
+    if (!inOn) continue;
+    const t = line.match(/^  ([a-z_]+):\s*$/);
+    if (t) { trigger = t[1]; out[trigger] = []; inPaths = false; continue; }
+    if (/^    [a-z_-]+:/.test(line)) { inPaths = /^    paths:\s*$/.test(line); continue; }
+    const item = line.match(/^      - '?([^']+?)'?\s*$/);
+    if (trigger && inPaths && item) out[trigger].push(item[1]);
+  }
+  return out;
+}
+
+const EXPECTED_WORKFLOW_STEPS = {
+  'deploy.yml': {
+    build: [
+      'uses actions/checkout@v4',
+      'uses actions/setup-node@v4',
+      'run-block sha256:85e1d18eca23faa1',
+      'run-block sha256:c377840eae50c526',
+      'uses actions/upload-pages-artifact@v3',
+    ],
+    deploy_pages: ['uses actions/deploy-pages@v4'],
+  },
+  'i18n-and-lint.yml': {
+    'lint-and-i18n': [
+      'uses actions/checkout@v4',
+      'uses actions/setup-node@v4',
+      'run npm ci',
+      'run node --test test/securityHeaders.test.js',
+      'run node --test test/localeBackupWorkflow.test.js',
+      'run npm run lint',
+      'run node scripts/i18n_ci_check.js',
+      'run node scripts/i18n_stale_check.mjs',
+      'run node scripts/i18n_phase2_ack.mjs',
+      'uses actions/upload-artifact@v4',
+    ],
+    'locales-valid': [
+      'uses actions/checkout@v4',
+      'uses actions/setup-node@v4',
+      'run node scripts/check_locales_json.mjs',
+    ],
+    'backup-locales': [
+      'uses actions/checkout@v4',
+      'run-block sha256:25b029b1ca1953a2',
+      'uses actions/upload-artifact@v4',
+    ],
+  },
+};
+const CI_PATHS_REQUIRED = ['.github/workflows/**', 'test/securityHeaders.test.js', 'test/localeBackupWorkflow.test.js', 'scripts/**'];
+
+// Liste der Abweichungen; leer heisst in Ordnung. files: { Dateiname: Inhalt }.
+function workflowProblems(files) {
+  const problems = [];
+  const names = Object.keys(files).sort();
+  if (JSON.stringify(names) !== JSON.stringify(Object.keys(EXPECTED_WORKFLOW_STEPS).sort())) problems.push(`Dateien: ${names.join(', ')}`);
+  for (const [name, text] of Object.entries(files)) {
+    if (/cyon|SFTP|CYON_|rsync|scp |ssh /i.test(text)) problems.push(`${name}: Weg zum Webserver`);
+    const code = text.split(/\r?\n/).filter((l) => !/^\s*#/.test(l)).join('\n');
+    if (/npm\s+run\s+deploy|deploy-cyon/i.test(code)) problems.push(`${name}: Produktions-Deploy`);
+    const expected = EXPECTED_WORKFLOW_STEPS[name];
+    if (expected) {
+      const actual = workflowSteps(text);
+      if (JSON.stringify(actual) !== JSON.stringify(expected)) problems.push(`${name}: Schritte ${JSON.stringify(actual)}`);
+    }
+  }
+  const ci = files['i18n-and-lint.yml'];
+  if (ci) {
+    const triggers = workflowTriggerPaths(ci);
+    for (const trigger of ['pull_request', 'push']) {
+      for (const required of CI_PATHS_REQUIRED) {
+        if (!(triggers[trigger] || []).includes(required)) problems.push(`i18n-and-lint.yml: ${trigger} beobachtet ${required} nicht`);
+      }
+    }
+  }
+  return problems;
+}
+
+const workflowDir = path.join(root, '.github/workflows');
+const currentWorkflows = () => Object.fromEntries(fs.readdirSync(workflowDir).sort()
+  .map((file) => [file, fs.readFileSync(path.join(workflowDir, file), 'utf8')]));
+
+test('workflows: nur bekannte Workflow-Dateien und genau die festgehaltenen Schritte, jede Aenderung startet die CI', () => {
+  assert.deepEqual(workflowProblems(currentWorkflows()), []);
+});
+
+test('workflows SFX-17: zusaetzlicher Deploy-Schritt, geaenderter Block oder fehlender Trigger-Pfad fallen auf', () => {
+  const base = currentWorkflows();
+  const ci = base['i18n-and-lint.yml'];
+  const withDeploy = ci.replace('      - name: ESLint\n', '      - name: Ausliefern\n        run: npm run deploy\n\n      - name: ESLint\n');
+  assert.notEqual(withDeploy, ci);
+  assert.notDeepEqual(workflowProblems({ ...base, 'i18n-and-lint.yml': withDeploy }), []);
+  // Derselbe Schritt unter anderem Namen und ohne das Wort deploy: nur die festgehaltenen Schritte fangen ihn.
+  const otherCommand = ci.replace('      - name: ESLint\n', '      - name: Pruefen\n        run: node scripts/upload.mjs\n\n      - name: ESLint\n');
+  assert.ok(workflowProblems({ ...base, 'i18n-and-lint.yml': otherCommand }).some((p) => p.includes('Schritte')));
+  const changedBlock = ci.replace('bash scripts/backup_locales.sh', 'bash scripts/backup_locales.sh && curl -T x https://example.org');
+  assert.notEqual(changedBlock, ci);
+  assert.ok(workflowProblems({ ...base, 'i18n-and-lint.yml': changedBlock }).some((p) => p.includes('Schritte')));
+  // Pfad nur noch unter pull_request (zweimal), unter push fehlt er: die fruehere Zaehlung (2 Treffer) hielt das fuer gut.
+  const lines = ci.split('\n');
+  const pushAt = lines.findIndex((l) => l === '  push:');
+  const wfAfterPush = lines.findIndex((l, i) => i > pushAt && l === "      - '.github/workflows/**'");
+  const prAt = lines.findIndex((l) => l === '  pull_request:');
+  const wfAfterPr = lines.findIndex((l, i) => i > prAt && l === "      - '.github/workflows/**'");
+  const moved = [...lines];
+  moved.splice(wfAfterPush, 1);
+  moved.splice(wfAfterPr, 0, "      - '.github/workflows/**'");
+  const movedText = moved.join('\n');
+  assert.equal(movedText.match(/^      - '\.github\/workflows\/\*\*'$/gm)?.length, 2);
+  assert.ok(workflowProblems({ ...base, 'i18n-and-lint.yml': movedText }).includes('i18n-and-lint.yml: push beobachtet .github/workflows/** nicht'));
+  // Zusaetzliche Workflow-Datei unter anderem Namen.
+  assert.ok(workflowProblems({ ...base, 'release.yml': 'name: x\n' }).some((p) => p.startsWith('Dateien:')));
 });
 
 test('no stale root .htaccess (old /StellarTrustlineManager/ base) is tracked', () => {

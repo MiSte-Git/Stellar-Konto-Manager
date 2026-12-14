@@ -145,6 +145,73 @@ test('check_locales_json: kaputtes JSON, Wurzel ohne Objekt und fehlende Datei s
   assert.match(r.stderr, /fr\/common\.json: Wurzel ist kein Objekt/);
 });
 
+// Review SFX-16: Sprachliste aus dem Export (nicht per Regex), Codes gueltig und eindeutig, oberste Ebene unabhaengig
+// vom Namensmuster. Die Faelle laufen ohne --languages, mit einer eigenen Sprachliste per --languages-file.
+function localeFixtureWithList(t, files, languagesSource) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skm-locales-list-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const locales = path.join(root, 'locales');
+  fs.mkdirSync(locales);
+  for (const [rel, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(locales, rel)), { recursive: true });
+    fs.writeFileSync(path.join(locales, rel), content);
+  }
+  const listFile = path.join(root, 'languages.mjs');
+  fs.writeFileSync(listFile, languagesSource);
+  return spawnSync(process.execPath, [path.join(__dirname, '../scripts/check_locales_json.mjs'), locales, '--languages-file', listFile], { encoding: 'utf8' });
+}
+const listDeEn = `export const languages = [{ code: 'de' }, { code: "en" }];\n`;
+
+test('check_locales_json SFX-16: Sprachliste mit doppelten Anfuehrungszeichen, en fehlt: Fehler', (t) => {
+  const r = localeFixtureWithList(t, { 'de/common.json': '{}' }, listDeEn);
+  assert.equal(r.status, 1, r.stdout);
+  assert.match(r.stderr, /en: Sprachordner fehlt/);
+});
+
+test('check_locales_json SFX-16: ungueltige, doppelte oder fehlende Codes in der Sprachliste', (t) => {
+  for (const [source, message] of [
+    [`export const languages = [{ code: 'de' }, { code: 'pt-br' }];\n`, /ungueltiger Code "pt-br"/],
+    [`export const languages = [{ code: 'de' }, { code: 'de' }];\n`, /Code de doppelt/],
+    [`export const languages = [{ code: 'de' }, { name: 'ohne Code' }];\n`, /ungueltiger Code undefined/],
+    [`export const languages = { de: true };\n`, /kein Array languages/],
+  ]) {
+    const r = localeFixtureWithList(t, ok, source);
+    assert.equal(r.status, 1, `erwartet Fehler: ${message}`);
+    assert.match(r.stderr, message);
+  }
+});
+
+test('check_locales_json SFX-16: fremder Ordner jeden Namens, Link und JSON in __pycache__ auf oberster Ebene', (t) => {
+  for (const [files, message] of [
+    [{ ...ok, 'pt-br/common.json': '{"a":' }, /pt-br: Ordner nicht in der Sprachliste/],
+    [{ ...ok, 'json/bad.json': '{' }, /json: Ordner nicht in der Sprachliste/],
+    [{ ...ok, 'EN/common.json': '{}' }, /EN: Ordner nicht in der Sprachliste/],
+    [{ ...ok, '__pycache__/x.json': '{}' }, /__pycache__: JSON-Dateien in einem Hilfsordner/],
+  ]) {
+    const r = localeFixtureWithList(t, files, listDeEn);
+    assert.equal(r.status, 1, `erwartet Fehler: ${message}`);
+    assert.match(r.stderr, message);
+  }
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skm-locales-link-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  for (const [rel, content] of Object.entries(ok)) {
+    fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+    fs.writeFileSync(path.join(root, rel), content);
+  }
+  fs.symlinkSync(path.join(root, 'en'), path.join(root, 'fr'));
+  const r = spawnSync(process.execPath, [path.join(__dirname, '../scripts/check_locales_json.mjs'), root, '--languages', 'de,en'], { encoding: 'utf8' });
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /fr: Link auf oberster Ebene nicht erlaubt/);
+});
+
+test('check_locales_json SFX-16 Gegenprobe: Hilfsdateien, Punkt-Ordner mit JSON und leerer __pycache__ bestehen', (t) => {
+  const r = localeFixtureWithList(t, {
+    ...ok, 'sync_i18n_hashes.py': '', 'de.snapshot.json': '{}', 'json': 'binaer', '.i18n_hash/en_from_de.json': '{}',
+    '__pycache__/x.pyc': '',
+  }, listDeEn);
+  assert.equal(r.status, 0, r.stderr);
+});
+
 test('check_locales_json SFR-12: fehlende Sprache, leeres de, Zusatzdatei, Unterordner, ungueltiges UTF-8, fremder Sprachordner', (t) => {
   const cases = [
     [{ 'de/common.json': '{}' }, /en: Sprachordner fehlt/],
@@ -153,7 +220,7 @@ test('check_locales_json SFR-12: fehlende Sprache, leeres de, Zusatzdatei, Unter
     [{ ...ok, 'en/extra.json': '{}' }, /en\/extra\.json: Datei ohne Gegenstueck in de/],
     [{ 'de/json/common.json': '{}', 'en/json/common.json': '{}' }, /de\/json: Unterordner nicht erlaubt/],
     [{ ...ok, 'en/common.json': Buffer.from([0x7b, 0x22, 0x61, 0x22, 0x3a, 0x22, 0xff, 0x22, 0x7d]) }, /en\/common\.json: kein gueltiges UTF-8/],
-    [{ ...ok, 'xx/common.json': '{}' }, /xx: Sprachordner nicht in der Sprachliste/],
+    [{ ...ok, 'xx/common.json': '{}' }, /xx: Ordner nicht in der Sprachliste/],
   ];
   for (const [files, message] of cases) {
     const r = localeFixture(t, files);
