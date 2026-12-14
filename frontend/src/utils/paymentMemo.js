@@ -9,9 +9,20 @@ export function memoInputValue(type, raw) {
 }
 
 // Zeichen ohne sichtbare Form: Leerraum jeder Art (auch U+0085), Steuer- und Formatzeichen (z. B. U+200B, U+FEFF,
-// U+2060) und Fuellzeichen, die als leer erscheinen (Braille-Leerzeichen U+2800, Hangul-Fueller). Review SFR-4.
-const INVISIBLE_RE = /[\p{White_Space}\p{Cc}\p{Cf}\u2800\u115F\u1160\u3164\uFFA0\u180E]/u;
-const ALL_INVISIBLE_RE = /^[\p{White_Space}\p{Cc}\p{Cf}\u2800\u115F\u1160\u3164\uFFA0\u180E]*$/u;
+// U+2060), Fuellzeichen, die als leer erscheinen (Braille-Leerzeichen U+2800, Hangul-Fueller), und alle
+// Default_Ignorable-Zeichen (z. B. U+034F, Variation Selectors U+FE0F und U+E0100). Review SFR-4, SFX-4.
+// Kombinierende Akzente (z. B. U+0301) sind sichtbar und gehoeren nicht dazu.
+const INVISIBLE_CLASS = '\\p{White_Space}\\p{Cc}\\p{Cf}\\p{Default_Ignorable_Code_Point}\\u2800\\u115F\\u1160\\u3164\\uFFA0\\u180E';
+const INVISIBLE_RE = new RegExp(`[${INVISIBLE_CLASS}]`, 'u');
+const ALL_INVISIBLE_RE = new RegExp(`^[${INVISIBLE_CLASS}]*$`, 'u');
+// Einzelnes Surrogat (ungueltiges UTF-16): In einem u-Regex treffen Paare als ein Codepoint, also nur einzelne.
+const LONE_SURROGATE_RE = /\p{Cs}/u;
+
+// Text mit einzelnem Surrogat (Review SFX-9): beim Kodieren als UTF-8 wird es zu U+FFFD, zwei verschiedene Werte
+// ergaeben dasselbe Memo-XDR. Solcher Text ist kein gueltiges Memo und kommt nicht in den Verlauf.
+export function hasLoneSurrogate(value) {
+  return LONE_SURROGATE_RE.test(String(value ?? ''));
+}
 // Markierung in der Anzeige: U+27E8 und U+27E9. Steht U+27E8 selbst im Memo, wird es ebenfalls als Code gezeigt,
 // damit die Anzeige eindeutig bleibt.
 const MARK_OPEN = '\u27E8';
@@ -34,9 +45,10 @@ export function memoHasInvisibleChars(type, raw) {
   return formatMemoValue(type, value.split(MARK_OPEN).join('')) !== value.split(MARK_OPEN).join('');
 }
 
-// Eindeutige Anzeige eines Memo-Werts (Pruefdialog, Abweichungsdialog, Sammelzahlung): Bei Text-Memos erscheinen
+// Eindeutige Anzeige eines Memo-Werts (Pruefdialog, Abweichungsdialog, Sammelzahlung, Verlauf): Bei Text-Memos erscheinen
 // Leerraum am Rand, jedes unsichtbare Zeichen und U+27E8 als Code, z. B. \u27E8U+0020\u27E9A\u27E8U+200B\u27E9.
-// Gewoehnliche Leerzeichen zwischen sichtbaren Zeichen bleiben. Nur Anzeige: nie in Transaktion, Vergleich oder
+// Ein einzelnes gewoehnliches Leerzeichen zwischen sichtbaren Zeichen bleibt; mehrere hintereinander erscheinen als
+// Codes, sonst fallen A B und A  B in jeder Anzeige ohne Leerraumerhaltung zusammen (Review SFX-8). Nur Anzeige: nie in Transaktion, Vergleich oder
 // Eingabe-Historie verwenden. Andere Typen wie bisher.
 export function formatMemoValue(type, raw) {
   const value = memoInputValue(type, raw);
@@ -49,7 +61,7 @@ export function formatMemoValue(type, raw) {
   return chars.map((ch, i) => {
     if (ch === MARK_OPEN) return codeOf(ch);
     if (!INVISIBLE_RE.test(ch)) return ch;
-    if (ch === ' ' && i > first && i < last) return ch;
+    if (ch === ' ' && i > first && i < last && chars[i - 1] !== ' ' && chars[i + 1] !== ' ') return ch;
     return codeOf(ch);
   }).join('');
 }
@@ -60,6 +72,7 @@ export function buildMemo(type, raw) {
   const value = memoInputValue(type, raw);
   if (type === 'none' || value === '') return undefined;
   if (type === 'text') {
+    if (hasLoneSurrogate(value)) throw new Error('memoInvalid');
     if (isBlankTextMemo(value)) throw new Error('memoBlank');
     return Memo.text(value);
   }

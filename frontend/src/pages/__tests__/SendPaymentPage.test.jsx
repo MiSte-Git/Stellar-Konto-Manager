@@ -1246,7 +1246,8 @@ describe('SEP-29 memo_required preflight before sending (P1.1)', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     await fillAndConfirm();
     warn.mockRestore();
-    expect((await screen.findAllByText(/Nichts gesendet: Der Empfänger konnte nicht auf Memo-Pflicht/)).length).toBeGreaterThan(0);
+    // Seit SFX-3 mit eigenem Text: Horizon hat geantwortet, die Kontodaten sind unvollstaendig.
+    expect((await screen.findAllByText(/Memo-Pflicht \(SEP-29\) des Empfängers ließ sich nicht feststellen/)).length).toBeGreaterThan(0);
     expect(hoisted.submitTransactionSafelyMock).not.toHaveBeenCalled();
   });
 
@@ -2981,5 +2982,61 @@ describe('SFX-2: Trotzdem senden nach dem Memo-Dialog im Job-Weg', () => {
     if (anyway) fireEvent.click(anyway);
     await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
     expect(job.jobCalls()).toHaveLength(0);
+  });
+});
+
+// Review SFX-3: Nur der letzte GET (Pruefung der gebauten Transaktion) liefert beschaedigte Kontodaten. Das SDK liess
+// das durch; jetzt entsteht nichts, mit eigenem Text statt "Horizon antwortete nicht". Ebenso in der Vorpruefung.
+describe('SFX-3: beschaedigte Kontodaten des Ziels', () => {
+  const UNKNOWN = /unvollständige oder beschädigte Kontodaten/;
+  let buildPhase;
+  let destData;
+  beforeEach(() => {
+    buildPhase = false;
+    destData = {};
+    hoisted.loadAccountMock.mockImplementation(async (pk) => {
+      const acct = makeFundedAccount(pk, pk === SENDER.publicKey ? { extraBalances: [SENDER_FOO_BALANCE] } : {});
+      if (pk === SENDER.publicKey) {
+        makeTwoOfTwo(acct);
+        if (buildPhase) destData = [];
+      } else acct.data_attr = destData;
+      return acct;
+    });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  async function openExport() {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })));
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    await screen.findByText('XDR exportieren (nicht senden)');
+    fireEvent.click(screen.getByRole('radio', { name: /XDR exportieren/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
+  }
+
+  it('nur der letzte GET liefert data_attr als Array: kein XDR, eigener Text', async () => {
+    await openExport();
+    buildPhase = true;
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(await screen.findByTestId('send-error')).toHaveTextContent(UNKNOWN);
+    expect(screen.queryByText('XDR vorbereitet (nicht gesendet)')).not.toBeInTheDocument();
+  });
+
+  it('Vorpruefung mit beschaedigtem Eintrag (!!): kein XDR, eigener Text', async () => {
+    destData = { 'config.memo_required': '!!' };
+    await openExport();
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(await screen.findByTestId('send-error')).toHaveTextContent(UNKNOWN);
+    expect(screen.queryByText('XDR vorbereitet (nicht gesendet)')).not.toBeInTheDocument();
+  });
+
+  it('Gegenprobe: gueltiger anderer Wert (MA==) wird exportiert', async () => {
+    destData = { 'config.memo_required': 'MA==' };
+    await openExport();
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
+    expect(await screen.findByText('XDR vorbereitet (nicht gesendet)')).toBeInTheDocument();
   });
 });

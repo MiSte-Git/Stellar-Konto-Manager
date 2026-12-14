@@ -39,3 +39,15 @@ describe('isAccountRequiresMemoError', () => {
     expect(isAccountRequiresMemoError(undefined)).toBe(false);
   });
 });
+
+// Review SFX-3: Ein Eintrag, der kein gueltiges Base64 ist, ist beschaedigt, kein anderer Wert. Auch die Vorpruefung
+// (Einzel- und Sammelzahlung) sperrt dann.
+describe('memoRequirement: beschaedigte Darstellung (SFX-3)', () => {
+  it.each(['!!', '', 'MQ', 'M Q==', 'MQ==\n', '1', 'MQ===', 'Zm9v!'])('kein gueltiges Base64 (%j): unknown', (value) => {
+    expect(memoRequirement({ data_attr: { [MEMO_REQUIRED_DATA_KEY]: value } })).toBe('unknown');
+  });
+
+  it.each(['MA==', 'MjA=', 'dHJ1ZQ=='])('gueltiger anderer Wert (%j): none', (value) => {
+    expect(memoRequirement({ data_attr: { [MEMO_REQUIRED_DATA_KEY]: value } })).toBe('none');
+  });
+});

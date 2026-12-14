@@ -2028,6 +2028,97 @@
           "error": "federation.noFederationServer"
         }
       }
+    },
+    {
+      "description": "forward: text memo with a lone high surrogate rejects the response (SFX-9)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"memo_type\":\"text\",\"memo\":\"A\\ud800\"}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: text memo with a lone low surrogate rejects the response (SFX-9)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"memo_type\":\"text\",\"memo\":\"\\udc00\"}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: lone surrogate in an unrelated field rejects the response (SFX-9)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"note\":\"\\ud800\"}"
+        }
+      },
+      "expect": {
+        "status": 502,
+        "body": {
+          "ok": false,
+          "error": "federation.unavailable"
+        }
+      }
+    },
+    {
+      "description": "forward: text memo with a valid surrogate pair is kept (SFX-9)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "text": "{\"account_id\":\"GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO\",\"memo_type\":\"text\",\"memo\":\"\\ud83d\\ude00\"}"
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
+          "memo_type": "text",
+          "memo": "😀"
+        }
+      }
     }
   ]
 }

@@ -202,7 +202,18 @@ async function queryFederationServer(serverUrl, q, type, fetchText) {
     throw new FederationError('unavailable');
   }
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new FederationError('unavailable');
+  // Einzelnes Surrogat (z. B. \ud800) irgendwo in der Antwort: PHP json_decode lehnt das ganze Dokument ab
+  // (JSON_ERROR_UTF16), Node gleich (Review SFX-9). Sonst wuerde ein Text-Memo beim Kodieren zu U+FFFD.
+  if (containsLoneSurrogate(data)) throw new FederationError('unavailable');
   return data;
+}
+
+const LONE_SURROGATE_RE = /\p{Cs}/u;
+function containsLoneSurrogate(value, depth = 0) {
+  if (typeof value === 'string') return LONE_SURROGATE_RE.test(value);
+  if (!value || typeof value !== 'object' || depth > 32) return false;
+  const entries = Array.isArray(value) ? value : Object.entries(value).flat();
+  return entries.some((item) => containsLoneSurrogate(item, depth + 1));
 }
 
 // C... und W... (SEP-23 muxed contract, Protocol 30 / CAP-84) per SDK, inkl. Checksumme.

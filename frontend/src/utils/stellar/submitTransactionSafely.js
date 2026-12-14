@@ -8,7 +8,7 @@
 import { xdr } from '@stellar/stellar-sdk';
 import { txHashHex } from './txHash.js';
 import { feeBumpHashOf, recordMatchesHash } from '../submitGuard/ambiguousResolve.js';
-import { isAccountRequiresMemoError } from './memoRequired.js';
+import { isNotFoundError, makeMemoRequiredError, memoRequirement } from './memoRequired.js';
 import { loadWithBackoff } from './retryLoad.js';
 
 import { hasUsableResultCodes, matchesSubmitHash } from './submitEvidence.js';
@@ -103,10 +103,13 @@ export async function findSubmittedTransaction(server, hash, { attempts = 8, del
 // Thrown BEFORE anything was sent: the pre-submit memo check (SEP-29, loads the destination
 // account with GET) failed for a network or server reason. Nothing was posted, the outcome is
 // not unclear; the user can simply try again. request: { method, url } of the failed GET.
+// reason: 'unreachable' (Laden gescheitert) oder 'unknown' (Kontodaten unvollstaendig oder beschaedigt, Review SFX-3).
+// Die Meldung bleibt fuer bestehende Aufrufer gleich; "Zahlung senden" waehlt den Text ueber reason.
 export class PreSubmitCheckError extends Error {
-  constructor(cause) {
+  constructor(cause, reason = 'unreachable') {
     super('submitTransaction.failed:memoCheck.unreachable');
     this.name = 'PreSubmitCheckError';
+    this.reason = reason === 'unknown' ? 'unknown' : 'unreachable';
     this.cause = cause;
     this.request = requestTargetOf(cause);
   }
@@ -183,22 +186,43 @@ export function txResultCodeFromXdr(resultXdr) {
   }
 }
 
+// Operationen mit Ziel, die SEP-29 betrifft (wie checkMemoRequired des SDK).
+const MEMO_CHECK_OPERATIONS = new Set(['payment', 'pathPaymentStrictReceive', 'pathPaymentStrictSend', 'accountMerge']);
+
 /**
- * Memo-Pflicht (SEP-29) der FERTIG GEBAUTEN Transaktion pruefen (checkMemoRequired des SDK: Ziel
- * jeder payment-, pathPayment- und accountMerge-Operation, ohne Memo und ohne M-Adresse). Fail-closed:
- * Ein Fehler beim Laden (Netz, Server) oder ein Server ohne diese Methode ist PreSubmitCheckError,
- * also "nichts gesendet". AccountRequiresMemoError kommt unveraendert durch. Wiederholt wird nur das
- * Laden (GET). sleep: nur fuer Tests.
+ * Memo-Pflicht (SEP-29) der FERTIG GEBAUTEN Transaktion pruefen: Ziel jeder payment-, pathPayment- und
+ * accountMerge-Operation, nur ohne Memo, nicht fuer M-Adressen, bei Fee-Bump die innere Transaktion (wie
+ * checkMemoRequired des SDK). Anders als das SDK, das nur mit MQ== vergleicht und alles andere durchlaesst,
+ * gilt die Dreizustandspruefung memoRequirement (Review SFX-3): Pflicht ist AccountRequiresMemoError (Klasse des
+ * SDK), unbekannte oder beschaedigte Kontodaten sind PreSubmitCheckError, also "nichts gesendet". Ein echter 404
+ * (Konto gibt es nicht) ist keine Pflicht (Aktivierung). Ein Ladefehler (Netz, Server) oder ein Server ohne
+ * loadAccount ist PreSubmitCheckError. Wiederholt wird nur das Laden (GET). sleep: nur fuer Tests.
  */
 export async function verifyMemoRequired(server, tx, { sleep } = {}) {
-  if (typeof server?.checkMemoRequired !== 'function') {
-    throw new PreSubmitCheckError(new Error('checkMemoRequired unavailable'));
+  if (typeof server?.loadAccount !== 'function') {
+    throw new PreSubmitCheckError(new Error('loadAccount unavailable'));
   }
-  try {
-    await loadWithBackoff(() => server.checkMemoRequired(tx), sleep ? { sleep } : {});
-  } catch (checkErr) {
-    if (isAccountRequiresMemoError(checkErr)) throw checkErr;
-    throw new PreSubmitCheckError(checkErr);
+  const inner = tx?.innerTransaction || tx;
+  if (!inner || !Array.isArray(inner.operations)) throw new PreSubmitCheckError(new Error('transaction unreadable'));
+  if (inner.memo?.type !== 'none') return;
+  const checked = new Set();
+  for (let index = 0; index < inner.operations.length; index += 1) {
+    const op = inner.operations[index];
+    if (!MEMO_CHECK_OPERATIONS.has(op?.type)) continue;
+    const destination = op.destination;
+    if (checked.has(destination)) continue;
+    checked.add(destination);
+    if (typeof destination === 'string' && destination.startsWith('M')) continue;
+    let account;
+    try {
+      account = await loadWithBackoff(() => server.loadAccount(destination), sleep ? { sleep } : {});
+    } catch (loadErr) {
+      if (isNotFoundError(loadErr)) continue;
+      throw new PreSubmitCheckError(loadErr);
+    }
+    const requirement = memoRequirement(account);
+    if (requirement === 'required') throw makeMemoRequiredError(destination, index);
+    if (requirement !== 'none') throw new PreSubmitCheckError(new Error('memo_requirement_unknown'), 'unknown');
   }
 }
 

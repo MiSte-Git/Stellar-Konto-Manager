@@ -9,7 +9,7 @@ import { btnClass } from '../components/ui/buttonStyles.js';
 import { useStallRelease } from '../components/ui/useStallRelease.js';
 import { getHorizonServerForNetwork, resolveOrValidateAccount, isValidAccountId, extractBasePublicKeyFromMuxed, reverseFederationLookup } from '../utils/stellar/stellarUtils';
 import { Asset, Operation, TransactionBuilder, Memo, StrKey } from '@stellar/stellar-sdk';
-import { buildMemo, federationMemoToLocal, formatMemoValue, isBlankTextMemo, memoHasInvisibleChars, memoInputValue, memoMatches } from '../utils/paymentMemo.js';
+import { buildMemo, federationMemoToLocal, formatMemoValue, isBlankTextMemo, memoHasInvisibleChars, memoInputValue, memoMatches, hasLoneSurrogate } from '../utils/paymentMemo.js';
 import SecretKeyModal from '../components/SecretKeyModal';
 import MultisigSigningOptions from '../components/multisig/MultisigSigningOptions.jsx';
 import MultisigResultDialog from '../components/multisig/MultisigResultDialog.jsx';
@@ -646,7 +646,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     // Rueckfallnetz: verifyMemoRequired prueft SEP-29 an der gebauten Transaktion vor dem Senden.
     if (isAccountRequiresMemoError(err)) return t('common:payment.send.memoRequired.error');
     // Pruefung vor dem Senden gescheitert (Horizon nicht erreichbar): nichts gesendet.
-    if (err instanceof PreSubmitCheckError) return t('errors:submitTransaction.failed.memoCheck.unreachable');
+    if (err instanceof PreSubmitCheckError) {
+      return t(err.reason === 'unknown' ? 'errors:submitTransaction.failed.memoCheck.unknown' : 'errors:submitTransaction.failed.memoCheck.unreachable');
+    }
     const extras = err?.response?.data?.extras;
     if (extras?.result_codes) {
       const tx = extras.result_codes.transaction;
@@ -1301,7 +1303,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     const requirement = memoRequirement(account);
     if (requirement === 'required') return { status: 'memo_required' };
     // Review SFR-8: fehlende oder unlesbare Kontodaten heissen nicht pruefbar, nicht keine Pflicht.
-    if (requirement !== 'none') return { status: 'unverifiable', error: new Error('memo_requirement_unknown') };
+    if (requirement !== 'none') return { status: 'unverifiable', unknown: true, error: new Error('memo_requirement_unknown') };
     return { status: 'ok' };
   }, [buildMemoObject, dest, server]);
 
@@ -1337,7 +1339,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return false;
     }
     if (memoRequiredStatus.status === 'unverifiable') {
-      onHardBlock(t('errors:submitTransaction.failed.memoCheck.unreachable'));
+      // Nicht erreichbar oder Kontodaten unvollstaendig bzw. beschaedigt: eigener Text, nicht "Horizon antwortete nicht" (Review SFX-3).
+      onHardBlock(t(memoRequiredStatus.unknown ? 'errors:submitTransaction.failed.memoCheck.unknown' : 'errors:submitTransaction.failed.memoCheck.unreachable'));
       return false;
     }
 
@@ -2302,7 +2305,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // Histories for inputs
   const [historyRecipients, setHistoryRecipients] = useState(() => readHistoryArray(PAYMENT_RECIPIENT_HISTORY_KEY));
   const [historyAmounts, setHistoryAmounts] = useState(() => readHistoryArray(PAYMENT_AMOUNT_HISTORY_KEY));
-  const [historyMemos, setHistoryMemos] = useState(() => readHistoryArray(PAYMENT_MEMO_HISTORY_KEY));
+  // Altbestand mit einzelnem Surrogat wird nicht mehr vorgeschlagen (kein gueltiges Memo, Review SFX-9).
+  const readMemoHistory = () => readHistoryArray(PAYMENT_MEMO_HISTORY_KEY).filter((entry) => !hasLoneSurrogate(entry));
+  const [historyMemos, setHistoryMemos] = useState(readMemoHistory);
   const [recipientTestnetMap, setRecipientTestnetMap] = useState({});
   useEffect(() => {
     let cancelled = false;
@@ -2365,7 +2370,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const pushHistory = (key, val, setter, limit=15, { exact = false } = {}) => {
     try {
       const raw = String(val||'');
-      if (exact ? isBlankTextMemo(raw) || !raw : !raw.trim()) return;
+      // Memo-Verlauf: kein Text nur aus Unsichtbarem und keiner mit einzelnem Surrogat (Review SFX-9).
+      if (exact ? isBlankTextMemo(raw) || hasLoneSurrogate(raw) || !raw : !raw.trim()) return;
       const v = exact ? raw : raw.trim();
       // F-4: Ein eingefuegter Secret Key kommt weder in die Vorschlagsliste (State) noch ins localStorage.
       if (containsSecretKey(v)) return;
@@ -2401,7 +2407,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       }
       setHistoryRecipients(readHistoryArray(PAYMENT_RECIPIENT_HISTORY_KEY));
       setHistoryAmounts(readHistoryArray(PAYMENT_AMOUNT_HISTORY_KEY));
-      setHistoryMemos(readHistoryArray(PAYMENT_MEMO_HISTORY_KEY));
+      setHistoryMemos(readMemoHistory());
     };
     window.addEventListener(INPUT_HISTORY_CHANGED_EVENT, syncPaymentHistories);
     window.addEventListener('storage', syncPaymentHistories);

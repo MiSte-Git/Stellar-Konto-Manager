@@ -3,7 +3,7 @@
 // "nichts gesendet", nie "unklar". Wartezeit nur beim Laden (GET), nie beim POST.
 import { describe, expect, it, vi } from 'vitest';
 import {
-  Account, AccountRequiresMemoError, Asset, Horizon, Keypair, Networks, NotFoundError, Operation, TransactionBuilder,
+  Account, AccountRequiresMemoError, Asset, Horizon, Keypair, Memo, MuxedAccount, Networks, NotFoundError, Operation, TransactionBuilder,
 } from '@stellar/stellar-sdk';
 import { isAccountRequiresMemoError, isNotFoundError, makeMemoRequiredError } from '../memoRequired.js';
 import { txHashHex } from '../txHash.js';
@@ -102,12 +102,15 @@ describe('submitTransactionSafely: Pruefung vor dem POST', () => {
   });
 
   it('Laden klappt beim zweiten Versuch: der POST wird genau einmal gesendet', async () => {
+    // checkMemoRequired kennzeichnet nur einen echten Server; gepruefte wird ueber loadAccount (Review SFX-3).
     const server = {
-      checkMemoRequired: vi.fn().mockRejectedValueOnce(netErr()).mockResolvedValue(undefined),
+      checkMemoRequired: vi.fn(),
+      loadAccount: vi.fn().mockRejectedValueOnce(netErr()).mockResolvedValue({ data_attr: {} }),
       submitTransaction: vi.fn(async (tx) => ({ hash: txHashHex(tx), successful: true })),
     };
     await submitTransactionSafely(server, paymentTx(), { sleep: noWait });
-    expect(server.checkMemoRequired).toHaveBeenCalledTimes(2);
+    expect(server.loadAccount).toHaveBeenCalledTimes(2);
+    expect(server.checkMemoRequired).not.toHaveBeenCalled();
     expect(server.submitTransaction).toHaveBeenCalledTimes(1);
     expect(server.submitTransaction.mock.calls[0][1]).toEqual({ skipMemoRequiredCheck: true });
   });
@@ -123,6 +126,7 @@ describe('submitTransactionSafely: Pruefung vor dem POST', () => {
     const tx = paymentTx();
     const server = {
       checkMemoRequired: vi.fn(async () => {}),
+      loadAccount: vi.fn(async () => ({ data_attr: {} })),
       submitTransaction: vi.fn(async () => { throw netErr(); }),
       transactions: () => ({ transaction: () => ({ call: async () => { throw netErr(); } }) }),
     };
@@ -223,7 +227,69 @@ describe('verifyMemoRequired (Pruefung der gebauten Transaktion, fail-closed)', 
     expect(server.submitTransaction).not.toHaveBeenCalled();
   });
 
-  it('Server ohne checkMemoRequired: gesperrt (fail-closed), anders als bei submitTransactionSafely mit Test-Doubles', async () => {
+  it('Server ohne loadAccount: gesperrt (fail-closed), anders als bei submitTransactionSafely mit Test-Doubles', async () => {
     await expect(verifyMemoRequired({}, paymentTx())).rejects.toBeInstanceOf(PreSubmitCheckError);
+  });
+});
+
+// Review SFX-3: Das SDK vergleicht nur mit MQ== und laesst jede andere Darstellung durch. SKM prueft die fertige
+// Transaktion mit derselben Dreizustandspruefung wie die Vorpruefung: unbekannt oder beschaedigt sperrt.
+describe('verifyMemoRequired: Dreizustandspruefung (SFX-3)', () => {
+  // Wie ein echter Server: loadAccount plus die echte Pruefung des SDK (die der alte Code nutzte).
+  const serverWith = (account) => {
+    const loadAccount = vi.fn(async () => account);
+    return { loadAccount, checkMemoRequired: (tx) => Horizon.Server.prototype.checkMemoRequired.call({ loadAccount }, tx) };
+  };
+
+  it.each([
+    ['data_attr als Array', { data_attr: [] }],
+    ['data_attr fehlt', {}],
+    ['Eintrag false', { data_attr: { 'config.memo_required': false } }],
+    ['Eintrag Zahl 1', { data_attr: { 'config.memo_required': 1 } }],
+    ['Eintrag kein Base64 (!!)', { data_attr: { 'config.memo_required': '!!' } }],
+    ['Eintrag leer', { data_attr: { 'config.memo_required': '' } }],
+    ['Eintrag Base64 ohne Polsterung (MQ)', { data_attr: { 'config.memo_required': 'MQ' } }],
+  ])('%s: PreSubmitCheckError, nichts gesendet', async (_n, account) => {
+    const err = await verifyMemoRequired(serverWith(account), paymentTx()).catch((e) => e);
+    expect(err).toBeInstanceOf(PreSubmitCheckError);
+    expect(isAccountRequiresMemoError(err)).toBe(false);
+  });
+
+  it('gueltiger anderer Wert (MA==) und leeres data_attr: keine Pflicht', async () => {
+    await expect(verifyMemoRequired(serverWith({ data_attr: { 'config.memo_required': 'MA==' } }), paymentTx())).resolves.toBeUndefined();
+    await expect(verifyMemoRequired(serverWith({ data_attr: {} }), paymentTx())).resolves.toBeUndefined();
+  });
+
+  it('Pflicht: AccountRequiresMemoError der SDK-Klasse mit Ziel und Index', async () => {
+    const err = await verifyMemoRequired(serverWith({ data_attr: { 'config.memo_required': 'MQ==' } }), paymentTx()).catch((e) => e);
+    expect(err).toBeInstanceOf(AccountRequiresMemoError);
+    expect(err.accountId).toBe(DEST);
+    expect(err.operationIndex).toBe(0);
+  });
+
+  it('mit Memo, an M-Adresse und fuer Operationen ohne Ziel: kein Laden', async () => {
+    const server = serverWith({ data_attr: [] });
+    const base = () => new TransactionBuilder(new Account(SRC.publicKey(), '100'), { fee: '100', networkPassphrase: Networks.TESTNET });
+    const muxed = new MuxedAccount(new Account(DEST, '0'), '7').accountId();
+    await verifyMemoRequired(server, base().addOperation(Operation.payment({ destination: DEST, asset: Asset.native(), amount: '1' })).addMemo(Memo.text('x')).setTimeout(60).build());
+    await verifyMemoRequired(server, base().addOperation(Operation.payment({ destination: muxed, asset: Asset.native(), amount: '1' })).setTimeout(60).build());
+    await verifyMemoRequired(server, base().addOperation(Operation.createAccount({ destination: DEST, startingBalance: '1' })).setTimeout(60).build());
+    expect(server.loadAccount).not.toHaveBeenCalled();
+  });
+
+  it('accountMerge und Fee-Bump (innere Transaktion) werden geprueft', async () => {
+    const server = serverWith({ data_attr: [] });
+    const merge = new TransactionBuilder(new Account(SRC.publicKey(), '100'), { fee: '100', networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.accountMerge({ destination: DEST })).setTimeout(60).build();
+    await expect(verifyMemoRequired(server, merge)).rejects.toBeInstanceOf(PreSubmitCheckError);
+    const bump = TransactionBuilder.buildFeeBumpTransaction(Keypair.random(), '200', paymentTx(), Networks.TESTNET);
+    await expect(verifyMemoRequired(server, bump)).rejects.toBeInstanceOf(PreSubmitCheckError);
+    expect(server.loadAccount).toHaveBeenCalledTimes(2);
+  });
+
+  it('submitTransactionSafely ohne skip: unbekannte Kontodaten, kein POST', async () => {
+    const server = { checkMemoRequired: vi.fn(), loadAccount: vi.fn(async () => ({ data_attr: [] })), submitTransaction: vi.fn() };
+    await expect(submitTransactionSafely(server, paymentTx(), { sleep: noWait })).rejects.toBeInstanceOf(PreSubmitCheckError);
+    expect(server.submitTransaction).not.toHaveBeenCalled();
   });
 });

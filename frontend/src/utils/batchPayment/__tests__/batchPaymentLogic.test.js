@@ -103,6 +103,14 @@ describe('checkRowOnNetwork', () => {
       expect((await checkRowOnNetwork({ server, row: row() })).code).toBeNull();
     }
   });
+  it('SFX-3: beschaedigter Eintrag (kein Base64) sperrt ohne Memo als nicht pruefbar, gueltiger anderer Wert nicht', async () => {
+    for (const value of ['!!', '', 'MQ']) {
+      const server = serverWith({ [DST]: horizonAccount(DST, { data: { 'config.memo_required': value } }) });
+      expect((await checkRowOnNetwork({ server, row: row({ memoVal: '' }) })).code).toBe('memoUnverifiable');
+    }
+    const server = serverWith({ [DST]: horizonAccount(DST, { data: { 'config.memo_required': 'MA==' } }) });
+    expect((await checkRowOnNetwork({ server, row: row({ memoVal: '' }) })).code).toBeNull();
+  });
   it('blocks a missing memo when the destination requires one (SEP-29)', async () => {
     const server = serverWith({ [DST]: horizonAccount(DST, { data: { 'config.memo_required': 'MQ==' } }) });
     expect((await checkRowOnNetwork({ server, row: row({ memoVal: '' }) })).code).toBe('memoRequired');
