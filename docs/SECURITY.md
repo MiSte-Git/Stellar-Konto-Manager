@@ -128,7 +128,13 @@ Folgen daraus:
   Ein Ablaufwächter (`startFlowGuard`) hält zusätzlich das gespeicherte Netz, die Sperr-Epoche und Job mit Konto
   fest: Ein Wechsel in einem anderen Tab, dessen Ereignis noch nicht angekommen ist, und eine Sperre während Token,
   Ablehnen, Widerruf oder Merken brechen ebenso ab; Sperren verwirft ausstehendes Merken und das geholte Token
-  (Review SFY-2, SFY-3, SFY-6). Der geteilte Token-Abruf prüft Job und Konto nicht selbst, das tun seine Aufrufer.
+  (Review SFY-2, SFY-3, SFY-6). Seit SFZ zählt auch das Verlassen der Ansicht; der geteilte Token-Abruf ist statt an
+  den Scope an Job und Konto (`tokenKey`) gebunden, damit der zweite Mount unter StrictMode ihn nicht abbricht, ein
+  Konto- oder Jobwechsel aber schon (Review SFZ-2, SFZ-3). Widerruf und Signieren prüfen den Wächter vom Klick an
+  bis unmittelbar vor Signatur und Senden bzw. Merge; Signieren gilt schon beim Lesen des Keys als laufend, der
+  Dialog lässt sich dann nicht schließen (Review SFZ-1, SFZ-6). Nach einer Sperre holt ein beim Signieren
+  eingegebener Key des geladenen Kontos selbst ein neues Token; der Key eines anderen Signers führt zur
+  Freischaltung für das Konto, ohne Merge (Review SFZ-7).
   Kontostand, Muxed-Konten, Empfangen und Wallet-Start lesen das Netz beim Start über `readStoredNetworkId`
   (Review SFY-11).
 - Zahlungsfreigabe (SKM-07): Die Bestätigung in „Zahlung senden“ ist an Quelle, Netz, aufgelöstes Ziel mit M-ID,

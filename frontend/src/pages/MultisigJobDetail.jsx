@@ -107,6 +107,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // Erhoeht bei Job- oder Kontowechsel: Antworten aelterer Aufrufe werden verworfen.
   const scopeRef = useRef(0);
   const tokenKey = `${jobId}:${currentPublicKey || ''}`;
+  // Aktueller tokenKey fuer den geteilten Token-Abruf (Review SFZ-3): im Render gesetzt, damit ein Kontowechsel ihn
+  // schon vor den Effekten verwirft.
+  const tokenKeyRef = useRef(tokenKey);
+  tokenKeyRef.current = tokenKey;
   // Ohne Token und ohne gemerktes Secret gibt der Signer hier seinen Secret Key ein (Job oeffnen).
   // Ohne "merken" bleibt der Keypair nur in diesem Ref, damit "Jetzt signieren" danach nicht
   // erneut fragt. Verworfen nach jedem Signierversuch, bei Sperre (Integritaet, eigenes Konto),
@@ -211,8 +215,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     if (tokenPromiseRef.current?.key === tokenKey) return tokenPromiseRef.current.promise;
     const promise = (async () => {
       // Review SFX-6, SFY-3, SFY-6: Wechsel (auch noch ohne Ereignis) oder Sperre waehrend Key-Lesen, Challenge oder
-      // Token-Abruf: nichts signieren, nichts cachen. Ohne Scope: der Promise gilt fuer tokenKey (Job und Konto) und
-      // wird geteilt; jeder Aufrufer prueft seinen Scope selbst. Sonst bricht ein zweiter Mount (StrictMode) ihn ab.
+      // Token-Abruf: nichts signieren, nichts cachen. Statt des Scopes gilt der tokenKey (Job und Konto), denn der
+      // Promise wird geteilt und ein zweiter Mount unter StrictMode erhoeht den Scope bei gleichem Job und Konto.
+      // Wechsel von Job oder Konto und Aushaengen brechen ab (Review SFZ-3).
       const stale = startFlowGuard({ withScope: false });
       const secret = await getSessionSecret(currentPublicKey, currentPublicKey);
       if (stale()) throw networkChangedError();
@@ -235,12 +240,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const fetchJob = useCallback(async () => {
     if (!jobId) return;
     const scope = scopeRef.current;
-    const stale = () => scope !== scopeRef.current;
+    // Review SFZ-3: auch nach dem Aushaengen nichts mehr abrufen oder anzeigen.
+    const stale = () => scope !== scopeRef.current || !mountedRef.current;
     setLoading(true);
     setError('');
     let token = null;
     try {
       token = await resolveToken();
+      if (stale()) return;
       const data = await getPendingMultisigJob(jobId, token);
       if (stale()) return;
       setJob(data);
@@ -327,8 +334,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     // Review SFY-2: Wechsel oder Sperre seit dem Oeffnen, auch waehrend des Verschluesselns: nichts merken.
     if (pending.isStale?.()) return;
     let cancelled = false;
+    // Review SFZ-2: Aushaengen oder neuer Effektlauf waehrend des Verschluesselns zaehlt wie ein Wechsel.
+    const isStale = () => cancelled || !!pending.isStale?.();
     (async () => {
-      const res = await rememberAfterSuccess(currentPublicKey, [{ keypair: pending.kp }], true, parseJobNetwork(job.network), pending.lockEpoch, { isStale: pending.isStale });
+      const res = await rememberAfterSuccess(currentPublicKey, [{ keypair: pending.kp }], true, parseJobNetwork(job.network), pending.lockEpoch, { isStale });
       if (cancelled || pending.scope !== scopeRef.current) return;
       if (res === true) {
         if (unlockedKeypairRef.current === pending.kp) forgetUnlockedKey();
@@ -477,13 +486,16 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // Review SFY-1/2/3/6: ein Waechter je Ablauf. Haelt beim Start Generation (zugestellte Wechsel), das gespeicherte
   // Netz (Wechsel in einem anderen Tab, bevor das Ereignis ankommt), die Sperr-Epoche und den Scope (Job, Konto)
   // fest. Wahr heisst: seither veraendert, nichts mehr signieren, senden, cachen, freischalten oder merken.
+  // Review SFZ-2, SFZ-3: auch das Aushaengen der Ansicht; withScope false bindet statt an den Scope an den tokenKey.
   startFlowGuardRef.current = ({ withScope = true } = {}) => {
     const gen = networkGenRef.current;
     const net = readStoredNetworkId();
     const epoch = getLockEpoch();
     const scope = scopeRef.current;
-    return () => gen !== networkGenRef.current || readStoredNetworkId() !== net
-      || getLockEpoch() !== epoch || (withScope && scope !== scopeRef.current);
+    const key = tokenKeyRef.current;
+    return () => !mountedRef.current || gen !== networkGenRef.current || readStoredNetworkId() !== net
+      || getLockEpoch() !== epoch
+      || (withScope ? scope !== scopeRef.current : key !== tokenKeyRef.current);
   };
   useEffect(() => {
     // Nur ein echter Netzwechsel verwirft Key, Eingaben und Bestaetigungen (SKM-01). storage-Ereignisse anderer
@@ -741,6 +753,17 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       await assertHorizonNetwork(server, revokePrep.networkPassphrase);
       // Frisch laden: Sequence und Signer koennen sich seit der Bestaetigung geaendert haben.
       const account = await server.loadAccount(revokePrep.sourceAccountId);
+      // Review SFZ-1: Sperre, Netzwechsel (auch in einem anderen Tab), anderer Job oder Konto oder verlassene Ansicht
+      // seit der Bestaetigung: nicht signieren, nicht senden.
+      const abortRevoke = () => {
+        if (!stale()) return false;
+        if (mountedRef.current) {
+          setShowRevokeSecretModal(false);
+          setRevokePrep(null);
+        }
+        return true;
+      };
+      if (abortRevoke()) return;
       const seqCheck = checkRevocationSequence(accountSequenceOf(account), revokePrep.sequence);
       if (seqCheck !== 'ok') {
         setShowRevokeSecretModal(false);
@@ -756,6 +779,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         return;
       }
       const fee = await resolveFeePerOp(server);
+      if (abortRevoke()) return;
       const tx = buildJobRevocationTx({
         account,
         jobSequence: revokePrep.sequence,
@@ -763,6 +787,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         networkPassphrase: revokePrep.networkPassphrase,
       });
       attachSignatures(tx, signers);
+      if (abortRevoke()) return;
       const res = await submitTransactionSafely(server, tx);
       const hash = res?.hash || res?.id || txHashHex(tx);
       setRevokedHash(hash);
@@ -827,10 +852,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     }
   }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, resolveToken, t]);
 
-  // gen: Stand von networkGenRef beim Klick (Review SFR-2); ohne Angabe der aktuelle.
-  const signWithSecret = useCallback(async (secret, remember = false, gen = networkGenRef.current) => {
-    if (!job || signingBlocked || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
-    if (gen !== networkGenRef.current) return;
+  // flowStale: Waechter vom Klick (Review SFR-2, SFZ-6); ohne Angabe ab jetzt. Er umfasst Netzgeneration,
+  // gespeichertes Netz, Sperre, Job mit Konto und das Aushaengen.
+  const signWithSecret = useCallback(async (secret, remember = false, flowStale = null) => {
+    const stale = flowStale || startFlowGuard();
+    const offNetwork = () => stale() || normalizeNetworkId(jobNetwork) !== readStoredNetworkId();
+    if (!job || signingBlocked || offNetwork()) return;
     const lockEpoch = getLockEpoch();
     if (!canCurrentSign) {
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
@@ -857,6 +884,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         }));
         return;
       }
+      // Review SFZ-6: unmittelbar vor der Signatur.
+      if (offNetwork()) return;
       attachSignatures(tx, [toCollectedSigner(kp)]);
       const signerMeta = (job.signers || []).map((s) => ({
         publicKey: s.publicKey,
@@ -866,9 +895,28 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         publicKey: kp.publicKey(),
         weight: signerMeta.find((s) => s.publicKey === kp.publicKey())?.weight ?? 0,
       }];
-      const token = await resolveToken();
-      // Netzwechsel waehrend des Token-Abrufs (auch mit Rueckkehr): nicht einreichen (Review SFR-2).
-      if (gen !== networkGenRef.current || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
+      let token;
+      try {
+        token = await resolveToken();
+      } catch (e) {
+        // Review SFZ-7: Nach einer Sperre ist das Token verworfen und kein Key gemerkt. Gehoert der eingegebene Key
+        // zum geladenen Konto, holt er selbst ein neues Token (Challenge, zweckgebunden). Sonst die Freischaltung
+        // fuer das geladene Konto zeigen, statt in einer Fehlermeldung zu enden.
+        if (e?.code !== 'no_local_secret') throw e;
+        if (kp.publicKey() !== currentPublicKey) {
+          if (!offNetwork()) {
+            setJob(null);
+            setNeedsUnlock(true);
+          }
+          return;
+        }
+        token = await requestToken(secret, stale);
+        if (offNetwork()) return;
+        fetchedTokenRef.current = { key: tokenKey, token };
+      }
+      // Wechsel, Sperre, anderer Job oder Konto, verlassene Ansicht waehrend des Token-Abrufs: nicht einreichen
+      // (Review SFR-2, SFZ-6).
+      if (offNetwork()) return;
       const merged = await mergeSignedXdr({
         jobId,
         signedXdr: tx.toXDR(),
@@ -894,9 +942,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       // nichts) und nur, wenn er Signer des Jobs mit Gewicht ist (Review M-13). Erfolg heisst hier: Signatur
       // angenommen, auch wenn das danach ausgeloeste Senden scheitert oder unklar ist.
       const isJobSigner = (job.signers || []).some((sg) => sg.publicKey === kp.publicKey() && Number(sg.weight || 0) > 0);
-      // Review SFX-6: Netzwechsel nach dem Merge (auch hin und zurueck): Signatur steht, Key wird nicht gemerkt.
-      const genStale = () => gen !== networkGenRef.current || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()
-        || getLockEpoch() !== lockEpoch;
+      // Review SFX-6, SFZ-2: Wechsel, Sperre, anderer Job oder Konto oder verlassene Ansicht nach dem Merge: Signatur
+      // steht, Key wird nicht gemerkt.
+      const genStale = () => offNetwork() || getLockEpoch() !== lockEpoch;
       if (isJobSigner && mountedRef.current && !genStale()
         && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], remember, jobNetwork, lockEpoch, { isStale: genStale }) === 'insecure') {
         setError(t('secretKey:remember.insecureContextError'));
@@ -923,7 +971,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setLoading(false);
       setSigning(false);
     }
-  }, [job, jobId, canCurrentSign, signingBlocked, t, resolveToken, submitFailureHint, forgetUnlockedKey, currentPublicKey, jobNetwork]);
+  }, [job, jobId, canCurrentSign, signingBlocked, t, resolveToken, requestToken, tokenKey, submitFailureHint, forgetUnlockedKey, currentPublicKey, jobNetwork]);
 
   const handleSignWithSession = useCallback(async () => {
     if (!job || signingBlocked) return;
@@ -931,22 +979,25 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
       return;
     }
-    const gen = networkGenRef.current;
-    const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
-    // Auch ein Wechsel mit Rueckkehr waehrend des Lesens bricht ab: die Bestaetigungen dieses Klicks gelten nicht mehr
-    // (Review SFR-2).
-    if (gen !== networkGenRef.current || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
-    const secret = stored || unlockedKeypairRef.current?.secret() || '';
-    if (!secret) {
-      setError(t('multisig:detail.signatures.noSessionSecret', 'Kein Secret Key im Browser gespeichert. Bitte Secret eingeben oder signiertes XDR importieren.'));
-      setShowSecretPrompt(true);
-      return;
-    }
+    // Review SFZ-6: Der Waechter gilt ab dem Klick, und der Vorgang laeuft schon beim Lesen des Keys (der Dialog
+    // sperrt sein Schliessen). Auch ein Wechsel mit Rueckkehr waehrend des Lesens bricht ab (Review SFR-2).
+    const stale = startFlowGuard();
+    setSigning(true);
+    let stored = null;
     try {
-      await signWithSecret(secret, false, gen);
+      stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
+      if (stale() || normalizeNetworkId(jobNetwork) !== readStoredNetworkId()) return;
+      const secret = stored || unlockedKeypairRef.current?.secret() || '';
+      if (!secret) {
+        setError(t('multisig:detail.signatures.noSessionSecret', 'Kein Secret Key im Browser gespeichert. Bitte Secret eingeben oder signiertes XDR importieren.'));
+        setShowSecretPrompt(true);
+        return;
+      }
+      await signWithSecret(secret, false, stale);
     } finally {
       // Der eingegebene Key gilt fuer genau einen Signierversuch, ob erfolgreich oder nicht.
       if (!stored) forgetUnlockedKey();
+      if (mountedRef.current) setSigning(false);
     }
   }, [job, jobNetwork, canCurrentSign, currentPublicKey, signingBlocked, t, signWithSecret, forgetUnlockedKey]);
 
