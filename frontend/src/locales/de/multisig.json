@@ -445,6 +445,7 @@
     "access": {
       "notFound": "Diesen Job gibt es nicht mehr. Ein Signer kann ihn gelöscht haben. Sonst löscht der Server abgeschlossene Jobs 90 Tage nach dem Anlegen, gesendete 90 Tage nach dem Senden.",
       "challengeExpired": "Die Anmeldung am Job ist abgelaufen oder wurde schon verwendet. Bitte erneut versuchen.",
+      "tokenUnavailable": "Für diesen Auftrag ist auf dem Server kein gültiges Zugriffstoken gespeichert. Er lässt sich in SKM nicht öffnen oder signieren. Prüfe vor einer neuen Zahlung im Explorer, ob die Transaktion schon gesendet wurde.",
       "invalidChallenge": "Der Server hat eine ungültige Anmeldung am Job geschickt. Es wurde nichts signiert. Bitte später erneut versuchen.",
       "invalidSignature": "Die Signatur der Anmeldung wurde abgelehnt. Bitte erneut versuchen.",
       "timeout": "Der Server antwortet nicht. Bitte später erneut versuchen.",

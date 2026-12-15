@@ -46,7 +46,7 @@ describe('MultisigJobDetail: Zugriffstoken', () => {
     hoisted.getJob.mockRejectedValue(new Error('stop'));
     hoisted.sessionSecret.mockResolvedValue('');
     hoisted.challenge.mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.accessToken.mockResolvedValue('tok-challenge');
+    hoisted.accessToken.mockResolvedValue('tok-challenge_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
   });
   afterEach(() => { window.history.replaceState({}, '', '/'); });
 
@@ -56,21 +56,21 @@ describe('MultisigJobDetail: Zugriffstoken', () => {
     await waitFor(() => expect(window.location.search).toBe('?ref=mail'));
     // Gegenprobe zum alten Verhalten: dort lud der Job mit tok-link.
     await new Promise((r) => setTimeout(r, 50));
-    expect(hoisted.getJob.mock.calls.some((c) => c[1] === 'tok-link')).toBe(false);
+    expect(hoisted.getJob.mock.calls.some((c) => c[1] === 'tok-link_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')).toBe(false);
   });
 
   it('entfernt ?token= auch, wenn das Token schon als Prop kommt', async () => {
     window.history.replaceState({}, '', '/multisig/jobs/d-2?token=tok-prop');
-    renderDetail({ jobId: 'd-2', accessToken: 'tok-prop', currentPublicKey: SIGNER });
-    await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-2', 'tok-prop'));
+    renderDetail({ jobId: 'd-2', accessToken: 'tok-prop_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', currentPublicKey: SIGNER });
+    await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-2', 'tok-prop_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
     expect(window.location.search).toBe('');
   });
 
   it('nutzt das Token aus Zum Job ohne Prop und ohne URL-Parameter', async () => {
-    openMultisigJob('d-3', 'tok-mem');
+    openMultisigJob('d-3', 'tok-mem_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     renderDetail({ jobId: 'd-3', currentPublicKey: SIGNER });
-    await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-3', 'tok-mem'));
-    expect(window.location.href).not.toContain('tok-mem');
+    await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-3', 'tok-mem_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
+    expect(window.location.href).not.toContain('tok-mem_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
   });
 
   describe('Neuladen (Token weg, keine URL, keine Prop)', () => {
@@ -79,7 +79,7 @@ describe('MultisigJobDetail: Zugriffstoken', () => {
     it('holt das Token per Challenge, wenn ein Secret fuer den Signer da ist', async () => {
       hoisted.sessionSecret.mockResolvedValue(SECRET);
       renderDetail({ jobId: 'd-reload', currentPublicKey: SIGNER });
-      await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-reload', 'tok-challenge'));
+      await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-reload', 'tok-challenge_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
       expect(hoisted.challenge).toHaveBeenCalledWith('d-reload', SIGNER);
       expect(hoisted.accessToken).toHaveBeenCalledWith('d-reload', SIGNER, 'signature:token', 'AAAA');
     });
@@ -110,7 +110,7 @@ describe('MultisigJobDetail: Zugriffstoken', () => {
       fireEvent.change(unlockInput(), { target: { value: SECRET } });
       fireEvent.click(screen.getByRole('checkbox', { name: /In dieser Session merken/ }));
       fireEvent.click(openButton());
-      await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-reload', 'tok-challenge'));
+      await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-reload', 'tok-challenge_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
       expect(hoisted.challenge).toHaveBeenCalledWith('d-reload', SIGNER);
       expect(hoisted.accessToken).toHaveBeenCalledWith('d-reload', SIGNER, 'signature:token', 'AAAA');
       expect(hoisted.remember).not.toHaveBeenCalled();
@@ -152,7 +152,7 @@ describe('MultisigJobDetail: Zugriffstoken', () => {
       await screen.findByTestId('job-unlock');
       fireEvent.change(unlockInput(), { target: { value: SECRET } });
       fireEvent.click(openButton());
-      await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-reload', 'tok-challenge'));
+      await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-reload', 'tok-challenge_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
       await new Promise((r) => setTimeout(r, 20));
       expect(hoisted.remember).not.toHaveBeenCalled();
     });
@@ -182,7 +182,7 @@ describe('MultisigJobDetail: Zugriffstoken', () => {
       );
       await waitFor(() => expect(hoisted.challenge).toHaveBeenCalled());
       await act(async () => { release(); });
-      await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-reload', 'tok-challenge'));
+      await waitFor(() => expect(hoisted.getJob).toHaveBeenCalledWith('d-reload', 'tok-challenge_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
       expect(hoisted.challenge).toHaveBeenCalledTimes(1);
     });
 

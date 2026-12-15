@@ -26,7 +26,7 @@ vi.mock('../../../pages/MultisigJobDetail.jsx', () => ({
 
 const renderDialog = (onClose) => render(
   <I18nextProvider i18n={i18n}>
-    <JobDetailDialog jobId="job-1" accessToken="tok" currentPublicKey="G" listStatus="" listLedgerCheckPending={false} onClose={onClose} />
+    <JobDetailDialog jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey="G" listStatus="" listLedgerCheckPending={false} onClose={onClose} />
   </I18nextProvider>,
 );
 const esc = () => fireEvent.keyDown(window, { key: 'Escape' });
@@ -38,7 +38,7 @@ describe('JobDetailDialog', () => {
     const onClose = vi.fn();
     renderDialog(onClose);
     await screen.findByText('busy');
-    expect(hoisted.props).toMatchObject({ jobId: 'job-1', accessToken: 'tok', currentPublicKey: 'G' });
+    expect(hoisted.props).toMatchObject({ jobId: 'job-1', accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', currentPublicKey: 'G' });
     esc();
     fireEvent.click(screen.getByTestId('dialog-x'));
     fireEvent.click(screen.getByTestId('dialog-actions').querySelector('button'));

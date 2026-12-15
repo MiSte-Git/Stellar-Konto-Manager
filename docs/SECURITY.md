@@ -148,6 +148,14 @@ Folgen daraus:
   alten Abruf vor der Challenge-Signatur ab (Review SGA-9). Ein Netzwechsel verwirft auch einen vorbereiteten Widerruf
   samt Key-Abfrage, und der Start des Widerrufs zeigt nach einem Wechsel während des Kontoladens keine Bestätigung;
   ein Start bei schon abweichendem globalen Netz bleibt möglich, signiert wird im Netz des Jobs (Review SGA-8).
+  Seit SGB laufen Signieren und Import auf dem gemeinsamen Ablauf-Objekt (`useActionFlow`): ein Ablauf zur Zeit, Key-Feld,
+  Merken, Bestätigungen und Import-Feld sind bis zum Ende gesperrt, Merken folgt der Wahl beim Klick (Review SGB-3,
+  SGB-6). Ein Token zählt aus jeder Quelle (Prop, Navigation, Cache, Antwort) nur gültig geformt; 409
+  `token_unavailable` zeigt einen eigenen Hinweis, der vor einer neuen Zahlung auf den Explorer verweist (Review
+  SGB-2). Job- oder Kontowechsel verwirft Key-Abfrage, Key, Merken-Auswahl, Import, Vormerkungen, Bestätigungen und
+  einen vorbereiteten Widerruf (Review SGB-4). Der Widerruf hält seinen Wächter ab der Vorbereitung und prüft ihn vor
+  dem Öffnen der Key-Abfrage und bis zum Senden (Review SGB-5). Endet ein Merge ohne verlässlichen Ausgang (unlesbare
+  2xx-Antwort, 409, Serverfehler, keine Antwort), lädt das Job-Detail den Stand des Jobs neu (Review SGB-8).
   Kontostand, Muxed-Konten, Empfangen und Wallet-Start lesen das Netz beim Start über `readStoredNetworkId`
   (Review SFY-11).
 - Zahlungsfreigabe (SKM-07): Die Bestätigung in „Zahlung senden“ ist an Quelle, Netz, aufgelöstes Ziel mit M-ID,

@@ -110,7 +110,7 @@ function horizonAccount(sequence = '100', lowThreshold = 1) {
 function renderPage(extra = {}) {
   return render(
     <I18nextProvider i18n={i18n}>
-      <MultisigJobDetail jobId="job-1" accessToken="tok" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} {...extra} />
+      <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} {...extra} />
     </I18nextProvider>
   );
 }
@@ -723,7 +723,7 @@ describe('Pruefung der Job-Transaktion (K1, M1)', () => {
     fireEvent.click(signButton());
     await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
     const call = hoisted.mergeMock.mock.calls[0][0];
-    expect(call.accessToken).toBe('tok');
+    expect(call.accessToken).toBe('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     expect(TransactionBuilder.fromXDR(call.signedXdr, Networks.TESTNET).signatures).toHaveLength(1);
   });
 
@@ -1161,7 +1161,7 @@ describe('Fremdes Quellkonto einer Operation', () => {
     hoisted.getJobMock.mockImplementation(async () => jobFor(paymentTx(OTHER_SOURCE)));
     render(
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId="job-1" accessToken="tok" currentPublicKey={SOURCE} onBack={() => {}} />
+        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SOURCE} onBack={() => {}} />
       </I18nextProvider>
     );
     await screen.findByRole('checkbox', { name: FOREIGN });
@@ -1190,14 +1190,14 @@ describe('Fremdes Quellkonto einer Operation', () => {
     hoisted.getJobMock.mockImplementation(async () => jobFor(paymentTx(OTHER_SOURCE)));
     const page = (jobId) => (
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId={jobId} accessToken="tok" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+        <MultisigJobDetail jobId={jobId} accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
       </I18nextProvider>
     );
     const view = render(page('job-1'));
     fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN }));
     expect(signButton()).toBeEnabled();
     view.rerender(page('job-2'));
-    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok'));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: FOREIGN })).not.toBeChecked());
     expect(signButton()).toBeDisabled();
   });
@@ -1218,7 +1218,7 @@ describe('Fremdes Quellkonto einer Operation', () => {
     }
     render(
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId="job-1" accessToken="tok" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
         <ClickDuringJobCommit />
       </I18nextProvider>
     );
@@ -1267,13 +1267,13 @@ describe('Fremdes Quellkonto einer Operation', () => {
     hoisted.getJobMock.mockImplementation(async () => jobFor(tx));
     const page = (jobId) => (
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId={jobId} accessToken="tok" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+        <MultisigJobDetail jobId={jobId} accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
       </I18nextProvider>
     );
     const view = render(page('job-1'));
     fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN }));
     view.rerender(page('job-2'));
-    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok'));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: FOREIGN })).not.toBeChecked());
     expect(signButton()).toBeDisabled();
   });
@@ -1586,7 +1586,7 @@ describe('Memo, Fee und Preconditions im Job-Detail (H1)', () => {
   const importButton = () => screen.getByRole('button', { name: 'Signiertes XDR mergen' });
   const pageFor = (jobId) => (
     <I18nextProvider i18n={i18n}>
-      <MultisigJobDetail jobId={jobId} accessToken="tok" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+      <MultisigJobDetail jobId={jobId} accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
     </I18nextProvider>
   );
 
@@ -1730,7 +1730,7 @@ describe('Memo, Fee und Preconditions im Job-Detail (H1)', () => {
     // Gleiches XDR in einem anderen Job
     fireEvent.click(screen.getByRole('checkbox', { name: PRECOND }));
     view.rerender(pageFor('job-2'));
-    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok'));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: PRECOND })).not.toBeChecked());
     expect(signButton()).toBeDisabled();
   });
@@ -1831,7 +1831,7 @@ describe('Job ohne Token oeffnen und signieren', () => {
 
   beforeEach(() => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.tokenMock.mockResolvedValue('tok-unlock');
+    hoisted.tokenMock.mockResolvedValue('tok-unlock_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
   });
 
   it('signiert nach dem Oeffnen mit dem eingegebenen Key ohne zweite Abfrage und verwirft ihn danach', async () => {
@@ -1840,7 +1840,7 @@ describe('Job ohne Token oeffnen und signieren', () => {
     await screen.findByTestId('job-key-ready');
     fireEvent.click(signButton());
     await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
-    expect(hoisted.mergeMock.mock.calls[0][0].accessToken).toBe('tok-unlock');
+    expect(hoisted.mergeMock.mock.calls[0][0].accessToken).toBe('tok-unlock_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     expect(document.querySelector('input[type="password"]')).toBeNull();
     expect(screen.queryByTestId('job-key-ready')).toBeNull();
   });
@@ -1860,7 +1860,7 @@ describe('Job ohne Token oeffnen und signieren', () => {
   // auch wenn das Netz vor der Antwort zurueckkehrt.
   it('SFR-3: Netzwechsel mit Rueckkehr waehrend der Anmeldung schaltet den Key nicht frei', async () => {
     let release;
-    hoisted.tokenMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve('tok-unlock'); }));
+    hoisted.tokenMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve('tok-unlock_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'); }));
     render(pageFor('job-1'));
     await unlock();
     await waitFor(() => expect(release).toBeDefined());
@@ -1885,15 +1885,15 @@ describe('Job ohne Token oeffnen und signieren', () => {
 
   it('uebernimmt bei Jobwechsel waehrend der Anmeldung weder Token noch Key', async () => {
     let release;
-    hoisted.tokenMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve('tok-alt'); }));
+    hoisted.tokenMock.mockImplementationOnce(() => new Promise((resolve) => { release = () => resolve('tok-alt_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'); }));
     const view = render(pageFor('job-1'));
     await unlock();
     await waitFor(() => expect(release).toBeDefined());
     view.rerender(pageFor('job-2'));
     await act(async () => { release(); });
     await screen.findByTestId('job-unlock');
-    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-2', 'tok-alt');
-    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-1', 'tok-alt');
+    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-2', 'tok-alt_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-1', 'tok-alt_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     expect(screen.queryByTestId('job-key-ready')).toBeNull();
   });
 });
@@ -2327,7 +2327,7 @@ describe('SFX Gruppe 3: Job-Detail und Netzwechsel', () => {
   it('SFX-5: anderes Netz gespeichert nach dem Klick, vor dem Merge (Token-Abruf), ohne Ereignis: kein Merge', async () => {
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.tokenMock.mockResolvedValue('tok-auto');
+    hoisted.tokenMock.mockResolvedValue('tok-auto_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(
       <I18nextProvider i18n={i18n}>
         <MultisigJobDetail jobId="job-1" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
@@ -2351,7 +2351,7 @@ describe('SFX Gruppe 3: Job-Detail und Netzwechsel', () => {
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
     const challenge = hold();
     hoisted.challengeMock.mockImplementation(() => challenge.promise);
-    hoisted.tokenMock.mockResolvedValue('tok');
+    hoisted.tokenMock.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(
       <I18nextProvider i18n={i18n}>
         <MultisigJobDetail jobId="job-1" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
@@ -2461,15 +2461,15 @@ describe('SFY Gruppe 1: Ablaufwaechter im Job-Detail', () => {
     await waitFor(() => expect(hoisted.tokenMock).toHaveBeenCalledTimes(1));
     const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
     act(() => { clearAllSessionSecrets(); });
-    await act(async () => { token.release('tok-late'); await new Promise((r) => setTimeout(r, 10)); });
+    await act(async () => { token.release('tok-late_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'); await new Promise((r) => setTimeout(r, 10)); });
     expect(screen.queryByTestId('job-key-ready')).toBeNull();
     expect(hoisted.rememberMock).not.toHaveBeenCalled();
-    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-1', 'tok-late');
+    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-1', 'tok-late_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
   });
 
   it('SFY-6 Gegenprobe: ohne Sperre wird der Key freigeschaltet', async () => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.tokenMock.mockResolvedValue('tok-ok');
+    hoisted.tokenMock.mockResolvedValue('tok-ok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(noTokenPage());
     await unlock({ remember: false });
     expect(await screen.findByTestId('job-key-ready')).toBeInTheDocument();
@@ -2496,7 +2496,7 @@ describe('SFY Gruppe 1: Ablaufwaechter im Job-Detail', () => {
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
     const challenge = hold();
     hoisted.challengeMock.mockImplementation(() => challenge.promise);
-    hoisted.tokenMock.mockResolvedValue('tok');
+    hoisted.tokenMock.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(noTokenPage());
     await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalled());
     window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
@@ -2506,7 +2506,7 @@ describe('SFY Gruppe 1: Ablaufwaechter im Job-Detail', () => {
 
   it('SFY-2: Merken beim Oeffnen bekommt den Ablaufwaechter, der einen spaeteren Wechsel erkennt', async () => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.tokenMock.mockResolvedValue('tok-ok');
+    hoisted.tokenMock.mockResolvedValue('tok-ok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(noTokenPage());
     await unlock({ remember: true });
     await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
@@ -2609,7 +2609,7 @@ describe('SFZ Gruppe 1: Ablaufwaechter bis zur letzten Aktion', () => {
 
   it('SFZ-2: Merken beim Oeffnen gilt nach dem Verlassen der Ansicht als veraltet', async () => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.tokenMock.mockResolvedValue('tok-ok');
+    hoisted.tokenMock.mockResolvedValue('tok-ok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     const remembered = hold();
     hoisted.rememberMock.mockImplementationOnce(() => remembered.promise);
     const view = render(page());
@@ -2628,20 +2628,20 @@ describe('SFZ Gruppe 1: Ablaufwaechter bis zur letzten Aktion', () => {
     hoisted.sessionSecretMock.mockImplementation(async (_acc, pk) => (pk === SIGNER_A.publicKey ? SIGNER_A.secret : ''));
     const challenge = hold();
     hoisted.challengeMock.mockImplementationOnce(() => challenge.promise);
-    hoisted.tokenMock.mockResolvedValue('tok-a');
+    hoisted.tokenMock.mockResolvedValue('tok-a_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     const view = render(page());
     await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalledTimes(1));
     view.rerender(page({ currentPublicKey: SIGNER_B.publicKey }));
     await act(async () => { challenge.release({ challenge: 'AAAA' }); await new Promise((r) => setTimeout(r, 10)); });
     expect(hoisted.tokenMock).not.toHaveBeenCalled();
-    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-1', 'tok-a');
+    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-1', 'tok-a_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
   });
 
   it('SFZ-3: Ansicht geschlossen waehrend der Challenge: kein Token, kein Abruf', async () => {
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
     const challenge = hold();
     hoisted.challengeMock.mockImplementationOnce(() => challenge.promise);
-    hoisted.tokenMock.mockResolvedValue('tok-a');
+    hoisted.tokenMock.mockResolvedValue('tok-a_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     const view = render(page());
     await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalledTimes(1));
     view.unmount();
@@ -2652,10 +2652,10 @@ describe('SFZ Gruppe 1: Ablaufwaechter bis zur letzten Aktion', () => {
 
   it.each([
     ['Ansicht verlassen', (view) => view.unmount()],
-    ['Kontowechsel', (view) => view.rerender(page({ accessToken: 'tok', currentPublicKey: SIGNER_B.publicKey }))],
+    ['Kontowechsel', (view) => view.rerender(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', currentPublicKey: SIGNER_B.publicKey }))],
   ])('SFZ-6: %s waehrend der Key gelesen wird: keine Signatur zum Merge', async (_name, change) => {
     const onBusyChange = vi.fn();
-    const view = render(page({ accessToken: 'tok', onBusyChange }));
+    const view = render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', onBusyChange }));
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
     const secret = hold();
     hoisted.sessionSecretMock.mockImplementationOnce(() => secret.promise);
@@ -2670,7 +2670,7 @@ describe('SFZ Gruppe 1: Ablaufwaechter bis zur letzten Aktion', () => {
   });
 
   it('SFZ-6 Gegenprobe: ohne Aenderung wird mit dem gemerkten Key signiert und zusammengefuehrt', async () => {
-    render(page({ accessToken: 'tok' }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
     hoisted.sessionSecretMock.mockResolvedValueOnce(SIGNER_A.secret);
     fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
@@ -2680,7 +2680,7 @@ describe('SFZ Gruppe 1: Ablaufwaechter bis zur letzten Aktion', () => {
 
   it('SFZ-7: nach Sperre holt der eingegebene Key des Kontos ein neues Token und signiert', async () => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.tokenMock.mockResolvedValueOnce('tok-1').mockResolvedValueOnce('tok-2');
+    hoisted.tokenMock.mockResolvedValueOnce('tok-1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx').mockResolvedValueOnce('tok-2_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(page());
     await screen.findByTestId('job-unlock');
     fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
@@ -2696,12 +2696,12 @@ describe('SFZ Gruppe 1: Ablaufwaechter bis zur letzten Aktion', () => {
     fireEvent.click(buttons[buttons.length - 1]);
     await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
     expect(hoisted.tokenMock).toHaveBeenCalledTimes(2);
-    expect(hoisted.mergeMock.mock.calls[0][0].accessToken).toBe('tok-2');
+    expect(hoisted.mergeMock.mock.calls[0][0].accessToken).toBe('tok-2_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
   });
 
   it('SFZ-7: nach Sperre mit dem Key eines anderen Signers: kein Merge, Freischaltung fuer das Konto', async () => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.tokenMock.mockResolvedValue('tok-1');
+    hoisted.tokenMock.mockResolvedValue('tok-1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(page());
     await screen.findByTestId('job-unlock');
     fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
@@ -2766,7 +2766,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
 
   it('SGA-1: nach dem Versuch mit B und Freischaltung mit A signiert nur A, die Abfrage mit B ist weg', async () => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.tokenMock.mockResolvedValueOnce('tok-1').mockResolvedValueOnce('tok-2');
+    hoisted.tokenMock.mockResolvedValueOnce('tok-1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx').mockResolvedValueOnce('tok-2_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(page());
     await screen.findByTestId('job-unlock');
     fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
@@ -2793,11 +2793,11 @@ describe('SGA Gruppe 1: Job-Detail', () => {
     fireEvent.click(buttons[0]);
     await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
     expect(signersOf(hoisted.mergeMock.mock.calls[0][0].signedXdr)).toEqual([SIGNER_A.publicKey]);
-    expect(hoisted.mergeMock.mock.calls[0][0].accessToken).toBe('tok-2');
+    expect(hoisted.mergeMock.mock.calls[0][0].accessToken).toBe('tok-2_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
   });
 
   it('SGA-1 Gegenprobe: mit Token signiert ein eingegebener Key von B wie bisher', async () => {
-    render(page({ accessToken: 'tok' }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
     await screen.findByText('Secret eingeben, um zu signieren');
@@ -2811,7 +2811,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
   it('SGA-6: Bestaetigung ist waehrend des Signierens gesperrt und laesst sich nicht zuruecknehmen', async () => {
     hoisted.getJobMock.mockImplementation(async () => foreignJob());
     hoisted.mergeMock.mockImplementation(async () => foreignJob());
-    render(page({ accessToken: 'tok' }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
     const box = await screen.findByRole('checkbox', { name: /fremden Quellkonten geprüft/ });
     fireEvent.click(box);
     expect(box).toBeChecked();
@@ -2828,7 +2828,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
 
   it('SGA-6: Bestaetigung durch Netzwechsel verworfen waehrend des Key-Lesens: nichts signiert, kein Merge', async () => {
     hoisted.getJobMock.mockImplementation(async () => foreignJob());
-    render(page({ accessToken: 'tok' }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /fremden Quellkonten geprüft/ }));
     const secret = hold();
     hoisted.sessionSecretMock.mockImplementationOnce(() => secret.promise);
@@ -2843,7 +2843,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
 
   it('SGA-10: Doppelklick liest den Key einmal, fuehrt einmal zusammen und meldet Busy erst danach frei', async () => {
     const onBusyChange = vi.fn();
-    render(page({ accessToken: 'tok', onBusyChange }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', onBusyChange }));
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
     const first = hold();
     const second = hold();
@@ -2867,7 +2867,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
     hoisted.sessionSecretMock.mockImplementation(async (_acc, pk) => (pk === SIGNER_A.publicKey ? SIGNER_A.secret : (pk === SIGNER_B.publicKey ? SIGNER_B.secret : '')));
     const firstChallenge = hold();
     hoisted.challengeMock.mockImplementationOnce(() => firstChallenge.promise).mockResolvedValue({ challenge: 'AAAA' });
-    hoisted.tokenMock.mockResolvedValue('tok-x');
+    hoisted.tokenMock.mockResolvedValue('tok-x_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     const view = render(page());
     await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalledTimes(1));
     view.rerender(page({ currentPublicKey: SIGNER_B.publicKey }));
@@ -2909,5 +2909,182 @@ describe('SGA Gruppe 1: Job-Detail', () => {
     renderPage();
     fireEvent.click(await screen.findByRole('button', { name: 'Job widerrufen' }));
     expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+  });
+});
+
+describe('SGB Gruppe 2: Job-Detail auf dem Ablauf-Objekt', () => {
+  const VALID_TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  let signSpy;
+  beforeEach(() => { signSpy = vi.spyOn(Keypair.prototype, 'sign'); });
+  afterEach(() => {
+    signSpy.mockRestore();
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+  });
+  const hold = () => {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+    return { promise, release: (value) => release(value) };
+  };
+  const page = (props = {}) => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobDetail jobId="job-1" onBack={() => {}} currentPublicKey={SIGNER_A.publicKey} {...props} />
+    </I18nextProvider>
+  );
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+  const lockSession = async () => {
+    const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
+    act(() => { clearAllSessionSecrets(); });
+  };
+  const networkRoundTrip = () => act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+  });
+  const promptInput = () => document.querySelector('input.border-amber-500[type="password"]');
+  const foreignJob = () => {
+    const tx = new TransactionBuilder(new Account(SOURCE, '100'), { fee: '1000', networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.payment({ destination: SIGNER_B.publicKey, asset: Asset.native(), amount: '1', source: OTHER_SOURCE }))
+      .setTimeout(86400)
+      .build();
+    return makeJob({ txXdr: tx.toXDR(), txHash: txHashHex(tx) });
+  };
+
+  it('SGB-2: ungueltiges Token als Prop wird nicht verwendet, ohne Key folgt die Freischaltung', async () => {
+    render(page({ accessToken: 'tok' }));
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    expect(hoisted.getJobMock).not.toHaveBeenCalledWith('job-1', 'tok');
+  });
+
+  it('SGB-2 Gegenprobe: gueltig geformtes Token als Prop laedt den Job', async () => {
+    render(page({ accessToken: VALID_TOKEN }));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-1', VALID_TOKEN));
+  });
+
+  it('SGB-2: 409 token_unavailable beim Oeffnen zeigt einen eigenen Hinweis', async () => {
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.tokenMock.mockRejectedValue(Object.assign(new Error('token_unavailable'), { status: 409, code: 'token_unavailable' }));
+    render(page());
+    await screen.findByTestId('job-unlock');
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Job öffnen und prüfen' }));
+    expect(await screen.findByText(i18n.t('multisig:detail.access.tokenUnavailable'))).toBeInTheDocument();
+    expect(signSpy).not.toHaveBeenCalled();
+  });
+
+  it('SGB-3: Key-Feld und Merken sind waehrend des Signierens gesperrt, Merken folgt der Wahl beim Klick', async () => {
+    render(page({ accessToken: VALID_TOKEN }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    await screen.findByText('Secret eingeben, um zu signieren');
+    fireEvent.change(promptInput(), { target: { value: SIGNER_A.secret } });
+    const merge = hold();
+    hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
+    const buttons = screen.getAllByRole('button', { name: 'Jetzt signieren' });
+    fireEvent.click(buttons[buttons.length - 1]);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    const remember = screen.getByRole('checkbox', { name: /In dieser Session merken/ });
+    expect(remember).toBeDisabled();
+    expect(promptInput()).toBeDisabled();
+    await act(async () => { merge.release(makeJob()); await new Promise((r) => setTimeout(r, 10)); });
+    expect(hoisted.rememberMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.rememberMock.mock.calls[0][2]).toBe(true);
+    expect(signSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('SGB-4: Kontowechsel verwirft Key-Abfrage und eingegebenen Key', async () => {
+    const view = render(page({ accessToken: VALID_TOKEN }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    await screen.findByText('Secret eingeben, um zu signieren');
+    fireEvent.change(promptInput(), { target: { value: SIGNER_A.secret } });
+    view.rerender(page({ accessToken: VALID_TOKEN, currentPublicKey: SIGNER_B.publicKey }));
+    await settle();
+    expect(promptInput()).toBeNull();
+    view.rerender(page({ accessToken: VALID_TOKEN }));
+    await settle();
+    expect(promptInput()).toBeNull();
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
+  it('SGB-5: Netz ohne Ereignis zwischen Vorbereitung und Weiter gewechselt: keine Key-Abfrage', async () => {
+    renderPage({ accessToken: VALID_TOKEN });
+    fireEvent.click(await screen.findByRole('button', { name: 'Job widerrufen' }));
+    const confirm = await screen.findByRole('alertdialog');
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Weiter zum Signieren' }));
+    await settle();
+    expect(document.querySelectorAll('input[type="password"]')).toHaveLength(0);
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(hoisted.submitMock).not.toHaveBeenCalled();
+  });
+
+  it('SGB-5: Netz ohne Ereignis nach dem Oeffnen der Key-Abfrage gewechselt: nichts signiert, nichts gesendet', async () => {
+    await openSecretModal({ accessToken: VALID_TOKEN });
+    typeSecrets(SIGNER_A.secret);
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    submitSecretModal();
+    await settle();
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(hoisted.submitMock).not.toHaveBeenCalled();
+  });
+
+  it('SGB-5 Gegenprobe: ohne Wechsel wird der Widerruf signiert und gesendet', async () => {
+    await openSecretModal({ accessToken: VALID_TOKEN });
+    typeSecrets(SIGNER_A.secret);
+    submitSecretModal();
+    await waitFor(() => expect(hoisted.submitMock).toHaveBeenCalledTimes(1));
+    expect(signSpy).toHaveBeenCalledTimes(1);
+  });
+
+  // Review SGB-6: Import als Ablauf. Nach einer Sperre wartet der neue Token-Abruf; waehrenddessen Wechsel.
+  const startImportWaitingForToken = async () => {
+    hoisted.getJobMock.mockImplementation(async () => foreignJob());
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.tokenMock.mockResolvedValueOnce(VALID_TOKEN);
+    render(page());
+    const box = await screen.findByRole('checkbox', { name: /fremden Quellkonten geprüft/ });
+    fireEvent.click(box);
+    await lockSession();
+    await settle();
+    const token = hold();
+    hoisted.tokenMock.mockImplementationOnce(() => token.promise);
+    const area = screen.getByPlaceholderText(i18n.t('multisig:detail.signedXdr.label'));
+    fireEvent.change(area, { target: { value: foreignJob().txXdr } });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') }));
+    await waitFor(() => expect(hoisted.tokenMock).toHaveBeenCalledTimes(2));
+    return { token, area, box: () => screen.getByRole('checkbox', { name: /fremden Quellkonten geprüft/ }) };
+  };
+
+  it('SGB-6: Import waehrend des Token-Abrufs: Bestaetigung und Feld gesperrt, Wechsel verhindert den Merge', async () => {
+    const { token, area, box } = await startImportWaitingForToken();
+    expect(box()).toBeDisabled();
+    expect(area).toBeDisabled();
+    networkRoundTrip();
+    await act(async () => { token.release(VALID_TOKEN); await new Promise((r) => setTimeout(r, 10)); });
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
+  it('SGB-6 Gegenprobe: ohne Wechsel genau ein Merge', async () => {
+    const { token } = await startImportWaitingForToken();
+    await act(async () => { token.release(VALID_TOKEN); await new Promise((r) => setTimeout(r, 10)); });
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['unlesbare 2xx-Antwort', Object.assign(new Error('multisig.jobs.merge_failed'), { code: 'invalid_response', status: 200, mayBeSent: true }), true],
+    ['409', Object.assign(new Error('submit_unclear'), { status: 409, code: 'submit_unclear' }), true],
+    ['keine Antwort', new Error('Failed to fetch'), true],
+    ['400 vor Annahme', Object.assign(new Error('account_mismatch'), { status: 400, code: 'account_mismatch' }), false],
+  ])('SGB-8: Merge-Fehler %s: Stand des Jobs neu laden je nach Ausgang', async (_n, error, reload) => {
+    render(page({ accessToken: VALID_TOKEN }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.sessionSecretMock.mockResolvedValueOnce(SIGNER_A.secret);
+    hoisted.mergeMock.mockRejectedValueOnce(error);
+    const before = hoisted.getJobMock.mock.calls.length;
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    await settle();
+    if (reload) await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(before));
+    else expect(hoisted.getJobMock.mock.calls.length).toBe(before);
   });
 });

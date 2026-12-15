@@ -42,7 +42,7 @@ describe('MultisigJobDetail: ungueltige Challenge (F-6)', () => {
     window.history.replaceState({}, '', '/multisig/jobs/c-1');
     hoisted.getJob.mockResolvedValue({ id: 'c-1', status: 'pending_signatures' });
     hoisted.sessionSecret.mockResolvedValue(kp.secret());
-    hoisted.accessToken.mockResolvedValue('tok');
+    hoisted.accessToken.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
   });
 
   it('22-Byte-Nonce: nichts signiert, kein Token angefragt, Hinweis auf die ungueltige Anmeldung', async () => {

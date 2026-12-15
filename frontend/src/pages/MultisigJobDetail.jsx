@@ -8,6 +8,8 @@ import { Keypair, extractBaseAddress } from '@stellar/stellar-sdk';
 import { SESSION_LOCKED_EVENT, getLockEpoch, getSessionSecret, rememberAfterSuccess } from '../utils/sessionSecrets.js';
 import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
+import { startFlow, useActionFlow } from '../utils/flow/actionFlow.js';
+import { parseAccessToken } from '../utils/multisig/jobResponse.js';
 import { describeOperations, findOperationWarnings, formatAsset } from '../utils/multisig/describeOperations.js';
 import OperationBlocks from '../components/multisig/OperationBlocks.jsx';
 import TransactionFacts from '../components/multisig/TransactionFacts.jsx';
@@ -63,6 +65,14 @@ function networkChangedError() {
 }
 function isNetworkChangedError(e) {
   return e?.code === 'network_changed';
+}
+
+// Review SGB-8: Fehler eines Merge, nach dem die Signatur beim Server angekommen sein kann (unlesbare 2xx-Antwort, 409,
+// Serverfehler, keine Antwort). Eindeutige Ablehnungen vor der Annahme (400, 401, 403, 404, 422) zaehlen nicht.
+function mergeOutcomeUnknown(e) {
+  if (e?.code === 'invalid_response') return true;
+  const status = Number(e?.status || 0);
+  return !status || status === 409 || status >= 500;
 }
 
 function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listStatus = '', listLedgerCheckPending = false, onBusyChange }) {
@@ -185,6 +195,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     if (code === 'already_signed') return t('multisig:detail.decline.alreadySigned', 'Du hast bereits signiert und kannst nicht mehr ablehnen.');
     if (code === 'invalid_reason') return t('multisig:detail.decline.invalidReason');
     if (code === 'submit_unclear') return t('multisig:detail.access.submitUnclear');
+    // Review SGB-2: Job ohne gueltiges Token auf dem Server (409 token_unavailable).
+    if (code === 'token_unavailable') return t('multisig:detail.access.tokenUnavailable');
     if (['rejected', 'submitted_success', 'submitted_failed', 'expired', 'obsolete_seq'].includes(code)) {
       return t('multisig:detail.access.finalState', { status: t(`multisig:list.status.${code}`, code), defaultValue: 'Der Job ist bereits abgeschlossen ({{status}}).' });
     }
@@ -213,10 +225,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
 
   // Token aus Prop, URL/Speicher, schon geholt oder per Challenge mit gemerktem Secret.
   const resolveToken = useCallback(async () => {
-    const known = takeMultisigJobToken(jobId);
-    if (accessToken) return accessToken;
+    // Review SGB-2: Ein Token zaehlt aus jeder Quelle (Prop, Navigation, Cache) nur, wenn es gueltig geformt ist.
+    const known = parseAccessToken(takeMultisigJobToken(jobId));
+    const fromProp = parseAccessToken(accessToken);
+    if (fromProp) return fromProp;
     if (known) return known;
-    if (fetchedTokenRef.current?.key === tokenKey) return fetchedTokenRef.current.token;
+    if (fetchedTokenRef.current?.key === tokenKey && parseAccessToken(fetchedTokenRef.current.token)) return fetchedTokenRef.current.token;
     if (!currentPublicKey) {
       throw Object.assign(new Error('multisig:detail.noAccessToken'), { code: 'no_public_key' });
     }
@@ -462,8 +476,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // Review SGA-6: Jede zurueckgenommene Bestaetigung erhoeht den Zaehler. Ein laufender Signierablauf haelt ihn beim
   // Klick fest und bricht vor Signatur und Merge ab, auch wenn der Haken inzwischen wieder gesetzt ist.
   const confirmRevRef = useRef(0);
-  // Review SGA-10: sofortige Sperre gegen einen zweiten Signierablauf (der State signing greift erst nach dem Render).
-  const signInFlightRef = useRef(false);
+  // Review SGA-10, SGB-3, SGB-6: Signieren und Import als ein Ablauf zur Zeit (useActionFlow statt eigener Sperre).
+  // Waehrenddessen sind Key-Feld, Merken, Bestaetigungen und Import-Feld gesperrt.
+  const signFlow = useActionFlow();
+  const cancelSignFlow = signFlow.cancel;
   const setConfirmed = (kind, checked) => {
     if (!checked) confirmRevRef.current += 1;
     setConfirmedFor((prev) => ({ ...prev, [kind]: checked ? confirmationKey : null }));
@@ -505,17 +521,17 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // Netz (Wechsel in einem anderen Tab, bevor das Ereignis ankommt), die Sperr-Epoche und den Scope (Job, Konto)
   // fest. Wahr heisst: seither veraendert, nichts mehr signieren, senden, cachen, freischalten oder merken.
   // Review SFZ-2, SFZ-3: auch das Aushaengen der Ansicht; withScope false bindet statt an den Scope an den tokenKey.
-  startFlowGuardRef.current = ({ withScope = true } = {}) => {
-    const gen = networkGenRef.current;
-    const net = readStoredNetworkId();
-    const epoch = getLockEpoch();
-    const scope = scopeRef.current;
-    const key = tokenKeyRef.current;
-    const tokenGen = tokenGenRef.current;
-    return () => !mountedRef.current || gen !== networkGenRef.current || readStoredNetworkId() !== net
-      || getLockEpoch() !== epoch
-      || (withScope ? scope !== scopeRef.current : (key !== tokenKeyRef.current || tokenGen !== tokenGenRef.current));
-  };
+  // Review SGB (Baustein 1): auf dem gemeinsamen Ablauf-Objekt. Es haelt zusaetzlich die gemeinsame Netzepoche fest.
+  startFlowGuardRef.current = ({ withScope = true, extra = {} } = {}) => startFlow({
+    sources: {
+      mounted: () => mountedRef.current,
+      localNetworkGen: () => networkGenRef.current,
+      ...(withScope
+        ? { scope: () => scopeRef.current }
+        : { tokenKey: () => tokenKeyRef.current, tokenGen: () => tokenGenRef.current }),
+      ...extra,
+    },
+  }).isStale;
   useEffect(() => {
     // Nur ein echter Netzwechsel verwirft Key, Eingaben und Bestaetigungen (SKM-01). storage-Ereignisse anderer
     // Schluessel (Kurs-Cache, Sende-Lock, andere Tabs) und Ereignisse ohne Wechsel lassen sie stehen (Review SF-2).
@@ -568,6 +584,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   signingBlockedRef.current = signingBlocked;
   // Importierte Signaturen zaehlen wie eigene: der Merge kann den Job einreichen.
   const importBlocked = signingBlocked && !isFinalState;
+  const importBlockedRef = useRef(importBlocked);
+  importBlockedRef.current = importBlocked;
   // Harte Sperren: einen nur im Speicher gehaltenen Key nicht laenger aufheben.
   useEffect(() => {
     if (integrityBlocked || ownAccountBlocked) forgetUnlockedKey();
@@ -737,6 +755,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setRevoking(true);
       const account = await getHorizonServerForNetwork(jobNetwork).loadAccount(seqInfo.sourceAccountId);
       if (stale()) return;
+      // Review SGB-5: der Waechter vom Start gilt bis zum Senden (in revokePrep mitgefuehrt).
       const seqCheck = checkRevocationSequence(accountSequenceOf(account), seqInfo.sequence);
       if (seqCheck === 'consumed') {
         await reportConsumed();
@@ -759,6 +778,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         networkPassphrase,
         jobHash: job?.txHash || null,
         requiredThreshold: getRequiredThreshold('bumpSequence', thresholds),
+        isStale: stale,
       });
     } catch (e) {
       setRevokeError(describeRevokeError(e));
@@ -774,7 +794,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     if (!revokePrep || revokeInFlightRef.current) return;
     const lockEpoch = getLockEpoch();
     // Review SFY-2: Merken nach dem Widerruf nur ohne Wechsel und Sperre seit dem Start, bis in den Schreibvorgang.
-    const stale = startFlowGuard();
+    // Review SGB-5: seit dem Start des Widerrufs (Vorbereitung), nicht erst seit dem Bestaetigen.
+    const execStale = startFlowGuard();
+    const prepStale = typeof revokePrep.isStale === 'function' ? revokePrep.isStale : () => true;
+    const stale = () => prepStale() || execStale();
+    if (stale()) {
+      setShowRevokeSecretModal(false);
+      setRevokePrep(null);
+      return;
+    }
     revokeInFlightRef.current = true;
     try {
       setRevoking(true);
@@ -846,13 +874,22 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     // gewechselt haben, bevor das storage-Ereignis ankommt. Unbekanntes Jobnetz: kein Import.
     const inJobNetwork = () => !!jobNetwork && normalizeNetworkId(jobNetwork) === readStoredNetworkId();
     if (!inJobNetwork()) return;
-    const gen = networkGenRef.current;
+    // Review SGB-6: Import als Ablauf wie das Signieren: Netz, Sperre, Job, Konto und Bestaetigungen ab dem Klick;
+    // Import-Feld und Bestaetigungen sind bis zum Ende gesperrt.
+    const flow = signFlow.begin({
+      localNetworkGen: () => networkGenRef.current,
+      scope: () => scopeRef.current,
+      confirmRev: () => confirmRevRef.current,
+      importBlocked: () => importBlockedRef.current,
+    });
+    if (!flow) return;
+    const signedXdr = importXdr.trim();
     setImporting(true);
     setError('');
     try {
       const token = await resolveToken();
-      if (gen !== networkGenRef.current || !inJobNetwork()) return;
-      const data = await mergeSignedXdr({ jobId, signedXdr: importXdr.trim(), accessToken: token });
+      if (!flow.valid() || !inJobNetwork()) return;
+      const data = await mergeSignedXdr({ jobId, signedXdr, accessToken: token });
       setJob(data);
       setImportXdr('');
       setInfo(t('multisig:detail.signedXdr.success.body', { status: data?.status || '' }));
@@ -874,13 +911,19 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         setError(t('multisig:errors.signersUnavailable'));
       } else if (raw === 'submit_unclear') {
         setError(t('multisig:detail.access.submitUnclear'));
+      } else if (raw === 'token_unavailable') {
+        setError(t('multisig:detail.access.tokenUnavailable'));
       } else {
         setError(raw);
       }
+      // Review SGB-8: Antwort ohne verlaesslichen Ausgang (kaputtes 2xx, 409, Serverfehler, keine Antwort): Stand des
+      // Jobs neu laden, statt nur einen Fehler zu zeigen.
+      if (mergeOutcomeUnknown(e) && mountedRef.current) void fetchJob();
     } finally {
-      setImporting(false);
+      flow.end();
+      if (mountedRef.current) setImporting(false);
     }
-  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, resolveToken, t]);
+  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, resolveToken, t, signFlow, fetchJob]);
 
   // flowStale: Waechter vom Klick (Review SFR-2, SFZ-6); ohne Angabe ab jetzt. Er umfasst Netzgeneration,
   // gespeichertes Netz, Sperre, Job mit Konto und das Aushaengen.
@@ -904,6 +947,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
       return;
     }
+    let mergeStarted = false;
     try {
       setLoading(true);
       setSigning(true);
@@ -961,6 +1005,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       }];
       // Unmittelbar vor dem Merge noch einmal (Review SGA-6).
       if (offNetwork()) return;
+      mergeStarted = true;
       const merged = await mergeSignedXdr({
         jobId,
         signedXdr: tx.toXDR(),
@@ -1007,30 +1052,37 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         setError(t('multisig:errors.accountMismatch'));
       } else if (String(e?.message || '') === 'submit_unclear') {
         setError(t('multisig:detail.access.submitUnclear'));
+      } else if (String(e?.message || '') === 'token_unavailable') {
+        setError(t('multisig:detail.access.tokenUnavailable'));
       } else {
         // Schluessel (z. B. signingFailed aus attachSignatures) uebersetzt anzeigen, nicht roh.
         setError(formatErrorForUi(t, e?.message ? e : new Error('multisig.jobs.merge_failed')));
       }
+      // Review SGB-8: Merge ohne verlaesslichen Ausgang: Stand des Jobs neu laden.
+      if (mergeStarted && mergeOutcomeUnknown(e) && mountedRef.current) void fetchJob();
     } finally {
       setLoading(false);
       setSigning(false);
     }
-  }, [job, jobId, canCurrentSign, signingBlocked, t, resolveToken, requestToken, tokenKey, submitFailureHint, forgetUnlockedKey, discardSignAttempt, currentPublicKey, jobNetwork]);
+  }, [job, jobId, canCurrentSign, signingBlocked, t, resolveToken, requestToken, tokenKey, submitFailureHint, forgetUnlockedKey, discardSignAttempt, currentPublicKey, jobNetwork, fetchJob]);
 
   const handleSignWithSession = useCallback(async () => {
-    if (!job || signingBlocked || signInFlightRef.current) return;
+    if (!job || signingBlocked) return;
     if (!canCurrentSign) {
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
       return;
     }
-    // Review SGA-10: ein Ablauf zur Zeit, gesetzt vor dem Lesen des Keys, freigegeben nur von diesem Ablauf.
-    signInFlightRef.current = true;
+    // Review SGA-10, SGB: ein Ablauf zur Zeit, ab dem Klick, freigegeben nur von diesem Ablauf.
     // Review SFZ-6: Der Waechter gilt ab dem Klick, und der Vorgang laeuft schon beim Lesen des Keys (der Dialog
     // sperrt sein Schliessen). Auch ein Wechsel mit Rueckkehr waehrend des Lesens bricht ab (Review SFR-2).
     // Review SGA-6: ebenso eine seit dem Klick zurueckgenommene Bestaetigung.
-    const confirmRev = confirmRevRef.current;
-    const guard = startFlowGuard();
-    const stale = () => guard() || confirmRevRef.current !== confirmRev;
+    const flow = signFlow.begin({
+      localNetworkGen: () => networkGenRef.current,
+      scope: () => scopeRef.current,
+      confirmRev: () => confirmRevRef.current,
+    });
+    if (!flow) return;
+    const stale = flow.isStale;
     setSigning(true);
     let stored = null;
     try {
@@ -1046,21 +1098,26 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     } finally {
       // Der eingegebene Key gilt fuer genau einen Signierversuch, ob erfolgreich oder nicht.
       if (!stored) forgetUnlockedKey();
-      signInFlightRef.current = false;
+      flow.end();
       if (mountedRef.current) setSigning(false);
     }
-  }, [job, jobNetwork, canCurrentSign, currentPublicKey, signingBlocked, t, signWithSecret, forgetUnlockedKey]);
+  }, [job, jobNetwork, canCurrentSign, currentPublicKey, signingBlocked, t, signWithSecret, forgetUnlockedKey, signFlow]);
 
-  // Signieren aus der Key-Abfrage: dieselbe Sperre gegen Wiedereintritt wie oben (Review SGA-10).
+  // Signieren aus der Key-Abfrage: derselbe Ablauf wie oben (Review SGA-10). Key und Merken gelten so, wie sie beim
+  // Klick waren; beide Felder sind bis zum Ende gesperrt (Review SGB-3).
   const handlePromptSign = useCallback(async () => {
-    if (signInFlightRef.current) return;
-    signInFlightRef.current = true;
+    const flow = signFlow.begin({
+      localNetworkGen: () => networkGenRef.current,
+      scope: () => scopeRef.current,
+      confirmRev: () => confirmRevRef.current,
+    });
+    if (!flow) return;
     try {
-      await signWithSecret(secretInput.trim(), signRemember);
+      await signWithSecret(secretInput.trim(), signRemember, flow.isStale);
     } finally {
-      signInFlightRef.current = false;
+      flow.end();
     }
-  }, [signWithSecret, secretInput, signRemember]);
+  }, [signWithSecret, secretInput, signRemember, signFlow]);
 
   // Ablehnen: Besitznachweis per signierter Challenge, Key aus der Session, aus dem Oeffnen
   // (nur im Speicher) oder hier eingegeben. Signiert keine Transaktion.
@@ -1096,7 +1153,19 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     setDeclineReasonInput('');
     setDeclineError('');
     setDeclining(false);
-  }, [jobId, currentPublicKey]);
+    // Review SGB-4: Job- oder Kontowechsel verwirft auch Signiereingabe, Key-Abfrage, Merken-Auswahl, Import,
+    // Vormerkungen, Bestaetigungen, einen vorbereiteten Widerruf und einen laufenden Ablauf.
+    cancelSignFlow();
+    setSecretInput('');
+    setShowSecretPrompt(false);
+    setSignRemember(true);
+    setImportXdr('');
+    pendingUnlockRememberRef.current = null;
+    confirmRevRef.current += 1;
+    setConfirmedFor({});
+    setRevokePrep(null);
+    setShowRevokeSecretModal(false);
+  }, [jobId, currentPublicKey, cancelSignFlow]);
   // Netzwechsel: eingetippten Key im Ablehnen-Feld verwerfen (Review SFR-3).
   useEffect(() => {
     if (networkGen) setDeclineInput('');
@@ -1468,7 +1537,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                     </p>
                     {!signingClosed && !integrityBlocked && (
                       <label className="flex items-center gap-2">
-                        <input type="checkbox" checked={preconditionsConfirmed} disabled={signing} onChange={(e) => setConfirmed('preconditions', e.target.checked)} />
+                        <input type="checkbox" checked={preconditionsConfirmed} disabled={signing || signFlow.busy} onChange={(e) => setConfirmed('preconditions', e.target.checked)} />
                         {t('multisig:detail.tx.confirmPreconditions', 'Ich habe die zusätzlichen Bedingungen geprüft und möchte trotzdem signieren.')}
                       </label>
                     )}
@@ -1534,7 +1603,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                   )}
                   {!signingClosed && !integrityBlocked && !ownAccountAsOpSource && (
                     <label className="flex items-center gap-2">
-                      <input type="checkbox" checked={foreignSourcesConfirmed} disabled={signing} onChange={(e) => setConfirmed('foreignSources', e.target.checked)} />
+                      <input type="checkbox" checked={foreignSourcesConfirmed} disabled={signing || signFlow.busy} onChange={(e) => setConfirmed('foreignSources', e.target.checked)} />
                       {t('multisig:detail.operations.confirmForeignSources', 'Ich habe die fremden Quellkonten geprüft und möchte trotzdem signieren.')}
                     </label>
                   )}
@@ -1545,7 +1614,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                   <p className="font-medium">{t('multisig:detail.operations.warnAccountMergeJob', 'Achtung: Dieser Job führt das Konto zusammen. Das gesamte XLM-Guthaben geht an das Zielkonto, danach ist das Konto gelöscht. Das lässt sich nicht rückgängig machen.')}</p>
                   {!signingClosed && !integrityBlocked && (
                     <label className="flex items-center gap-2">
-                      <input type="checkbox" checked={accountMergeConfirmed} disabled={signing} onChange={(e) => setConfirmed('accountMerge', e.target.checked)} />
+                      <input type="checkbox" checked={accountMergeConfirmed} disabled={signing || signFlow.busy} onChange={(e) => setConfirmed('accountMerge', e.target.checked)} />
                       {t('multisig:detail.operations.confirmAccountMerge', 'Ich habe das Zielkonto geprüft und weiß, dass das Konto danach gelöscht ist.')}
                     </label>
                   )}
@@ -1556,7 +1625,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                   <p className="font-medium">{t('multisig:detail.operations.warnUnknown', { types: operationWarnings.unknownTypes.join(', ') })}</p>
                   {!signingClosed && !integrityBlocked && (
                     <label className="flex items-center gap-2">
-                      <input type="checkbox" checked={unknownOpsConfirmed} disabled={signing} onChange={(e) => setConfirmed('unknownOps', e.target.checked)} />
+                      <input type="checkbox" checked={unknownOpsConfirmed} disabled={signing || signFlow.busy} onChange={(e) => setConfirmed('unknownOps', e.target.checked)} />
                       {t('multisig:detail.operations.confirmUnknown')}
                     </label>
                   )}
@@ -1622,7 +1691,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                 type="button"
                 className="text-xs px-3 py-1 rounded-sm border border-green-200 text-green-700 dark:text-green-200 dark:border-green-700 hover:bg-green-50 dark:hover:bg-green-900"
                 onClick={handleSignWithSession}
-                disabled={loading || signing || signingComplete || signingBlocked}
+                disabled={loading || signing || signFlow.busy || signingComplete || signingBlocked}
               >
                 {t('multisig:detail.secretPrompt.signNow', 'Jetzt signieren')}
               </button>
@@ -1640,6 +1709,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
               <input
                 type="password"
                 value={secretInput}
+                disabled={signFlow.busy}
                 onChange={(e) => setSecretInput(e.target.value)}
                 className="w-full border-2 border-amber-500 rounded-sm px-3 py-2 text-sm bg-white dark:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-amber-400"
                 placeholder={t('secretKey:placeholder', 'Secret Key eingeben')}
@@ -1647,7 +1717,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                 spellCheck="false"
               />
               <label className="flex items-center gap-2 text-xs">
-                <input type="checkbox" checked={signRemember} onChange={(e) => setSignRemember(e.target.checked)} />
+                <input type="checkbox" checked={signRemember} disabled={signFlow.busy} onChange={(e) => setSignRemember(e.target.checked)} />
                 {t('multisig:detail.unlock.remember', 'In dieser Session merken (verschlüsselt, gelöscht nach Sperren, Inaktivität oder Neuladen)')}
               </label>
               <div className="flex justify-end gap-2">
@@ -1663,7 +1733,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                   type="button"
                   className="px-3 py-1 rounded-sm bg-green-600 text-white hover:bg-green-700 text-sm disabled:opacity-50"
                   onClick={() => { void handlePromptSign(); }}
-                  disabled={loading || signing || !secretInput.trim() || signingBlocked}
+                  disabled={loading || signing || signFlow.busy || !secretInput.trim() || signingBlocked}
                 >
                   {t('multisig:detail.secretPrompt.signNow', 'Jetzt signieren')}
                 </button>
@@ -1824,7 +1894,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                     <button
                       type="button"
                       className="px-3 py-1 rounded-sm bg-red-600 text-white hover:bg-red-700 text-sm disabled:opacity-50"
-                      onClick={() => { setRevokeError(''); setShowRevokeSecretModal(true); }}
+                      onClick={() => {
+                        setRevokeError('');
+                        // Review SGB-5: seit der Vorbereitung gewechselt oder gesperrt: keine Key-Abfrage.
+                        if (typeof revokePrep?.isStale !== 'function' || revokePrep.isStale()) {
+                          setRevokePrep(null);
+                          return;
+                        }
+                        setShowRevokeSecretModal(true);
+                      }}
                       disabled={revoking}
                     >
                       {t('multisig:detail.revoke.continue')}
@@ -1917,13 +1995,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                 className="w-full h-24 text-xs font-mono bg-gray-50 dark:bg-gray-900 border rounded-sm px-2 py-1"
                 placeholder={t('multisig:detail.signedXdr.label')}
                 value={importXdr}
+                disabled={signFlow.busy}
                 onChange={(e) => setImportXdr(e.target.value)}
               />
               <button
                 type="button"
                 className="px-4 py-2 rounded-sm bg-blue-600 text-white disabled:opacity-50"
                 onClick={handleMerge}
-                disabled={importing || !importXdr.trim() || importBlocked || jobNetworkMismatch}
+                disabled={importing || signFlow.busy || !importXdr.trim() || importBlocked || jobNetworkMismatch}
               >
                 {importing ? t('common:common.loading') : t('multisig:detail.signedXdr.submit')}
               </button>
