@@ -4,6 +4,14 @@ import { backendErrorMessage } from './multisigErrors.js';
 import { submitReasonText } from './multisig/submitReason.js';
 import { JOB_CREATE_TIMEOUT_MS } from './multisig/jobCreateTimeout.js';
 import { keypairFromSecret, signChallengeMessage } from './signers/keyMaterial.js';
+import { parseAccessToken, readJsonResponse } from './multisig/jobResponse.js';
+
+// Review SGB-8: Antwort mit Status 2xx, deren JSON nicht lesbar ist. Nie Erfolg und nie "nicht gesendet"; beim Merge
+// kann die Signatur schon angekommen sein (mayBeSent).
+export const INVALID_RESPONSE = 'invalid_response';
+function invalidResponseError(message, extra = {}) {
+  return Object.assign(new Error(message), { code: INVALID_RESPONSE, ...extra });
+}
 
 function ensureOk(res) {
   if (res.ok) return;
@@ -19,12 +27,13 @@ export async function getPendingMultisigJob(id, accessToken) {
     const r = await fetch(apiUrl(`multisig/jobs/${encodeURIComponent(id)}`), {
       headers: accessToken ? { 'x-job-token': accessToken } : undefined,
     });
-    const data = await r.json().catch(() => ({}));
+    const body = await readJsonResponse(r);
     ensureOk(r);
-    return data;
+    if (!body.ok) throw invalidResponseError('multisig.jobs.get_failed');
+    return body.data;
   } catch (e) {
     const msg = e?.message || 'multisig.jobs.get_failed';
-    throw new Error(msg);
+    throw Object.assign(new Error(msg), e?.code ? { code: e.code } : {});
   }
 }
 
@@ -116,15 +125,21 @@ export async function getMultisigJobAccessToken(jobId, signerPublicKey, signatur
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ signer: signerPublicKey || '', signature: signature || '', challenge: challenge || '' }),
     });
-    const data = await r.json().catch(() => ({}));
+    const body = await readJsonResponse(r);
+    const data = body.data;
     if (!r.ok) {
       const err = new Error(data?.error || 'multisig.jobs.token_failed');
       err.status = r.status;
+      if (typeof data?.error === 'string') err.code = data.error;
       throw err;
     }
-    return data?.accessToken || null;
+    // Review SGB-2: Nur ein gueltig geformtes Token zaehlt. Fehlend, leer, Leerraum oder falscher Typ ist ein Fehler,
+    // nie null als Erfolg: Ohne Token wird nichts signiert und nichts gecacht.
+    const token = body.ok ? parseAccessToken(data?.accessToken) : null;
+    if (!token) throw invalidResponseError('multisig.jobs.token_failed');
+    return token;
   } catch (e) {
-    if (e?.status) throw e;
+    if (e?.status || e?.code === INVALID_RESPONSE) throw e;
     const err = new Error(e?.message || 'multisig.jobs.token_failed');
     throw err;
   }
@@ -146,15 +161,20 @@ export async function mergeSignedXdr(payload) {
         signers: payload.signers,
       }),
     });
-    const data = await r.json().catch(() => ({}));
+    const body = await readJsonResponse(r);
+    const data = body.data;
     if (!r.ok) {
       const err = new Error(backendErrorMessage(data?.error, 'multisig.jobs.merge_failed'));
       err.status = r.status;
+      // Review SGB-8: maschinenlesbarer Code neben dem uebersetzten Text (z. B. save_failed_after_submit).
+      if (typeof data?.error === 'string') err.code = data.error;
       throw err;
     }
+    // 2xx ohne lesbares JSON: Die Signatur kann angekommen und der Job gesendet sein (Review SGB-8).
+    if (!body.ok) throw invalidResponseError('multisig.jobs.merge_failed', { status: r.status, mayBeSent: true });
     return data;
   } catch (e) {
-    if (e?.status) throw e;
+    if (e?.status || e?.code === INVALID_RESPONSE) throw e;
     const msg = e?.message || 'multisig.jobs.merge_failed';
     throw new Error(msg);
   }

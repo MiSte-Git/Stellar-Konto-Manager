@@ -1,0 +1,99 @@
+// Strenger Parser fuer Antworten der Multisig-Backends (Review SGB, Baustein 2). Was nicht genau passt, gilt als
+// ungueltig: nie als Erfolg, nie als "nicht gesendet". Die Aufrufer behandeln ungueltig als unklar.
+
+// Zugriffstoken beider Backends: Node base64url aus 32 Byte (43 Zeichen), PHP hex aus 32 Byte (64 Zeichen).
+const ACCESS_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+
+/** Gueltiges Zugriffstoken oder null (fehlend, leer, Leerraum, falscher Typ, falsches Format). Review SGB-2. */
+export function parseAccessToken(value) {
+  return typeof value === 'string' && ACCESS_TOKEN_RE.test(value) ? value : null;
+}
+
+export const OPEN_JOB_STATUSES = new Set(['pending_signatures', 'ready_to_submit']);
+export const SENT_JOB_STATUSES = new Set(['submitted_success', 'submitted_failed', 'submit_unclear']);
+export const KNOWN_JOB_STATUSES = new Set([
+  ...OPEN_JOB_STATUSES, ...SENT_JOB_STATUSES, 'expired', 'obsolete_seq', 'rejected',
+]);
+// Endzustaende, die eine Klaerung eines unklaren Submits ergeben kann, ohne dass er im Ledger steht.
+export const CLARIFIED_UNSENT_STATUSES = new Set(['expired', 'obsolete_seq']);
+
+const TS_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
+
+/**
+ * Zeitpunkt aus einem der beiden Serverformate (Node toISOString: 2026-12-14T10:00:00.000Z, PHP gmdate('c'):
+ * 2026-12-14T10:00:00+00:00) in Millisekunden, sonst null. Kalendertag und Uhrzeit werden zurueckgerechnet, damit
+ * weder '0' noch der 30. Februar als Datum gelten. Review SGB-12.
+ */
+export function parseServerTimestamp(value) {
+  if (typeof value !== 'string') return null;
+  const m = TS_RE.exec(value);
+  if (!m) return null;
+  const [, y, mo, d, h, mi, s, frac = '', zone] = m;
+  const year = Number(y);
+  const month = Number(mo);
+  const day = Number(d);
+  const hour = Number(h);
+  const minute = Number(mi);
+  const second = Number(s);
+  if (month < 1 || month > 12 || hour > 23 || minute > 59 || second > 59) return null;
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (check.getUTCFullYear() !== year || check.getUTCMonth() !== month - 1 || check.getUTCDate() !== day) return null;
+  let offsetMin = 0;
+  if (zone !== 'Z') {
+    const zh = Number(zone.slice(1, 3));
+    const zm = Number(zone.slice(4, 6));
+    if (zh > 23 || zm > 59) return null;
+    offsetMin = (zone[0] === '-' ? -1 : 1) * (zh * 60 + zm);
+  }
+  const ms = frac ? Math.floor(Number(`0${frac}`) * 1000) : 0;
+  return Date.UTC(year, month - 1, day, hour, minute, second, ms) - offsetMin * 60000;
+}
+
+/**
+ * Pruefflag aus einer Antwort: fehlend heisst nicht gesetzt, nur false heisst ausdruecklich nicht gesetzt; jeder
+ * andere mitgelieferte Wert (auch null oder "false") gilt als gesetzt. Review SGA-3, SGB-12.
+ */
+export function readCheckFlag(job, name) {
+  if (!job || !Object.prototype.hasOwnProperty.call(job, name) || job[name] === undefined) return false;
+  return job[name] !== false;
+}
+
+const isNonEmptyString = (v) => typeof v === 'string' && v.trim() !== '';
+
+/**
+ * Job aus einer Antwort pruefen. expectedId und expectedHash sind Pflicht, wenn angegeben: Die Antwort muss genau
+ * diese ID (id oder jobId) und genau diesen Transaktionshash tragen. status muss bekannt sein. Gibt
+ * { ok: true, job } mit normalisierten Pruefflags oder { ok: false, reason } zurueck.
+ */
+export function parseJob(data, { expectedId, expectedHash } = {}) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'not_object' };
+  const id = data.id ?? data.jobId;
+  if (expectedId !== undefined) {
+    if (!isNonEmptyString(id) || id !== expectedId) return { ok: false, reason: 'id' };
+  } else if (id != null && !isNonEmptyString(id)) {
+    return { ok: false, reason: 'id' };
+  }
+  if (expectedHash !== undefined) {
+    if (!isNonEmptyString(expectedHash) || !isNonEmptyString(data.txHash) || data.txHash !== expectedHash) {
+      return { ok: false, reason: 'hash' };
+    }
+  }
+  if (typeof data.status !== 'string' || !KNOWN_JOB_STATUSES.has(data.status)) return { ok: false, reason: 'status' };
+  return {
+    ok: true,
+    job: {
+      ...data,
+      ledgerCheckPending: readCheckFlag(data, 'ledgerCheckPending'),
+      liveCheckIncomplete: readCheckFlag(data, 'liveCheckIncomplete'),
+    },
+  };
+}
+
+/** Antwort einer Anfrage als JSON; bei 2xx ist unlesbares JSON ein eigener Fehler (code invalid_response). */
+export async function readJsonResponse(r) {
+  try {
+    return { ok: true, data: await r.json() };
+  } catch {
+    return { ok: false, data: {} };
+  }
+}

@@ -24,3 +24,18 @@ describe('mergeSignedXdr', () => {
     expect(fetch.mock.calls[0][1].headers['x-job-token']).toBe('tok');
   });
 });
+
+describe('Review SGB-8: Merge-Antworten', () => {
+  it('behaelt den Backend-Code neben dem Text', async () => {
+    mockResponse(500, { ok: false, error: 'multisig.jobs.save_failed_after_submit' });
+    await expect(mergeSignedXdr({ jobId: 'j', signedXdr: 'x' })).rejects.toMatchObject({ code: 'multisig.jobs.save_failed_after_submit', status: 500 });
+  });
+  it('2xx mit unlesbarem JSON ist ein eigener Fehler, nie Erfolg', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{kaputt', { status: 200 })));
+    await expect(mergeSignedXdr({ jobId: 'j', signedXdr: 'x' })).rejects.toMatchObject({ code: 'invalid_response', mayBeSent: true });
+  });
+  it('204 ohne Inhalt ist ebenso ungueltig', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(null, { status: 204 })));
+    await expect(mergeSignedXdr({ jobId: 'j', signedXdr: 'x' })).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+});

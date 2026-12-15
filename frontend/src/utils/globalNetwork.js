@@ -37,6 +37,42 @@ export function setGlobalNetwork(raw) {
 
 export const NETWORK_CHANGED_CODE = 'network_changed';
 
+// Review SGB (Baustein 1): eine gemeinsame Netzepoche fuer alle Ablaeufe statt eigener Zaehler je Seite. Sie steigt
+// bei jedem echten Wechsel: storage-Ereignis fuer SKM_NETWORK mit verschiedenem altem und neuem Wert (auch wenn der
+// Endstand gleich ist, Wechsel hin und zurueck in einem anderen Tab), geleerter Speicher, stm-network-changed mit einem
+// anderen Netz als bisher gesehen oder mit einem Detail, das vom gespeicherten Netz abweicht (Falschmeldung,
+// fail-closed), und beim Lesen, wenn das gespeicherte Netz ohne Ereignis ein anderes ist (Ereignis noch unterwegs).
+// Die Listener haengen beim Laden des Moduls, also vor allen Seiten-Listenern.
+let networkEpoch = 0;
+let epochSeenNetwork = null;
+function noteStoredNetwork() {
+  const now = readStoredNetworkId();
+  if (epochSeenNetwork !== null && now !== epochSeenNetwork) networkEpoch += 1;
+  epochSeenNetwork = now;
+}
+function bumpNetworkEpoch() {
+  networkEpoch += 1;
+  epochSeenNetwork = readStoredNetworkId();
+}
+/** Aktuelle Netzepoche. Gleiche Zahl heisst: seit dem Festhalten kein Netzwechsel, auch keiner mit Rueckkehr. */
+export function getNetworkEpoch() {
+  noteStoredNetwork();
+  return networkEpoch;
+}
+if (typeof window !== 'undefined') {
+  epochSeenNetwork = readStoredNetworkId();
+  window.addEventListener('storage', (e) => {
+    if (e?.key != null && e.key !== 'SKM_NETWORK') return;
+    if (e?.key == null || (e.oldValue ?? null) !== (e.newValue ?? null)) bumpNetworkEpoch();
+    else noteStoredNetwork();
+  });
+  window.addEventListener(NETWORK_CHANGED_EVENT, (e) => {
+    const detail = typeof e?.detail === 'string' && e.detail ? normalizeNetworkId(e.detail) : null;
+    if (detail && detail !== readStoredNetworkId()) bumpNetworkEpoch();
+    else noteStoredNetwork();
+  });
+}
+
 /**
  * Gilt das Netz, mit dem ein Ablauf begonnen hat, noch als gespeichertes globales Netz?
  * Liest SKM_NETWORK nur zum Vergleich, nie als Quelle fuer Server oder Passphrase. Nach

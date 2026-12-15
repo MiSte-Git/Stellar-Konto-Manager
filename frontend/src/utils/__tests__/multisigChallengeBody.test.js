@@ -13,7 +13,7 @@ describe('Nonce im Body von Token, Ablehnen und Loeschen', () => {
   const bodyOf = (fetchMock) => JSON.parse(fetchMock.mock.calls[0][1].body);
 
   it.each([
-    ['token', (n) => getMultisigJobAccessToken('job-1', 'GSIGNER', 'sig', n), { accessToken: 'tok' }, {}],
+    ['token', (n) => getMultisigJobAccessToken('job-1', 'GSIGNER', 'sig', n), { accessToken: 'T'.repeat(43) }, {}],
     ['decline', (n) => declineMultisigJob('job-1', 'GSIGNER', 'sig', n, 'Betrag falsch'), { ok: true }, { reason: 'Betrag falsch' }],
     ['delete', (n) => deleteMultisigJob('job-1', 'GSIGNER', 'sig', n), { ok: true }, {}],
   ])('%s: signer, signature und challenge', async (action, call, json, extra) => {

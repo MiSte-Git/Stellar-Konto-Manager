@@ -416,7 +416,26 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (Review SGA-3). Die Liste fragt im Netz des Kopfs (`useGlobalNetwork`, Registry), nicht im wörtlichen Speicherwert
   (Review SGA-5). Löschen gleicht die vorgemerkten Jobs nach dem Key-Lesen, vor der letzten Bestätigung und vor jeder
   Löschanfrage mit dem aktuellen Stand ab (Status, Hash, kein neuer Widerspruch, kein laufender Abruf); sonst wird
-  nichts mehr gelöscht und neu exportiert (Review SGA-4).
+  nichts mehr gelöscht und neu exportiert (Review SGA-4). Seit SGB gilt eine Klärung nur mit `resolvedAt` in einem
+  der beiden Serverformate mit gültigem Kalendertag (`parseServerTimestamp`), nur für `expired` und `obsolete_seq` und
+  nur ohne ausstehende oder unvollständige Prüfung; ein mitgeliefertes `null` als Prüfflag gilt als gesetzt, ein
+  fehlender Hash auf einer Seite als Widerspruch (Review SGB-12). Ein erkannter Widerspruch bleibt bis zu einem
+  vollständigen Neuabruf, auch wenn eine spätere Antwort mehr Beweiskraft hat (Review SGB-13). Löschen ist ein
+  Ablauf ab dem Klick auf „Löschen“: Er hält Konto, Netz, Sperre und die Auswahl (ID, Hash, Status) fest, sperrt die
+  Auswahl bis zum Ende und prüft vor dem Export, vor der letzten Bestätigung, vor jeder Challenge und vor ihrer
+  Signatur. Abbrechen, Sperre und Wechsel entwerten ihn; Sperren leert Key-Feld, vorgemerktes Keypair und Bestätigung
+  (Review SGB-14 bis SGB-17).
+- **Ablauf-Objekt und Netzepoche (Review SGB, Baustein 1):** `utils/globalNetwork.js` führt eine gemeinsame
+  Netzepoche (`getNetworkEpoch`), die bei jedem echten Wechsel steigt, auch bei Hin und Zurück in einem anderen Tab, bei
+  geändertem Speicher ohne Ereignis und bei einem Ereignis, dessen Detail vom gespeicherten Netz abweicht.
+  `utils/flow/actionFlow.js` (`startFlow`, `useActionFlow`) hält beim Start eines Ablaufs Netzepoche, gespeichertes
+  Netz, Sperr-Epoche und eigene Quellen fest; `valid()` ist nach der ersten Abweichung endgültig falsch. Je Bereich
+  läuft höchstens ein Ablauf, seine Eingaben sind währenddessen gesperrt.
+- **Strenger Antwortparser (Review SGB, Baustein 2):** `utils/multisig/jobResponse.js` prüft Zugriffstoken, Jobs
+  (ID und Hash, wenn erwartet, bekannter Status, Prüfflags), Zeitstempel und JSON. `utils/multisigApi.js` liefert ein
+  Token nur, wenn es gültig geformt ist, behandelt unlesbares JSON bei Status 2xx als eigenen Fehler
+  (`invalid_response`, beim Merge mit `mayBeSent`) und gibt den Fehlercode des Backends als `code` neben dem
+  übersetzten Text weiter (Review SGB-2, SGB-8).
 - **Filter und Zähler der Jobliste (SFR-10):** `accountId` und `signer` werden exakt verglichen; leer, nur Leerraum (PHP
   `trim`, Node `asciiTrim`, dieselben Zeichen) oder kein String gilt als fehlend: ohne beide 400
   `accountId_or_signer_required` (vorher listete Node mit `signer=%20` alle Jobs des Netzes). Ein unbekannter `status`

@@ -1389,3 +1389,186 @@ describe('SGA Gruppe 3: Jobliste', () => {
     });
   });
 });
+
+describe('SGB Gruppe 1: Jobliste', () => {
+  const json = (rows, total) => new Response(JSON.stringify(rows), {
+    headers: total == null ? {} : { 'X-Total-Count': String(total) },
+  });
+  const params = (url) => new URL(url, window.location.origin).searchParams;
+  const jobCheckbox = (id) => ({ name: i18n.t('multisig:list.select', { id }) });
+  const findJob = (id) => screen.findByRole('checkbox', jobCheckbox(id));
+  const rowOf = (id) => screen.getAllByTestId('job-row').find((r) => within(r).queryByRole('checkbox', jobCheckbox(id)));
+  const more = () => screen.getByRole('button', { name: i18n.t('multisig:list.loadMore') });
+  const list = () => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobList publicKey={ME} />
+    </I18nextProvider>
+  );
+  const serve = (getRows, pageSize = 2) => async (url) => {
+    if (params(url).has('signer')) return json([], 0);
+    const rows = getRows();
+    const offset = Number(params(url).get('offset'));
+    return json(rows.slice(offset, offset + pageSize), rows.length);
+  };
+  const hold = () => {
+    let release;
+    const promise = new Promise((r) => { release = r; });
+    return { promise, release: (v) => release(v) };
+  };
+  let fetchMock;
+  beforeEach(() => {
+    fetchMock = vi.spyOn(window, 'fetch');
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+  });
+
+  // Review SGB-12: unbrauchbare Klaerungsbelege verdraengen einen unklaren Submit nicht.
+  const weak = [
+    ['resolvedAt "0"', { status: 'expired', resolvedAt: '0' }],
+    ['30. Februar', { status: 'expired', resolvedAt: '2026-02-30T10:00:00Z' }],
+    ['ledgerCheckPending null', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckPending: null }],
+    ['liveCheckIncomplete', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', liveCheckIncomplete: true }],
+    ['leerer Hash', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', txHash: '' }],
+    ['rejected', { status: 'rejected', resolvedAt: '2026-12-14T10:00:00Z' }],
+  ];
+  it.each(weak)('SGB-12: Erstladen, unklar neben %s: bleibt unklar und gesperrt', async (_n, change) => {
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer')
+      ? json([job('dup', { accountId: ME, txHash: 'h-dup', ...change })], 1)
+      : json([job('dup', { accountId: ME, status: 'submit_unclear', txHash: 'h-dup' })], 1)));
+    render(list());
+    await findJob('dup');
+    expect(rowOf('dup').textContent).toContain(i18n.t('multisig:list.status.submit_unclear'));
+    expect(screen.getByRole('checkbox', jobCheckbox('dup'))).toBeDisabled();
+  });
+  it.each(weak)('SGB-12: Nachladen, unklar gegen %s: bleibt unklar', async (_n, change) => {
+    let rows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: 'submit_unclear', txHash: 'h-b' }), job('c', { accountId: ME })];
+    fetchMock.mockImplementation(serve(() => rows));
+    render(list());
+    await findJob('b');
+    rows = rows.map((r) => (r.id === 'b' ? { ...r, ...change } : r));
+    fireEvent.click(more());
+    await findJob('c');
+    expect(rowOf('b').textContent).toContain(i18n.t('multisig:list.status.submit_unclear'));
+  });
+  it('SGB-12: ledgerCheckPending null macht einen Endzustand nicht loeschbar', async () => {
+    fetchMock.mockImplementation(serve(() => [job('x', { accountId: ME, status: 'expired', ledgerCheckPending: null })]));
+    render(list());
+    expect(await findJob('x')).toBeDisabled();
+  });
+  it('SGB-12 Gegenprobe: Node-Format mit Millisekunden klaert den unklaren Submit', async () => {
+    fetchMock.mockImplementation(async (url) => (params(url).has('signer')
+      ? json([job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: false, txHash: 'h-dup' })], 1)
+      : json([job('dup', { accountId: ME, status: 'submit_unclear', txHash: 'h-dup' })], 1)));
+    render(list());
+    await findJob('dup');
+    expect(rowOf('dup').textContent).toContain(i18n.t('multisig:list.status.expired'));
+  });
+
+  // Review SGB-13: Ein Hash-Widerspruch bleibt bis zum vollstaendigen Neuabruf.
+  it('SGB-13: dritte Antwort mit gueltiger Klaerung hebt den Widerspruch nicht auf', async () => {
+    let accountRows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: 'submit_unclear', txHash: 'h1' }), job('c', { accountId: ME })];
+    fetchMock.mockImplementation(async (url) => {
+      if (params(url).has('signer')) return json([job('b', { accountId: ME, status: 'expired', txHash: 'h2' })], 1);
+      return serve(() => accountRows)(url);
+    });
+    render(list());
+    await findJob('b');
+    expect(screen.getByTestId('job-list-conflict')).toBeInTheDocument();
+    accountRows = accountRows.map((r) => (r.id === 'b' ? { ...r, status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckPending: false } : r));
+    fireEvent.click(more());
+    await findJob('c');
+    expect(screen.getByTestId('job-list-conflict')).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', jobCheckbox('b'))).toBeDisabled();
+    expect(rowOf('b').textContent).toContain(i18n.t('multisig:list.status.submit_unclear'));
+  });
+
+  describe('Loeschablauf', () => {
+    let rows;
+    beforeEach(() => {
+      Object.values(hoisted).forEach((fn) => fn.mockReset());
+      hoisted.challenge.mockImplementation(async (id) => ({ challenge: `nonce-${id}` }));
+      hoisted.del.mockResolvedValue({ ok: true });
+      hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+      URL.createObjectURL = vi.fn(() => 'blob:skm-test');
+      URL.revokeObjectURL = vi.fn();
+      vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+      rows = [job('a', { accountId: ME, status: 'expired', txHash: 'h-a' }), job('b', { accountId: ME, status: 'expired', txHash: 'h-b' }), job('c', { accountId: ME })];
+      fetchMock.mockImplementation(serve(() => rows));
+    });
+    const openPanelWith = async (...ids) => {
+      render(list());
+      for (const id of ids) fireEvent.click(await findJob(id));
+      fireEvent.click(screen.getByRole('button', { name: `Auswahl löschen (${ids.length})` }));
+      await screen.findByTestId('job-delete-panel');
+    };
+    const lock = async () => {
+      const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
+      act(() => { clearAllSessionSecrets(); });
+    };
+
+    it('SGB-16: Auswahl waehrend des Key-Lesens gesperrt, geloescht wird nur die Auswahl vom Klick', async () => {
+      await openPanelWith('b');
+      const key = hold();
+      hoisted.sessionSecret.mockImplementationOnce(() => key.promise);
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      await waitFor(() => expect(screen.getByRole('checkbox', jobCheckbox('a'))).toBeDisabled());
+      expect(screen.getByRole('checkbox', jobCheckbox('b'))).toBeDisabled();
+      await act(async () => { key.release(ME_SECRET); await new Promise((r) => setTimeout(r, 10)); });
+      fireEvent.click(await screen.findByTestId('job-delete-confirm-ok'));
+      await waitFor(() => expect(hoisted.del).toHaveBeenCalledTimes(1));
+      expect(hoisted.del.mock.calls[0][0]).toBe('b');
+    });
+
+    it('SGB-17: Abbrechen waehrend des Key-Lesens: kein Export, keine Bestaetigung', async () => {
+      await openPanelWith('b');
+      const key = hold();
+      hoisted.sessionSecret.mockImplementationOnce(() => key.promise);
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+      await act(async () => { key.release(ME_SECRET); await new Promise((r) => setTimeout(r, 10)); });
+      expect(URL.createObjectURL).not.toHaveBeenCalled();
+      expect(screen.queryByTestId('job-delete-confirm')).toBeNull();
+      expect(screen.getByRole('checkbox', jobCheckbox('b'))).not.toBeDisabled();
+    });
+
+    it('SGB-15: Sperre vor der letzten Bestaetigung: kein Loeschen', async () => {
+      await openPanelWith('b');
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      await screen.findByTestId('job-delete-confirm');
+      await lock();
+      expect(screen.queryByTestId('job-delete-confirm')).toBeNull();
+      expect(hoisted.challenge).not.toHaveBeenCalled();
+      expect(hoisted.del).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['Sperre', async () => lock()],
+      ['Nachladen mit neuem Widerspruch', async () => {
+        rows = rows.map((r) => (r.id === 'b' ? { ...r, status: 'submit_unclear' } : r));
+        fireEvent.click(more());
+        await findJob('c');
+      }],
+    ])('SGB-14/15: %s waehrend der Challenge: kein Delete', async (_n, change) => {
+      const challenge = hold();
+      hoisted.challenge.mockImplementationOnce(() => challenge.promise);
+      await openPanelWith('b');
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      fireEvent.click(await screen.findByTestId('job-delete-confirm-ok'));
+      await waitFor(() => expect(hoisted.challenge).toHaveBeenCalledTimes(1));
+      await change();
+      await act(async () => { challenge.release({ challenge: 'nonce-b' }); await new Promise((r) => setTimeout(r, 20)); });
+      expect(hoisted.del).not.toHaveBeenCalled();
+    });
+
+    it('SGB-14 Gegenprobe: ohne Aenderung eine Challenge und ein Delete', async () => {
+      await openPanelWith('b');
+      fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+      fireEvent.click(await screen.findByTestId('job-delete-confirm-ok'));
+      await waitFor(() => expect(hoisted.del).toHaveBeenCalledTimes(1));
+      expect(hoisted.challenge).toHaveBeenCalledTimes(1);
+    });
+  });
+});

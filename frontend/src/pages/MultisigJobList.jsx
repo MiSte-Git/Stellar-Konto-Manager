@@ -4,7 +4,8 @@ import { FINAL_JOB_STATUSES, needsSignatureFrom } from '../utils/multisig/jobSig
 import { useMultisigJobList } from '../utils/multisig/useMultisigJobList.js';
 import { readHiddenJobIds, writeHiddenJobIds } from '../utils/multisig/hiddenJobs.js';
 import { deleteMultisigJob, getMultisigJobChallenge, signMultisigJobChallenge } from '../utils/multisigApi.js';
-import { getSessionSecret } from '../utils/sessionSecrets.js';
+import { SESSION_LOCKED_EVENT, getSessionSecret } from '../utils/sessionSecrets.js';
+import { useActionFlow } from '../utils/flow/actionFlow.js';
 import { keypairFromSecret } from '../utils/signers/keyMaterial.js';
 import { DELETE_RATE_WAITS_PER_JOB, deleteRetryWaitSeconds, waitWithCountdown } from '../utils/multisig/deleteRetry.js';
 import { formatRetentionDate, retentionHold } from '../utils/multisig/deleteRetention.js';
@@ -69,6 +70,10 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   const deletePendingRef = useRef(null); // { kp, jobs }
   // Sofortige Sperre gegen Doppelklick: der State greift erst nach dem naechsten Render.
   const deleteInFlightRef = useRef(false);
+  // Review SGB-14 bis SGB-17: Loeschen ist ein Ablauf ab dem Klick auf Loeschen bis zum Ende des Laufs. Er haelt Konto,
+  // Netz, Sperre und die Auswahl (ID, Hash, Status) fest; waehrenddessen ist die Auswahl gesperrt.
+  const deleteFlow = useActionFlow();
+  const cancelDeleteFlow = deleteFlow.cancel;
   // Abbruch des laufenden Loeschens (Abbrechen, Kontowechsel, Verlassen der Seite)
   const deleteAbortRef = useRef(null);
   // Grund des Abbruchs: 'user' (Abbrechen, Ergebnis zeigen) oder 'switch' (Kontowechsel, Netzwechsel, Verlassen der
@@ -97,12 +102,13 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     setHiddenIds(readHiddenJobIds(netLabel, accountId));
     // Ein laufendes Loeschen gehoert zum vorherigen Konto oder Netz: vor dem naechsten Job beenden.
     deleteAbortRef.current?.abort('switch');
+    cancelDeleteFlow();
     deletePendingRef.current = null;
     setDeleteConfirm(null);
     setSelected(new Set());
     setDeletePanel(null);
     setDeleteResult(null);
-  }, [netLabel, accountId]);
+  }, [netLabel, accountId, cancelDeleteFlow]);
 
   const renderStatus = (status) => t(`multisig:list.status.${status}`, status);
 
@@ -144,6 +150,20 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     setDeleteInput('');
     setDeleteError(t('multisig:list.deleteListChanged'));
   };
+  // Festgehaltene Auswahl des Ablaufs: ID, Hash und Status je Job, in Reihenfolge.
+  const selectionKey = () => listStateRef.current.selectedShown.map((j) => ({ id: j.id, txHash: j.txHash || '', status: j.status || '' }));
+  // Review SGB-15: Sperren entwertet den Loeschablauf samt eingegebenem Key, vorgemerktem Keypair, Bestaetigung und
+  // Wartezeit; ein laufender Lauf stoppt vor der naechsten Challenge (der Ablauf prueft die Sperr-Epoche).
+  useEffect(() => {
+    const onLocked = () => {
+      cancelDeleteFlow();
+      deletePendingRef.current = null;
+      setDeleteConfirm(null);
+      setDeleteInput('');
+    };
+    window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
+    return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
+  }, [cancelDeleteFlow]);
 
   const toggleHidden = (id) => {
     setHiddenIds((prev) => {
@@ -172,33 +192,43 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     setDeletePanel({ needsKey: !stored });
   };
   const deleteSelected = async () => {
-    if (deleteInFlightRef.current || deleting || deleteConfirm || !selectedShown.length) return;
-    deleteInFlightRef.current = true;
+    if (deleting || deleteConfirm || !selectedShown.length) return;
+    // Review SGB-16: Auswahl, Konto und Netz gelten ab dem Klick; der Ablauf sperrt die Auswahl bis zum Ende.
+    const flow = deleteFlow.begin({ account: () => accountId, net: () => netLabel, selection: selectionKey });
+    if (!flow) return;
+    let keepFlow = false;
     try {
-      await runDelete();
+      keepFlow = await runDelete(flow);
     } finally {
-      deleteInFlightRef.current = false;
+      if (!keepFlow) flow.end();
     }
   };
-  const runDelete = async () => {
+  // Gibt true zurueck, wenn der Ablauf mit der Bestaetigung weiterlaeuft.
+  const runDelete = async (flow) => {
     setDeleteError('');
     const stored = await getSessionSecret(accountId, accountId);
+    // Review SGB-15/16/17: Abbrechen, Sperre, Wechsel oder geaenderte Auswahl waehrend des Key-Lesens: kein Export.
+    if (!flow.valid()) {
+      listChanged();
+      return false;
+    }
     let kp;
     try {
       kp = keypairFromSecret(stored || deleteInput.trim());
     } catch {
       setDeleteError(t('multisig:detail.unlock.invalid', 'Ungültiger Secret Key.'));
-      return;
+      return false;
     }
     if (kp.publicKey() !== accountId) {
       setDeleteError(t('multisig:detail.unlock.wrongKey', { account: accountId, defaultValue: 'Dieser Secret Key gehört nicht zum geladenen Konto {{account}}.' }));
-      return;
+      return false;
     }
-    // Review SGA-4: nach dem Key-Lesen der aktuelle Stand; waehrend eines Abrufs kein Export.
+    // Review SGA-4: nach dem Key-Lesen der aktuelle Stand; waehrend eines Abrufs kein Export. Die Auswahl ist dieselbe
+    // wie beim Klick (flow.valid oben, SGB-16).
     const toDelete = listStateRef.current.selectedShown;
     if (!toDelete.length || !toDelete.every(stillDeletable)) {
       listChanged();
-      return;
+      return false;
     }
     // J1: Vor der ersten Anfrage die ausgewaehlten Jobs als JSON speichern. Scheitert das, wird nichts geloescht.
     try {
@@ -206,14 +236,16 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     } catch (e) {
       console.error('export before delete failed', e);
       setDeleteError(t('multisig:list.deleteExportFailed'));
-      return;
+      return false;
     }
     // Review J-6: Ob der Browser die Datei gespeichert hat, meldet er nicht. Deshalb erst nach eigener Bestaetigung
     // loeschen (Fokus auf Abbrechen); Abbrechen loescht nichts.
-    deletePendingRef.current = { kp, jobs: toDelete };
+    deletePendingRef.current = { kp, jobs: toDelete, flow };
     setDeleteConfirm({ count: toDelete.length });
+    return true;
   };
   const cancelDeleteConfirm = () => {
+    deletePendingRef.current?.flow?.end();
     deletePendingRef.current = null;
     setDeleteConfirm(null);
     // Kein Secret im Feld stehen lassen, wie nach jedem Lauf.
@@ -224,21 +256,24 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     const pending = deletePendingRef.current;
     deletePendingRef.current = null;
     setDeleteConfirm(null);
-    if (!pending || deleteInFlightRef.current || deleting) return;
-    // Review SGA-4: Seit dem Export geladen oder geaendert (neuer Widerspruch, anderer Status oder Hash): verwerfen und
-    // neu exportieren lassen, nichts loeschen.
-    if (!pending.jobs.every(stillDeletable)) {
+    if (!pending) return;
+    if (deleteInFlightRef.current || deleting) { pending.flow?.end(); return; }
+    // Review SGA-4, SGB-15: Seit dem Export geladen, geaendert, gesperrt oder gewechselt: verwerfen und neu exportieren
+    // lassen, nichts loeschen.
+    if (!pending.flow.valid() || !pending.jobs.every(stillDeletable)) {
+      pending.flow.end();
       listChanged();
       return;
     }
     deleteInFlightRef.current = true;
     try {
-      await runDeleteLoop(pending.kp, pending.jobs);
+      await runDeleteLoop(pending.kp, pending.jobs, pending.flow);
     } finally {
       deleteInFlightRef.current = false;
+      pending.flow.end();
     }
   };
-  const runDeleteLoop = async (kp, toDelete) => {
+  const runDeleteLoop = async (kp, toDelete, flow) => {
     setDeleteError('');
     setDeleting(true);
     const controller = new AbortController();
@@ -258,14 +293,26 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
         break;
       }
       const job = toDelete[index];
-      // Review SGA-4: vor jeder Loeschanfrage; aendert sich der Stand waehrend des Laufs, Rest nicht loeschen.
-      if (!stillDeletable(job)) {
+      // Review SGA-4, SGB-15: vor jeder Loeschanfrage (auch nach einer Wartezeit); aendert sich der Stand, die Sperre,
+      // das Konto oder das Netz waehrend des Laufs, Rest nicht loeschen.
+      if (!flow.valid() || !stillDeletable(job)) {
         listChangedDuringRun = true;
         stopped = toDelete.length - index;
         break;
       }
       try {
         const { challenge } = await getMultisigJobChallenge(job.id, accountId);
+        // Review SGB-14: nach der Challenge und vor ihrer Signatur erneut; Abbrechen zaehlt hier ebenso.
+        if (signal.aborted) {
+          cancelled = true;
+          stopped = toDelete.length - index;
+          break;
+        }
+        if (!flow.valid() || !stillDeletable(job)) {
+          listChangedDuringRun = true;
+          stopped = toDelete.length - index;
+          break;
+        }
         await deleteMultisigJob(job.id, accountId, signMultisigJobChallenge(kp.secret(), challenge, 'delete'), challenge);
         deleted += 1;
         index += 1;
@@ -328,6 +375,9 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
       deleteAbortRef.current?.abort('user');
       return;
     }
+    // Review SGB-17: Abbrechen waehrend des Key-Lesens entwertet den Ablauf, es folgen weder Export noch Bestaetigung.
+    deleteFlow.cancel();
+    deletePendingRef.current?.flow?.end();
     deletePendingRef.current = null;
     setDeleteConfirm(null);
     setDeletePanel(null);
@@ -482,7 +532,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
             <button type="button" className="px-3 py-1 rounded-sm border text-sm" onClick={cancelDelete}>
               {t('common:option.cancel', 'Abbrechen')}
             </button>
-            <button type="submit" className="px-3 py-1 rounded-sm bg-red-600 text-white text-sm disabled:opacity-50" disabled={deleting || loading || !!deleteConfirm || (deletePanel.needsKey && !deleteInput.trim())}>
+            <button type="submit" className="px-3 py-1 rounded-sm bg-red-600 text-white text-sm disabled:opacity-50" disabled={deleting || loading || deleteFlow.busy || !!deleteConfirm || (deletePanel.needsKey && !deleteInput.trim())}>
               {deleting ? t('common:common.loading') : t('multisig:list.deleteConfirm', 'Löschen')}
             </button>
           </div>
@@ -566,7 +616,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                   <input
                     type="checkbox"
                     checked={allSelected}
-                    disabled={!deletableShown.length}
+                    disabled={!deletableShown.length || deleteFlow.busy}
                     onChange={toggleAll}
                     aria-label={t('multisig:list.selectAllFinal', 'Alle abgeschlossenen auswählen')}
                   />
@@ -586,7 +636,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                     <input
                       type="checkbox"
                       checked={selected.has(j.id)}
-                      disabled={!isDeletable(j)}
+                      disabled={!isDeletable(j) || deleteFlow.busy}
                       onChange={() => toggleSelected(j.id)}
                       aria-label={t('multisig:list.select', { id: j.id, defaultValue: 'Job {{id}} auswählen' })}
                       title={isDeletable(j) ? '' : j?.ledgerCheckPending === true ? t('multisig:list.ledgerCheckPending')
