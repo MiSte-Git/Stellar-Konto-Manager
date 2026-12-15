@@ -4,11 +4,11 @@ import { backendErrorMessage } from './multisigErrors.js';
 import { submitReasonText } from './multisig/submitReason.js';
 import { JOB_CREATE_TIMEOUT_MS } from './multisig/jobCreateTimeout.js';
 import { keypairFromSecret, signChallengeMessage } from './signers/keyMaterial.js';
-import { parseAccessToken, readJsonResponse } from './multisig/jobResponse.js';
+import { INVALID_RESPONSE, parseAccessToken, readJsonResponse } from './multisig/jobResponse.js';
 
 // Review SGB-8: Antwort mit Status 2xx, deren JSON nicht lesbar ist. Nie Erfolg und nie "nicht gesendet"; beim Merge
 // kann die Signatur schon angekommen sein (mayBeSent).
-export const INVALID_RESPONSE = 'invalid_response';
+export { INVALID_RESPONSE };
 function invalidResponseError(message, extra = {}) {
   return Object.assign(new Error(message), { code: INVALID_RESPONSE, ...extra });
 }
@@ -32,8 +32,9 @@ export async function getPendingMultisigJob(id, accessToken) {
     if (!body.ok) throw invalidResponseError('multisig.jobs.get_failed');
     return body.data;
   } catch (e) {
+    // Review SGC-16: HTTP-Status und Code bleiben erhalten (etwa 403 fuer ein abgelehntes geholtes Token).
     const msg = e?.message || 'multisig.jobs.get_failed';
-    throw Object.assign(new Error(msg), e?.code ? { code: e.code } : {});
+    throw Object.assign(new Error(msg), e?.code ? { code: e.code } : {}, e?.status ? { status: e.status } : {});
   }
 }
 
@@ -220,20 +221,26 @@ export async function createMultisigJobFromXdr({ network, accountId, txXdr }) {
   };
 }
 
-async function jobRequest(url, options, fallbackError) {
+// Review SGC-16: Ein 2xx zaehlt nur mit lesbarem JSON, ok === true und den vereinbarten Feldern (isValid). Sonst ist der
+// Ausgang offen: Fehler invalid_response mit mayBeDone, nie ein Erfolg (leere 204, kaputtes JSON, ok:false).
+async function jobRequest(url, options, fallbackError, isValid = () => true) {
   try {
     const r = await fetch(url, options);
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      const err = new Error(data?.error || fallbackError);
-      err.status = r.status;
-      // 429 too_many_requests: Wartezeit fuer einen automatischen neuen Versuch (Loeschen mehrerer Jobs).
-      if (Number.isFinite(data?.retryAfter)) err.retryAfter = data.retryAfter;
-      // J1: 409 retention_period, ab wann der Job loeschbar ist (ISO oder null).
-      if (typeof data?.deletableAt === 'string') err.deletableAt = data.deletableAt;
-      throw err;
+    if (r.ok) {
+      const body = await readJsonResponse(r);
+      if (!body.ok || !body.data || body.data.ok !== true || !isValid(body.data)) {
+        throw invalidResponseError(fallbackError, { status: r.status, mayBeDone: true });
+      }
+      return body.data;
     }
-    return data;
+    const data = await r.json().catch(() => ({}));
+    const err = new Error(data?.error || fallbackError);
+    err.status = r.status;
+    // 429 too_many_requests: Wartezeit fuer einen automatischen neuen Versuch (Loeschen mehrerer Jobs).
+    if (Number.isFinite(data?.retryAfter)) err.retryAfter = data.retryAfter;
+    // J1: 409 retention_period, ab wann der Job loeschbar ist (ISO oder null).
+    if (typeof data?.deletableAt === 'string') err.deletableAt = data.deletableAt;
+    throw err;
   } catch (e) {
     if (e?.status) throw e;
     throw new Error(e?.message || fallbackError);
@@ -248,7 +255,7 @@ export async function declineMultisigJob(jobId, signerPublicKey, signature, chal
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ signer: signerPublicKey || '', signature: signature || '', challenge: challenge || '', reason: reason || '' }),
-  }, 'multisig.jobs.decline_failed');
+  }, 'multisig.jobs.decline_failed', (data) => typeof data.status === 'string' && Array.isArray(data.declinedSigners));
 }
 
 // Einzelnen Job im Endzustand loeschen (C1): signature ist die mit dem Signer-Key und Zweck

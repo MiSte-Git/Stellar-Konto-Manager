@@ -1,6 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 15.12.2026 (zuletzt SGC-5, SGC-6, SGC-7 und SGC-11 aus dem Codex-Review des SGB-Umbaus, Job-Detail: offener
+Stand: 15.12.2026 (zuletzt SGC-12 bis SGC-16 und SGC-22 aus dem Codex-Review des SGB-Umbaus, Jobliste und API-Hülle:
+Löschablauf nach Sperre und Wechsel, Netzabgleich, Hashformat, Erfolg im Widerspruch, ok:true bei Ablehnen und Löschen,
+Klärungsbeleg nur in UTC; davor SGC-5, SGC-6, SGC-7 und SGC-11, Job-Detail: offener
 Ausgang bis zur Klärung, geprüfte Antworten, Annahme der eigenen Signatur, Antworten an Job und Konto gebunden; davor
 SGC-2, SGC-7 bis SGC-10 und SGC-21, Zahlung senden:
 Endzustand nach Sendeversuch, Annahme der eigenen Signatur, Token und Status der Anlage, Rückweg; davor SGC-17 bis SGC-19, Backend-Anteil: HTML-Vorprüfung der
@@ -490,7 +492,18 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Ablauf ab dem Klick auf „Löschen“: Er hält Konto, Netz, Sperre und die Auswahl (ID, Hash, Status) fest, sperrt die
   Auswahl bis zum Ende und prüft vor dem Export, vor der letzten Bestätigung, vor jeder Challenge und vor ihrer
   Signatur. Abbrechen, Sperre und Wechsel entwerten ihn; Sperren leert Key-Feld, vorgemerktes Keypair und Bestätigung
-  (Review SGB-14 bis SGB-17).
+  (Review SGB-14 bis SGB-17). Sperre, Konto- und Netzwechsel geben dabei auch einen auf die Bestätigung wartenden
+  Ablauf frei und beenden eine Wartezeit nach 429 sofort; danach lässt sich neu auswählen (Review SGC-12). Vor dem
+  Lesen des Keys (Öffnen und Löschen) müssen Anzeige und gespeichertes Netz übereinstimmen, das Netz geht ausdrücklich
+  an `getSessionSecret`, der Ablauf liest Konto und Netz der aktuellen Anzeige, das Öffnen hat eine eigene Generation
+  (ein spätes Lesen öffnet kein Feld), und das Key-Feld ist ab dem Klick gesperrt (Review SGC-13). Löschbar ist nur
+  eine Zeile mit Hash im Serverformat (64 Hexzeichen, `isTxHash`), schon als einzelner Treffer (Review SGC-14). Im
+  Widerspruch bleibt ein belegter Ledger-Erfolg unabhängig von der Reihenfolge sichtbar (Review SGC-15). Als
+  Klärungsbeleg zählt `resolvedAt` nur in den beiden UTC-Formen der Server (Node `…000Z`, PHP `+00:00`) und nicht vor
+  `createdAt` (Review SGC-22). Ablehnen und Löschen zählen eine 2xx-Antwort nur mit lesbarem JSON und `ok: true`,
+  Ablehnen zusätzlich mit `status` und `declinedSigners`; sonst `invalid_response`: kein Erfolg, kein Merken, Stand
+  neu laden. Der Job-GET behält bei Fehlern den HTTP-Status, damit ein abgelehntes geholtes Token zur erneuten
+  Anmeldung führt (Review SGC-16).
 - **Ablauf-Objekt und Netzepoche (Review SGB, Baustein 1):** `utils/globalNetwork.js` führt eine gemeinsame
   Netzepoche (`getNetworkEpoch`), die bei jedem echten Wechsel steigt, auch bei Hin und Zurück in einem anderen Tab, bei
   geändertem Speicher ohne Ereignis und bei einem Ereignis, dessen Detail vom gespeicherten Netz abweicht.

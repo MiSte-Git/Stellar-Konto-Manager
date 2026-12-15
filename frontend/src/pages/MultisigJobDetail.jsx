@@ -2,7 +2,7 @@ import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { normalizeNetworkId, passphraseFor, readStoredNetworkId } from '../config/networks.js';
 import { useTranslation } from 'react-i18next';
 import { numberLocale } from '../utils/amountFormat.js';
-import { getPendingMultisigJob, mergeSignedXdr, getMultisigJobChallenge, signMultisigJobChallenge, getMultisigJobAccessToken, declineMultisigJob } from '../utils/multisigApi.js';
+import { INVALID_RESPONSE, getPendingMultisigJob, mergeSignedXdr, getMultisigJobChallenge, signMultisigJobChallenge, getMultisigJobAccessToken, declineMultisigJob } from '../utils/multisigApi.js';
 import MultisigJobStatusBadge from '../components/MultisigJobStatusBadge.jsx';
 import { Keypair, extractBaseAddress } from '@stellar/stellar-sdk';
 import { SESSION_LOCKED_EVENT, getLockEpoch, getSessionSecret, rememberAfterSuccess } from '../utils/sessionSecrets.js';
@@ -1352,6 +1352,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
           : t('multisig:detail.decline.done', 'Abgelehnt. Die anderen Signer sehen deine Ablehnung.'));
       }
     } catch (e) {
+      // Review SGC-16: 2xx ohne ok:true und vereinbarte Felder: Ausgang offen, kein Erfolg, kein Merken, Stand neu laden.
+      if (e?.code === INVALID_RESPONSE && scope === scopeRef.current) {
+        setDeclineError(t('multisig:detail.decline.unclear'));
+        void fetchJob(scope);
+        return;
+      }
       if (scope === scopeRef.current && !isNetworkChangedError(e)) setDeclineError(accessErrorText(e));
     } finally {
       if (scope === scopeRef.current) setDeclining(false);

@@ -1,4 +1,4 @@
-import { isResolvedClarification, parseAccessToken, parseJob, parseServerTimestamp, readCheckFlag } from '../multisig/jobResponse.js';
+import { isResolvedClarification, isTxHash, parseAccessToken, parseJob, parseServerTimestamp, readCheckFlag } from '../multisig/jobResponse.js';
 
 describe('parseAccessToken (SGB-2)', () => {
   it.each([
@@ -87,4 +87,27 @@ describe('isResolvedClarification (SGC-2, gemeinsam mit der Liste)', () => {
     [{ status: 'rejected', resolvedAt: at }, false], [{ status: 'obsolete_seq' }, false], [{ status: 'obsolete_seq', resolvedAt: '2026-02-30T10:00:00Z' }, false],
     [{ status: 'obsolete_seq', resolvedAt: at, ledgerCheckPending: true }, false], [{ status: 'expired', resolvedAt: at, liveCheckIncomplete: true }, false],
   ])('%j', (job, expected) => { expect(isResolvedClarification(job)).toBe(expected); });
+});
+
+describe('isTxHash (SGC-14)', () => {
+  it.each([
+    ['a'.repeat(64), true], ['0123456789abcdef'.repeat(4), true], ['A'.repeat(64), false], ['a'.repeat(63), false],
+    ['a'.repeat(65), false], [' '.repeat(64), false], ['', false], [null, false], [{}, false], [`${'a'.repeat(63)}g`, false],
+  ])('%j -> %s', (value, expected) => { expect(isTxHash(value)).toBe(expected); });
+});
+
+describe('isResolvedClarification: nur UTC-Formen der Server, nicht vor der Anlage (SGC-22)', () => {
+  const base = { status: 'expired', createdAt: '2026-10-31T12:00:00Z' };
+  it.each([
+    ['Node', '2026-12-14T10:00:00.000Z', true], ['PHP', '2026-12-14T10:00:00+00:00', true], ['Z ohne ms', '2026-12-14T10:00:00Z', true],
+    ['+01:00', '2026-12-14T11:00:00+01:00', false], ['-23:59', '0100-01-01T00:00:00-23:59', false],
+    ['Mikrosekunden +23:59', '2026-12-15T13:01:01.000001+23:59', false], ['Mikrosekunden Z', '2026-12-14T10:00:00.000001Z', false],
+    ['vor createdAt', '2026-10-30T10:00:00.000Z', false], ['30. Februar', '2026-02-30T10:00:00Z', false],
+  ])('%s', (_n, resolvedAt, expected) => {
+    expect(isResolvedClarification({ ...base, resolvedAt })).toBe(expected);
+  });
+  it('ohne lesbares createdAt zaehlt nur die Form', () => {
+    expect(isResolvedClarification({ status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00.000Z' })).toBe(true);
+    expect(isResolvedClarification({ status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00.000Z', createdAt: 'x' })).toBe(true);
+  });
 });

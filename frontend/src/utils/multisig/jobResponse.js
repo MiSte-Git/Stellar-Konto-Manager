@@ -1,6 +1,10 @@
 // Strenger Parser fuer Antworten der Multisig-Backends (Review SGB, Baustein 2). Was nicht genau passt, gilt als
 // ungueltig: nie als Erfolg, nie als "nicht gesendet". Die Aufrufer behandeln ungueltig als unklar.
 
+// Review SGB-8, SGC-16: Code fuer eine 2xx-Antwort ohne verlaesslichen Inhalt (hier, damit Seiten ihn ohne die API-Hülle
+// importieren koennen; multisigApi.js exportiert ihn weiter).
+export const INVALID_RESPONSE = 'invalid_response';
+
 // Zugriffstoken beider Backends: Node base64url aus 32 Byte (43 Zeichen), PHP hex aus 32 Byte (64 Zeichen).
 const ACCESS_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
 
@@ -18,6 +22,12 @@ export const KNOWN_JOB_STATUSES = new Set([
 export const CLARIFIED_UNSENT_STATUSES = new Set(['expired', 'obsolete_seq']);
 // Endzustaende ohne Ledger-Ergebnis: nicht mehr signierbar, aber kein Beleg, dass nichts gesendet wurde (ADR 0014).
 export const END_JOB_STATUSES = new Set(['expired', 'obsolete_seq', 'rejected']);
+
+// Transaktionshash beider Server: 64 Hexzeichen, klein (Node Buffer hex, PHP bin2hex). Review SGC-14.
+const TX_HASH_RE = /^[0-9a-f]{64}$/;
+export function isTxHash(value) {
+  return typeof value === 'string' && TX_HASH_RE.test(value);
+}
 
 const TS_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -98,13 +108,28 @@ export function parseJob(data, { expectedId, expectedHash } = {}) {
   };
 }
 
+// Review SGC-22: Als Beleg zaehlen nur die beiden Formen, die die Server schreiben: Node toISOString
+// (2026-12-15T10:00:00.000Z) und PHP gmdate('c') (2026-12-15T10:00:00+00:00), also UTC. Andere Offsets liest
+// parseServerTimestamp weiter, als Klaerungsbeleg gelten sie nicht.
+const UTC_STAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3}Z|Z|\+00:00)$/;
+function clarificationTime(job) {
+  const value = job?.resolvedAt;
+  if (typeof value !== 'string' || !UTC_STAMP_RE.test(value)) return null;
+  const at = parseServerTimestamp(value);
+  if (at === null) return null;
+  // Eine Klaerung vor der Anlage des Jobs ist unplausibel.
+  const created = parseServerTimestamp(job?.createdAt);
+  if (created !== null && at < created) return null;
+  return at;
+}
+
 /**
- * Belastbare Klaerung ohne Ledger-Treffer (Review SFZ-10, SGA-3, SGB-12): lesbarer Zeitpunkt resolvedAt in einem der
- * beiden Serverformate, Status expired oder obsolete_seq (nicht rejected), vollstaendige Pruefung. Gemeinsam fuer
- * Jobliste und Ergebnisdialog (Review SGC-2).
+ * Belastbare Klaerung ohne Ledger-Treffer (Review SFZ-10, SGA-3, SGB-12, SGC-22): resolvedAt in einer der beiden
+ * UTC-Formen der Server und nicht vor createdAt, Status expired oder obsolete_seq (nicht rejected), vollstaendige
+ * Pruefung. Gemeinsam fuer Jobliste und Ergebnisdialog (Review SGC-2).
  */
 export function isResolvedClarification(job) {
-  return parseServerTimestamp(job?.resolvedAt) !== null
+  return clarificationTime(job) !== null
     && CLARIFIED_UNSENT_STATUSES.has(String(job?.status || ''))
     && job?.ledgerCheckPending !== true && job?.liveCheckIncomplete !== true;
 }

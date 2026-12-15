@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiUrl } from '../apiBase.js';
-import { jobEvidenceRank, readCheckFlag } from './jobResponse.js';
+import { isTxHash, jobEvidenceRank, readCheckFlag } from './jobResponse.js';
 
 const PAGE_SIZE = 100;
 // PHP laedt je Seite bis zu 100 Jobs mit Live-Signern und klaert danach unklare Jobs ueber Horizon; bei kaltem
@@ -117,7 +117,8 @@ const ledgerConflict = (existing, incoming) => {
 // Review SGA-3: Dieselbe Job-ID mit anderem Transaktionshash ist kein neuerer Stand desselben Jobs, sondern ein
 // Widerspruch. Ein unklarer Submit bleibt dann sichtbar (sonst der Stand mit hoeherer Beweiskraft), die Zeile ist
 // nicht auswaehlbar und die Liste bietet Neu laden an.
-const hashOf = (job) => (typeof job?.txHash === 'string' ? job.txHash : '');
+// Review SGC-14: nur ein Hash im Serverformat (64 Hexzeichen) belegt die Identitaet; leer oder Leerraum nicht.
+const hashOf = (job) => (isTxHash(job?.txHash) ? job.txHash : '');
 // Im Widerspruch zaehlt eine Klaerung nicht (Rang 2,5 wie 1): Nur ein Ledger-Ergebnis geht einem unklaren Submit vor.
 const conflictRank = (job) => {
   const rank = statusRank(job);
@@ -126,13 +127,17 @@ const conflictRank = (job) => {
 function identityConflict(existing, incoming) {
   const unclear = [existing, incoming].find((job) => String(job?.status || '') === 'submit_unclear');
   const ranked = conflictRank(incoming) > conflictRank(existing) ? incoming : existing;
-  const shown = conflictRank(ranked) === 3 ? ranked : (unclear || ranked);
+  // Review SGC-15: ein belegter Ledger-Erfolg bleibt in jedem Widerspruch sichtbar, auch gegen fehlgeschlagen gleichen
+  // Rangs und unabhaengig von der Reihenfolge.
+  const success = [incoming, existing].find((job) => String(job?.status || '') === 'submitted_success');
+  const shown = success || (conflictRank(ranked) === 3 ? ranked : (unclear || ranked));
   const other = shown === existing ? incoming : existing;
   return { ...withFlagsOf(shown, other), liveCheckIncomplete: true, listConflict: true };
 }
 
 function mergeJob(existing, incoming, { sameBatch }) {
-  if (!existing) return incoming;
+  // Review SGC-14: schon der erste Treffer ohne Hash im Serverformat ist ungeklaert und nicht auswaehlbar.
+  if (!existing) return hashOf(incoming) ? incoming : { ...incoming, liveCheckIncomplete: true, listConflict: true };
   // Review SGB-12: ohne Hash auf einer Seite laesst sich die Identitaet nicht pruefen; das gilt wie ein Widerspruch.
   // Review SGB-13: Ein erkannter Widerspruch bleibt bis zu einem vollstaendigen Neuabruf, unabhaengig vom Rang einer
   // spaeteren Antwort; ein belegter Ledger-Erfolg bleibt dabei sichtbar.

@@ -3445,3 +3445,43 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
     expect(screen.getAllByText(sentLabel).length).toBeGreaterThan(0);
   });
 });
+
+describe('SGC Gruppe H3: Ablehnen mit unklarer Antwort', () => {
+  const VALID_TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const REASON = 'Betrag stimmt nicht';
+  beforeEach(() => {
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.declineMock.mockReset();
+  });
+  const openDeclineWithKey = async () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MultisigJobDetail jobId="job-1" onBack={() => {}} currentPublicKey={SIGNER_A.publicKey} accessToken={VALID_TOKEN} />
+      </I18nextProvider>,
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
+    await screen.findByTestId('job-decline');
+    fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: REASON } });
+    fireEvent.change(await screen.findByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
+  };
+
+  // Review SGC-16: 2xx ohne ok:true und vereinbarte Felder ist kein Erfolg.
+  it('SGC-16: unklare Antwort: kein Abgelehnt, nichts gemerkt, Stand neu geladen', async () => {
+    hoisted.declineMock.mockRejectedValueOnce(Object.assign(new Error('multisig.jobs.decline_failed'), { code: 'invalid_response', status: 200, mayBeDone: true }));
+    await openDeclineWithKey();
+    const before = hoisted.getJobMock.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    expect(await screen.findByText(i18n.t('multisig:detail.decline.unclear'))).toBeInTheDocument();
+    expect(screen.queryByText(/^Abgelehnt\./)).toBeNull();
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(before));
+  });
+
+  it('SGC-16 Gegenprobe: regulaere Antwort meldet Abgelehnt und merkt', async () => {
+    hoisted.declineMock.mockResolvedValueOnce({ ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: SIGNER_A.publicKey }] });
+    await openDeclineWithKey();
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
+    expect(screen.queryByText(i18n.t('multisig:detail.decline.unclear'))).toBeNull();
+  });
+});

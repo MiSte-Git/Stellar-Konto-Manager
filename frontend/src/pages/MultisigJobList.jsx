@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { FINAL_JOB_STATUSES, needsSignatureFrom } from '../utils/multisig/jobSigningState.js';
 import { useMultisigJobList } from '../utils/multisig/useMultisigJobList.js';
@@ -11,7 +11,8 @@ import { DELETE_RATE_WAITS_PER_JOB, deleteRetryWaitSeconds, waitWithCountdown } 
 import { formatRetentionDate, retentionHold } from '../utils/multisig/deleteRetention.js';
 import ConfirmDialog from '../components/ConfirmDialog.jsx';
 import { useGlobalNetwork } from '../utils/globalNetwork.js';
-import { getNetworkConfig } from '../config/networks.js';
+import { getNetworkConfig, readStoredNetworkId } from '../config/networks.js';
+import { INVALID_RESPONSE, isTxHash } from '../utils/multisig/jobResponse.js';
 
 // Eigene Button-Klassen: ohne bg-/px-Klassen greift der globale button-Stil aus index.css
 // (dunkler Hintergrund, grosses Padding) und die Buttons passen nicht zum Rest der App.
@@ -79,6 +80,24 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   // Grund des Abbruchs: 'user' (Abbrechen, Ergebnis zeigen) oder 'switch' (Kontowechsel, Netzwechsel, Verlassen der
   // Seite: das Ergebnis gehoert nicht mehr zu dieser Ansicht, Review B1-1).
   useEffect(() => () => { deleteAbortRef.current?.abort('switch'); }, []);
+  // Review SGC-13: Oeffnen des Loeschfelds hat eine eigene Generation; ein spaet zurueckkehrendes Key-Lesen oeffnet kein
+  // inzwischen geschlossenes oder zurueckgesetztes Feld.
+  const openGenRef = useRef(0);
+  const [openingPanel, setOpeningPanel] = useState(false);
+  // Review SGC-12: Sperre, Konto- oder Netzwechsel beenden den Loeschablauf vollstaendig: laufender Lauf und Countdown
+  // abbrechen, ein auf die Bestaetigung wartender Ablauf wird freigegeben (sonst bliebe die Auswahl gesperrt), Key-Feld
+  // und Vormerkung leeren.
+  const resetDeleteFlow = useCallback((abortReason) => {
+    deleteAbortRef.current?.abort(abortReason);
+    cancelDeleteFlow();
+    const pending = deletePendingRef.current;
+    deletePendingRef.current = null;
+    pending?.flow?.end();
+    openGenRef.current += 1;
+    setOpeningPanel(false);
+    setDeleteConfirm(null);
+    setDeleteInput('');
+  }, [cancelDeleteFlow]);
 
   // Review SGA-5: dasselbe Netz wie der Kopf (gemeinsamer Leser und Registry), nicht der woertliche Speicherwert. Ein
   // Wechsel setzt Auswahl und laufendes Loeschen unten zurueck.
@@ -90,6 +109,14 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     if (direct) return direct;
     try { return (window.localStorage?.getItem('SKM_LAST_ACCOUNT') || '').trim(); } catch { return ''; }
   })();
+  // Review SGC-13: Ablaeufe lesen Konto und Netz der aktuellen Anzeige, nicht die Werte vom Klick.
+  const accountRef = useRef(accountId);
+  accountRef.current = accountId;
+  const netLabelRef = useRef(netLabel);
+  netLabelRef.current = netLabel;
+  // Anzeige und gespeichertes Netz stimmen ueberein (ein anderer Tab kann schon gewechselt haben, bevor das Ereignis da
+  // ist): sonst weder Key lesen noch exportieren oder loeschen.
+  const networkMatches = () => getNetworkConfig(readStoredNetworkId()).backendId === netLabelRef.current;
 
   const { jobs, loading, loaded, hasMore, partial, conflict, error, refresh, loadMore } = useMultisigJobList({
     network: netLabel,
@@ -101,14 +128,11 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   useEffect(() => {
     setHiddenIds(readHiddenJobIds(netLabel, accountId));
     // Ein laufendes Loeschen gehoert zum vorherigen Konto oder Netz: vor dem naechsten Job beenden.
-    deleteAbortRef.current?.abort('switch');
-    cancelDeleteFlow();
-    deletePendingRef.current = null;
-    setDeleteConfirm(null);
+    resetDeleteFlow('switch');
     setSelected(new Set());
     setDeletePanel(null);
     setDeleteResult(null);
-  }, [netLabel, accountId, cancelDeleteFlow]);
+  }, [netLabel, accountId, resetDeleteFlow]);
 
   const renderStatus = (status) => t(`multisig:list.status.${status}`, status);
 
@@ -121,8 +145,9 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   // ES-8: Ein noch nicht im Ledger geklaerter Job ist nicht loeschbar (Backend 409 ledger_check_pending).
   // J1: Gesendete Jobs bleiben bis deletableAt (Backend, Serveruhr), bis dahin nur ausblenden.
   // SFR-11: Ohne vollstaendige Live-Pruefung nicht auswaehlbar (das Backend prueft beim Loeschen ohnehin live).
+  // Review SGC-14: nur mit Hash im Serverformat, sonst laesst sich die Identitaet der Zeile nicht pruefen.
   const isDeletable = (j) => FINAL_JOB_STATUSES.has(String(j?.status || '')) && j?.ledgerCheckPending !== true
-    && j?.liveCheckIncomplete !== true && !retentionHold(j).held;
+    && j?.liveCheckIncomplete !== true && isTxHash(j?.txHash) && !retentionHold(j).held;
   const retentionText = (j) => {
     const hold = retentionHold(j);
     if (!hold.held) return '';
@@ -141,8 +166,8 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     const state = listStateRef.current;
     if (state.loading) return false;
     const current = state.jobsById.get(job.id);
-    return !!current && isDeletable(current) && current.listConflict !== true
-      && String(current.txHash || '') === String(job.txHash || '') && String(current.status || '') === String(job.status || '');
+    return !!current && isDeletable(current) && current.listConflict !== true && isTxHash(job.txHash)
+      && current.txHash === job.txHash && String(current.status || '') === String(job.status || '');
   };
   const listChanged = () => {
     deletePendingRef.current = null;
@@ -155,15 +180,11 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   // Review SGB-15: Sperren entwertet den Loeschablauf samt eingegebenem Key, vorgemerktem Keypair, Bestaetigung und
   // Wartezeit; ein laufender Lauf stoppt vor der naechsten Challenge (der Ablauf prueft die Sperr-Epoche).
   useEffect(() => {
-    const onLocked = () => {
-      cancelDeleteFlow();
-      deletePendingRef.current = null;
-      setDeleteConfirm(null);
-      setDeleteInput('');
-    };
+    // Review SGC-12: auch ein wartender Ablauf wird freigegeben und ein laufender Countdown sofort beendet.
+    const onLocked = () => resetDeleteFlow('lock');
     window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
     return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
-  }, [cancelDeleteFlow]);
+  }, [resetDeleteFlow]);
 
   const toggleHidden = (id) => {
     setHiddenIds((prev) => {
@@ -185,28 +206,49 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   // `delete` signieren und loeschen. Das Backend loescht nur Jobs im Endzustand und nur fuer
   // aktuelle Signer des Job-Kontos (live geprueft); ein Job-Token wird dafuer nicht gebraucht.
   const openDeletePanel = async () => {
+    if (openingPanel) return;
+    const gen = ++openGenRef.current;
+    const account = accountId;
+    const net = netLabel;
     setDeleteError('');
     setDeleteInput('');
     setDeleteResult(null);
-    const stored = await getSessionSecret(accountId, accountId);
-    setDeletePanel({ needsKey: !stored });
+    // Review SGC-13: vor dem Lesen Anzeige und gespeichertes Netz abgleichen, Netz ausdruecklich uebergeben.
+    if (!networkMatches()) {
+      setDeleteError(t('multisig:list.deleteListChanged'));
+      return;
+    }
+    setOpeningPanel(true);
+    try {
+      const stored = await getSessionSecret(account, account, net);
+      if (gen !== openGenRef.current || accountRef.current !== account || netLabelRef.current !== net) return;
+      setDeletePanel({ needsKey: !stored });
+    } finally {
+      if (gen === openGenRef.current) setOpeningPanel(false);
+    }
   };
   const deleteSelected = async () => {
     if (deleting || deleteConfirm || !selectedShown.length) return;
-    // Review SGB-16: Auswahl, Konto und Netz gelten ab dem Klick; der Ablauf sperrt die Auswahl bis zum Ende.
-    const flow = deleteFlow.begin({ account: () => accountId, net: () => netLabel, selection: selectionKey });
+    if (!networkMatches()) {
+      setDeleteError(t('multisig:list.deleteListChanged'));
+      return;
+    }
+    // Review SGB-16, SGC-13: Auswahl, Konto und Netz gelten ab dem Klick (aktuelle Werte per Ref); der Ablauf sperrt
+    // Auswahl und Key-Feld bis zum Ende. Verwendet wird der Key vom Klick.
+    const flow = deleteFlow.begin({ account: () => accountRef.current, net: () => netLabelRef.current, selection: selectionKey });
     if (!flow) return;
+    const typedKey = deleteInput.trim();
     let keepFlow = false;
     try {
-      keepFlow = await runDelete(flow);
+      keepFlow = await runDelete(flow, typedKey);
     } finally {
       if (!keepFlow) flow.end();
     }
   };
   // Gibt true zurueck, wenn der Ablauf mit der Bestaetigung weiterlaeuft.
-  const runDelete = async (flow) => {
+  const runDelete = async (flow, typedKey) => {
     setDeleteError('');
-    const stored = await getSessionSecret(accountId, accountId);
+    const stored = await getSessionSecret(accountId, accountId, netLabel);
     // Review SGB-15/16/17: Abbrechen, Sperre, Wechsel oder geaenderte Auswahl waehrend des Key-Lesens: kein Export.
     if (!flow.valid()) {
       listChanged();
@@ -214,7 +256,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     }
     let kp;
     try {
-      kp = keypairFromSecret(stored || deleteInput.trim());
+      kp = keypairFromSecret(stored || typedKey);
     } catch {
       setDeleteError(t('multisig:detail.unlock.invalid', 'Ungültiger Secret Key.'));
       return false;
@@ -353,6 +395,9 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
               : t('multisig:list.deleteRetentionNoDate'))
           : e?.message === 'multisig.jobs.invalid_challenge'
             ? t('multisig:list.deleteInvalidChallenge')
+          // Review SGC-16: 2xx ohne ok:true: nicht als geloescht zaehlen; die Liste wird danach neu geladen.
+          : e?.code === INVALID_RESPONSE
+            ? t('multisig:list.deleteUnclear')
             : String(e?.message || 'delete_failed');
         failed.push({ id: job.id, reason });
       }
@@ -482,7 +527,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
           <button
             className={BTN_DANGER}
             onClick={() => { void openDeletePanel(); }}
-            disabled={!selectedShown.length || loading || deleting}
+            disabled={!selectedShown.length || loading || deleting || openingPanel || deleteFlow.busy}
           >
             {t('multisig:list.deleteSelected', { n: selectedShown.length, defaultValue: 'Auswahl löschen ({{n}})' })}
           </button>
@@ -514,6 +559,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
             <input
               type="password"
               value={deleteInput}
+              disabled={deleting || deleteFlow.busy || !!deleteConfirm}
               onChange={(e) => setDeleteInput(e.target.value)}
               aria-label={t('multisig:list.deleteKeyLabel', 'Secret Key zum Löschen')}
               className="w-full border-2 border-red-400 rounded-sm px-3 py-2 text-sm bg-white dark:bg-gray-800"

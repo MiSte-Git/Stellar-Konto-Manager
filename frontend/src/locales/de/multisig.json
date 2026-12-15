@@ -486,7 +486,8 @@
         "chars": "Nicht erlaubt: Zeilenumbrüche, Steuerzeichen, Zeichen zur Schreibrichtung, unsichtbare Zeichen (auch Zusatzzeichen in manchen Emoji), mehr als drei Akzente an einem Zeichen und Zeichen ohne feste Bedeutung.",
         "secret": "Das sieht aus wie ein Secret Key, auch mit Trennzeichen oder klein geschrieben. Secret Keys gehören nie in den Grund."
       },
-      "invalidReason": "Der Grund wurde nicht angenommen: 3 bis 200 Zeichen, eine Zeile, keine Steuer- oder unsichtbaren Zeichen, kein Secret Key."
+      "invalidReason": "Der Grund wurde nicht angenommen: 3 bis 200 Zeichen, eine Zeile, keine Steuer- oder unsichtbaren Zeichen, kein Secret Key.",
+      "unclear": "Die Antwort des Servers ist unklar: Ob die Ablehnung gespeichert wurde, ist offen. Der Stand des Jobs wird neu geladen; der Key wurde nicht gemerkt."
     },
     "createdBy": {
       "heading": "Erstellt von: Angabe des Anlegers, von SKM nicht geprüft",
@@ -626,7 +627,8 @@
     "deleteConfirmMessage": "SKM hat die {{n}} ausgewählten Jobs als JSON-Datei an den Browser übergeben. Prüfe, ob die Datei gespeichert wurde (Download-Liste des Browsers). Danach werden die Jobs für alle Signer gelöscht.",
     "deleteConfirmNow": "Jetzt löschen",
     "deleteListChanged": "Die Liste wird gerade geladen oder hat sich seit dem Export geändert. Nicht gelöschte Aufträge bleiben erhalten. Bitte die Auswahl prüfen und erneut löschen.",
-    "deleteConfirmCancelled": "Nicht gelöscht. Die Datei wurde trotzdem an den Browser übergeben."
+    "deleteConfirmCancelled": "Nicht gelöscht. Die Datei wurde trotzdem an den Browser übergeben.",
+    "deleteUnclear": "Antwort unklar, nicht als gelöscht gezählt; die Liste wird neu geladen"
   },
   "actions": {
     "createMultisigJob": "Multisig-Job erstellen"
