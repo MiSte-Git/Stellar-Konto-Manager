@@ -84,14 +84,17 @@ function federation_toml_url(string $domain): string {
     return 'https://' . $domain . '/.well-known/stellar.toml';
 }
 
+// SGC-17: gleiche Regel wie looksLikeHtml in Node. Genau ein BOM am Anfang faellt weg, danach zaehlen nur Leerzeichen,
+// Tab, CR und LF, dann <!doctype oder <html (nur ASCII ohne Gross-/Kleinschreibung). \s war hier ASCII-Leerraum mit
+// FF und VT, in Node Unicode-Leerraum. Immer mit dem Rohtext aufrufen (sonst faellt ein zweites BOM weg).
 function federation_looks_like_html(string $tomlText): bool {
     $text = preg_replace('/^\xEF\xBB\xBF/', '', $tomlText) ?? '';
-    return preg_match('/^\s*<(!doctype|html)/i', $text) === 1;
+    return preg_match('/^[ \t\r\n]*<(?:!doctype|html)/i', $text) === 1;
 }
 
 function federation_extract_server(string $tomlText): ?string {
+    if (federation_looks_like_html($tomlText)) return null;
     $text = preg_replace('/^\xEF\xBB\xBF/', '', $tomlText) ?? '';
-    if (federation_looks_like_html($text)) return null;
     $seenKey = false;
     foreach (preg_split('/\r?\n/', $text) ?: [] as $rawLine) {
         // SGB-1: am Rand nur Leerzeichen und Tab (TOML-Leerraum), gleich in Node. trim() ohne Zeichenliste entfernt

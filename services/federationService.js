@@ -29,6 +29,7 @@
 // F-7: dieselbe Stelle wie tradeService.js (Adresspruefung binaer, DNS-Pinning, Groessenlimit).
 const { assertSafeScheme, readBytesWithLimit, readTextWithLimit, ssrfSafeAgent } = require('./ssrfGuard.js');
 const { asciiTrim, isClassicAccount, isContractAddress } = require('./addressKind.js');
+const { trimSpaceTab } = require('./edgeTrim.js');
 
 const FEDERATION_FETCH_TIMEOUT_MS = 5000;
 const MAX_TOML_BYTES = 256 * 1024;
@@ -104,19 +105,24 @@ function tomlUrlFor(domain) {
  * Deliberately a small line parser rather than a full TOML parser, so the
  * PHP twin can apply exactly the same rules.
  */
+// SGC-17: gleiche Regel wie federation_looks_like_html in PHP. Genau ein BOM am Anfang faellt weg, danach zaehlen nur
+// Leerzeichen, Tab, CR und LF, dann <!doctype oder <html (nur ASCII ohne Gross-/Kleinschreibung). Vorher war \s hier
+// Unicode-Leerraum (NBSP, U+2003, FF, ein zweites BOM), in PHP nur ASCII, und Node und PHP lasen dieselbe Datei
+// verschieden. Immer mit dem Rohtext aufrufen, nie mit einem schon vom BOM befreiten Text (sonst faellt ein zweites weg).
 function looksLikeHtml(tomlText) {
-  return /^\s*<(!doctype|html)/i.test(String(tomlText ?? '').replace(/^\uFEFF/, ''));
+  return /^[ \t\r\n]*<(?:!doctype|html)/i.test(String(tomlText ?? '').replace(/^\uFEFF/, ''));
 }
 
 function extractFederationServer(tomlText) {
+  if (looksLikeHtml(tomlText)) return null;
   const text = String(tomlText ?? '').replace(/^\uFEFF/, '');
-  if (looksLikeHtml(text)) return null;
   let seenKey = false;
   for (const rawLine of text.split(/\r?\n/)) {
     // SGB-1: am Rand nur Leerzeichen und Tab (TOML-Leerraum), gleich in PHP. Kein trim(): das entfernt Unicode-
     // Leerraum (NBSP, FF, U+2003), PHP trim() dagegen NUL, und beide Backends waehlten verschiedene Zeilen. Jedes
     // andere Zeichen vor dem Schluessel macht die Zeile unlesbar (uebersprungen).
-    const line = rawLine.replace(/^[ \t]+|[ \t]+$/g, '');
+    // SGC-18: linear (trimSpaceTab) statt /^[ \t]+|[ \t]+$/g, das bei langer innerer Leerstelle quadratisch lief.
+    const line = trimSpaceTab(rawLine);
     if (!line || line.startsWith('#')) continue;
     if (line.startsWith('[')) break;
     // [ \t] statt \s (in JS Unicode), Kommentar bis zum Zeilenende mit [\s\S] statt . (passt in JS nicht auf CR
@@ -424,6 +430,8 @@ module.exports = {
   isContractAddressId,
   parseStellarAddress,
   extractFederationServer,
+  looksLikeHtml,
+  loadFederationServer,
   validateFederationServerUrl,
   validateNameRecord,
   safeFetchText,

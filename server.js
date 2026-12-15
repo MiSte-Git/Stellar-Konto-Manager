@@ -31,6 +31,7 @@ const { filterValidSignatures, foreignOpSourcesOf, requiredWeightForOperations, 
 const { isInteractiveSigner, normalizeHorizonSigners } = require('./services/signerAuth.js');
 const { isLocalRequest } = require('./services/network.js');
 const { asciiTrim, isClassicAccount } = require('./services/addressKind.js');
+const { trimSpaceTab } = require('./services/edgeTrim.js');
 const stellarNetworks = require('./services/stellarNetworks.js');
 const { computeMultisigLifecycleStatus, extractMaxTimeUnix, mapSubmitResultCodeToLifecycleStatus, isMultisigTimeboundWithinCap, MULTISIG_JOB_MAX_TIMEBOUND_SECONDS } = require('./services/multisigLifecycle.js');
 const { applyDecline, dropDeclinesOfCollected, normalizeDeclineReason, withSanitizedDeclines } = require('./services/multisigDecline.js');
@@ -637,8 +638,10 @@ function hasValidJobToken(job, req) {
   const raw = req.headers['x-job-token'];
   if (typeof raw !== 'string') return false;
   // Rand nur Leerzeichen und Tab (HTTP-OWS), wie PHP. sanitizeHeader (JS-trim) entfernte auch NBSP und FF.
-  const provided = raw.replace(/^[ \t]+|[ \t]+$/g, '');
-  if (!provided) return false;
+  // SGC-18: linear (trimSpaceTab) statt /^[ \t]+|[ \t]+$/g, und vor dem Vergleich dieselbe Formregel wie fuer das
+  // gespeicherte Token (Laenge 1 bis 128), gleich in api/multisig.php.
+  const provided = trimSpaceTab(raw);
+  if (!isUsableJobToken(provided)) return false;
   return timingSafeEqualStrings(provided, expected);
 }
 
@@ -1327,15 +1330,17 @@ async function findMultisigJob(id) {
 
 // Nur Strings: ein Array mit einem gueltigen Key oder eine Zahl ergibt null (400 invalid_signer),
 // wie in api/multisig.php. Vorher machte String(['G...']) daraus einen gueltigen Key (R-1).
+// SGC-19: signer unveraendert streng lesen, wie challenge und wie api/multisig.php. Vorher entfernte Node per
+// sanitizeHeader().trim() Unicode-Leerraum (NBSP), PHP per trim() NUL: verschiedene Antworten fuer denselben Wert.
+// JSON hat keinen Rand-Leerraum, unser Client sendet den Key aus dem Keypair. Strkey mit Pruefsumme (addressKind.js).
 function parseSignerPublicKey(raw) {
-  if (typeof raw !== 'string') return null;
-  const signerPk = sanitizeHeader(raw).trim();
-  try {
-    StellarSdk.Keypair.fromPublicKey(signerPk);
-  } catch {
-    return null;
-  }
-  return signerPk;
+  return typeof raw === 'string' && isClassicAccount(raw) ? raw : null;
+}
+
+// SGC-19: signature unveraendert, kein trim (Node entfernte NBSP, PHP NUL). Kein String oder leer: '' (400
+// missing_signature, Nonce bleibt). Jeder andere String verbraucht die Challenge und geht in die strenge Pruefung.
+function signatureField(raw) {
+  return typeof raw === 'string' ? raw : '';
 }
 
 // Issues a short-lived, single-use nonce for (jobId, signerPublicKey) - the
@@ -1379,7 +1384,7 @@ app.post('/api/multisig/jobs/:id/token', async (req, res) => {
 
     const signerPk = parseSignerPublicKey(req.body?.signer);
     if (!signerPk) return res.status(400).json({ ok: false, error: 'invalid_signer' });
-    const signature = typeof req.body?.signature === 'string' ? req.body.signature.trim() : '';
+    const signature = signatureField(req.body?.signature);
     if (!signature) return res.status(400).json({ ok: false, error: 'missing_signature' });
 
     // Nur genau die mitgeschickte Nonce dieses Jobs und Signers wird verbraucht, andere offene bleiben.
@@ -1423,7 +1428,7 @@ app.post('/api/multisig/jobs/:id/decline', (req, res) => withMultisigJobLock(req
 
     const signerPk = parseSignerPublicKey(req.body?.signer);
     if (!signerPk) return res.status(400).json({ ok: false, error: 'invalid_signer' });
-    const signature = typeof req.body?.signature === 'string' ? req.body.signature.trim() : '';
+    const signature = signatureField(req.body?.signature);
     if (!signature) return res.status(400).json({ ok: false, error: 'missing_signature' });
     // J2: Grund Pflicht. Wie Signer und Signatur eine Pruefung der Eingabe, also vor dem Verbrauch der Challenge:
     // ein Tippfehler kostet keine Challenge (Budget 20 je Minute), und Dritte verbrauchen ohnehin keine fremde Nonce.
@@ -1499,7 +1504,7 @@ app.post('/api/multisig/jobs/:id/delete', (req, res) => withMultisigJobLock(req.
 
     const signerPk = parseSignerPublicKey(req.body?.signer);
     if (!signerPk) return res.status(400).json({ ok: false, error: 'invalid_signer' });
-    const signature = typeof req.body?.signature === 'string' ? req.body.signature.trim() : '';
+    const signature = signatureField(req.body?.signature);
     if (!signature) return res.status(400).json({ ok: false, error: 'missing_signature' });
 
     // Nur genau die mitgeschickte Nonce dieses Jobs und Signers wird verbraucht, andere offene bleiben.

@@ -45,7 +45,6 @@ use Soneso\StellarSDK\StellarSDK;
 use Soneso\StellarSDK\AbstractTransaction;
 use Soneso\StellarSDK\FeeBumpTransaction;
 use Soneso\StellarSDK\Network;
-use Soneso\StellarSDK\Crypto\KeyPair;
 use Soneso\StellarSDK\Xdr\XdrDecoratedSignature;
 use phpseclib3\Math\BigInteger;
 
@@ -122,7 +121,8 @@ function hasValidJobToken(array $job): bool {
     $expected = $job['accessToken'] ?? null;
     if (!isUsableJobToken($expected)) return false;
     $provided = getRequestToken();
-    if ($provided === '') return false;
+    // SGC-18: vor dem Vergleich dieselbe Formregel wie fuer das gespeicherte Token, gleiche Reihenfolge wie server.js.
+    if (!isUsableJobToken($provided)) return false;
     return hash_equals($expected, $provided);
 }
 
@@ -1095,14 +1095,17 @@ function findJobById(string $jobFile, string $id, string $readErrorCode): ?array
     return null;
 }
 
+// SGC-19: signer unveraendert streng lesen, wie challenge und wie server.js. Vorher entfernte trim() hier NUL, Node
+// dagegen NBSP: verschiedene Antworten fuer denselben Wert. JSON hat keinen Rand-Leerraum, unser Client sendet den Key
+// aus dem Keypair. Strkey mit Pruefsumme (addressKind.php, gemeinsame Faelle address-kinds.json).
 function parseSignerPublicKey(string $raw): ?string {
-    $signerPk = trim($raw);
-    try {
-        KeyPair::fromAccountId($signerPk);
-    } catch (\Throwable $e) {
-        return null;
-    }
-    return $signerPk;
+    return skm_is_classic_account($raw) ? $raw : null;
+}
+
+// SGC-19: signature unveraendert, kein trim (PHP entfernte NUL, Node NBSP). Kein String oder leer: '' (400
+// missing_signature, Nonce bleibt). Jeder andere String verbraucht die Challenge und geht in die strenge Pruefung.
+function signatureField($raw): string {
+    return is_string($raw) ? $raw : '';
 }
 
 // POST /api/multisig/jobs/:id/challenge - issues a short-lived, single-use
@@ -1155,7 +1158,7 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/token'
     $body = jsonBody();
     $signerPk = parseSignerPublicKey(is_string($body['signer'] ?? null) ? $body['signer'] : '');
     if ($signerPk === null) return sendJson(['ok' => false, 'error' => 'invalid_signer'], 400);
-    $signature = is_string($body['signature'] ?? null) ? trim($body['signature']) : '';
+    $signature = signatureField($body['signature'] ?? null);
     if ($signature === '') return sendJson(['ok' => false, 'error' => 'missing_signature'], 400);
 
     try {
@@ -1201,7 +1204,7 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/declin
     $body = jsonBody();
     $signerPk = parseSignerPublicKey(is_string($body['signer'] ?? null) ? $body['signer'] : '');
     if ($signerPk === null) return sendJson(['ok' => false, 'error' => 'invalid_signer'], 400);
-    $signature = is_string($body['signature'] ?? null) ? trim($body['signature']) : '';
+    $signature = signatureField($body['signature'] ?? null);
     if ($signature === '') return sendJson(['ok' => false, 'error' => 'missing_signature'], 400);
     // J2: Grund Pflicht. Wie Signer und Signatur eine Pruefung der Eingabe, also vor dem Verbrauch der Challenge:
     // ein Tippfehler kostet keine Challenge (Budget 20 je Minute), und Dritte verbrauchen ohnehin keine fremde Nonce.
@@ -1295,7 +1298,7 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/delete
     $body = jsonBody();
     $signerPk = parseSignerPublicKey(is_string($body['signer'] ?? null) ? $body['signer'] : '');
     if ($signerPk === null) return sendJson(['ok' => false, 'error' => 'invalid_signer'], 400);
-    $signature = is_string($body['signature'] ?? null) ? trim($body['signature']) : '';
+    $signature = signatureField($body['signature'] ?? null);
     if ($signature === '') return sendJson(['ok' => false, 'error' => 'missing_signature'], 400);
 
     try {

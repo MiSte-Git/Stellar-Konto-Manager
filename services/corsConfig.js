@@ -9,6 +9,8 @@
 // Requests without an Origin header (same-origin GET, scripts, monitoring) pass
 // unchanged. PHP twin: api/cors.php (same fixed list, same normalization).
 
+const { trimEdgeChars } = require('./edgeTrim.js');
+
 // Fest eingetragen, in beiden Backends gleich (api/cors.php).
 const FIXED_APP_ORIGINS = Object.freeze([
   'http://localhost:5173',
@@ -27,8 +29,9 @@ const HOST_RE = /^(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])$/;
 // G3-1: Trim wie PHP trim(): nur Leerzeichen, \t, \n, \r, NUL und \v. String.trim()
 // entfernt zusaetzlich NBSP, BOM und weitere Unicode-Leerzeichen; ein PROD_ORIGIN mit
 // BOM wurde so in Node akzeptiert und in PHP ignoriert. Gleiche Zeichenmenge in api/cors.php.
+// SGC-18: linear ueber trimEdgeChars (nur Env-Werte, gleiche Regel wie asciiTrim).
 function trimAscii(value) {
-  return value.replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '');
+  return trimEdgeChars(value, ' \t\n\r\0\x0B');
 }
 
 function normalizeOrigin(value) {

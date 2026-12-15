@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 15.12.2026 (zuletzt SGB-1 bis SGB-18 aus dem Codex-Review der SGA-Fixes: Umbau auf Ablauf-Objekt,
+Stand: 15.12.2026 (zuletzt SGC-17 bis SGC-19 aus dem Codex-Review des SGB-Umbaus, Backend-Anteil: HTML-Vorprüfung der
+stellar.toml, lineare Randbereinigung in Node, signer und signature ohne Randbereinigung; davor SGB-1 bis SGB-18 aus dem Codex-Review der SGA-Fixes: Umbau auf Ablauf-Objekt,
 strengen Antwortparser und Zustandsmaschine für den Merge-Ausgang, Schwere-Maßstab in docs/review-briefing.md; davor SGA-1 bis SGA-16 aus dem Codex-Review der SFZ-Fixes: Job-Detail mit Token vor der Signatur
 und gesperrten Bestätigungen, offener Ausgang bei laufendem Merge, Merken mit Wächter bis zum Schreiben, Klärungsbelege
 und Löschabgleich in der Jobliste, Federation- und Netzparität der Backends; davor SFZ-1 bis SFZ-14 aus dem Codex-Review der SFY-Fixes: Ablaufwächter bis vor Signatur,
@@ -157,6 +158,10 @@ Folgen daraus:
   einen vorbereiteten Widerruf (Review SGB-4). Der Widerruf hält seinen Wächter ab der Vorbereitung und prüft ihn vor
   dem Öffnen der Key-Abfrage und bis zum Senden (Review SGB-5). Endet ein Merge ohne verlässlichen Ausgang (unlesbare
   2xx-Antwort, 409, Serverfehler, keine Antwort), lädt das Job-Detail den Stand des Jobs neu (Review SGB-8).
+  Auch Öffnen und Ablehnen sperren Key-Feld, Merken und Grund ab dem Klick; die Ablehnung ist ein Ablauf, den
+  Schließen schon während des Key-Lesens beendet. Das gemeinsame Key-Modal (`SecretKeyModal`) sperrt Keys und Merken,
+  solange `isProcessing` gilt. Abbrechen der Key-Abfrage des Widerrufs, auch nach der Zeitfreigabe, entwertet den
+  laufenden Widerruf vor Signatur und Senden (Review SGC-1, SGC-3, SGC-4).
   Kontostand, Muxed-Konten, Empfangen und Wallet-Start lesen das Netz beim Start über `readStoredNetworkId`
   (Review SFY-11).
 - Zahlungsfreigabe (SKM-07): Die Bestätigung in „Zahlung senden“ ist an Quelle, Netz, aufgelöstes Ziel mit M-ID,
@@ -261,7 +266,10 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   String). Der Header verliert am Rand in beiden nur Leerzeichen und Tab; Node entfernte vorher auch NBSP und Form
   Feed, PHP dagegen NUL. Der Server prüft nur Typ und Zeichen (1 bis 128 aus `[A-Za-z0-9_-]`), das Frontend verlangt
   zusätzlich mindestens 32 Zeichen (Parser `jobResponse.js`, Review SGB-2); echte Tokens (43 Zeichen base64url in
-  Node, 64 hex in PHP) erfüllen beides. Gemeinsame Fälle: `test/assets/job-token-cases.json`.
+  Node, 64 hex in PHP) erfüllen beides. Gemeinsame Fälle: `test/assets/job-token-cases.json`. Nach dem Entfernen der
+  Ränder muss auch der gelieferte Header dieselbe Formregel erfüllen, bevor verglichen wird (beide Backends, Review
+  SGC-18; am Ergebnis ändert das nichts, der Vergleich lehnt andere Längen ohnehin ab). Den Rand entfernt Node mit
+  einer Schleife statt mit `/^[ \t]+|[ \t]+$/g` (siehe Lineare Randbereinigung).
 - **Zweckbindung:** Signiert wird nie die rohe Nonce, sondern `skm:<zweck>:` plus Nonce (`token`, `decline`,
   `delete`). Grund: Eine Stellar-Transaktionssignatur ist eine Ed25519-Signatur über 32 Bytes (Hash). Würde der Client rohe 32 Bytes
   signieren, könnte ein bösartiges Backend einen Transaktions-Hash als „Challenge“ schicken und bekäme eine gültige
@@ -270,6 +278,15 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   `frontend/src/utils/multisigApi.js`. Das hängt nicht am Server: Der Client signiert nur eine Nonce, die strikte
   base64 mit genau 32 Byte ist (gleiche Strenge wie K5 im Backend, `decodeChallengeNonce`), sonst nichts und mit
   Hinweis. Mit einer 22-Byte-Nonce wäre `skm:token:` plus Nonce sonst genau 32 Byte lang (Review Fable, F-6).
+- **signer, signature und challenge unverändert (SGC-19):** Die JSON-Felder der Challenge-Routen (Challenge holen,
+  Token, Ablehnen, Löschen) werden in beiden Backends ohne Randbereinigung streng gelesen. Vorher entfernte Node an
+  `signer` und `signature` Unicode-Leerraum (NBSP, U+2003), PHP dagegen NUL und LF; derselbe Wert galt nur in einem
+  Backend. JSON kennt anders als ein HTTP-Header keinen Rand-Leerraum, und das Frontend sendet den Key aus dem Keypair
+  und die Signatur aus `sign()`. `signer` muss ein G-Strkey mit Prüfsumme sein (`isClassicAccount`,
+  `skm_is_classic_account`), sonst 400 `invalid_signer` vor der Challenge. `signature`: kein String oder leer 400
+  `missing_signature` ohne Verbrauch, jeder andere String verbraucht die Nonce und ist bei Randzeichen 403
+  `invalid_signature`; das gilt jetzt auch für eine Signatur nur aus Leerzeichen (vorher 400). Gemeinsame Fälle:
+  `test/assets/challenge-cases.json` (`bodyEdges`).
 - **Ablehnen:** nur aktuelle Signer, nicht nach eigener Signatur, nicht im Endzustand und nicht bei
   `submit_unclear` (409). Gewicht und Threshold kommen live.
 - **Grund der Ablehnung** (J2, 06.12.2026): Pflicht, sonst 400 `invalid_reason`. Geprüft in beiden Backends gleich
@@ -729,6 +746,22 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   unlesbar, gilt der Eintrag als ungültig (`federation.notFound`). Die erste lesbare Zeile gewinnt. Kein
   Sicherheitsgewinn gegen die Domain selbst, die ihren Dienst ohnehin bestimmt, aber gleiche Gegenstelle in beiden
   Backends. Fälle in `test/assets/federationCases.json`, auch direkt gegen den Parser (`extractCases`).
+- **HTML-Vorprüfung der stellar.toml (SGC-17):** Vor der Zeilenregel prüfen beide Backends, ob die Datei HTML ist
+  (dann `federation.notFound` statt `noFederationServer`). Node las dabei `\s` als Unicode-Leerraum (NBSP, U+2003, ein
+  zweites BOM), PHP als ASCII-Leerraum mit FF und VT, und die Extraktion entfernte das BOM zweimal. Jetzt in beiden
+  gleich: genau ein BOM fällt weg, davor dürfen nur Leerzeichen, Tab, CR und LF stehen, dann `<!doctype` oder `<html`
+  (nur ASCII ohne Groß-/Kleinschreibung); Aufruf immer mit dem Rohtext. Ein HTML-Kopf hinter NBSP gilt so in beiden
+  nicht als HTML, seine Zeilen werden nach der Zeilenregel gelesen. Die Vorprüfung bestimmt nur den Fehlercode, die
+  URL-Prüfung folgt weiter auf die Zeilenwahl. Fälle in `test/assets/federationCases.json` (`extractCases` und ganze
+  Auflösung ohne weiteren Abruf).
+- **Lineare Randbereinigung in Node (SGC-18):** Ausdrücke der Form `/^[…]+|[…]+$/g` brauchen bei einer langen inneren
+  Leerstelle quadratisch Zeit (32 000 Leerzeichen rund 650 ms, eine 256-KB-Zeile der stellar.toml rechnerisch rund
+  40 s im Node-Prozess). Node nutzt dafür `services/edgeTrim.js` (Schleife von beiden Enden, ein Ausschnitt): Zeilenregel
+  der stellar.toml, Header `x-job-token`, `asciiTrim` (auch für den `FEDERATION_SERVER`-Wert vor der Längenprüfung und
+  `accountId` der Job-Anlage), Netznamen und `corsConfig`; das Forwarded-Paar in `services/network.js` liest erst nach
+  `trim()` ohne faules `(.*?)\s*$`. Ergebnisse unverändert, PHP nutzt `trim()` (nativ). Test mit 200 000 Zeichen und
+  Grenze 500 ms je Aufruf (`test/edgeTrim.test.js`). `TRIM_RE` des Ablehnungsgrunds bleibt, die Eingabe ist vorher auf
+  1000 Codepoints begrenzt.
 - Domain-Liste (`GET /api/trade/domain`, `services/domainListing.js`, `api/domainListing.php`): Das Ziel bestimmt der Nutzer mit der Eingabe. Abruf nur über den SSRF-Schutz oben, nur https (auch jede Weiterleitung), nur `/.well-known/stellar.toml`. Eingabe nur als ASCII-Hostname (Zeichenklasse vor der Kleinschreibung geprüft, kein Unicode wie das Kelvin-Zeichen), ohne Port, Zugangsdaten und Steuerzeichen (PHP mit `\z`, kein Zeilenumbruch vor `$`), die letzte Stufe keine Zahl, auch nicht hexadezimal (`127.0x1` gilt sonst in URL-Parsern als IPv4), mehrfaches `domain=` ungültig, sonst 400 ohne Abruf (Review HD-2 bis HD-4, HD-14). Eigenes Rate-Limit 30 pro Minute und IP bzw. /64, Antwort `no-store` auch bei 429, kein Cache im Backend. Gelesen werden nur Code und Issuer aus `[[CURRENCIES]]`, `ACCOUNTS` und `NETWORK_PASSPHRASE`, je höchstens 50 Einträge, mit denselben Strukturgrenzen wie `/facts`. Das Netz der Datei geht nur als Kennung zurück (`fileNetwork`: public, testnet, futurenet, unknown oder null), nie ihr Text, weil er sonst als Freitext der Domain in einem SKM-Satz stünde (Review HD-1); Code und Adressen sind durch Zeichenklasse und Prüfsumme begrenzt. Node und PHP liefern wertgleiches JSON (PHP escapt `/` und Nicht-ASCII, wie bei `/facts`). Die Liste ist die Aussage der Domain, kein Beleg: Eine Domain kann jeden Issuer nennen, ein Konto jede Home-Domain. Die Oberfläche zeigt deshalb beide Richtungen als Fakten (dieselbe Domain, eine andere, keine, Konto im Netz nicht gefunden, nicht ladbar) und bewertet nicht (Regel 4). Dasselbe gilt für den Filter nach Home-Domain auf der Wallet-Startseite und in Token suchen (Home-Domain direkt von Horizon, Zeilenlabel „Home-Domain laut Issuer-Konto“, fester Hinweis, nicht ladbar zählt nie als Treffer, höchstens 200 Issuer je Liste, damit ein Konto mit vielen Spam-Trustlines nicht das Horizon-Budget der IP aufbraucht, der Rest zählt als nicht geprüft). Die DNS-Auflösung hat eine Frist von 2 s je Host (SSRF-Schutz oben, Review HD-11); eine selbst gewählte Domain mit langsamem Nameserver hält einen PHP-Worker also höchstens bis zum Ende der Frist bzw. des Abruflimits fest.
 - Logo-Proxy (`GET /api/trade/assets/logo`, `services/assetLogo.js`, `api/assetLogo.php`): Das Bild nennt der Issuer
   in seiner stellar.toml, das Ziel bestimmt also ein Dritter. Abruf nur über den SSRF-Schutz oben, nur https (auch

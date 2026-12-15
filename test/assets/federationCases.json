@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared cases for test/federationService.test.js and test/federationService.test.php. Response keys are canonical URLs: origin+path, then the query params sorted by name, decoded. A response is {text}, {json}, {bytes} or {error}. SFZ-11: A response may also be {bytes} (base64 of the exact response body), so both runners pass the same raw bytes: invalid UTF-8 is refused (PHP json_decode JSON_ERROR_UTF8, Node TextDecoder fatal), a real U+FFFD stays valid. Nesting: at most 511 levels of objects or arrays including the response object (json_decode default depth 512), checked in Node on the raw text. SGA-14: An object key whose first decoded character is U+0000 (raw or \\u0000) is refused at any level, also as a duplicate key; NUL in a value or later in a key stays valid (PHP json_decode as object). SGA-15: memo id and hash must end at the string end (PHP \\z, no trailing LF). SGB-1: A stellar.toml line loses only spaces and tabs at its edges (also around = and before #); any other character before the key makes the line unreadable as FEDERATION_SERVER (skipped), one after the key marks an unreadable entry (notFound). extractCases run directly against extractFederationServer / federation_extract_server (expect: URL, \"\" = present but unreadable, null = no entry).",
+  "_comment": "Shared cases for test/federationService.test.js and test/federationService.test.php. Response keys are canonical URLs: origin+path, then the query params sorted by name, decoded. A response is {text}, {json}, {bytes} or {error}. SFZ-11: A response may also be {bytes} (base64 of the exact response body), so both runners pass the same raw bytes: invalid UTF-8 is refused (PHP json_decode JSON_ERROR_UTF8, Node TextDecoder fatal), a real U+FFFD stays valid. Nesting: at most 511 levels of objects or arrays including the response object (json_decode default depth 512), checked in Node on the raw text. SGA-14: An object key whose first decoded character is U+0000 (raw or \\u0000) is refused at any level, also as a duplicate key; NUL in a value or later in a key stays valid (PHP json_decode as object). SGA-15: memo id and hash must end at the string end (PHP \\z, no trailing LF). SGB-1: A stellar.toml line loses only spaces and tabs at its edges (also around = and before #); any other character before the key makes the line unreadable as FEDERATION_SERVER (skipped), one after the key marks an unreadable entry (notFound). extractCases run directly against extractFederationServer / federation_extract_server (expect: URL, \"\" = present but unreadable, null = no entry). SGC-17: The HTML check before the line rule removes exactly one BOM, then allows only space, tab, CR and LF before <!doctype or <html (ASCII, case-insensitive); NBSP, U+2003, FF, VT, U+2028 or a second BOM in front mean not HTML. The full cases with only the stellar.toml in responses compare the result of the resolution before any further request.",
   "accounts": {
     "valid": [
       "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
@@ -3393,6 +3393,108 @@
           "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
         }
       }
+    },
+    {
+      "description": "SGC-17: HTML after spaces and CRLF is notFound",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": " \r\n<html><body>Not here</body></html>"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.notFound"
+        }
+      }
+    },
+    {
+      "description": "SGC-17: HTML after NBSP is not HTML, no entry: noFederationServer",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": " <html><body>Not here</body></html>"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.noFederationServer"
+        }
+      }
+    },
+    {
+      "description": "SGC-17: HTML after U+2003 is not HTML, no entry: noFederationServer",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": " <!DOCTYPE html><html></html>"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.noFederationServer"
+        }
+      }
+    },
+    {
+      "description": "SGC-17: two BOM before <html> are not HTML: noFederationServer",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "﻿﻿<html></html>"
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.noFederationServer"
+        }
+      }
+    },
+    {
+      "description": "SGC-17: HTML after NBSP with a readable line: both ask exactly this server",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": " <html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n</html>"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
     }
   ],
   "extractCases": [
@@ -3490,6 +3592,66 @@
       "description": "section header ends the root table",
       "toml": "[DOCUMENTATION]\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
       "expect": null
+    },
+    {
+      "description": "SGC-17: <html> at the start is HTML",
+      "toml": "<html><body>x</body></html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
+    },
+    {
+      "description": "SGC-17: spaces, tab and CRLF before <html> are HTML",
+      "toml": " \t\r\n<html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
+    },
+    {
+      "description": "SGC-17: one BOM before <html> is HTML",
+      "toml": "﻿<html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
+    },
+    {
+      "description": "SGC-17: <!DocType html> mixed case is HTML",
+      "toml": "<!DocType html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
+    },
+    {
+      "description": "SGC-17: <HTML> upper case is HTML",
+      "toml": "<HTML>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
+    },
+    {
+      "description": "SGC-17: two BOM before <html> are not HTML (second BOM line skipped)",
+      "toml": "﻿﻿<html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "SGC-17: NBSP before <html> is not HTML",
+      "toml": " <html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "SGC-17: U+2003 before <!doctype> is not HTML",
+      "toml": " <!doctype html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "SGC-17: Form Feed before <html> is not HTML",
+      "toml": "\f<html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "SGC-17: VT before <html> is not HTML",
+      "toml": "\u000b<html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "SGC-17: U+2028 before <html> is not HTML",
+      "toml": " <html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "SGC-17: plain TOML after a comment is not HTML",
+      "toml": "# <html>\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": "https://fed.example.com/federation"
     }
   ]
 }

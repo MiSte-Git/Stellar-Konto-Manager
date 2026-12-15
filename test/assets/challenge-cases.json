@@ -87,5 +87,42 @@
     { "label": "Leerzeichen am Ende", "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA= ", "wellFormed": false },
     { "label": "Zeilenumbruch in der Mitte", "value": "AAAAAAAAAAAAAAAAAAAAAA\nAAAAAAAAAAAAAAAAAAAAA=", "wellFormed": false },
     { "label": "gueltig, aber unbekannt", "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=", "wellFormed": true }
-  ]
+  ],
+  "bodyEdges": {
+    "_comment": "SGC-19: signer und signature werden in beiden Backends unveraendert gelesen, wie challenge (kein trim). Jede Variante haengt prefix/suffix an den gueltigen Wert. signer: an challenge, token, decline und delete 400 invalid_signer, die mitgeschickte Nonce bleibt offen. signature: an token, decline und delete 403 invalid_signature, die Nonce ist danach verbraucht (gueltige Signatur danach 400 challenge_missing_or_expired). blankSignature (nur Leerzeichen) ist kein fehlender Wert mehr: 403 invalid_signature mit Verbrauch wie jede falsche Signatur. Positivprobe je Zweck: der unveraenderte Wert gilt (token 200, decline 200, delete besteht die Signatur und endet am Jobzustand mit 409 not_final), falscher Zweck 403 invalid_signature. Geprueft in test/challengeBodyEdges.test.js und .php (signer, Positiv- und Zweckproben) sowie test/challengeBodyEdgesSignature.test.js und .php (signature, eigener Server wegen 20 Challenges je Minute und IP).",
+    "edges": [
+      {
+        "label": "Leerzeichen vorn",
+        "prefix": " ",
+        "suffix": ""
+      },
+      {
+        "label": "Tab hinten",
+        "prefix": "",
+        "suffix": "\t"
+      },
+      {
+        "label": "LF hinten",
+        "prefix": "",
+        "suffix": "\n"
+      },
+      {
+        "label": "NUL hinten",
+        "prefix": "",
+        "suffix": "\u0000"
+      },
+      {
+        "label": "NBSP vorn",
+        "prefix": "\u00a0",
+        "suffix": ""
+      },
+      {
+        "label": "U+2003 hinten",
+        "prefix": "",
+        "suffix": "\u2003"
+      }
+    ],
+    "blankSignature": "   ",
+    "declineReason": "Kein Bedarf mehr"
+  }
 }

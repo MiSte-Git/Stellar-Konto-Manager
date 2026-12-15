@@ -36,7 +36,9 @@ function forwardedEntriesLoopback(headers) {
   for (const v of headerValues(headers.forwarded)) {
     for (const element of v.split(',')) {
       const forValues = element.split(';')
-        .map((pair) => /^\s*for\s*=\s*(.*?)\s*$/i.exec(pair))
+        // SGC-18: erst trim() (nativ, linear, dieselbe Menge wie \s), dann ohne faules (.*?)\s*$, das bei langer
+        // innerer Leerstelle quadratisch lief. Kopfwerte sind Latin-1 ohne CR/LF, [\s\S] entspricht dort dem alten `.`.
+        .map((pair) => /^for\s*=\s*([\s\S]*)$/i.exec(pair.trim()))
         .filter(Boolean)
         .map((m) => m[1]);
       // Ein Forwarded-Element ohne for= traegt keine Adresse, ist aber ungewoehnlich: ablehnen.

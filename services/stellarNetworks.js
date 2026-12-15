@@ -7,6 +7,7 @@
 // aktivierte Netze, alles andere ergibt null (-> invalid_network).
 // Futurenet ist vorbereitet, aber deaktiviert.
 const StellarSdk = require('@stellar/stellar-sdk');
+const { trimEdgeChars } = require('./edgeTrim.js');
 
 const NETWORKS = Object.freeze({
   public: Object.freeze({
@@ -48,14 +49,15 @@ function aliasFor(key) {
 // nur U+0020, U+0009, U+000A, U+000D, U+000B, U+000C. String.trim entfernte auch NBSP, U+2003 oder U+FEFF, aber kein
 // NUL, PHP trim umgekehrt; dadurch waehlten Node und PHP fuer denselben Wert verschiedene Netze. Alles andere bleibt
 // stehen, der Wert ist dann unbekannt.
-const NETWORK_EDGE_RE = /^[ \t\n\r\v\f]+|[ \t\n\r\v\f]+$/g;
+// SGC-18: linear ueber trimEdgeChars statt Regex (quadratisch bei langer innerer Leerstelle).
+const NETWORK_EDGE_CHARS = ' \t\n\r\v\f';
 // Gross- und Kleinschreibung nur fuer A-Z wie strtolower in PHP (auch im Listenfilter).
 const asciiLower = (value) => value.replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 // Schluessel fuer die toleranten Helfer. Nur ein String ist ein Netzname: Array, Zahl, Objekt gelten als fehlend wie
 // in PHP (vorher machte String(['testnet']) daraus testnet, Nebenbefund zu SGA-16).
 function tolerantAliasKey(raw) {
-  return typeof raw === 'string' ? asciiLower(raw.replace(NETWORK_EDGE_RE, '')) : '';
+  return typeof raw === 'string' ? asciiLower(trimEdgeChars(raw, NETWORK_EDGE_CHARS)) : '';
 }
 
 /** Aktiviertes Backend-Netz ('public' | 'testnet') oder null. */

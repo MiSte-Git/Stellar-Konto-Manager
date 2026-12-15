@@ -5,6 +5,7 @@
 // Der Kontotyp wird immer aus der Adresse abgeleitet und nie gespeichert. Alle Typen werden
 // ueber StrKey des SDK geprueft, inkl. Checksumme.
 const { StrKey } = require('@stellar/stellar-sdk');
+const { trimEdgeChars } = require('./edgeTrim.js');
 
 const ADDRESS_KINDS = Object.freeze({
   ACCOUNT: 'account',
@@ -49,8 +50,11 @@ function isContractAddress(input) {
 // Gleiche Zeichen wie trim() in PHP (Leerzeichen, \t, \n, \r, NUL, \x0B), damit beide Backends
 // Adressen gleich trimmen. Unicode-Leerzeichen (NBSP, BOM, U+2028) und \f bleiben stehen und machen
 // die Adresse ungueltig, wie in PHP. Vorher in services/federationService.js (Review B-1).
+// SGC-18: linear statt /^[...]+|[...]+$/g (quadratisch bei langer innerer Leerstelle, z. B. FEDERATION_SERVER-Wert
+// oder accountId im JSON-Body, beide vor der Laengenpruefung).
+const ASCII_TRIM_CHARS = ' \t\n\r\0\x0B';
 function asciiTrim(value) {
-  return String(value).replace(/^[ \t\n\r\0\x0B]+|[ \t\n\r\0\x0B]+$/g, '');
+  return trimEdgeChars(value, ASCII_TRIM_CHARS);
 }
 
 module.exports = {
