@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 14.12.2026 (zuletzt SGA-1 bis SGA-16 aus dem Codex-Review der SFZ-Fixes: Job-Detail mit Token vor der Signatur
+Stand: 15.12.2026 (zuletzt SGB-1 bis SGB-18 aus dem Codex-Review der SGA-Fixes: Umbau auf Ablauf-Objekt,
+strengen Antwortparser und Zustandsmaschine für den Merge-Ausgang, Schwere-Maßstab in docs/review-briefing.md; davor SGA-1 bis SGA-16 aus dem Codex-Review der SFZ-Fixes: Job-Detail mit Token vor der Signatur
 und gesperrten Bestätigungen, offener Ausgang bei laufendem Merge, Merken mit Wächter bis zum Schreiben, Klärungsbelege
 und Löschabgleich in der Jobliste, Federation- und Netzparität der Backends; davor SFZ-1 bis SFZ-14 aus dem Codex-Review der SFY-Fixes: Ablaufwächter bis vor Signatur,
 Senden und Merge, Key-Abfrage bei Netzwechsel, Zeitlimit im Builder, Beweiskraft über Seiten, Federation-Antwort
@@ -182,6 +183,17 @@ Folgen daraus:
   Konto bis in den Schreibvorgang (Review SGA-7). Der Direktversand bricht nach dem Verlassen der Seite vor der
   Signatur ab (Review SGA-12), und nach dem Zeitlimit der Memo-Vorprüfung startet keine Wiederholung mehr einen
   Abruf (Review SGA-11).
+  Seit SGB führt `utils/multisig/mergeOutcome.js` den Ausgang von „Jetzt signieren“ als Vorgang mit Job-ID und
+  lokalem Hash: Während der Merge unterwegs ist, führen Zurück (auch nach der Zeitfreigabe), X, Escape, Sperre und
+  jeder Netzwechsel zum offenen Ausgang, nie zum alten Stand (Review SGB-9, SGB-10). Eine Erfolgsantwort gilt nur
+  geprüft (passende ID, lokaler Hash, bekannter Status); nur dann wird gemerkt. Unlesbare oder unpassende Antworten,
+  409, 5xx (auch `save_failed_after_submit`) und fehlende Antworten lassen den Ausgang offen; eindeutige 4xx vor der
+  Annahme bleiben Fehler (Review SGB-8). Ein nachgeladener Stand klärt den offenen Ausgang nur bei passender ID und
+  lokalem Hash ohne ausstehende Prüfung, ein offener Stand nur mit der eigenen Signatur (Review SGB-7). Nach dem Ende
+  des POST ändert ein Wechsel den bekannten Stand nicht mehr, der Netzreset entfernt keinen offenen Ausgang, und ein
+  vom Nutzer geschlossener Dialog kommt durch eine späte Antwort nicht wieder (Review SGB-10). „Jetzt signieren“ gibt
+  es nur für offene Jobs ohne ausstehende Prüfung. Merken nach dem Direktversand prüft zusätzlich die Netzepoche seit
+  der Bestätigung (Review SGB-11).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in
   `frontend/src/utils/secretKeyDetection.js`, mit Prüfsumme, auch über Trennzeichen). Die Eingabe-Historie
   (`utils/inputHistory.js`, alle `TEXT_INPUT_HISTORY_KEYS`: Empfänger, Beträge, Memos, `recentWallets`) lässt beim

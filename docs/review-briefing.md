@@ -65,3 +65,20 @@ Datei `lokal/reviews/review_<thema>_<modell>.md` (wird nicht versioniert).
 | hoch | Geld kann mit wenig Zutun bewegt werden (eine plausible Bestätigung), oder ein Signer signiert, was er nicht sieht |
 | mittel | Verteidigungslinie fehlt, Schaden braucht weitere Voraussetzungen, oder Daten anderer Nutzer werden sichtbar oder veränderbar |
 | klein | Härtung, Parität, Verfügbarkeit, Hilfsendpunkte |
+
+**Einstufung bei besonderen Voraussetzungen (Entscheidung 15.12.2026, Review SGB).** Ein Befund ist **klein**, wenn er
+eine der folgenden Voraussetzungen braucht **und** der Ablauf fail-closed endet:
+
+- eine defekte oder manipulierte Antwort der SKM-Server oder eines Proxys davor, oder
+- mehrere gleichzeitige Aktionen in verschiedenen Tabs oder Dialogen in einem Fenster von wenigen Sekunden bzw.
+  künstlich angehaltene Antworten.
+
+Fail-closed heißt hier: keine Transaktionssignatur ohne Bestätigung, kein Senden, keine Löschung, kein Key-Abfluss und
+keine falsche Aussage „nicht gesendet“. Endet der Ablauf nicht fail-closed, gilt die Schwere nach Wirkung aus der
+Tabelle. **Mittel** setzt normale Bedienung voraus (ein Tab, übliche Netzlage, keine manipulierte Antwort) mit falscher
+Aussage zum Versandstatus oder unerwünschter Signatur, Merge, Löschung oder Speicherung eines Keys entgegen der Wahl.
+Testlücken ohne nachgewiesenen Produktfehler sind **klein**.
+
+**Abbruchkriterium der Kreuzreviews:** Eine Runde ohne hohen oder mittleren Befund und ohne vom vorigen Fix
+verursachten hohen oder mittleren Befund beendet die Reviews eines Bereichs. Kleine Befunde werden weiter behoben,
+verlängern die Runde aber nicht.

@@ -23,6 +23,9 @@ import { jobTxXdr } from '../utils/multisig/verifyJobTransaction.js';
 import { BIDI_ISOLATE } from '../utils/bidiIsolate.js';
 import { JOB_INTEGRITY_ERROR, signAndMergeResultJob } from '../utils/multisig/signResultJob.js';
 import { getPendingMultisigJob } from '../utils/multisigApi.js';
+import { parseJob } from '../utils/multisig/jobResponse.js';
+import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, jobIsSignable, startMergeOutcome } from '../utils/multisig/mergeOutcome.js';
+import { startFlow } from '../utils/flow/actionFlow.js';
 import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { getRequiredThreshold } from '../utils/getRequiredThreshold.js';
 import { useSettings } from '../utils/useSettings';
@@ -383,6 +386,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   // Aktuelles Konto fuer laufende Ablaeufe (Review SGA-7: kein Merken nach Kontowechsel).
   const publicKeyRef = useRef(publicKey);
   publicKeyRef.current = publicKey;
+  // Review SGA-2, SGB-7 bis SGB-10: laufender Merge-Vorgang von "Jetzt signieren" (utils/multisig/mergeOutcome.js).
+  const mergeOpRef = useRef(null);
 
   // Formular-Entwurf bei jeder Aenderung festhalten, damit er ein Aus- und Einhaengen
   // der Seite (Kontowechsel) uebersteht.
@@ -890,7 +895,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, []);
 
   const closeResultDialog = useCallback(() => {
-    setResultDialog(null);
+    // Review SGB-10: Schliesst der Nutzer den Dialog eines laufenden oder offenen Vorgangs, oeffnet ihn keine spaete
+    // Antwort wieder.
+    setResultDialog((prev) => {
+      const op = mergeOpRef.current;
+      if (op && prev?.mergeOpId === op.id) op.dismissed = true;
+      return null;
+    });
     setLastResultDialog(null);
     setSecretReturnTo('');
   }, []);
@@ -906,27 +917,51 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       && readStoredNetworkId() === current;
   }, []);
 
-  // Review SGA-2: Ergebnisdialog eines Jobs mit offenem Ausgang zeigen und den aktuellen Stand nachladen. Die Antwort
-  // gilt nur, wenn Job-ID und Hash passen und der Dialog noch diesen Job zeigt; sonst bleibt der Ausgang offen.
-  const showJobOutcome = useCallback(async (jobToSign) => {
-    setResultDialog({ ...jobToSign, outcomeOpen: true, noNewSignature: false });
-    let job;
+  // Dialog mit offenem Ausgang fuer diesen Vorgang. Ein vom Nutzer geschlossener Dialog kommt nicht wieder, ein fremder
+  // Dialog (anderer Job) wird nicht ersetzt (SGB-10).
+  const showOpenOutcome = useCallback((op) => {
+    if (op.dismissed) return;
+    setResultDialog((prev) => (prev && prev.mergeOpId !== op.id && prev.jobId !== op.jobId
+      ? prev
+      : { ...op.job, outcomeOpen: true, noNewSignature: false, mergeOpId: op.id }));
+  }, []);
+  // Offenen Ausgang zeigen und den Stand des Jobs nachladen. Uebernommen wird er nur mit passender Job-ID und lokalem
+  // Hash und nur, wenn er den Ausgang wirklich klaert (clarifiesOpenOutcome); sonst bleibt er offen (SGB-7).
+  const showJobOutcome = useCallback(async (op) => {
+    showOpenOutcome(op);
+    if (op.dismissed) return;
+    let data;
     try {
-      job = await getPendingMultisigJob(jobToSign.jobId, jobToSign.accessToken);
+      data = await getPendingMultisigJob(op.jobId, op.job.accessToken);
     } catch {
       return;
     }
-    const id = job?.id || job?.jobId;
-    if (!job || typeof job.status !== 'string' || (id && id !== jobToSign.jobId)
-      || (jobToSign.hash && job.txHash !== jobToSign.hash)) return;
-    setResultDialog((cur) => (cur?.jobId === jobToSign.jobId && cur.outcomeOpen ? {
+    const parsed = parseJob(data, { expectedId: op.jobId, expectedHash: op.hash });
+    if (!parsed.ok || !clarifiesOpenOutcome(parsed.job, op.signerKeys)) return;
+    const job = parsed.job;
+    setResultDialog((cur) => (cur?.mergeOpId === op.id && cur.outcomeOpen ? {
       ...cur,
       status: job.status,
+      ledgerCheckPending: job.ledgerCheckPending,
       collectedSigners: Array.isArray(job.collectedSigners) ? job.collectedSigners : cur.collectedSigners,
       submitReason: submitReasonText(job.submittedResult),
       outcomeOpen: false,
     } : cur));
-  }, []);
+  }, [showOpenOutcome]);
+  // Review SGB-9, SGB-10: Unterbrechung waehrend der Merge unterwegs ist (Zurueck, X, Escape, Sperre, Netzwechsel):
+  // Key-Abfrage schliessen und den offenen Ausgang zeigen, nie den alten Stand. true heisst: unterbrochen.
+  const interruptRunningMerge = useCallback(() => {
+    const op = mergeOpRef.current;
+    if (!interruptMergeOutcome(op)) return false;
+    setShowSecretModal(false);
+    setSecretError('');
+    setSecretContext('');
+    setSecretReturnTo('');
+    setSecretJobId('');
+    setLastResultDialog(null);
+    showOpenOutcome(op);
+    return true;
+  }, [showOpenOutcome]);
 
   // Review M-6: Keys aus dem Key-Dialog werden erst nach Erfolg gemerkt (gesendet, Job angelegt oder Signatur
   // angenommen), nicht schon beim Bestaetigen. Bis dahin liegt hier, was gemerkt werden soll; Abbrechen verwirft es.
@@ -971,12 +1006,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       setMemoMismatchDialog(null);
       cancelUnsignedFlow();
       closeConfirmDialogs();
-      cancelSecretFlow();
+      // Review SGB-9: Laeuft der Merge schon, bleibt seine Antwort auswertbar (offener Ausgang), gemerkt wird nichts.
+      if (!interruptRunningMerge()) cancelSecretFlow();
       closeSecretModal();
     };
     window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
     return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
-  }, [cancelReview, cancelSecretFlow, cancelUnsignedFlow, closeConfirmDialogs, closeSecretModal]);
+  }, [cancelReview, cancelSecretFlow, cancelUnsignedFlow, closeConfirmDialogs, closeSecretModal, interruptRunningMerge]);
 
   const txExplorers = useMemo(() => {
     const list = explorers || [];
@@ -2160,6 +2196,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     };
     const flow = { cancelled: false };
     reviewFlowRef.current = flow;
+    // Review SGB-11: Merken nach dem Senden nur ohne Netzwechsel (auch hin und zurueck), Sperre oder Kontowechsel seit
+    // der Bestaetigung, bis in den Schreibvorgang.
+    const confirmFlow = startFlow({ sources: { account: () => publicKeyRef.current } });
     const proceed = async (checkedRecipient) => {
       if (flow.cancelled) return;
       try {
@@ -2177,7 +2216,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
         markSent({ ...sentKey, resolvedDest: result.recipient || '' }, { hash: result.hash, status: 'success' });
         // Gesendet ist gesendet (Ergebnis zeigen); nach Abbrechen aber keine Keys merken.
         // Review SGA-7: auch nicht nach Netzwechsel, Sperre oder Kontowechsel seit der Bestaetigung.
-        if (!flow.cancelled) await rememberPendingKeys(() => flow.cancelled || currentNetworkRef.current !== sendNetwork);
+        if (!flow.cancelled) await rememberPendingKeys(() => flow.cancelled || currentNetworkRef.current !== sendNetwork || confirmFlow.isStale());
         applySendResult(resultWithWalletInfo);
         openSentResultDialog(resultWithWalletInfo);
         closeReviewDialog();
@@ -2535,8 +2574,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     cancelUnsignedFlow();
     // Key-Abfrage samt Job-Marker und gemerktem Ergebnisdialog (closeSecretModal),
     // ein offener Job-Ergebnisdialog gehoert zum alten Netz.
+    // Review SGB-10: Ein laufender oder offener Merge-Ausgang bleibt sichtbar; andere Job-Dialoge gehoeren zum alten Netz.
+    interruptRunningMerge();
     closeSecretModal();
-    setResultDialog((d) => (d?.type === 'job' ? null : d));
+    setResultDialog((d) => (d?.type === 'job' && !d.outcomeOpen ? null : d));
     // Pruefdialog mit Snapshot und Keypairs verwerfen.
     closeReviewDialog();
     setMemoMismatchDialog(null);
@@ -2582,11 +2623,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       // Review SGA-2: Laeuft der Merge fuer einen angelegten Job schon, ist sein Ausgang offen. Nicht abbrechen (die
       // Antwort wird noch ausgewertet), nicht den alten Dialog "noch nicht gesendet" zurueckholen, sondern diesen Job
       // mit offenem Ausgang zeigen. Merken findet danach nicht mehr statt (Netzepoche).
-      const runningMerge = secretFlowRef.current?.mergeStarted ? secretFlowRef.current : null;
-      if (runningMerge) {
-        runningMerge.changed = true;
-        closeSecretModal();
-        setResultDialog({ ...runningMerge.job, outcomeOpen: true, noNewSignature: false });
+      if (interruptRunningMerge()) {
+        // offener Ausgang wird gezeigt (SGB-10)
       } else if (dropSecret) {
         cancelSecretFlow();
         const back = secret.returnTo === 'result' ? secret.last : null;
@@ -2605,7 +2643,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     };
     window.addEventListener('storage', onStorage);
     return () => window.removeEventListener('storage', onStorage);
-  }, [cancelUnsignedFlow, cancelSecretFlow, closeSecretModal, closeReviewDialog, t]);
+  }, [cancelUnsignedFlow, cancelSecretFlow, closeSecretModal, closeReviewDialog, interruptRunningMerge, t]);
 
   // Neue Eingaben nach dem Wechsel: Hinweis hat seinen Zweck erfuellt.
   useEffect(() => {
@@ -3347,7 +3385,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           jobStatus={resultDialog.type === 'job' ? resultDialog.status : undefined}
           submitReason={resultDialog.type === 'job' ? resultDialog.submitReason : undefined}
           outcomeOpen={resultDialog.type === 'job' && !!resultDialog.outcomeOpen}
-          onSignNow={resultDialog.type === 'job' && resultDialog.jobId && !resultDialog.outcomeOpen && jobMatchesCurrentNetwork(resultDialog) ? () => {
+          onSignNow={resultDialog.type === 'job' && resultDialog.jobId && jobIsSignable(resultDialog) && jobMatchesCurrentNetwork(resultDialog) ? () => {
             setLastResultDialog(resultDialog);
             setResultDialog(null);
             openSecretModal(false, 'job', 1, 'result', resultDialog.jobId);
@@ -3362,7 +3400,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       {showSecretModal && (
         <SecretKeyModal
           errorMessage={secretError}
-          onCancel={() => { cancelSecretFlow(); closeSecretModal(); }}
+          onCancel={() => { if (interruptRunningMerge()) return; cancelSecretFlow(); closeSecretModal(); }}
           thresholds={thresholdsForModal}
           signers={signersForModal}
           operationType="payment"
@@ -3376,6 +3414,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           initialCollectAllSignaturesLocally={forceLocalFlow}
           secretContext={secretContext}
           onBackToSelection={isMultisig ? (() => {
+            // Review SGB-9: nach dem Start des Merge (auch nach der Zeitfreigabe) nie zurueck zum alten Stand.
+            if (interruptRunningMerge()) return;
             cancelSecretFlow();
             closeSecretModal();
             if (secretReturnTo === 'result' && lastResultDialog) {
@@ -3468,67 +3508,91 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   })).filter((s) => s.publicKey && s.weight > 0);
                   // Review SFZ-4: auch ein Netzwechsel hin und zurueck seit dem Bestaetigen (storage-Ereignis).
                   if (flow.cancelled || lockEpoch !== getLockEpoch() || !isCurrentEpoch(epoch)) return;
-                  // Review SGA-2: ab hier kann die Signatur beim Backend ankommen; der Ausgang gehoert zu diesem Job.
-                  flow.mergeStarted = true;
-                  flow.job = jobToSign;
-                  const merged = await signAndMergeResultJob({
-                    jobToSign,
-                    keypairs: collected.map((s) => s.keypair),
-                    clientCollected,
-                    signers: signerMeta,
-                  });
-                  const status = merged?.status || 'pending_signatures';
-                  const keyOf = (x) => x?.publicKey || x?.public_key || x?.key || '';
-                  const beforeKeys = new Set((jobToSign.collectedSigners || []).map(keyOf).filter(Boolean));
-                  const afterSigners = Array.isArray(merged?.collectedSigners) ? merged.collectedSigners : (jobToSign.collectedSigners || []);
-                  const noNewSignature = afterSigners.map(keyOf).filter(Boolean).every((k) => beforeKeys.has(k));
-                  const hash = merged?.txHash || jobToSign.hash || '';
-                  const summary = merged?.summary || jobToSign.summary || null;
-                  setResultDialog({
-                    type: 'job',
-                    jobId: jobToSign.jobId,
-                    hash,
-                    xdr: jobTxXdr(merged) || jobToSign.xdr,
-                    summary,
-                    status,
-                    requiredWeight: Number(merged?.requiredWeight || jobToSign.requiredWeight || 0) || null,
-                    collectedSigners: afterSigners,
-                    accessToken: jobToSign.accessToken || '',
-                    expectedJob: jobToSign.expectedJob,
-                    noNewSignature,
-                    // R-2: Grund aus der Merge-Antwort (Ablehnung oder unklares Senden)
-                    submitReason: submitReasonText(merged?.submittedResult),
-                  });
-                  setSecretError('');
-                  closeSecretModal();
-                  setLastResultDialog(null);
-                  // Signatur angenommen: merken, wenn der Haken gesetzt war. Nicht nach Abbrechen, Verlassen, Netz- oder
-                  // Kontowechsel oder Sperre seit dem Bestaetigen, bis in den Schreibvorgang (Review SGA-7).
-                  const rememberStale = () => flow.cancelled || !!flow.changed || lockEpoch !== getLockEpoch()
-                    || !isCurrentEpoch(epoch) || publicKeyRef.current !== publicKey;
-                  if (!rememberStale()
-                    && await rememberAfterSuccess(publicKey, collected, remember, netLabel, lockEpoch, { isStale: rememberStale }) === 'insecure') {
-                    setError(t('secretKey:remember.insecureContextError'));
+                  // Review SGA-2, SGB-7 bis SGB-10: ab hier kann die Signatur beim Backend ankommen. Der Vorgang gehoert
+                  // zu diesem Job und seinem lokalen Hash; Unterbrechungen fuehren zum offenen Ausgang.
+                  const op = startMergeOutcome(jobToSign, collected.map((s) => s?.keypair?.publicKey?.() || ''));
+                  mergeOpRef.current = op;
+                  let merged = null;
+                  let mergeErr = null;
+                  try {
+                    merged = await signAndMergeResultJob({
+                      jobToSign,
+                      keypairs: collected.map((s) => s.keypair),
+                      clientCollected,
+                      signers: signerMeta,
+                    });
+                  } catch (e) {
+                    mergeErr = e;
                   }
-                } catch (mergeErr) {
-                  if (flow.cancelled) return;
-                  // Review SGA-2: Nach dem Start des Merge mit Netzwechsel, 409 (z. B. submit_unclear, inzwischen gesendet)
-                  // oder ohne HTTP-Antwort ist der Ausgang offen: nie "noch nicht gesendet", kein Jetzt signieren, Stand
-                  // des Jobs nachladen. Ein lokaler Integritaetsfehler (vor dem POST) bleibt eine Fehlermeldung.
-                  const outcomeUnclear = flow.mergeStarted && mergeErr?.code !== JOB_INTEGRITY_ERROR
-                    && (!!flow.changed || !isCurrentEpoch(epoch) || !mergeErr?.status || mergeErr.status === 409);
+                  // Der POST ist beendet: spaetere Wechsel aendern den Ausgang nicht mehr (SGB-10).
+                  op.phase = 'ended';
+                  // Ausgehaengt oder vor dem Start abgebrochen: nichts mehr anzeigen.
+                  if (flow.cancelled && !op.interrupted) return;
+                  const accepted = mergeErr ? null : acceptMergeResponse(op, merged);
+                  if (accepted) {
+                    const status = accepted.status;
+                    const keyOf = (x) => x?.publicKey || x?.public_key || x?.key || '';
+                    const beforeKeys = new Set((jobToSign.collectedSigners || []).map(keyOf).filter(Boolean));
+                    const afterSigners = Array.isArray(accepted.collectedSigners) ? accepted.collectedSigners : (jobToSign.collectedSigners || []);
+                    const noNewSignature = afterSigners.map(keyOf).filter(Boolean).every((k) => beforeKeys.has(k));
+                    const known = {
+                      type: 'job',
+                      jobId: jobToSign.jobId,
+                      hash: accepted.txHash,
+                      xdr: jobTxXdr(accepted) || jobToSign.xdr,
+                      summary: accepted.summary || jobToSign.summary || null,
+                      status,
+                      ledgerCheckPending: accepted.ledgerCheckPending,
+                      requiredWeight: Number(accepted.requiredWeight || jobToSign.requiredWeight || 0) || null,
+                      collectedSigners: afterSigners,
+                      accessToken: jobToSign.accessToken || '',
+                      expectedJob: jobToSign.expectedJob,
+                      noNewSignature,
+                      // R-2: Grund aus der Merge-Antwort (Ablehnung oder unklares Senden)
+                      submitReason: submitReasonText(accepted.submittedResult),
+                      mergeOpId: op.id,
+                    };
+                    // Ein vom Nutzer geschlossener Dialog kommt nicht wieder, ein fremder wird nicht ersetzt (SGB-10).
+                    if (!op.dismissed) {
+                      setResultDialog((prev) => (op.interrupted && prev && prev.mergeOpId !== op.id ? prev : known));
+                    }
+                    if (!op.interrupted) {
+                      setSecretError('');
+                      closeSecretModal();
+                      setLastResultDialog(null);
+                    }
+                    // Signatur angenommen (gepruefte Antwort): merken, wenn der Haken gesetzt war. Nicht nach Abbrechen,
+                    // Unterbrechung, Verlassen, Netz- oder Kontowechsel oder Sperre, bis in den Schreibvorgang (SGA-7).
+                    const rememberStale = () => flow.cancelled || op.interrupted || lockEpoch !== getLockEpoch()
+                      || !isCurrentEpoch(epoch) || publicKeyRef.current !== publicKey;
+                    if (!rememberStale()
+                      && await rememberAfterSuccess(publicKey, collected, remember, netLabel, lockEpoch, { isStale: rememberStale }) === 'insecure') {
+                      setError(t('secretKey:remember.insecureContextError'));
+                    }
+                    return;
+                  }
                   let detail = mergeErr?.message || 'multisig.jobs.merge_failed';
                   if (mergeErr?.code === JOB_INTEGRITY_ERROR) detail = t('multisig:detail.integrity.title');
                   else if (detail === 'account_mismatch') detail = t('multisig:errors.accountMismatch');
                   // R-2: Job mit unklarem Sendeergebnis nimmt keine Signatur an (409), Hinweis statt Code.
                   else if (detail === 'submit_unclear') detail = t('multisig:detail.access.submitUnclear');
-                  if (outcomeUnclear) {
-                    closeSecretModal();
+                  // Eindeutige Ablehnung vor der Annahme: nichts gesendet. Ohne Unterbrechung bleibt die Key-Abfrage mit
+                  // Fehler; nach einer Unterbrechung zeigt der offene Dialog wieder den bekannten Stand des Jobs.
+                  if (mergeErr && classifyMergeError(mergeErr, JOB_INTEGRITY_ERROR) === 'rejected') {
+                    if (op.interrupted && !op.dismissed) {
+                      setResultDialog((prev) => (prev?.mergeOpId === op.id ? { ...jobToSign } : prev));
+                    }
                     showErrorMessage(detail);
-                    await showJobOutcome(jobToSign);
                     return;
                   }
-                  showErrorMessage(detail);
+                  // Ausgang offen (unlesbare oder unpassende Antwort, 409, Serverfehler, keine Antwort): nie "noch nicht
+                  // gesendet", kein Jetzt signieren, Stand des Jobs nachladen (SGB-7, SGB-8).
+                  if (!op.interrupted) closeSecretModal();
+                  showErrorMessage(mergeErr ? detail : t('multisig:confirm.result.job.outcomeOpen'));
+                  await showJobOutcome(op);
+                } catch (mergeErr) {
+                  if (flow.cancelled) return;
+                  showErrorMessage(mergeErr?.message || 'multisig.jobs.merge_failed');
                 } finally {
                   setIsProcessing(false);
                 }

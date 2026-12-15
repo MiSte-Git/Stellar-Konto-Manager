@@ -17,6 +17,16 @@ import { hasNavigationGuard } from '../../utils/navigationGuard.js';
 // - M1+M2: sending must be gated behind a confirmation dialog when the current memo
 //   doesn't match what the federation server expects, resolved fresh at send time.
 
+// Review SGB-7: Beide Server antworten beim Merge mit dem ganzen Job (ID und Hash). Die Testantwort ergaenzt beides aus
+// dem zuvor angelegten Job, damit die gepruefte Annahme greift.
+const hashOfXdr = (xdr) => Buffer.from(TransactionBuilder.fromXDR(xdr, Networks.PUBLIC).hash()).toString('hex');
+const mergedJobFields = (url, created) => {
+  const id = (String(url).match(/jobs\/([^/]+)\/merge-signed-xdr/) || [])[1] || '';
+  const index = Number(id.replace(/^job-/, '')) - 1;
+  const body = created[index] || created[created.length - 1];
+  return body ? { id, txHash: hashOfXdr(body.txXdr) } : { id };
+};
+
 const SENDER = {
   secret: 'SDAIDSY2LAXR5HPEJ2CKWQ3QV67VPYLXB6C2ATBY3J7VRKT6YD7SYV6Y',
   publicKey: 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F',
@@ -2033,7 +2043,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
       if (u.includes('/merge-signed-xdr')) {
         mergeCalls.push(u);
         if (mergeGate) await mergeGate;
-        return { ok: mergeReply.ok, status: mergeReply.ok ? 200 : 409, json: async () => mergeReply.body };
+        return { ok: mergeReply.ok, status: mergeReply.ok ? 200 : 409, json: async () => (mergeReply.ok ? { ...mergedJobFields(u, createCalls), ...mergeReply.body } : mergeReply.body) };
       }
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
@@ -2144,9 +2154,10 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
   });
 
   it('R-2: Merge mit submitted_success zeigt gesendet mit Hash', async () => {
-    await signNowWithReply({ status: 'submitted_success', txHash: 'e'.repeat(64), submittedResult: { hash: 'e'.repeat(64), ledger: 7 } });
+    await signNowWithReply({ status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 } });
     expect(await screen.findByTestId('multisig-result-submitted')).toHaveTextContent(i18n.t('multisig:job.statusHelp.submitted_success'));
-    expect(screen.getByText('e'.repeat(64))).toBeInTheDocument();
+    // Angezeigt wird der Hash des Jobs, also der Transaktion (lokal bekannt, von beiden Servern gleich geliefert).
+    expect(screen.getByText(hashOfXdr(createCalls[0].txXdr))).toBeInTheDocument();
     expect(screen.queryByText(NOT_SENT)).toBeNull();
     expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
   });
@@ -3188,7 +3199,7 @@ describe('SFZ Gruppe 2: Zahlung senden', () => {
       const u = String(url);
       if (u.includes('/merge-signed-xdr')) {
         mergeCalls.push(u);
-        return { ok: true, status: 200, json: async () => ({ status: 'pending_signatures', collectedSigners: [] }) };
+        return { ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: [] }) };
       }
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
@@ -3341,8 +3352,8 @@ describe('SGA Gruppe 2: Zahlung senden', () => {
       const u = String(url);
       if (u.includes('/merge-signed-xdr')) {
         mergeCalls.push(u);
-        if (mergeImpl) return mergeImpl();
-        return { ok: true, status: 200, json: async () => ({ status: 'pending_signatures', collectedSigners: [] }) };
+        if (mergeImpl) return mergeImpl(u);
+        return { ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: [] }) };
       }
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
@@ -3449,11 +3460,12 @@ describe('SGA Gruppe 2: Zahlung senden', () => {
 
   it('SGA-2 Gegenprobe: Wechsel waehrend des Merge, Erfolg: Dialog mit Stand aus der Antwort, kein offener Ausgang', async () => {
     const merge = hold();
-    mergeImpl = () => merge.promise;
+    let mergeUrl = '';
+    mergeImpl = (u) => { mergeUrl = u; return merge.promise; };
     await startSignNowMerge();
     otherTabSwitchAndBack();
     await act(async () => {
-      merge.release({ ok: true, status: 200, json: async () => ({ status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] }) });
+      merge.release({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(mergeUrl, createCalls), status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] }) });
       await new Promise((r) => setTimeout(r, 30));
     });
     await waitFor(() => expect(screen.queryByTestId('multisig-result-outcome-open')).toBeNull());
@@ -3547,5 +3559,240 @@ describe('SGA-12: Direktversand nach Verlassen der Seite', () => {
     fireEvent.click(confirm);
     await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
     expect(sign).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
+  let createCalls;
+  let mergeCalls;
+  let mergeImpl;
+  let jobGetImpl;
+  beforeEach(() => {
+    createCalls = [];
+    mergeCalls = [];
+    mergeImpl = null;
+    jobGetImpl = null;
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    hoisted.loadAccountMock.mockImplementation((pk) => Promise.resolve(pk === SENDER.publicKey ? makeTwoOfTwo(makeFundedAccount(pk)) : makeFundedAccount(pk)));
+    vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
+      const u = String(url);
+      if (u.includes('/merge-signed-xdr')) {
+        mergeCalls.push(u);
+        if (mergeImpl) return mergeImpl(u);
+        return { ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: [] }) };
+      }
+      if (u.includes('multisig/jobs') && init.method === 'POST') {
+        const body = JSON.parse(init.body);
+        createCalls.push(body);
+        return { ok: true, json: async () => ({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, accessToken: 'tok', collectedSigners: [] }) };
+      }
+      if (/multisig\/jobs\/job-1$/.test(u) && jobGetImpl) return jobGetImpl();
+      return { ok: false, json: async () => ({}) };
+    }));
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+    const { resetAccountSendGuardMemory, writeAccountEntry } = await import('../../utils/submitGuard/accountSendGuard.js');
+    writeAccountEntry('PUBLIC', SENDER.publicKey, null);
+    resetAccountSendGuardMemory();
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+  });
+  const NOT_SENT = 'Multisig-Job wurde erstellt. Die Transaktion wurde noch nicht gesendet.';
+  const SECRET_TITLE = 'Geben Sie den Quell-Secret-Key (S-Key) ein';
+  const hold = () => {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+    return { promise, release: (value) => release(value) };
+  };
+  const otherTabSwitchAndBack = () => act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'PUBLIC', newValue: 'TESTNET' }));
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+  });
+  const settle = (ms = 30) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const job1 = () => ({ id: 'job-1', txHash: hashOfXdr(createCalls[0].txXdr) });
+  const jobGet = (body) => { jobGetImpl = async () => ({ ok: true, status: 200, json: async () => body }); };
+  const startSignNowMerge = async () => {
+    hoisted.getSessionSecretMock.mockResolvedValue('');
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.change(amountInput(), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Multisig-Job erstellen/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
+    fireEvent.click(within(screen.getByTestId('multisig-signing-options')).getByRole('button', { name: 'Weiter' }));
+    await screen.findByText(NOT_SENT);
+    fireEvent.click(screen.getByTestId('multisig-result-sign-now'));
+    await screen.findByText(SECRET_TITLE);
+    const modal = screen.getByTestId('secret-key-modal');
+    fireEvent.change(within(modal).getAllByPlaceholderText('z.B.')[0], { target: { value: SENDER.secret } });
+    fireEvent.click(within(modal).getByRole('button', { name: 'Senden' }));
+    await waitFor(() => expect(mergeCalls).toHaveLength(1));
+  };
+  const expectOpen = () => {
+    expect(screen.getByTestId('multisig-result-outcome-open')).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+  };
+  const conflict = { ok: false, status: 409, json: async () => ({ ok: false, error: 'submit_unclear' }) };
+
+  // Review SGB-7: nur ein klaerender Stand mit passender ID und lokalem Hash hebt den offenen Ausgang auf.
+  it.each([
+    ['ohne ID', () => ({ txHash: job1().txHash, status: 'pending_signatures' })],
+    ['offen ohne eigene Signatur', () => ({ ...job1(), status: 'pending_signatures', collectedSigners: [] })],
+    ['leerer Status', () => ({ ...job1(), status: '' })],
+    ['fremder Hash', () => ({ id: 'job-1', txHash: 'f'.repeat(64), status: 'submitted_success' })],
+    ['unklar mit ausstehender Pruefung', () => ({ ...job1(), status: 'submit_unclear', ledgerCheckPending: true })],
+  ])('SGB-7: 409, nachgeladener Stand %s: Ausgang bleibt offen', async (_n, body) => {
+    mergeImpl = async () => { jobGet(body()); return conflict; };
+    await startSignNowMerge();
+    await settle();
+    expectOpen();
+  });
+
+  it.each([
+    ['abgelaufen', () => ({ ...job1(), status: 'expired' })],
+    ['unklar gesendet', () => ({ ...job1(), status: 'submit_unclear' })],
+    ['offen mit eigener Signatur', () => ({ ...job1(), status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] })],
+  ])('SGB-7: 409, nachgeladener Stand %s: geklaert, kein Jetzt signieren', async (_n, body) => {
+    mergeImpl = async () => { jobGet(body()); return conflict; };
+    await startSignNowMerge();
+    await waitFor(() => expect(screen.queryByTestId('multisig-result-outcome-open')).toBeNull());
+    const signNow = screen.queryByTestId('multisig-result-sign-now');
+    if (signNow) expect(signNow).toBeDisabled();
+  });
+
+  // Review SGB-8: Fehler nach moeglichem Senden und unbrauchbare Erfolgsantworten.
+  it.each([
+    ['500 nach dem Senden', async () => ({ ok: false, status: 500, json: async () => ({ ok: false, error: 'multisig.jobs.save_failed_after_submit' }) })],
+    ['200 mit kaputtem JSON', async () => ({ ok: true, status: 200, json: async () => { throw new SyntaxError('x'); } })],
+    ['200 mit fremder ID', async () => ({ ok: true, status: 200, json: async () => ({ ...job1(), id: 'job-9', status: 'pending_signatures' }) })],
+    ['502 Gateway', async () => ({ ok: false, status: 502, json: async () => ({}) })],
+  ])('SGB-8: %s: offener Ausgang, nichts gemerkt', async (_n, reply) => {
+    sessionStorage.clear();
+    mergeImpl = reply;
+    await startSignNowMerge();
+    await settle();
+    expectOpen();
+    expect(hasSessionSecrets(SENDER.publicKey)).toBe(false);
+  });
+
+  it('SGB-8 Gegenprobe: gepruefte Erfolgsantwort zeigt den Stand und merkt', async () => {
+    sessionStorage.clear();
+    await startSignNowMerge();
+    await waitFor(() => expect(hasSessionSecrets(SENDER.publicKey)).toBe(true));
+    expect(screen.queryByTestId('multisig-result-outcome-open')).toBeNull();
+    expect(screen.getByText(NOT_SENT)).toBeInTheDocument();
+  });
+
+  // Review SGB-9: Zurueck nach der Zeitfreigabe und Sperre waehrend des POST.
+  it('SGB-9: Zurueck nach der Zeitfreigabe: offener Ausgang statt alter Stand, spaeter 409 bleibt offen', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    const merge = hold();
+    mergeImpl = () => merge.promise;
+    await startSignNowMerge();
+    await act(async () => { vi.advanceTimersByTime(61000); });
+    fireEvent.click(screen.getByTestId('secret-key-back'));
+    expectOpen();
+    await act(async () => { merge.release(conflict); await Promise.resolve(); await vi.advanceTimersByTimeAsync(50); });
+    expectOpen();
+  });
+
+  it('SGB-9: Sperre waehrend des POST, danach 409: offener Ausgang', async () => {
+    const merge = hold();
+    mergeImpl = () => merge.promise;
+    await startSignNowMerge();
+    act(() => { clearAllSessionSecrets(); });
+    await act(async () => { merge.release(conflict); await new Promise((r) => setTimeout(r, 30)); });
+    expectOpen();
+  });
+
+  // Review SGB-10.
+  it('SGB-10: dauerhafter Netzwechsel waehrend des Merge: der offene Ausgang bleibt sichtbar', async () => {
+    const merge = hold();
+    mergeImpl = () => merge.promise;
+    await startSignNowMerge();
+    await act(async () => {
+      window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'PUBLIC', newValue: 'TESTNET' }));
+      window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' }));
+    });
+    await settle();
+    expect(screen.getByTestId('multisig-result-outcome-open')).toBeInTheDocument();
+    await act(async () => { merge.release(conflict); await new Promise((r) => setTimeout(r, 30)); });
+    expect(screen.getByTestId('multisig-result-outcome-open')).toBeInTheDocument();
+  });
+
+  it('SGB-10: Wechsel nach der Erfolgsantwort ersetzt den bekannten Stand nicht', async () => {
+    const orig = crypto.subtle.encrypt.bind(crypto.subtle);
+    const gate = hold();
+    const spy = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...args) => { await gate.promise; return orig(...args); });
+    mergeImpl = async (u) => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 } }) });
+    await startSignNowMerge();
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    otherTabSwitchAndBack();
+    await act(async () => { gate.release(); await new Promise((r) => setTimeout(r, 30)); });
+    expect(screen.getByTestId('multisig-result-submitted')).toBeInTheDocument();
+    expect(screen.queryByTestId('multisig-result-outcome-open')).toBeNull();
+    expect(hasSessionSecrets(SENDER.publicKey)).toBe(false);
+  });
+
+  it('SGB-10: geschlossener offener Dialog oeffnet sich durch eine spaete Antwort nicht wieder', async () => {
+    const merge = hold();
+    mergeImpl = () => merge.promise;
+    await startSignNowMerge();
+    otherTabSwitchAndBack();
+    expect(screen.getByTestId('multisig-result-outcome-open')).toBeInTheDocument();
+    const closers = screen.getAllByRole('button', { name: 'Schließen' });
+    fireEvent.click(closers[closers.length - 1]);
+    expect(screen.queryByTestId('multisig-result-outcome-open')).toBeNull();
+    await act(async () => { merge.release(conflict); await new Promise((r) => setTimeout(r, 30)); });
+    expect(screen.queryByTestId('multisig-result-outcome-open')).toBeNull();
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+  });
+});
+
+describe('SGB-11: Merken nach dem Direktversand', () => {
+  afterEach(() => { vi.restoreAllMocks(); });
+  const hold = () => {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+    return { promise, release: (value) => release(value) };
+  };
+  const sendWithTypedKey = async () => {
+    hoisted.getSessionSecretMock.mockResolvedValue('');
+    sessionStorage.clear();
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(amountInput(), { target: { value: '10' } });
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    const modal = await screen.findByTestId('secret-key-modal');
+    fireEvent.change(within(modal).getAllByPlaceholderText('z.B.')[0], { target: { value: SENDER.secret } });
+    fireEvent.click(within(modal).getByRole('button', { name: 'Senden' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Jetzt senden' }));
+  };
+
+  it('Wechsel hin und zurueck waehrend des Merkens: nichts gemerkt, Senden bleibt', async () => {
+    const orig = crypto.subtle.encrypt.bind(crypto.subtle);
+    const gate = hold();
+    const spy = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...args) => { await gate.promise; return orig(...args); });
+    await sendWithTypedKey();
+    await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'PUBLIC', newValue: 'TESTNET' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+    });
+    await act(async () => { gate.release(); await new Promise((r) => setTimeout(r, 30)); });
+    expect(hasSessionSecrets(SENDER.publicKey)).toBe(false);
+  });
+
+  it('Gegenprobe: ohne Wechsel ist der Key nach dem Senden gemerkt', async () => {
+    await sendWithTypedKey();
+    await waitFor(() => expect(hoisted.submitTransactionSafelyMock).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(hasSessionSecrets(SENDER.publicKey)).toBe(true));
   });
 });
