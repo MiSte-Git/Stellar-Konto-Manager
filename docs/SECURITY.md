@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 15.12.2026 (zuletzt SGC-17 bis SGC-19 aus dem Codex-Review des SGB-Umbaus, Backend-Anteil: HTML-Vorprüfung der
+Stand: 15.12.2026 (zuletzt SGC-2, SGC-7 bis SGC-10 und SGC-21 aus dem Codex-Review des SGB-Umbaus, Zahlung senden:
+Endzustand nach Sendeversuch, Annahme der eigenen Signatur, Token und Status der Anlage, Rückweg; davor SGC-17 bis SGC-19, Backend-Anteil: HTML-Vorprüfung der
 stellar.toml, lineare Randbereinigung in Node, signer und signature ohne Randbereinigung; davor SGB-1 bis SGB-18 aus dem Codex-Review der SGA-Fixes: Umbau auf Ablauf-Objekt,
 strengen Antwortparser und Zustandsmaschine für den Merge-Ausgang, Schwere-Maßstab in docs/review-briefing.md; davor SGA-1 bis SGA-16 aus dem Codex-Review der SFZ-Fixes: Job-Detail mit Token vor der Signatur
 und gesperrten Bestätigungen, offener Ausgang bei laufendem Merge, Merken mit Wächter bis zum Schreiben, Klärungsbelege
@@ -199,6 +200,20 @@ Folgen daraus:
   vom Nutzer geschlossener Dialog kommt durch eine späte Antwort nicht wieder (Review SGB-10). „Jetzt signieren“ gibt
   es nur für offene Jobs ohne ausstehende Prüfung. Merken nach dem Direktversand prüft zusätzlich die Netzepoche seit
   der Bestätigung (Review SGB-11).
+  Endzustände ohne Ledger-Ergebnis (`expired`, `obsolete_seq`, `rejected`) zeigt der Ergebnisdialog nie als „noch nicht
+  gesendet“: nach einem Sendeversuch (`submittedResult` vorhanden) als „Sendeversuch abgelehnt“ mit Grund, bei
+  `obsolete_seq` immer mit dem Hinweis nach ADR 0014, dass vor einer Neuanlage geklärt wird, ob die Transaktion schon im
+  Ledger steht. Nach einem ausdrücklichen 409 `submit_unclear` klärt ein solcher Endzustand den offenen Ausgang nur als
+  belastbare Klärung wie in der Jobliste (`isResolvedClarification`: lesbares `resolvedAt`, `expired` oder
+  `obsolete_seq`, vollständige Prüfung) (Review SGC-2). Ein 200 belegt nur die Jobidentität; als übernommen gilt die
+  Signatur erst, wenn jeder eigene Key danach in `collectedSigners` steht, sonst Hinweis und kein Merken (Review SGC-7).
+  Die Anlageantwort wird gegen den lokalen Hash und einen bekannten Status geprüft, `ok:false` und widersprüchliche IDs
+  gelten nie als Job; sonst bleibt der Ausgang offen, nichts wird gemerkt. Prüfflags gelten bis in den Dialog: ausstehende
+  oder unvollständige Prüfung heißt kein „noch nicht gesendet“, kein „Jetzt signieren“, kein Merken (Review SGC-9).
+  „Jetzt signieren“, Signatur und Merge verlangen ein gültiges Zugriffstoken (`parseAccessToken`); die Navigation
+  übernimmt nur gültige Tokens, ohne Token meldet sich das Job-Detail per Challenge an (Review SGC-8). Alle Ausgänge
+  des Ergebnisdialogs, auch „Zurück“, beenden den Vorgang (Review SGC-10). Merken nach dem Job-Merge läuft über
+  `startFlow` mit der gemeinsamen Netzepoche vom Bestätigen bis zum Schreibvorgang (Review SGC-21).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in
   `frontend/src/utils/secretKeyDetection.js`, mit Prüfsumme, auch über Trennzeichen). Die Eingabe-Historie
   (`utils/inputHistory.js`, alle `TEXT_INPUT_HISTORY_KEYS`: Empfänger, Beträge, Memos, `recentWallets`) lässt beim

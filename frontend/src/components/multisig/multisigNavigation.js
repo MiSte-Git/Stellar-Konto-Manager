@@ -1,5 +1,6 @@
 import { getMultisigJobId, multisigJobPath } from '../../utils/basePath.js';
 import { SESSION_LOCKED_EVENT } from '../../utils/sessionSecrets.js';
+import { parseAccessToken } from '../../utils/multisig/jobResponse.js';
 
 // Zugriffstoken je Job-ID, nur im Speicher: uebersteht Navigation innerhalb der
 // App, nicht aber ein Neuladen (dann greift resolveToken in MultisigJobDetail).
@@ -49,7 +50,9 @@ export function takeMultisigJobToken(jobId) {
  */
 export function openMultisigJob(jobId, token) {
   if (!jobId) return;
-  if (token) jobTokens.set(jobId, token);
+  // Review SGC-8: nur ein gueltiges Token kommt in den Speicher; ohne Token meldet sich das Detail per Challenge an.
+  const valid = parseAccessToken(token);
+  if (valid) jobTokens.set(jobId, valid);
   try {
     window.history.pushState({}, '', multisigJobPath(jobId));
     window.dispatchEvent(new PopStateEvent('popstate'));

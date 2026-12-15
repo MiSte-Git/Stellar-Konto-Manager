@@ -1,4 +1,4 @@
-import { parseAccessToken, parseJob, parseServerTimestamp, readCheckFlag } from '../multisig/jobResponse.js';
+import { isResolvedClarification, parseAccessToken, parseJob, parseServerTimestamp, readCheckFlag } from '../multisig/jobResponse.js';
 
 describe('parseAccessToken (SGB-2)', () => {
   it.each([
@@ -60,4 +60,31 @@ describe('parseJob', () => {
   ])('lehnt %s ab', (_n, data, reason) => {
     expect(parseJob(data, { expectedId: 'job-1', expectedHash: 'h1' })).toEqual({ ok: false, reason });
   });
+});
+
+describe('parseJob: Widersprueche (SGC-9)', () => {
+  const base = { id: 'job-1', txHash: 'h1', status: 'pending_signatures' };
+  it.each([
+    ['ok false', { ...base, ok: false }, 'not_ok'],
+    ['ok null', { ...base, ok: null }, 'not_ok'],
+    ['id und jobId verschieden', { ...base, jobId: 'job-2' }, 'id'],
+    ['jobId verschieden ohne Erwartung', { id: 'A', jobId: 'B', txHash: 'h1', status: 'pending_signatures' }, 'id'],
+  ])('%s', (_n, data, reason) => {
+    const opts = data.id === 'A' ? {} : { expectedId: 'job-1', expectedHash: 'h1' };
+    expect(parseJob(data, opts)).toEqual({ ok: false, reason });
+  });
+  it.each([
+    ['ok true', { ...base, ok: true }], ['id gleich jobId', { ...base, jobId: 'job-1' }], ['nur jobId', { jobId: 'job-1', txHash: 'h1', status: 'expired' }],
+  ])('Gegenprobe %s', (_n, data) => {
+    expect(parseJob(data, { expectedId: 'job-1', expectedHash: 'h1' }).ok).toBe(true);
+  });
+});
+
+describe('isResolvedClarification (SGC-2, gemeinsam mit der Liste)', () => {
+  const at = '2026-12-15T10:00:00.000Z';
+  it.each([
+    [{ status: 'obsolete_seq', resolvedAt: at }, true], [{ status: 'expired', resolvedAt: '2026-12-15T10:00:00+00:00' }, true],
+    [{ status: 'rejected', resolvedAt: at }, false], [{ status: 'obsolete_seq' }, false], [{ status: 'obsolete_seq', resolvedAt: '2026-02-30T10:00:00Z' }, false],
+    [{ status: 'obsolete_seq', resolvedAt: at, ledgerCheckPending: true }, false], [{ status: 'expired', resolvedAt: at, liveCheckIncomplete: true }, false],
+  ])('%j', (job, expected) => { expect(isResolvedClarification(job)).toBe(expected); });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiUrl } from '../apiBase.js';
 import { FINAL_JOB_STATUSES } from './jobSigningState.js';
-import { CLARIFIED_UNSENT_STATUSES, parseServerTimestamp, readCheckFlag } from './jobResponse.js';
+import { isResolvedClarification, readCheckFlag } from './jobResponse.js';
 
 const PAGE_SIZE = 100;
 // PHP laedt je Seite bis zu 100 Jobs mit Live-Signern und klaert danach unklare Jobs ueber Horizon; bei kaltem
@@ -94,9 +94,7 @@ const LEDGER_STATUSES = new Set(['submitted_success', 'submitted_failed']);
 // Pruefung. Ein Objekt, ein unlesbarer Text oder eine ausstehende Pruefung belegt nichts.
 // Review SGB-12: nur in einem der beiden Serverformate mit gueltigem Kalendertag, nur fuer Endzustaende, die eine
 // Klaerung ohne Ledger-Treffer ergibt (expired, obsolete_seq; nicht rejected), und nur bei vollstaendiger Pruefung.
-const isResolvedClarification = (job) => parseServerTimestamp(job?.resolvedAt) !== null
-  && CLARIFIED_UNSENT_STATUSES.has(String(job?.status || ''))
-  && job?.ledgerCheckPending !== true && job?.liveCheckIncomplete !== true;
+// Die Regel steht in jobResponse.js (isResolvedClarification), der Ergebnisdialog nutzt sie auch (Review SGC-2).
 const statusRank = (job) => {
   const status = String(job?.status || '');
   if (LEDGER_STATUSES.has(status)) return 3;

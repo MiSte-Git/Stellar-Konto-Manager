@@ -16,6 +16,8 @@ export const KNOWN_JOB_STATUSES = new Set([
 ]);
 // Endzustaende, die eine Klaerung eines unklaren Submits ergeben kann, ohne dass er im Ledger steht.
 export const CLARIFIED_UNSENT_STATUSES = new Set(['expired', 'obsolete_seq']);
+// Endzustaende ohne Ledger-Ergebnis: nicht mehr signierbar, aber kein Beleg, dass nichts gesendet wurde (ADR 0014).
+export const END_JOB_STATUSES = new Set(['expired', 'obsolete_seq', 'rejected']);
 
 const TS_RE = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(\.\d{1,6})?(Z|[+-]\d{2}:\d{2})$/;
 
@@ -67,6 +69,9 @@ const isNonEmptyString = (v) => typeof v === 'string' && v.trim() !== '';
  */
 export function parseJob(data, { expectedId, expectedHash } = {}) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return { ok: false, reason: 'not_object' };
+  // Review SGC-9: ausdruecklicher Misserfolg und widerspruechliche IDs sind nie ein Job.
+  if (Object.prototype.hasOwnProperty.call(data, 'ok') && data.ok !== true) return { ok: false, reason: 'not_ok' };
+  if (data.id != null && data.jobId != null && data.id !== data.jobId) return { ok: false, reason: 'id' };
   const id = data.id ?? data.jobId;
   if (expectedId !== undefined) {
     if (!isNonEmptyString(id) || id !== expectedId) return { ok: false, reason: 'id' };
@@ -87,6 +92,17 @@ export function parseJob(data, { expectedId, expectedHash } = {}) {
       liveCheckIncomplete: readCheckFlag(data, 'liveCheckIncomplete'),
     },
   };
+}
+
+/**
+ * Belastbare Klaerung ohne Ledger-Treffer (Review SFZ-10, SGA-3, SGB-12): lesbarer Zeitpunkt resolvedAt in einem der
+ * beiden Serverformate, Status expired oder obsolete_seq (nicht rejected), vollstaendige Pruefung. Gemeinsam fuer
+ * Jobliste und Ergebnisdialog (Review SGC-2).
+ */
+export function isResolvedClarification(job) {
+  return parseServerTimestamp(job?.resolvedAt) !== null
+    && CLARIFIED_UNSENT_STATUSES.has(String(job?.status || ''))
+    && job?.ledgerCheckPending !== true && job?.liveCheckIncomplete !== true;
 }
 
 /** Antwort einer Anfrage als JSON; bei 2xx ist unlesbares JSON ein eigener Fehler (code invalid_response). */

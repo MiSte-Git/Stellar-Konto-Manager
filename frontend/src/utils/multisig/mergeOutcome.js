@@ -4,7 +4,7 @@
 // Zurueck, X, Escape, Sperre, Zeitfreigabe und Netzwechsel nie zurueck zum Stand "noch nicht gesendet", sondern zum
 // offenen Ausgang (interrupted). Ein offener Ausgang wird nur durch eine gepruefte Antwort geklaert: passende Job-ID,
 // passender lokaler Hash, bekannter Status, und ein offener Status nur, wenn die eigene Signatur darin steht.
-import { OPEN_JOB_STATUSES, SENT_JOB_STATUSES, parseJob } from './jobResponse.js';
+import { OPEN_JOB_STATUSES, SENT_JOB_STATUSES, isResolvedClarification, parseAccessToken, parseJob } from './jobResponse.js';
 
 let nextOperationId = 0;
 
@@ -32,10 +32,17 @@ export function interruptMergeOutcome(op) {
 
 // Eindeutige Ablehnung vor der Annahme der Signatur. Alles andere (unlesbare 2xx-Antwort, 409, Serverfehler, keine
 // Antwort, 500 save_failed_after_submit) laesst den Ausgang offen (Review SGB-8).
+// localCodes: Fehler, die vor dem Senden lokal entstehen (Integritaet, fehlender Zugriff): nichts kam beim Server an.
 const REJECTED_BEFORE_ACCEPT = new Set([400, 401, 403, 404, 422]);
-export function classifyMergeError(e, integrityCode) {
-  if (integrityCode && e?.code === integrityCode) return 'rejected';
+export function classifyMergeError(e, localCodes) {
+  const codes = Array.isArray(localCodes) ? localCodes : [localCodes];
+  if (e?.code && codes.includes(e.code)) return 'rejected';
   return REJECTED_BEFORE_ACCEPT.has(Number(e?.status || 0)) ? 'rejected' : 'unknown';
+}
+
+/** 409 submit_unclear: der Server hat ausdruecklich ein unklares Senden gemeldet (Review SGC-2). */
+export function isSubmitUnclearError(e) {
+  return e?.code === 'submit_unclear' || e?.message === 'submit_unclear';
 }
 
 /** Merge-Antwort dieses Vorgangs als Job oder null (falsche ID, falscher Hash, unbekannter Status). */
@@ -46,25 +53,45 @@ export function acceptMergeResponse(op, data) {
 }
 
 const keyOf = (x) => x?.publicKey || x?.public_key || x?.key || '';
+const signerKeySet = (list) => new Set((Array.isArray(list) ? list : []).map(keyOf).filter(Boolean));
+
+/**
+ * Hat der Server die Signatur dieser Keys uebernommen? Review SGC-7: Ein 200 belegt nur die Jobidentitaet. accepted
+ * heisst, jeder eigene Key steht danach in collectedSigners; newSignature, dass mindestens einer vorher fehlte.
+ */
+export function signerOutcome(beforeSigners, afterSigners, ownKeys = []) {
+  const before = signerKeySet(beforeSigners);
+  const after = signerKeySet(afterSigners);
+  const keys = ownKeys.filter(Boolean);
+  const accepted = keys.length > 0 && keys.every((k) => after.has(k));
+  return { accepted, newSignature: accepted && keys.some((k) => !before.has(k)) };
+}
 
 /**
  * Klaert ein nachgeladener Job (schon mit parseJob gegen ID und lokalen Hash geprueft) den offenen Ausgang? Ausstehende
  * oder unvollstaendige Pruefung: nein. Gesendet, fehlgeschlagen oder unklar gesendet: ja. Offen (Signaturen fehlen):
  * nur, wenn die eigene Signatur darin steht; ein alter offener Stand widerlegt keinen moeglichen Versand (SGB-7).
- * Andere Endzustaende (abgelaufen, Sequence verbraucht, abgelehnt): ja, signierbar ist der Job dann nicht mehr.
+ * Andere Endzustaende (abgelaufen, Sequence verbraucht, abgelehnt): ja, der Dialog zeigt dann diesen Stand. Review
+ * SGC-2: Hat der Server ausdruecklich submit_unclear gemeldet, klaert ein solcher Endzustand nur als belastbare
+ * Klaerung wie in der Liste (resolvedAt, expired oder obsolete_seq, vollstaendige Pruefung).
  */
-export function clarifiesOpenOutcome(job, signerKeys = []) {
+export function clarifiesOpenOutcome(job, signerKeys = [], { submitUnclear = false } = {}) {
   if (!job || job.ledgerCheckPending === true || job.liveCheckIncomplete === true) return false;
   if (SENT_JOB_STATUSES.has(job.status)) return true;
   if (OPEN_JOB_STATUSES.has(job.status)) {
-    const signed = new Set((Array.isArray(job.collectedSigners) ? job.collectedSigners : []).map(keyOf).filter(Boolean));
+    const signed = signerKeySet(job.collectedSigners);
     return signerKeys.length > 0 && signerKeys.every((k) => signed.has(k));
   }
+  if (submitUnclear) return isResolvedClarification(job);
   return true;
 }
 
-/** Darf fuer einen Job mit diesem Stand "Jetzt signieren" angeboten werden? Nur offene Jobs ohne ausstehende Pruefung. */
+/**
+ * Darf fuer einen Job mit diesem Stand "Jetzt signieren" angeboten werden? Nur offene Jobs mit bekanntem Status, ohne
+ * ausstehende oder unvollstaendige Pruefung und mit gueltigem Zugriffstoken (Review SGC-8, SGC-9).
+ */
 export function jobIsSignable(dialog) {
-  const status = dialog?.status || 'pending_signatures';
-  return OPEN_JOB_STATUSES.has(status) && dialog?.ledgerCheckPending !== true && !dialog?.outcomeOpen;
+  return OPEN_JOB_STATUSES.has(dialog?.status)
+    && dialog?.ledgerCheckPending !== true && dialog?.liveCheckIncomplete !== true
+    && !dialog?.outcomeOpen && parseAccessToken(dialog?.accessToken) !== null;
 }

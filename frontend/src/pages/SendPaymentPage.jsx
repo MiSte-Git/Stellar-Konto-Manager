@@ -21,10 +21,10 @@ import { apiUrl } from '../utils/apiBase.js';
 import { backendErrorMessage } from '../utils/multisigErrors.js';
 import { jobTxXdr } from '../utils/multisig/verifyJobTransaction.js';
 import { BIDI_ISOLATE } from '../utils/bidiIsolate.js';
-import { JOB_INTEGRITY_ERROR, signAndMergeResultJob } from '../utils/multisig/signResultJob.js';
+import { JOB_ACCESS_ERROR, JOB_INTEGRITY_ERROR, signAndMergeResultJob } from '../utils/multisig/signResultJob.js';
 import { getPendingMultisigJob } from '../utils/multisigApi.js';
-import { parseJob } from '../utils/multisig/jobResponse.js';
-import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, jobIsSignable, startMergeOutcome } from '../utils/multisig/mergeOutcome.js';
+import { parseAccessToken, parseJob } from '../utils/multisig/jobResponse.js';
+import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, isSubmitUnclearError, jobIsSignable, signerOutcome, startMergeOutcome } from '../utils/multisig/mergeOutcome.js';
 import { startFlow } from '../utils/flow/actionFlow.js';
 import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { getRequiredThreshold } from '../utils/getRequiredThreshold.js';
@@ -420,6 +420,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const [secretReturnTo, setSecretReturnTo] = useState(''); // where to go back after secret modal
   const [secretContext, setSecretContext] = useState(''); // 'job' | 'local' | 'send' | ''
   const [lastResultDialog, setLastResultDialog] = useState(null);
+  // Review SGC-10: aktueller Ergebnisdialog fuer die Abschlussfunktion (dismissed ausserhalb eines State-Updaters).
+  const resultDialogRef = useRef(null);
+  resultDialogRef.current = resultDialog;
   // Job, fuer den die Key-Abfrage ausdruecklich aus dem Ergebnisdialog ("Jetzt signieren")
   // geoeffnet wurde. Nur dann signiert die Abfrage einen bestehenden Job; secretContext
   // 'job' allein (neuer Job ueber handlePrepareMultisig) reicht nicht.
@@ -894,17 +897,19 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     } catch { /* ignore alert errors */ }
   }, []);
 
+  // Review SGB-10, SGC-10: Verlaesst der Nutzer den Dialog eines laufenden oder offenen Vorgangs (Schliessen, X,
+  // Escape, Zurueck, Zum Job), oeffnet ihn keine spaete Antwort wieder. Gemeinsam fuer alle Ausgaenge des Dialogs.
+  const dismissResultDialog = useCallback(() => {
+    const op = mergeOpRef.current;
+    if (op && resultDialogRef.current?.mergeOpId === op.id) op.dismissed = true;
+    setResultDialog(null);
+  }, []);
+
   const closeResultDialog = useCallback(() => {
-    // Review SGB-10: Schliesst der Nutzer den Dialog eines laufenden oder offenen Vorgangs, oeffnet ihn keine spaete
-    // Antwort wieder.
-    setResultDialog((prev) => {
-      const op = mergeOpRef.current;
-      if (op && prev?.mergeOpId === op.id) op.dismissed = true;
-      return null;
-    });
+    dismissResultDialog();
     setLastResultDialog(null);
     setSecretReturnTo('');
-  }, []);
+  }, [dismissResultDialog]);
 
   // Ein Job darf nur im Netz signiert werden, in dem er angelegt wurde (expectedJob,
   // lokal bekannt). Faellt ein Ergebnis nach einem Netzwechsel noch an, bleibt es
@@ -927,7 +932,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   }, []);
   // Offenen Ausgang zeigen und den Stand des Jobs nachladen. Uebernommen wird er nur mit passender Job-ID und lokalem
   // Hash und nur, wenn er den Ausgang wirklich klaert (clarifiesOpenOutcome); sonst bleibt er offen (SGB-7).
-  const showJobOutcome = useCallback(async (op) => {
+  // Review SGC-2: Nach ausdruecklichem submit_unclear klaert ein Endzustand nur als belastbare Klaerung (submitUnclear).
+  const showJobOutcome = useCallback(async (op, { submitUnclear = false } = {}) => {
     showOpenOutcome(op);
     if (op.dismissed) return;
     let data;
@@ -937,14 +943,19 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       return;
     }
     const parsed = parseJob(data, { expectedId: op.jobId, expectedHash: op.hash });
-    if (!parsed.ok || !clarifiesOpenOutcome(parsed.job, op.signerKeys)) return;
+    if (!parsed.ok || !clarifiesOpenOutcome(parsed.job, op.signerKeys, { submitUnclear })) return;
     const job = parsed.job;
+    const signed = signerOutcome(op.job.collectedSigners, job.collectedSigners, op.signerKeys);
     setResultDialog((cur) => (cur?.mergeOpId === op.id && cur.outcomeOpen ? {
       ...cur,
       status: job.status,
       ledgerCheckPending: job.ledgerCheckPending,
+      liveCheckIncomplete: job.liveCheckIncomplete,
       collectedSigners: Array.isArray(job.collectedSigners) ? job.collectedSigners : cur.collectedSigners,
       submitReason: submitReasonText(job.submittedResult),
+      submitAttempted: job.submittedResult != null,
+      // Ein offener Stand mit schon vorher vorhandener eigener Signatur belegt keine neue Annahme (SGC-2, SGC-7).
+      noNewSignature: signed.accepted && !signed.newSignature,
       outcomeOpen: false,
     } : cur));
   }, [showOpenOutcome]);
@@ -1805,10 +1816,16 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           const jobId = job?.id || job?.jobId || '';
           const jobHash = job?.txHash || job?.tx_hash || hashHex;
           const jobXdr = job?.txXdrCurrent || job?.tx_xdr_current || xdr;
-          if (!jobId) {
+          if (!jobId || typeof jobId !== 'string') {
             handlePaymentError(new Error('multisig.jobs.create_failed'));
             return;
           }
+          // Review SGC-8, SGC-9: Antwort gegen den lokalen Hash, bekannten Status und gueltiges Token pruefen. Passt sie
+          // nicht, ist der Job vielleicht angelegt, sein Stand aber offen: kein "noch nicht gesendet", kein Jetzt
+          // signieren, nichts gemerkt.
+          const parsedJob = parseJob(job, { expectedHash: hashHex });
+          const createdJob = parsedJob.ok ? parsedJob.job : null;
+          const jobToken = parseAccessToken(job?.accessToken) || '';
           setResultDialog({
             type: 'job',
             summary: {
@@ -1826,9 +1843,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             // Signaturstand und Zugriffstoken aus der Backend-Antwort (fuer Fortschritt und "Zum Job")
             requiredWeight: Number(job?.requiredWeight || 0) || null,
             collectedSigners: Array.isArray(job?.collectedSigners) ? job.collectedSigners : collectedForJob,
-            accessToken: job?.accessToken || '',
+            accessToken: jobToken,
             // R-2: Erreicht schon die Signatur beim Anlegen die Schwelle, sendet das Backend sofort.
-            status: job?.status || 'pending_signatures',
+            status: createdJob ? createdJob.status : '',
+            ledgerCheckPending: createdJob ? createdJob.ledgerCheckPending : false,
+            liveCheckIncomplete: createdJob ? createdJob.liveCheckIncomplete : false,
+            outcomeOpen: !createdJob,
+            submitAttempted: !!createdJob && createdJob.submittedResult != null,
             submitReason: submitReasonText(job?.submittedResult),
             // Lokal bekannte Werte, nicht aus der Backend-Antwort: Dagegen prueft "Jetzt signieren".
             expectedJob: { network: getNetworkConfig(netLabel).backendId, accountId: publicKey, txHash: hashHex },
@@ -1838,8 +1859,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           markSent({ ...sentKeyAtStart, resolvedDest: meta.recipient || '' }, {
             hash: jobHash, status: job?.status === 'submitted_success' ? 'success' : 'job', jobId,
           });
-          // Abgebrochen, waehrend der Job angelegt wurde: Job anzeigen, aber keine Keys merken.
-          if (!isCancelled()) await rememberPendingKeys(isCancelled);
+          // Abgebrochen, waehrend der Job angelegt wurde: Job anzeigen, aber keine Keys merken. Ungepruefte Antwort: auch
+          // nicht (Review SGC-9).
+          if (!isCancelled() && createdJob) await rememberPendingKeys(isCancelled);
           closeConfirmDialogs();
         } catch (err) {
           if (isCancelled()) return;
@@ -3377,7 +3399,12 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           ].filter((link) => link.href) : []}
           copyDetailsText={resultDialog.type === 'sent' ? sentDetailsText(resultDialog) : undefined}
           onClose={closeResultDialog}
-          onBack={isMultisig === true ? () => reopenSelection(resultDialog.type === 'sent' ? 'local' : resultDialog.type) : undefined}
+          onBack={isMultisig === true ? () => {
+            // Review SGC-10: Zurueck beendet den Dialog wie Schliessen, eine spaete Antwort holt ihn nicht zurueck.
+            const choice = resultDialog.type === 'sent' ? 'local' : resultDialog.type;
+            dismissResultDialog();
+            reopenSelection(choice);
+          } : undefined}
           signNotice={resultDialog.type === 'job' && !jobMatchesCurrentNetwork(resultDialog)
             ? t('common:payment.send.networkChanged.jobOtherNetwork')
             : (resultDialog.type === 'job' && resultDialog.noNewSignature ? t('multisig:confirm.result.job.noNewSignature') : null)}
@@ -3385,6 +3412,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           jobStatus={resultDialog.type === 'job' ? resultDialog.status : undefined}
           submitReason={resultDialog.type === 'job' ? resultDialog.submitReason : undefined}
           outcomeOpen={resultDialog.type === 'job' && !!resultDialog.outcomeOpen}
+          submitAttempted={resultDialog.type === 'job' && !!resultDialog.submitAttempted}
+          checkPending={resultDialog.type === 'job' && (resultDialog.ledgerCheckPending === true || resultDialog.liveCheckIncomplete === true)}
+          signatureNotAccepted={resultDialog.type === 'job' && !!resultDialog.signatureNotAccepted}
+          accessMissing={resultDialog.type === 'job' && !parseAccessToken(resultDialog.accessToken)}
           onSignNow={resultDialog.type === 'job' && resultDialog.jobId && jobIsSignable(resultDialog) && jobMatchesCurrentNetwork(resultDialog) ? () => {
             setLastResultDialog(resultDialog);
             setResultDialog(null);
@@ -3494,6 +3525,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   showErrorMessage(t('common:payment.send.networkChanged.jobOtherNetwork'));
                   return;
                 }
+                // Review SGC-21: gemeinsamer Ablauf vom Bestaetigen bis zum Schreibvorgang (gemeinsame Netzepoche,
+                // gespeichertes Netz, Sperre, Konto). Der lokale Zaehler bleibt fuer die Reaktionen der Seite.
+                const jobFlow = startFlow({ sources: { account: () => publicKeyRef.current } });
                 try {
                   const clientCollected = collected.map((s) => {
                     const pk = s?.keypair?.publicKey?.() || '';
@@ -3531,10 +3565,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   const accepted = mergeErr ? null : acceptMergeResponse(op, merged);
                   if (accepted) {
                     const status = accepted.status;
-                    const keyOf = (x) => x?.publicKey || x?.public_key || x?.key || '';
-                    const beforeKeys = new Set((jobToSign.collectedSigners || []).map(keyOf).filter(Boolean));
-                    const afterSigners = Array.isArray(accepted.collectedSigners) ? accepted.collectedSigners : (jobToSign.collectedSigners || []);
-                    const noNewSignature = afterSigners.map(keyOf).filter(Boolean).every((k) => beforeKeys.has(k));
+                    const afterSigners = Array.isArray(accepted.collectedSigners) ? accepted.collectedSigners : [];
+                    // Review SGC-7: Der 200 belegt die Jobidentitaet, die Uebernahme der eigenen Signatur nur, wenn jeder
+                    // eigene Key danach in collectedSigners steht. Der Versandstatus bleibt davon unberuehrt.
+                    const signed = signerOutcome(jobToSign.collectedSigners, afterSigners, op.signerKeys);
                     const known = {
                       type: 'job',
                       jobId: jobToSign.jobId,
@@ -3543,13 +3577,17 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                       summary: accepted.summary || jobToSign.summary || null,
                       status,
                       ledgerCheckPending: accepted.ledgerCheckPending,
+                      liveCheckIncomplete: accepted.liveCheckIncomplete,
                       requiredWeight: Number(accepted.requiredWeight || jobToSign.requiredWeight || 0) || null,
                       collectedSigners: afterSigners,
                       accessToken: jobToSign.accessToken || '',
                       expectedJob: jobToSign.expectedJob,
-                      noNewSignature,
-                      // R-2: Grund aus der Merge-Antwort (Ablehnung oder unklares Senden)
+                      noNewSignature: signed.accepted && !signed.newSignature,
+                      signatureNotAccepted: !signed.accepted,
+                      // R-2: Grund aus der Merge-Antwort (Ablehnung oder unklares Senden). Review SGC-2: Endzustand nach
+                      // einem Sendeversuch (submittedResult vorhanden) heisst "Sendeversuch abgelehnt".
                       submitReason: submitReasonText(accepted.submittedResult),
+                      submitAttempted: accepted.submittedResult != null,
                       mergeOpId: op.id,
                     };
                     // Ein vom Nutzer geschlossener Dialog kommt nicht wieder, ein fremder wird nicht ersetzt (SGB-10).
@@ -3563,8 +3601,11 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                     }
                     // Signatur angenommen (gepruefte Antwort): merken, wenn der Haken gesetzt war. Nicht nach Abbrechen,
                     // Unterbrechung, Verlassen, Netz- oder Kontowechsel oder Sperre, bis in den Schreibvorgang (SGA-7).
+                    // Review SGC-7, SGC-9, SGC-21: nur bei belegter Uebernahme, abgeschlossener Pruefung und gueltigem
+                    // gemeinsamem Ablauf.
                     const rememberStale = () => flow.cancelled || op.interrupted || lockEpoch !== getLockEpoch()
-                      || !isCurrentEpoch(epoch) || publicKeyRef.current !== publicKey;
+                      || !isCurrentEpoch(epoch) || publicKeyRef.current !== publicKey || jobFlow.isStale();
+                    if (!signed.accepted || accepted.ledgerCheckPending || accepted.liveCheckIncomplete) return;
                     if (!rememberStale()
                       && await rememberAfterSuccess(publicKey, collected, remember, netLabel, lockEpoch, { isStale: rememberStale }) === 'insecure') {
                       setError(t('secretKey:remember.insecureContextError'));
@@ -3573,12 +3614,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   }
                   let detail = mergeErr?.message || 'multisig.jobs.merge_failed';
                   if (mergeErr?.code === JOB_INTEGRITY_ERROR) detail = t('multisig:detail.integrity.title');
+                  else if (mergeErr?.code === JOB_ACCESS_ERROR) detail = t('multisig:confirm.result.job.accessMissing');
                   else if (detail === 'account_mismatch') detail = t('multisig:errors.accountMismatch');
                   // R-2: Job mit unklarem Sendeergebnis nimmt keine Signatur an (409), Hinweis statt Code.
                   else if (detail === 'submit_unclear') detail = t('multisig:detail.access.submitUnclear');
                   // Eindeutige Ablehnung vor der Annahme: nichts gesendet. Ohne Unterbrechung bleibt die Key-Abfrage mit
                   // Fehler; nach einer Unterbrechung zeigt der offene Dialog wieder den bekannten Stand des Jobs.
-                  if (mergeErr && classifyMergeError(mergeErr, JOB_INTEGRITY_ERROR) === 'rejected') {
+                  if (mergeErr && classifyMergeError(mergeErr, [JOB_INTEGRITY_ERROR, JOB_ACCESS_ERROR]) === 'rejected') {
                     if (op.interrupted && !op.dismissed) {
                       setResultDialog((prev) => (prev?.mergeOpId === op.id ? { ...jobToSign } : prev));
                     }
@@ -3589,11 +3631,12 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   // gesendet", kein Jetzt signieren, Stand des Jobs nachladen (SGB-7, SGB-8).
                   if (!op.interrupted) closeSecretModal();
                   showErrorMessage(mergeErr ? detail : t('multisig:confirm.result.job.outcomeOpen'));
-                  await showJobOutcome(op);
+                  await showJobOutcome(op, { submitUnclear: isSubmitUnclearError(mergeErr) });
                 } catch (mergeErr) {
                   if (flow.cancelled) return;
                   showErrorMessage(mergeErr?.message || 'multisig.jobs.merge_failed');
                 } finally {
+                  jobFlow.dispose();
                   setIsProcessing(false);
                 }
                 return;

@@ -5,6 +5,7 @@ import { btnClass } from '../ui/buttonStyles.js';
 import { formatValidUntil } from '../../utils/multisig/formatValidUntil.js';
 import JobSubmitStatusNotice from './JobSubmitStatusNotice.jsx';
 import { isBackendSentStatus } from '../../utils/multisig/submitReason.js';
+import { END_JOB_STATUSES } from '../../utils/multisig/jobResponse.js';
 
 const BTN_OUTLINE = 'px-3 py-1 rounded-sm border border-blue-200 text-blue-700 dark:border-blue-700 dark:text-blue-100 hover:bg-blue-50 dark:hover:bg-blue-900';
 const BTN_SMALL = 'px-2 py-1 rounded-sm border border-blue-200 text-blue-700 dark:border-blue-800 dark:text-blue-100 hover:bg-blue-50 dark:hover:bg-blue-900';
@@ -44,6 +45,10 @@ async function copyText(text, onDone) {
  *   jobStatus?: string,                  // nur 'job': Status aus der Backend-Antwort (Anlegen, Merge)
  *   submitReason?: string,               // nur 'job': Grund aus submittedResult (Fehler, unklar)
  *   outcomeOpen?: boolean,               // nur 'job': Ausgang einer gestarteten Signatur offen (Review SGA-2)
+ *   submitAttempted?: boolean,           // nur 'job': Endzustand nach einem Sendeversuch (submittedResult, Review SGC-2)
+ *   checkPending?: boolean,              // nur 'job': Ledger- oder Live-Pruefung offen (Review SGC-9)
+ *   signatureNotAccepted?: boolean,      // nur 'job': Server hat die eigene Signatur nicht uebernommen (Review SGC-7)
+ *   accessMissing?: boolean,             // nur 'job': kein gueltiges Zugriffstoken (Review SGC-8)
  *   onClose: () => void, onBack?: () => void, onSignNow?: () => void, onOpenJob?: () => void,
  * }} props
  */
@@ -68,6 +73,10 @@ export default function MultisigResultDialog({
   jobStatus = '',
   submitReason = '',
   outcomeOpen = false,
+  submitAttempted = false,
+  checkPending = false,
+  signatureNotAccepted = false,
+  accessMissing = false,
 }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
   const [copiedXdr, setCopiedXdr] = useState(false);
@@ -91,8 +100,13 @@ export default function MultisigResultDialog({
   // "noch nicht gesendet" oder "kann jetzt gesendet werden" und kein "Jetzt signieren" (nichts mehr zu
   // signieren; bei submit_unclear und Erfolg waere jeder neue Versuch falsch).
   const backendSent = type === 'job' && isBackendSentStatus(jobStatus);
+  // Review SGC-2: Endzustand ohne Ledger-Ergebnis (abgelaufen, Sequence verbraucht, abgelehnt): nie "noch nicht
+  // gesendet", kein Jetzt signieren.
+  const jobEnded = type === 'job' && END_JOB_STATUSES.has(String(jobStatus || '').toLowerCase());
+  // "Noch nicht gesendet" nur fuer einen offenen Job mit abgeschlossener Pruefung (Review SGC-9).
+  const notSentKnown = type === 'job' && !backendSent && !jobEnded && !outcomeOpen && !checkPending;
   // Review SGA-2: Offener Ausgang einer gestarteten Signatur: kein "noch nicht gesendet", kein Jetzt signieren.
-  const showSignNow = !!onSignNow && !backendSent && !outcomeOpen;
+  const showSignNow = !!onSignNow && !backendSent && !jobEnded && !outcomeOpen && !checkPending;
 
   // Ergebnis (B2c): Rahmen aus ui/DialogShell.jsx, z-55 wie bisher. Schliessen unten rechts mit Fokus, optional
   // Zurueck links daneben. "Jetzt signieren" im Inhalt schliesst diesen Dialog selbst, bevor der Key abgefragt wird.
@@ -138,7 +152,7 @@ export default function MultisigResultDialog({
         )}
         {type === 'job' && (
           <div className="text-sm text-blue-700 dark:text-blue-200 mb-3 space-y-1">
-            {!backendSent && !outcomeOpen && <div>{t('multisig:confirm.result.job.status')}</div>}
+            {notSentKnown && <div>{t('multisig:confirm.result.job.status')}</div>}
             {signing && signing.required > 0 && (
               <div data-testid="multisig-result-progress">
                 {t('multisig:confirm.result.job.progress', { collected: signing.collected, required: signing.required })}
@@ -146,7 +160,24 @@ export default function MultisigResultDialog({
             )}
           </div>
         )}
-        {backendSent && <JobSubmitStatusNotice jobStatus={jobStatus} submitReason={submitReason} />}
+        {(backendSent || jobEnded) && (
+          <JobSubmitStatusNotice jobStatus={jobStatus} submitReason={submitReason} submitAttempted={submitAttempted} showEnded />
+        )}
+        {type === 'job' && checkPending && !outcomeOpen && !backendSent && !jobEnded && (
+          <div role="alert" className="mb-3 text-sm text-orange-800 dark:text-orange-200" data-testid="multisig-result-check-pending">
+            {t('multisig:confirm.result.job.checkPending')}
+          </div>
+        )}
+        {type === 'job' && signatureNotAccepted && (
+          <div role="alert" className="mb-3 text-sm text-red-700 dark:text-red-300" data-testid="multisig-result-signature-not-accepted">
+            {t('multisig:confirm.result.job.signatureNotAccepted')}
+          </div>
+        )}
+        {type === 'job' && accessMissing && !backendSent && !jobEnded && (
+          <div className="mb-3 text-sm text-gray-700 dark:text-gray-300" data-testid="multisig-result-access-missing">
+            {t('multisig:confirm.result.job.accessMissing')}
+          </div>
+        )}
         {type === 'job' && outcomeOpen && !backendSent && (
           <div role="alert" className="mb-3 text-sm text-orange-800 dark:text-orange-200" data-testid="multisig-result-outcome-open">
             {t('multisig:confirm.result.job.outcomeOpen')}
@@ -320,7 +351,7 @@ export default function MultisigResultDialog({
           </div>
         )}
 
-        {type === 'job' && !backendSent && !outcomeOpen && (
+        {notSentKnown && (
           <div className="mt-3 text-sm space-y-1 text-amber-700 dark:text-amber-400">
             <p>{t('multisig:prepare.notSentHint')}</p>
             <p className="text-gray-700 dark:text-gray-300">{t('multisig:prepare.closeHint', 'Du kannst diesen Dialog schließen, sobald Du unterzeichnet hast und der Multisig-Auftrag erstellt wurde; der nächste Signer findet die Job-ID im Menü „Multisig-Jobs“.')}</p>

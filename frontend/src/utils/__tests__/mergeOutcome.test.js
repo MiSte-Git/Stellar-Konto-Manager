@@ -1,4 +1,4 @@
-import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, jobIsSignable, startMergeOutcome } from '../multisig/mergeOutcome.js';
+import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, isSubmitUnclearError, jobIsSignable, signerOutcome, startMergeOutcome } from '../multisig/mergeOutcome.js';
 
 const job = { jobId: 'job-1', expectedJob: { txHash: 'h1' }, accessToken: 't' };
 
@@ -37,11 +37,59 @@ describe('mergeOutcome (Review SGB Baustein 3)', () => {
   ])('clarifiesOpenOutcome %j', (j, expected) => {
     expect(clarifiesOpenOutcome(j, ['GA'])).toBe(expected);
   });
+  // Review SGC-8, SGC-9: fehlender Status, unvollstaendige Pruefung oder fehlendes Token geben nie frei.
+  const TOKEN = `tok_${'x'.repeat(32)}`;
   it.each([
-    [{}, true], [{ status: 'pending_signatures' }, true], [{ status: 'ready_to_submit' }, true],
-    [{ status: 'expired' }, false], [{ status: 'submit_unclear' }, false],
-    [{ status: 'pending_signatures', ledgerCheckPending: true }, false], [{ status: 'pending_signatures', outcomeOpen: true }, false],
+    [{ accessToken: TOKEN }, false], [{ status: 'pending_signatures', accessToken: TOKEN }, true],
+    [{ status: 'ready_to_submit', accessToken: TOKEN }, true],
+    [{ status: 'expired', accessToken: TOKEN }, false], [{ status: 'submit_unclear', accessToken: TOKEN }, false],
+    [{ status: 'pending_signatures', ledgerCheckPending: true, accessToken: TOKEN }, false],
+    [{ status: 'pending_signatures', liveCheckIncomplete: true, accessToken: TOKEN }, false],
+    [{ status: 'pending_signatures', outcomeOpen: true, accessToken: TOKEN }, false],
+    [{ status: 'pending_signatures' }, false], [{ status: 'pending_signatures', accessToken: 'tok' }, false],
+    [{ status: 'pending_signatures', accessToken: { v: TOKEN } }, false],
   ])('jobIsSignable %j', (d, expected) => {
     expect(jobIsSignable(d)).toBe(expected);
+  });
+
+  // Review SGC-2: Nach ausdruecklichem submit_unclear klaert ein Endzustand nur mit belastbarer Klaerung.
+  const at = '2026-12-15T10:00:00.000Z';
+  it.each([
+    [{ status: 'expired' }, false], [{ status: 'obsolete_seq' }, false], [{ status: 'rejected' }, false],
+    [{ status: 'rejected', resolvedAt: at }, false], [{ status: 'obsolete_seq', resolvedAt: '0' }, false],
+    [{ status: 'obsolete_seq', resolvedAt: at }, true], [{ status: 'expired', resolvedAt: '2026-12-15T10:00:00+00:00' }, true],
+    [{ status: 'obsolete_seq', resolvedAt: at, ledgerCheckPending: true }, false],
+    [{ status: 'submitted_failed' }, true], [{ status: 'submit_unclear' }, true],
+    [{ status: 'pending_signatures', collectedSigners: [{ publicKey: 'GA' }] }, true],
+  ])('clarifiesOpenOutcome nach submit_unclear %j', (j, expected) => {
+    expect(clarifiesOpenOutcome(j, ['GA'], { submitUnclear: true })).toBe(expected);
+  });
+  it.each([[{ status: 'expired' }], [{ status: 'obsolete_seq' }], [{ status: 'rejected' }]])(
+    'clarifiesOpenOutcome ohne submit_unclear zeigt den Endzustand %j',
+    (j) => { expect(clarifiesOpenOutcome(j, ['GA'])).toBe(true); },
+  );
+  it('isSubmitUnclearError erkennt Code und Meldung', () => {
+    expect(isSubmitUnclearError({ code: 'submit_unclear' })).toBe(true);
+    expect(isSubmitUnclearError(new Error('submit_unclear'))).toBe(true);
+    expect(isSubmitUnclearError({ status: 409, code: 'expired' })).toBe(false);
+    expect(isSubmitUnclearError(null)).toBe(false);
+  });
+  it('classifyMergeError mit mehreren lokalen Codes', () => {
+    expect(classifyMergeError({ code: 'job_access_missing' }, ['job_integrity', 'job_access_missing'])).toBe('rejected');
+    expect(classifyMergeError({ code: 'other', status: 409 }, ['job_integrity', 'job_access_missing'])).toBe('unknown');
+  });
+
+  // Review SGC-7: Annahme der eigenen Signatur.
+  it.each([
+    ['neu aufgenommen', [], [{ publicKey: 'GA' }], { accepted: true, newSignature: true }],
+    ['schon vorhanden', [{ publicKey: 'GA' }], [{ publicKey: 'GA' }], { accepted: true, newSignature: false }],
+    ['herausgefiltert', [], [], { accepted: false, newSignature: false }],
+    ['zwischenzeitlich entfernt', [{ publicKey: 'GA' }], [{ publicKey: 'GB' }], { accepted: false, newSignature: false }],
+    ['Antwort ohne Liste', [], undefined, { accepted: false, newSignature: false }],
+  ])('signerOutcome %s', (_n, before, after, expected) => {
+    expect(signerOutcome(before, after, ['GA'])).toEqual(expected);
+  });
+  it('signerOutcome ohne eigene Keys ist nie angenommen', () => {
+    expect(signerOutcome([], [{ publicKey: 'GA' }], [])).toEqual({ accepted: false, newSignature: false });
   });
 });

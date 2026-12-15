@@ -19,12 +19,23 @@ import { hasNavigationGuard } from '../../utils/navigationGuard.js';
 
 // Review SGB-7: Beide Server antworten beim Merge mit dem ganzen Job (ID und Hash). Die Testantwort ergaenzt beides aus
 // dem zuvor angelegten Job, damit die gepruefte Annahme greift.
-const hashOfXdr = (xdr) => Buffer.from(TransactionBuilder.fromXDR(xdr, Networks.PUBLIC).hash()).toString('hex');
+const hashOfXdr = (xdr, network = 'public') => Buffer.from(TransactionBuilder.fromXDR(xdr, network === 'testnet' ? Networks.TESTNET : Networks.PUBLIC).hash()).toString('hex');
 const mergedJobFields = (url, created) => {
   const id = (String(url).match(/jobs\/([^/]+)\/merge-signed-xdr/) || [])[1] || '';
   const index = Number(id.replace(/^job-/, '')) - 1;
   const body = created[index] || created[created.length - 1];
-  return body ? { id, txHash: hashOfXdr(body.txXdr) } : { id };
+  return body ? { id, txHash: hashOfXdr(body.txXdr, body.network) } : { id };
+};
+// Review SGC-8, SGC-9: Beide Server antworten bei der Anlage mit dem ganzen Job (Status, Hash, gueltiges Token).
+const TEST_JOB_TOKEN = `tok_${'x'.repeat(32)}`;
+const createdJobFields = (init = {}) => {
+  let body = null;
+  try { body = JSON.parse(init.body); } catch { body = null; }
+  return {
+    status: 'pending_signatures',
+    accessToken: TEST_JOB_TOKEN,
+    ...(body?.txXdr ? { txHash: hashOfXdr(body.txXdr, body.network) } : {}),
+  };
 };
 
 const SENDER = {
@@ -1104,9 +1115,9 @@ describe('muxedActivationCapture hint surfaces on every result path (G4)', () =>
     });
 
     it('F5: nach dem Anlegen eines Jobs warnt das Formular mit eigenem Text, auch nach dem Sperren', async () => {
-      const fetchMock = vi.fn(async () => ({
+      const fetchMock = vi.fn(async (_u, init = {}) => ({
         ok: true,
-        json: async () => ({ id: 'job-123', txHash: 'deadbeefcafe', txXdrCurrent: 'AAAAAA==' }),
+        json: async () => ({ ...createdJobFields(init), id: 'job-123', txXdrCurrent: 'AAAAAA==' }),
       }));
       vi.stubGlobal('fetch', fetchMock);
       try {
@@ -1142,9 +1153,9 @@ describe('muxedActivationCapture hint surfaces on every result path (G4)', () =>
     });
 
     it('multisig job result dialog shows the two-operations hint', async () => {
-      const fetchMock = vi.fn(async () => ({
+      const fetchMock = vi.fn(async (_u, init = {}) => ({
         ok: true,
-        json: async () => ({ id: 'job-123', txHash: 'deadbeefcafe', txXdrCurrent: 'AAAAAA==' }),
+        json: async () => ({ ...createdJobFields(init), id: 'job-123', txXdrCurrent: 'AAAAAA==' }),
       }));
       vi.stubGlobal('fetch', fetchMock);
       try {
@@ -1490,7 +1501,7 @@ describe('SFR-1: Memo-Pflicht und Ziel fuer Job und XDR-Export an der gebauten T
   }
 
   it.each([['XDR-Export', true], ['Job', false]])('%s: Memo-Pflicht erst beim Bau, nichts exportiert oder angelegt', async (_name, xdr) => {
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }));
+    const fetchMock = vi.fn(async (_u, init = {}) => ({ ok: true, json: async () => ({ ...createdJobFields(init), id: 'job-1', requiredWeight: 2 }) }));
     vi.stubGlobal('fetch', fetchMock);
     await openChoice(xdr);
     atBuild = () => { requireMemo = true; };
@@ -1502,7 +1513,7 @@ describe('SFR-1: Memo-Pflicht und Ziel fuer Job und XDR-Export an der gebauten T
   });
 
   it.each([['XDR-Export', true], ['Job', false]])('%s: anderes Ziel beim Bau als in der Pruefung, nichts exportiert oder angelegt', async (_name, xdr) => {
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }));
+    const fetchMock = vi.fn(async (_u, init = {}) => ({ ok: true, json: async () => ({ ...createdJobFields(init), id: 'job-1', requiredWeight: 2 }) }));
     vi.stubGlobal('fetch', fetchMock);
     await openChoice(xdr);
     const other = Keypair.random().publicKey();
@@ -1601,7 +1612,7 @@ describe('Buendel 4b-Fix (N9): Job-Weg wie der XDR-Weg', () => {
   });
 
   it('Erfolg: ohne Sperre wird der Job angelegt (POST an multisig/jobs) und der Ergebnisdialog gezeigt', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }));
+    const fetchMock = vi.fn(async (_u, init = {}) => ({ ok: true, json: async () => ({ ...createdJobFields(init), id: 'job-1', requiredWeight: 2 }) }));
     vi.stubGlobal('fetch', fetchMock);
     await openJobChoice();
     fireEvent.click(screen.getByRole('button', { name: 'Weiter' }));
@@ -2032,7 +2043,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
     mergeCalls = [];
     createGate = null;
     mergeGate = null;
-    mergeReply = { ok: true, body: { status: 'pending_signatures', collectedSigners: [] } };
+    mergeReply = { ok: true, body: { status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] } };
     createExtra = {};
     window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
     hoisted.loadAccountMock.mockImplementation(async (pk) => (
@@ -2052,7 +2063,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
         jobCounter += 1;
         return {
           ok: true,
-          json: async () => ({ id: `job-${jobCounter}`, txXdrCurrent: body.txXdr, accessToken: 'tok', collectedSigners: [], ...createExtra }),
+          json: async () => ({ id: `job-${jobCounter}`, txXdrCurrent: body.txXdr, ...createdJobFields(init), collectedSigners: [], ...createExtra }),
         };
       }
       return { ok: false, json: async () => ({}) };
@@ -2375,8 +2386,10 @@ describe('Review AB-1: Job und XDR-Export ohne Secret sind geschuetzt', () => {
 
   function hangingJobFetch() {
     let resolve;
-    const fetchMock = vi.fn((url) => {
+    let jobInit = {};
+    const fetchMock = vi.fn((url, init = {}) => {
       if (String(url).includes('multisig/jobs')) {
+        jobInit = init;
         return new Promise((r) => { resolve = r; });
       }
       return Promise.resolve({ ok: true, json: async () => ({}) });
@@ -2385,7 +2398,7 @@ describe('Review AB-1: Job und XDR-Export ohne Secret sind geschuetzt', () => {
     return {
       fetchMock,
       jobCalls: () => fetchMock.mock.calls.filter((c) => String(c[0]).includes('multisig/jobs')),
-      finish: () => resolve({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }),
+      finish: () => resolve({ ok: true, json: async () => ({ ...createdJobFields(jobInit), id: 'job-1', requiredWeight: 2 }) }),
     };
   }
 
@@ -2823,7 +2836,7 @@ describe('SFX Gruppe 1: Multisig-Auswahl', () => {
   });
 
   function jobFetch() {
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }));
+    const fetchMock = vi.fn(async (_u, init = {}) => ({ ok: true, json: async () => ({ ...createdJobFields(init), id: 'job-1', requiredWeight: 2 }) }));
     vi.stubGlobal('fetch', fetchMock);
     return () => fetchMock.mock.calls.filter(([u]) => String(u).includes('multisig/jobs'));
   }
@@ -2978,8 +2991,9 @@ describe('SFX-2: Trotzdem senden nach dem Memo-Dialog im Job-Weg', () => {
       return acct;
     });
     let resolveJob;
-    const fetchMock = vi.fn((url) => (String(url).includes('multisig/jobs')
-      ? new Promise((r) => { resolveJob = r; })
+    let jobInit = {};
+    const fetchMock = vi.fn((url, init = {}) => (String(url).includes('multisig/jobs')
+      ? new Promise((r) => { jobInit = init; resolveJob = r; })
       : Promise.resolve({ ok: true, json: async () => ({}) })));
     vi.stubGlobal('fetch', fetchMock);
     renderPage();
@@ -2995,7 +3009,7 @@ describe('SFX-2: Trotzdem senden nach dem Memo-Dialog im Job-Weg', () => {
     await screen.findByText('Federation-Memo prüfen');
     return {
       jobCalls: () => fetchMock.mock.calls.filter(([u]) => String(u).includes('multisig/jobs')),
-      finish: () => resolveJob?.({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }),
+      finish: () => resolveJob?.({ ok: true, json: async () => ({ ...createdJobFields(jobInit), id: 'job-1', requiredWeight: 2 }) }),
     };
   }
 
@@ -3110,7 +3124,7 @@ describe('SFY Gruppe 2: Zahlung senden', () => {
     window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
   });
   const jobFetch = () => {
-    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ id: 'job-1', accessToken: 'tok', requiredWeight: 2 }) }));
+    const fetchMock = vi.fn(async (_u, init = {}) => ({ ok: true, json: async () => ({ ...createdJobFields(init), id: 'job-1', requiredWeight: 2 }) }));
     vi.stubGlobal('fetch', fetchMock);
     return () => fetchMock.mock.calls.filter(([u]) => String(u).includes('multisig/jobs'));
   };
@@ -3199,12 +3213,12 @@ describe('SFZ Gruppe 2: Zahlung senden', () => {
       const u = String(url);
       if (u.includes('/merge-signed-xdr')) {
         mergeCalls.push(u);
-        return { ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: [] }) };
+        return { ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] }) };
       }
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
         createCalls.push(body);
-        return { ok: true, json: async () => ({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, accessToken: 'tok', collectedSigners: [] }) };
+        return { ok: true, json: async () => ({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, ...createdJobFields(init), collectedSigners: [] }) };
       }
       return { ok: false, json: async () => ({}) };
     }));
@@ -3353,12 +3367,12 @@ describe('SGA Gruppe 2: Zahlung senden', () => {
       if (u.includes('/merge-signed-xdr')) {
         mergeCalls.push(u);
         if (mergeImpl) return mergeImpl(u);
-        return { ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: [] }) };
+        return { ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] }) };
       }
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
         createCalls.push(body);
-        return { ok: true, json: async () => ({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, accessToken: 'tok', collectedSigners: [] }) };
+        return { ok: true, json: async () => ({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, ...createdJobFields(init), collectedSigners: [] }) };
       }
       if (/multisig\/jobs\/job-1$/.test(u) && jobGetImpl) return jobGetImpl();
       return { ok: false, json: async () => ({}) };
@@ -3567,11 +3581,13 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
   let mergeCalls;
   let mergeImpl;
   let jobGetImpl;
+  let createPatch;
   beforeEach(() => {
     createCalls = [];
     mergeCalls = [];
     mergeImpl = null;
     jobGetImpl = null;
+    createPatch = (b) => b;
     window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
     hoisted.loadAccountMock.mockImplementation((pk) => Promise.resolve(pk === SENDER.publicKey ? makeTwoOfTwo(makeFundedAccount(pk)) : makeFundedAccount(pk)));
     vi.stubGlobal('fetch', vi.fn(async (url, init = {}) => {
@@ -3579,12 +3595,12 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
       if (u.includes('/merge-signed-xdr')) {
         mergeCalls.push(u);
         if (mergeImpl) return mergeImpl(u);
-        return { ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: [] }) };
+        return { ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] }) };
       }
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
         createCalls.push(body);
-        return { ok: true, json: async () => ({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, accessToken: 'tok', collectedSigners: [] }) };
+        return { ok: true, json: async () => createPatch({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, ...createdJobFields(init), collectedSigners: [] }) };
       }
       if (/multisig\/jobs\/job-1$/.test(u) && jobGetImpl) return jobGetImpl();
       return { ok: false, json: async () => ({}) };
@@ -3613,6 +3629,19 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
   const settle = (ms = 30) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
   const job1 = () => ({ id: 'job-1', txHash: hashOfXdr(createCalls[0].txXdr) });
   const jobGet = (body) => { jobGetImpl = async () => ({ ok: true, status: 200, json: async () => body }); };
+  const createJobResult = async () => {
+    hoisted.getSessionSecretMock.mockResolvedValue('');
+    renderPage();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
+    fireEvent.change(destInput(), { target: { value: DEST_PK } });
+    fireEvent.change(amountInput(), { target: { value: '3' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Senden' }));
+    fireEvent.click(await screen.findByRole('radio', { name: /Multisig-Job erstellen/ }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
+    fireEvent.click(within(screen.getByTestId('multisig-signing-options')).getByRole('button', { name: 'Weiter' }));
+    await screen.findByTestId('multisig-result-dialog');
+    await waitFor(() => expect(createCalls).toHaveLength(1));
+  };
   const startSignNowMerge = async () => {
     hoisted.getSessionSecretMock.mockResolvedValue('');
     renderPage();
@@ -3653,7 +3682,8 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
   });
 
   it.each([
-    ['abgelaufen', () => ({ ...job1(), status: 'expired' })],
+    // Review SGC-2: nach ausdruecklichem submit_unclear nur als belastbare Klaerung mit resolvedAt.
+    ['abgelaufen und geklaert', () => ({ ...job1(), status: 'expired', resolvedAt: '2026-12-15T10:00:00.000Z' })],
     ['unklar gesendet', () => ({ ...job1(), status: 'submit_unclear' })],
     ['offen mit eigener Signatur', () => ({ ...job1(), status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] })],
   ])('SGB-7: 409, nachgeladener Stand %s: geklaert, kein Jetzt signieren', async (_n, body) => {
@@ -3729,7 +3759,7 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     const orig = crypto.subtle.encrypt.bind(crypto.subtle);
     const gate = hold();
     const spy = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...args) => { await gate.promise; return orig(...args); });
-    mergeImpl = async (u) => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 } }) });
+    mergeImpl = async (u) => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 }, collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] }) });
     await startSignNowMerge();
     await waitFor(() => expect(spy).toHaveBeenCalled());
     otherTabSwitchAndBack();
@@ -3751,6 +3781,180 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     await act(async () => { merge.release(conflict); await new Promise((r) => setTimeout(r, 30)); });
     expect(screen.queryByTestId('multisig-result-outcome-open')).toBeNull();
     expect(screen.queryByText(NOT_SENT)).toBeNull();
+  });
+
+  // ---- SGC Gruppe H2a ----
+  const OWN = [{ publicKey: SENDER.publicKey, weight: 1 }];
+  const mergeReply = (body) => { mergeImpl = async (u) => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), ...body }) }); };
+
+  // Review SGC-2: Endzustand nach einem Sendeversuch (beide Server: tx_too_late -> expired, tx_bad_seq -> obsolete_seq).
+  it.each([
+    ['obsolete_seq', 'tx_bad_seq', true],
+    ['expired', 'tx_too_late', false],
+  ])('SGC-2: Merge 200 mit %s nach Sendeversuch: Sendeversuch abgelehnt mit Grund, nie noch nicht gesendet', async (status, reason, seqHint) => {
+    mergeReply({ status, submittedResult: { error: reason }, collectedSigners: OWN });
+    await startSignNowMerge();
+    const box = await screen.findByTestId('multisig-result-attempt-rejected');
+    expect(box).toHaveTextContent(i18n.t(`multisig:confirm.result.job.attemptRejected.${status}`));
+    expect(box).toHaveTextContent(i18n.t('multisig:confirm.result.job.attemptReason', { reason }));
+    expect(!!screen.queryByTestId('multisig-result-seq-check')).toBe(seqHint);
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+    expect(screen.queryByText(i18n.t('multisig:prepare.notSentHint'))).toBeNull();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+    await settle();
+    expect(mergeCalls).toHaveLength(1);
+  });
+
+  it.each([
+    ['abgelaufen ohne resolvedAt', () => ({ ...job1(), status: 'expired' })],
+    ['Sequence verbraucht ohne resolvedAt', () => ({ ...job1(), status: 'obsolete_seq', submittedResult: { error: 'tx_bad_seq' } })],
+    ['abgelehnt', () => ({ ...job1(), status: 'rejected' })],
+    ['abgelehnt mit resolvedAt', () => ({ ...job1(), status: 'rejected', resolvedAt: '2026-12-15T10:00:00.000Z' })],
+    ['Sequence verbraucht mit unlesbarem resolvedAt', () => ({ ...job1(), status: 'obsolete_seq', resolvedAt: '0' })],
+  ])('SGC-2: 409 submit_unclear, nachgeladen %s: Ausgang bleibt offen', async (_n, body) => {
+    mergeImpl = async () => { jobGet(body()); return conflict; };
+    await startSignNowMerge();
+    await settle();
+    expectOpen();
+    expect(mergeCalls).toHaveLength(1);
+  });
+
+  it('SGC-2: 409 submit_unclear, belastbar geklaert obsolete_seq: Endzustand mit ADR-0014-Hinweis', async () => {
+    mergeImpl = async () => { jobGet({ ...job1(), status: 'obsolete_seq', resolvedAt: '2026-12-15T10:00:00+00:00' }); return conflict; };
+    await startSignNowMerge();
+    expect(await screen.findByTestId('multisig-result-ended')).toHaveTextContent(i18n.t('multisig:job.statusHelp.obsolete_seq'));
+    expect(screen.getByTestId('multisig-result-seq-check')).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+  });
+
+  it('SGC-2: 409 ohne submit_unclear (vor dem Senden abgelaufen), nachgeladen expired: Endzustand, nie noch nicht gesendet', async () => {
+    mergeImpl = async () => { jobGet({ ...job1(), status: 'expired' }); return { ok: false, status: 409, json: async () => ({ ok: false, error: 'expired' }) }; };
+    await startSignNowMerge();
+    expect(await screen.findByTestId('multisig-result-ended')).toHaveTextContent(i18n.t('multisig:job.statusHelp.expired'));
+    expect(screen.queryByTestId('multisig-result-attempt-rejected')).toBeNull();
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+  });
+
+  // Review SGC-7: 200 ohne den eigenen Signer: keine Erfolgsaussage, nichts gemerkt.
+  it.each([
+    ['leere Liste', []],
+    ['nur ein anderer Signer', [{ publicKey: 'G' + 'B'.repeat(55), weight: 1 }]],
+    ['Liste fehlt', undefined],
+  ])('SGC-7: Merge 200 mit %s: Signatur nicht uebernommen, nichts gemerkt', async (_n, signers) => {
+    sessionStorage.clear();
+    mergeReply({ status: 'pending_signatures', ...(signers ? { collectedSigners: signers } : {}) });
+    await startSignNowMerge();
+    expect(await screen.findByTestId('multisig-result-signature-not-accepted')).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('multisig:confirm.result.job.noNewSignature'))).toBeNull();
+    await settle();
+    expect(hasSessionSecrets(SENDER.publicKey)).toBe(false);
+  });
+
+  it('SGC-7: Versandstatus bleibt sichtbar, auch wenn der eigene Signer fehlt', async () => {
+    sessionStorage.clear();
+    mergeReply({ status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 }, collectedSigners: [] });
+    await startSignNowMerge();
+    expect(await screen.findByTestId('multisig-result-submitted')).toBeInTheDocument();
+    expect(screen.getByTestId('multisig-result-signature-not-accepted')).toBeInTheDocument();
+    await settle();
+    expect(hasSessionSecrets(SENDER.publicKey)).toBe(false);
+  });
+
+  // Review SGC-8: ohne gueltiges Token aus der Anlage kein Jetzt signieren, keine Signatur, kein Merge.
+  it.each([
+    ['kurz', (b) => ({ ...b, accessToken: 'tok' })],
+    ['fehlend', (b) => { const c = { ...b }; delete c.accessToken; return c; }],
+    ['kein Text', (b) => ({ ...b, accessToken: { v: TEST_JOB_TOKEN } })],
+  ])('SGC-8: Anlage mit Token %s: kein Jetzt signieren, Hinweis auf Zum Job', async (_n, patch) => {
+    createPatch = patch;
+    await createJobResult();
+    expect(screen.getByText(NOT_SENT)).toBeInTheDocument();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+    expect(screen.getByTestId('multisig-result-access-missing')).toBeInTheDocument();
+    expect(mergeCalls).toHaveLength(0);
+  });
+
+  it('SGC-8 Gegenprobe: gueltiges Token aus der Anlage: Jetzt signieren angeboten', async () => {
+    await createJobResult();
+    expect(screen.getByTestId('multisig-result-sign-now')).toBeInTheDocument();
+    expect(screen.queryByTestId('multisig-result-access-missing')).toBeNull();
+  });
+
+  // Review SGC-9: ungepruefte oder unvollstaendig gepruefte Antworten geben nichts frei.
+  it.each([
+    ['ohne Status', (b) => { const c = { ...b }; delete c.status; return c; }],
+    ['unbekannter Status', (b) => ({ ...b, status: 'weird' })],
+    ['fremder Hash', (b) => ({ ...b, txHash: 'f'.repeat(64) })],
+    ['ok false', (b) => ({ ...b, ok: false })],
+    ['widerspruechliche IDs', (b) => ({ ...b, jobId: 'job-9' })],
+  ])('SGC-9: Anlage %s: offener Ausgang, kein noch nicht gesendet, kein Jetzt signieren', async (_n, patch) => {
+    createPatch = patch;
+    await createJobResult();
+    expect(screen.getByTestId('multisig-result-outcome-open')).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+  });
+
+  it.each([
+    ['liveCheckIncomplete null', { liveCheckIncomplete: null }],
+    ['liveCheckIncomplete true', { liveCheckIncomplete: true }],
+    ['ledgerCheckPending "false"', { ledgerCheckPending: 'false' }],
+  ])('SGC-9: Anlage mit %s: Pruefhinweis statt noch nicht gesendet, kein Jetzt signieren', async (_n, extra) => {
+    createPatch = (b) => ({ ...b, ...extra });
+    await createJobResult();
+    expect(screen.getByTestId('multisig-result-check-pending')).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+  });
+
+  it('SGC-9: Merge 200 mit liveCheckIncomplete null: kein Jetzt signieren, nichts gemerkt', async () => {
+    sessionStorage.clear();
+    mergeReply({ status: 'pending_signatures', collectedSigners: OWN, liveCheckIncomplete: null });
+    await startSignNowMerge();
+    expect(await screen.findByTestId('multisig-result-check-pending')).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+    await settle();
+    expect(hasSessionSecrets(SENDER.publicKey)).toBe(false);
+  });
+
+  // Review SGC-10: Zurueck im offenen Ergebnis beendet den Dialog wie Schliessen.
+  it.each([
+    ['409', () => conflict],
+    ['200', (u) => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: OWN }) })],
+    ['Transportfehler', () => { throw new TypeError('Failed to fetch'); }],
+  ])('SGC-10: Zurueck im offenen Ergebnis, spaete %s: Dialog kommt nicht wieder, Auswahl bleibt', async (_n, reply) => {
+    const merge = hold();
+    mergeImpl = (u) => merge.promise.then(() => reply(u));
+    await startSignNowMerge();
+    otherTabSwitchAndBack();
+    expect(screen.getByTestId('multisig-result-outcome-open')).toBeInTheDocument();
+    fireEvent.click(within(screen.getByTestId('multisig-result-dialog')).getByRole('button', { name: 'Zurück' }));
+    expect(screen.queryByTestId('multisig-result-dialog')).toBeNull();
+    await act(async () => { merge.release(); await new Promise((r) => setTimeout(r, 30)); });
+    expect(screen.queryByTestId('multisig-result-dialog')).toBeNull();
+    expect(screen.getByTestId('multisig-signing-options')).toBeInTheDocument();
+    expect(mergeCalls).toHaveLength(1);
+  });
+
+  // Review SGC-21: gemeinsame Netzepoche vom Bestaetigen bis zum Schreibvorgang. Erwartet 0/0/0/1 Schreibvorgaenge.
+  it.each([
+    ['falsches Ereignisdetail bei unveraendertem Speicher', () => act(() => { window.dispatchEvent(new CustomEvent('stm-network-changed', { detail: 'TESTNET' })); }), false],
+    ['Wechsel im anderen Tab hin und zurueck', () => otherTabSwitchAndBack(), false],
+    ['Sperre', () => act(() => { clearAllSessionSecrets(); }), false],
+    ['ohne Aenderung', () => Promise.resolve(), true],
+  ])('SGC-21: %s waehrend des Merge', async (_n, during, expected) => {
+    sessionStorage.clear();
+    const merge = hold();
+    mergeImpl = (u) => merge.promise.then(() => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: OWN }) }));
+    await startSignNowMerge();
+    await during();
+    await act(async () => { merge.release(); await new Promise((r) => setTimeout(r, 30)); });
+    await settle(50);
+    expect(mergeCalls).toHaveLength(1);
+    expect(hasSessionSecrets(SENDER.publicKey)).toBe(expected);
   });
 });
 

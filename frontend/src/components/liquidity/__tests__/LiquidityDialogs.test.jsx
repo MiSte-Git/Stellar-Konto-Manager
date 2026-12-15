@@ -724,7 +724,8 @@ describe('Multisig-Konten: Optionsdialog (Job, lokal, XDR)', () => {
   });
 
   it('Option Job: "Zum Job" schliesst den Dialog und oeffnet das Job-Detail mit Zugriffstoken', async () => {
-    hoisted.createJob.mockResolvedValue({ id: 'job-77', hash: 'h77', xdr: 'AAAA', requiredWeight: 2, collectedSigners: [], accessToken: 'tok-77' });
+    const LIQ_TOKEN = `tok-77_${'x'.repeat(32)}`;
+    hoisted.createJob.mockResolvedValue({ id: 'job-77', hash: 'h77', xdr: 'AAAA', requiredWeight: 2, collectedSigners: [], accessToken: LIQ_TOKEN });
     const onClose = vi.fn();
     const popstate = vi.fn();
     window.addEventListener('popstate', popstate);
@@ -737,8 +738,8 @@ describe('Multisig-Konten: Optionsdialog (Job, lokal, XDR)', () => {
       expect(window.location.pathname).toMatch(/\/multisig\/jobs\/job-77$/);
       // Token bleibt im Speicher, nicht in Adresszeile und Verlauf
       expect(window.location.search).toBe('');
-      expect(window.location.href).not.toContain('tok-77');
-      expect(takeMultisigJobToken('job-77')).toBe('tok-77');
+      expect(window.location.href).not.toContain(LIQ_TOKEN);
+      expect(takeMultisigJobToken('job-77')).toBe(LIQ_TOKEN);
       expect(popstate).toHaveBeenCalled();
     } finally {
       window.removeEventListener('popstate', popstate);

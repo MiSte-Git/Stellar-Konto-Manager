@@ -7,18 +7,18 @@ describe('Zugriffstoken fuer Multisig-Jobs', () => {
   it('Zum Job: URL ohne Token, Token im Speicher', () => {
     const popstate = vi.fn();
     window.addEventListener('popstate', popstate);
-    openMultisigJob('nav-1', 'tok-1');
+    openMultisigJob('nav-1', 'tok-1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     window.removeEventListener('popstate', popstate);
     expect(window.location.pathname).toBe('/multisig/jobs/nav-1');
     expect(window.location.search).toBe('');
     expect(window.history.state).toEqual({});
     expect(popstate).toHaveBeenCalledTimes(1);
-    expect(takeMultisigJobToken('nav-1')).toBe('tok-1');
+    expect(takeMultisigJobToken('nav-1')).toBe('tok-1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
   });
 
   it('nutzt fuer den Eintrag im Verlauf pushState ohne Token', () => {
     const push = vi.spyOn(window.history, 'pushState');
-    openMultisigJob('nav-2', 'tok-2');
+    openMultisigJob('nav-2', 'tok-2_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     expect(push.mock.calls[0][2]).toBe('/multisig/jobs/nav-2');
     push.mockRestore();
   });
@@ -42,18 +42,18 @@ describe('Zugriffstoken fuer Multisig-Jobs', () => {
   });
 
   it('#10: ein Token aus der App bleibt, auch wenn die URL ein fremdes ?token= traegt', () => {
-    openMultisigJob('nav-4', 'tok-4');
+    openMultisigJob('nav-4', 'tok-4_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     window.history.replaceState({}, '', '/multisig/jobs/nav-4?token=fremd');
-    expect(takeMultisigJobToken('nav-4')).toBe('tok-4');
+    expect(takeMultisigJobToken('nav-4')).toBe('tok-4_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     expect(window.location.search).toBe('');
   });
 
   it('#10: Sperren und Kontowechsel leeren die gemerkten Tokens', () => {
-    openMultisigJob('nav-7', 'tok-7');
-    expect(takeMultisigJobToken('nav-7')).toBe('tok-7');
+    openMultisigJob('nav-7', 'tok-7_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    expect(takeMultisigJobToken('nav-7')).toBe('tok-7_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     window.dispatchEvent(new CustomEvent(SESSION_LOCKED_EVENT));
     expect(takeMultisigJobToken('nav-7')).toBeNull();
-    openMultisigJob('nav-8', 'tok-8');
+    openMultisigJob('nav-8', 'tok-8_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     clearMultisigJobTokens();
     expect(takeMultisigJobToken('nav-8')).toBeNull();
   });
