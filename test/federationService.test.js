@@ -55,6 +55,13 @@ for (const c of fixture.cases) {
   });
 }
 
+// SGB-1: Wahl der FEDERATION_SERVER-Zeile ohne Abruf, gleiche Faelle wie im PHP-Runner.
+for (const c of fixture.extractCases) {
+  test(`SGB-1 extract: ${c.description}`, () => {
+    assert.equal(fed.extractFederationServer(c.toml), c.expect);
+  });
+}
+
 test('shared account id cases match the SDK strkey check', () => {
   const StellarSdk = require('@stellar/stellar-sdk');
   for (const id of fixture.accounts.valid) assert.equal(StellarSdk.StrKey.isValidEd25519PublicKey(id), true, id);

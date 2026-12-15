@@ -113,12 +113,18 @@ function extractFederationServer(tomlText) {
   if (looksLikeHtml(text)) return null;
   let seenKey = false;
   for (const rawLine of text.split(/\r?\n/)) {
-    const line = rawLine.trim();
+    // SGB-1: am Rand nur Leerzeichen und Tab (TOML-Leerraum), gleich in PHP. Kein trim(): das entfernt Unicode-
+    // Leerraum (NBSP, FF, U+2003), PHP trim() dagegen NUL, und beide Backends waehlten verschiedene Zeilen. Jedes
+    // andere Zeichen vor dem Schluessel macht die Zeile unlesbar (uebersprungen).
+    const line = rawLine.replace(/^[ \t]+|[ \t]+$/g, '');
     if (!line || line.startsWith('#')) continue;
     if (line.startsWith('[')) break;
-    const m = line.match(/^FEDERATION_SERVER\s*=\s*(?:"([^"\\]*)"|'([^']*)')\s*(?:#.*)?$/);
+    // [ \t] statt \s (in JS Unicode), Kommentar bis zum Zeilenende mit [\s\S] statt . (passt in JS nicht auf CR
+    // und U+2028, in PHP schon).
+    const m = line.match(/^FEDERATION_SERVER[ \t]*=[ \t]*(?:"([^"\\]*)"|'([^']*)')[ \t]*(?:#[\s\S]*)?$/);
     if (m) return m[1] ?? m[2];
-    if (/^FEDERATION_SERVER\s*=/.test(line)) seenKey = true;
+    // Schluessel vorhanden, Rest unlesbar (auch FEDERATION_SERVER<NBSP>=): Eintrag ungueltig, nicht "keiner".
+    if (/^FEDERATION_SERVER(?![A-Za-z0-9_-])/.test(line)) seenKey = true;
   }
   // '' = Eintrag vorhanden, aber nicht lesbar (wird als ungueltig abgewiesen); null = kein Eintrag.
   return seenKey ? '' : null;

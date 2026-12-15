@@ -1,0 +1,26 @@
+{
+  "_comment": "SGB-2 Server: gespeicherte accessToken-Werte und gelieferte x-job-token-Header, gemeinsam fuer test/multisigTokenUnavailable.test.js und test/multisigTokenUnavailable.test.php. Brauchbar ist nur ein String aus 1 bis 128 Zeichen [A-Za-z0-9_-] (isUsableJobToken in server.js und api/multisig.php); die Server erzeugen 43 (Node, base64url) bzw. 64 (PHP, hex) Zeichen. Das Frontend verlangt zusaetzlich mindestens 32 Zeichen. stored[].token: ok = POST /token liefert 200 mit genau diesem Wert, unavailable = 409 token_unavailable nach Challenge- und Signer-Pruefung. stored[].omit: Feld fehlt im Job. stored[].probeHeaders: Header, die aus dem Wert per String()/(string) entstehen koennten; GET und Merge damit muessen 403 sein. provided: Header zum Job tok-valid; status ist die Erwartung fuer GET /jobs/:id (Merge ohne signedXdr: 200 wird dort zu 400 invalid_xdr). Ein Header mit NBSP am Rand gilt nicht (Rand nur Leerzeichen und Tab, wie HTTP-OWS); NBSP wird als Byte 0xA0 gesendet.",
+  "stored": [
+    { "name": "missing", "omit": true, "token": "unavailable", "probeHeaders": [] },
+    { "name": "null", "value": null, "token": "unavailable", "probeHeaders": ["null"] },
+    { "name": "empty", "value": "", "token": "unavailable", "probeHeaders": [] },
+    { "name": "blank", "value": "   ", "token": "unavailable", "probeHeaders": [] },
+    { "name": "number", "value": 123, "token": "unavailable", "probeHeaders": ["123"] },
+    { "name": "object", "value": {}, "token": "unavailable", "probeHeaders": ["[object Object]", "Array"] },
+    { "name": "list", "value": ["tok-a"], "token": "unavailable", "probeHeaders": ["tok-a", "Array"] },
+    { "name": "space inside", "value": "tok a", "token": "unavailable", "probeHeaders": ["tok a"] },
+    { "name": "129 chars", "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "token": "unavailable", "probeHeaders": ["aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"] },
+    { "name": "128 chars", "value": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "token": "ok" },
+    { "name": "short", "value": "tok-valid", "token": "ok" },
+    { "name": "node format", "value": "Q2hhbGxlbmdlLXRva2VuLWZvci1TR0ItMi10ZXN0c18", "token": "ok" },
+    { "name": "php format", "value": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "token": "ok" }
+  ],
+  "provided": [
+    { "name": "exact", "header": "tok-valid", "status": 200 },
+    { "name": "NBSP at the end", "header": "tok-valid ", "status": 403 },
+    { "name": "NBSP at the start", "header": " tok-valid", "status": 403 },
+    { "name": "other token", "header": "tok-other", "status": 403 },
+    { "name": "empty", "header": "", "status": 403 },
+    { "name": "missing", "omit": true, "status": 403 }
+  ]
+}

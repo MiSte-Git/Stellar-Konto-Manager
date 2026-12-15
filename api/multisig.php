@@ -105,15 +105,24 @@ function newAccessToken(): string {
     return bin2hex(random_bytes(32));
 }
 
+// SGB-2: Brauchbar ist nur ein String aus 1 bis 128 Zeichen [A-Za-z0-9_-], gleich in server.js (isUsableJobToken).
+// Erzeugt werden 64 Zeichen hex; das Frontend verlangt zusaetzlich mindestens 32. Kein (string) mehr: aus 123 wurde
+// '123', aus einem Array 'Array', und ein solcher Header galt.
+function isUsableJobToken($value): bool {
+    return is_string($value) && preg_match('/^[A-Za-z0-9_-]{1,128}\z/', $value) === 1;
+}
+
+// Rand nur Leerzeichen und Tab (HTTP-OWS), wie Node. trim() ohne Zeichenliste entfernte auch NUL, VT, CR, LF.
 function getRequestToken(): string {
     $header = $_SERVER['HTTP_X_JOB_TOKEN'] ?? '';
-    return is_string($header) ? trim($header) : '';
+    return is_string($header) ? trim($header, " \t") : '';
 }
 
 function hasValidJobToken(array $job): bool {
-    $expected = (string)($job['accessToken'] ?? '');
+    $expected = $job['accessToken'] ?? null;
+    if (!isUsableJobToken($expected)) return false;
     $provided = getRequestToken();
-    if ($expected === '' || $provided === '') return false;
+    if ($provided === '') return false;
     return hash_equals($expected, $provided);
 }
 
@@ -1173,7 +1182,10 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/token'
     }
     if (!$isActiveSigner) return sendJson(['ok' => false, 'error' => 'forbidden'], 403);
 
-    return sendJson(['accessToken' => $job['accessToken'] ?? '']);
+    // SGB-2: Ohne brauchbares gespeichertes Token keine Erfolgsantwort (vorher 200 mit leerem String). Erst nach
+    // Challenge, Signatur und Signer, die Challenge ist dann wie bei 403 und 503 verbraucht. Gleich in server.js.
+    if (!isUsableJobToken($job['accessToken'] ?? null)) return sendJson(['ok' => false, 'error' => 'token_unavailable'], 409);
+    return sendJson(['accessToken' => $job['accessToken']]);
 }
 
 // POST /api/multisig/jobs/:id/decline - Ablehnen. Der Signer beweist wie beim Token den

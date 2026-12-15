@@ -1,5 +1,5 @@
 {
-  "_comment": "Shared cases for test/federationService.test.js and test/federationService.test.php. Response keys are canonical URLs: origin+path, then the query params sorted by name, decoded. A response is {text}, {json}, {bytes} or {error}. SFZ-11: A response may also be {bytes} (base64 of the exact response body), so both runners pass the same raw bytes: invalid UTF-8 is refused (PHP json_decode JSON_ERROR_UTF8, Node TextDecoder fatal), a real U+FFFD stays valid. Nesting: at most 511 levels of objects or arrays including the response object (json_decode default depth 512), checked in Node on the raw text. SGA-14: An object key whose first decoded character is U+0000 (raw or \\u0000) is refused at any level, also as a duplicate key; NUL in a value or later in a key stays valid (PHP json_decode as object). SGA-15: memo id and hash must end at the string end (PHP \\z, no trailing LF).",
+  "_comment": "Shared cases for test/federationService.test.js and test/federationService.test.php. Response keys are canonical URLs: origin+path, then the query params sorted by name, decoded. A response is {text}, {json}, {bytes} or {error}. SFZ-11: A response may also be {bytes} (base64 of the exact response body), so both runners pass the same raw bytes: invalid UTF-8 is refused (PHP json_decode JSON_ERROR_UTF8, Node TextDecoder fatal), a real U+FFFD stays valid. Nesting: at most 511 levels of objects or arrays including the response object (json_decode default depth 512), checked in Node on the raw text. SGA-14: An object key whose first decoded character is U+0000 (raw or \\u0000) is refused at any level, also as a duplicate key; NUL in a value or later in a key stays valid (PHP json_decode as object). SGA-15: memo id and hash must end at the string end (PHP \\z, no trailing LF). SGB-1: A stellar.toml line loses only spaces and tabs at its edges (also around = and before #); any other character before the key makes the line unreadable as FEDERATION_SERVER (skipped), one after the key marks an unreadable entry (notFound). extractCases run directly against extractFederationServer / federation_extract_server (expect: URL, \"\" = present but unreadable, null = no entry).",
   "accounts": {
     "valid": [
       "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO",
@@ -3001,6 +3001,495 @@
           "memo": "hi\n"
         }
       }
+    },
+    {
+      "description": "SGB-1: NBSP (U+00A0) before the key makes the line unreadable as FEDERATION_SERVER (noFederationServer, no request)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "VERSION = \"2.0.0\"\n FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.noFederationServer"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: NUL before the key makes the line unreadable as FEDERATION_SERVER (noFederationServer, no request)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "VERSION = \"2.0.0\"\n\u0000FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.noFederationServer"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: Form Feed before the key makes the line unreadable as FEDERATION_SERVER (noFederationServer, no request)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "VERSION = \"2.0.0\"\n\fFEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.noFederationServer"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: vertical tab before the key makes the line unreadable as FEDERATION_SERVER (noFederationServer, no request)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "VERSION = \"2.0.0\"\n\u000bFEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.noFederationServer"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: U+2003 before the key makes the line unreadable as FEDERATION_SERVER (noFederationServer, no request)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "VERSION = \"2.0.0\"\n FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.noFederationServer"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: tab before the key, around = and before the comment is allowed (positive probe)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "VERSION = \"2.0.0\"\n\tFEDERATION_SERVER\t=\t\"https://fed.example.com/federation\"\t# comment\t\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: two lines, the first with NBSP before the key - both backends pick the second server",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": " FEDERATION_SERVER = \"https://one.example/f\"\nFEDERATION_SERVER = \"https://two.example/f\"\n"
+        },
+        "https://one.example/f?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        },
+        "https://two.example/f?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GAIOFLZKDOIVVZ432TQJMYVR5DKKRJSZ4ORIGQ4LEU7AXVOEOFCLLEQF"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GAIOFLZKDOIVVZ432TQJMYVR5DKKRJSZ4ORIGQ4LEU7AXVOEOFCLLEQF"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: two lines, the first with NUL before the key - both backends pick the second server",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "\u0000FEDERATION_SERVER = \"https://one.example/f\"\nFEDERATION_SERVER = \"https://two.example/f\"\n"
+        },
+        "https://one.example/f?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        },
+        "https://two.example/f?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GAIOFLZKDOIVVZ432TQJMYVR5DKKRJSZ4ORIGQ4LEU7AXVOEOFCLLEQF"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GAIOFLZKDOIVVZ432TQJMYVR5DKKRJSZ4ORIGQ4LEU7AXVOEOFCLLEQF"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: NBSP between the key and = marks an unreadable entry (notFound)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.notFound"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: Form Feed after the value marks an unreadable entry (notFound)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\f\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.notFound"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: U+2003 after = marks an unreadable entry (notFound)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.notFound"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: Form Feed before = marks an unreadable entry (notFound)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER\f= \"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.notFound"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: vertical tab after = marks an unreadable entry (notFound)",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER =\u000b\"https://fed.example.com/federation\"\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 404,
+        "body": {
+          "ok": false,
+          "error": "federation.notFound"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: a lone CR inside a trailing comment does not change the value",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\" # a\rb\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    },
+    {
+      "description": "SGB-1: U+2028 inside a trailing comment does not change the value",
+      "query": {
+        "type": "name",
+        "q": "alice*example.com"
+      },
+      "responses": {
+        "https://example.com/.well-known/stellar.toml": {
+          "text": "FEDERATION_SERVER = \"https://fed.example.com/federation\" # a b\n"
+        },
+        "https://fed.example.com/federation?q=alice*example.com&type=name": {
+          "json": {
+            "stellar_address": "alice*example.com",
+            "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+          }
+        }
+      },
+      "expect": {
+        "status": 200,
+        "body": {
+          "ok": true,
+          "stellar_address": "alice*example.com",
+          "account_id": "GALQZGOUBWAI4OSVLF4UKEWG3KGDRUECF7AO737PGECEHGQFZS3FFXCO"
+        }
+      }
+    }
+  ],
+  "extractCases": [
+    {
+      "description": "plain line",
+      "toml": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "spaces and tabs at both edges",
+      "toml": " \tFEDERATION_SERVER = \"https://fed.example.com/federation\" \t\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "CRLF line end",
+      "toml": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\r\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "NBSP before the key: line skipped, no entry",
+      "toml": " FEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
+    },
+    {
+      "description": "NUL before the key: line skipped, no entry",
+      "toml": "\u0000FEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
+    },
+    {
+      "description": "Form Feed before the key: line skipped, no entry",
+      "toml": "\fFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
+    },
+    {
+      "description": "U+2003 before the key: line skipped, no entry",
+      "toml": " FEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
+    },
+    {
+      "description": "NBSP after the line: entry present but unreadable",
+      "toml": "FEDERATION_SERVER = \"https://fed.example.com/federation\" \n",
+      "expect": ""
+    },
+    {
+      "description": "NUL after the line: entry present but unreadable",
+      "toml": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\u0000\n",
+      "expect": ""
+    },
+    {
+      "description": "NBSP before =: entry present but unreadable",
+      "toml": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": ""
+    },
+    {
+      "description": "Form Feed before =: entry present but unreadable",
+      "toml": "FEDERATION_SERVER\f= \"https://fed.example.com/federation\"\n",
+      "expect": ""
+    },
+    {
+      "description": "lone CR before the comment: entry present but unreadable",
+      "toml": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\r# c\n",
+      "expect": ""
+    },
+    {
+      "description": "lone CR at the very end: entry present but unreadable",
+      "toml": "FEDERATION_SERVER = \"https://fed.example.com/federation\"\r",
+      "expect": ""
+    },
+    {
+      "description": "first line with NBSP, second clean: second wins",
+      "toml": " FEDERATION_SERVER = \"https://one.example/f\"\nFEDERATION_SERVER = \"https://two.example/f\"\n",
+      "expect": "https://two.example/f"
+    },
+    {
+      "description": "first readable line wins",
+      "toml": "FEDERATION_SERVER = \"https://one.example/f\"\nFEDERATION_SERVER = \"https://two.example/f\"\n",
+      "expect": "https://one.example/f"
+    },
+    {
+      "description": "NBSP before # is not a comment, the line is skipped",
+      "toml": " # x\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "FEDERATION_SERVER_X is another key",
+      "toml": "FEDERATION_SERVER_X = \"https://x.example/f\"\n",
+      "expect": null
+    },
+    {
+      "description": "single quotes and comment with U+2028",
+      "toml": "FEDERATION_SERVER = 'https://fed.example.com/federation' # a b\n",
+      "expect": "https://fed.example.com/federation"
+    },
+    {
+      "description": "section header ends the root table",
+      "toml": "[DOCUMENTATION]\nFEDERATION_SERVER = \"https://fed.example.com/federation\"\n",
+      "expect": null
     }
   ]
 }

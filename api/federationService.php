@@ -94,13 +94,19 @@ function federation_extract_server(string $tomlText): ?string {
     if (federation_looks_like_html($text)) return null;
     $seenKey = false;
     foreach (preg_split('/\r?\n/', $text) ?: [] as $rawLine) {
-        $line = trim($rawLine);
+        // SGB-1: am Rand nur Leerzeichen und Tab (TOML-Leerraum), gleich in Node. trim() ohne Zeichenliste entfernt
+        // auch NUL, VT, CR, Node entfernte Unicode-Leerraum; beide Backends waehlten verschiedene Zeilen. Jedes
+        // andere Zeichen vor dem Schluessel macht die Zeile unlesbar (uebersprungen).
+        $line = trim($rawLine, " \t");
         if ($line === '' || $line[0] === '#') continue;
         if ($line[0] === '[') break;
-        if (preg_match('/^FEDERATION_SERVER\s*=\s*(?:"([^"\\\\]*)"|\'([^\']*)\')\s*(?:#.*)?\z/', $line, $m)) {
+        // [ \t] statt \s (FF, VT, CR). Der Kommentar `.` passt ohne /u auf jedes Byte ausser LF, und LF gibt es nach
+        // dem Split nicht: bis zum Zeilenende wie [\s\S] in Node.
+        if (preg_match('/^FEDERATION_SERVER[ \t]*=[ \t]*(?:"([^"\\\\]*)"|\'([^\']*)\')[ \t]*(?:#.*)?\z/', $line, $m)) {
             return ($m[1] ?? '') !== '' ? $m[1] : ($m[2] ?? '');
         }
-        if (preg_match('/^FEDERATION_SERVER\s*=/', $line)) $seenKey = true;
+        // Schluessel vorhanden, Rest unlesbar (auch FEDERATION_SERVER<NBSP>=): Eintrag ungueltig, nicht "keiner".
+        if (preg_match('/^FEDERATION_SERVER(?![A-Za-z0-9_-])/', $line)) $seenKey = true;
     }
     // '' = Eintrag vorhanden, aber nicht lesbar (wird als ungueltig abgewiesen); null = kein Eintrag.
     return $seenKey ? '' : null;

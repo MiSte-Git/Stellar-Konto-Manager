@@ -83,6 +83,14 @@ foreach ($fixture['cases'] as $case) {
     }
 }
 
+// SGB-1: Wahl der FEDERATION_SERVER-Zeile ohne Abruf, gleiche Faelle wie im Node-Runner.
+foreach ($fixture['extractCases'] as $case) {
+    $actual = federation_extract_server($case['toml']);
+    $ok = $actual === $case['expect'];
+    check('SGB-1 extract: ' . $case['description'], $ok);
+    if (!$ok) echo '    expected ' . json_encode($case['expect']) . ' actual ' . json_encode($actual) . "\n";
+}
+
 foreach ($fixture['accounts']['valid'] as $id) {
     check("account id valid: {$id}", federation_is_valid_account_id($id));
 }

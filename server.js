@@ -623,10 +623,22 @@ function newAccessToken() {
   return crypto.randomBytes(32).toString('base64url');
 }
 
+// SGB-2: Brauchbar ist nur ein String aus 1 bis 128 Zeichen [A-Za-z0-9_-], gleich in api/multisig.php
+// (isUsableJobToken). Erzeugt werden 43 Zeichen base64url; das Frontend verlangt zusaetzlich mindestens 32.
+// Kein String() mehr: aus ['tok-a'] wurde 'tok-a', aus {} '[object Object]', und ein solcher Header galt.
+const JOB_TOKEN_RE = /^[A-Za-z0-9_-]{1,128}$/;
+function isUsableJobToken(value) {
+  return typeof value === 'string' && JOB_TOKEN_RE.test(value);
+}
+
 function hasValidJobToken(job, req) {
-  const provided = sanitizeHeader(req.headers['x-job-token'] || '');
-  const expected = String(job?.accessToken || '');
-  if (!expected || !provided) return false;
+  const expected = job?.accessToken;
+  if (!isUsableJobToken(expected)) return false;
+  const raw = req.headers['x-job-token'];
+  if (typeof raw !== 'string') return false;
+  // Rand nur Leerzeichen und Tab (HTTP-OWS), wie PHP. sanitizeHeader (JS-trim) entfernte auch NBSP und FF.
+  const provided = raw.replace(/^[ \t]+|[ \t]+$/g, '');
+  if (!provided) return false;
   return timingSafeEqualStrings(provided, expected);
 }
 
@@ -1389,6 +1401,9 @@ app.post('/api/multisig/jobs/:id/token', async (req, res) => {
     );
     if (!isActiveSigner) return res.status(403).json({ ok: false, error: 'forbidden' });
 
+    // SGB-2: Ohne brauchbares gespeichertes Token keine Erfolgsantwort (vorher 200 ohne Feld). Erst nach Challenge,
+    // Signatur und Signer, die Challenge ist dann wie bei 403 und 503 verbraucht. Gleich in api/multisig.php.
+    if (!isUsableJobToken(job.accessToken)) return res.status(409).json({ ok: false, error: 'token_unavailable' });
     res.json({ accessToken: job.accessToken });
   } catch (e) {
     console.error('multisig.jobs.token.failed', e);

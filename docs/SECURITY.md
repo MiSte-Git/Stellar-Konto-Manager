@@ -231,6 +231,17 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (Entsperren, Ablehnen) geht der nächste Versuch ohne neue Eingabe. Beim Löschen in der Liste mit eingegebenem Key
   muss der Key danach neu eingegeben werden, weil das Feld nach jedem Lauf geleert wird, auch bei Fehlschlag (kein
   Secret im Feld stehen lassen).
+- **Kein Token ohne gespeichertes Token (SGB-2):** Hat ein Job kein brauchbares Token gespeichert (fehlend, leer, kein
+  String, andere Zeichen), antworten beide Backends auf den Token-Abruf mit 409 `token_unavailable`, erst nach
+  Challenge, Signatur und Signer (die Challenge ist dann verbraucht wie bei 403 und 503). Vorher kam 200, in Node ohne
+  Feld, in PHP mit leerem String, und der Client konnte das als Freischaltung werten. Detail und Merge vergleichen nur
+  mit einem gespeicherten Token, das `isUsableJobToken` erfüllt (`server.js`, `api/multisig.php`): vorher machte
+  `String()` bzw. `(string)` aus einer Liste `['tok-a']` den Wert `tok-a`, aus `123` den Wert `123` und in PHP aus
+  einem Array `Array`, und ein solcher Header galt (nur bei beschädigter Jobdatei, die Server erzeugen immer einen
+  String). Der Header verliert am Rand in beiden nur Leerzeichen und Tab; Node entfernte vorher auch NBSP und Form
+  Feed, PHP dagegen NUL. Der Server prüft nur Typ und Zeichen (1 bis 128 aus `[A-Za-z0-9_-]`), das Frontend verlangt
+  zusätzlich mindestens 32 Zeichen (Parser `jobResponse.js`, Review SGB-2); echte Tokens (43 Zeichen base64url in
+  Node, 64 hex in PHP) erfüllen beides. Gemeinsame Fälle: `test/assets/job-token-cases.json`.
 - **Zweckbindung:** Signiert wird nie die rohe Nonce, sondern `skm:<zweck>:` plus Nonce (`token`, `decline`,
   `delete`). Grund: Eine Stellar-Transaktionssignatur ist eine Ed25519-Signatur über 32 Bytes (Hash). Würde der Client rohe 32 Bytes
   signieren, könnte ein bösartiges Backend einen Transaktions-Hash als „Challenge“ schicken und bekäme eine gültige
@@ -669,6 +680,16 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (`base64_decode` strikt überspringt das LF) galten in PHP als gültig, in Node nicht. JavaScript-`$` ohne `m`-Flag ist
   das echte Ende, Node bleibt unverändert. Text-Memos bleiben bytegenau, auch mit LF. Fälle in
   `test/assets/federationCases.json`.
+- **Zeilenregel für `FEDERATION_SERVER` (SGB-1):** Node entfernte am Zeilenrand mit `trim()` Unicode-Leerraum (NBSP,
+  Form Feed, U+2003), PHP mit `trim()` dagegen NUL; dazu war `\s` um `=` in JavaScript Unicode, in PHP ASCII, und `.`
+  im Kommentar passte in JavaScript nicht auf CR und U+2028. Bei derselben stellar.toml wählten die Backends so
+  verschiedene Federation-Server (erste Zeile mit NBSP: Node die erste, PHP die zweite URL) oder verschiedene
+  Fehlercodes. Jetzt zählen in beiden am Rand, um `=` und vor `#` nur Leerzeichen und Tab (TOML-Leerraum), der
+  Kommentar reicht bis zum Zeilenende. Ein anderes Zeichen vor dem Schlüssel macht die Zeile unlesbar (übersprungen,
+  ohne andere lesbare Zeile `federation.noFederationServer`); beginnt die Zeile mit dem Schlüssel und ist danach
+  unlesbar, gilt der Eintrag als ungültig (`federation.notFound`). Die erste lesbare Zeile gewinnt. Kein
+  Sicherheitsgewinn gegen die Domain selbst, die ihren Dienst ohnehin bestimmt, aber gleiche Gegenstelle in beiden
+  Backends. Fälle in `test/assets/federationCases.json`, auch direkt gegen den Parser (`extractCases`).
 - Domain-Liste (`GET /api/trade/domain`, `services/domainListing.js`, `api/domainListing.php`): Das Ziel bestimmt der Nutzer mit der Eingabe. Abruf nur über den SSRF-Schutz oben, nur https (auch jede Weiterleitung), nur `/.well-known/stellar.toml`. Eingabe nur als ASCII-Hostname (Zeichenklasse vor der Kleinschreibung geprüft, kein Unicode wie das Kelvin-Zeichen), ohne Port, Zugangsdaten und Steuerzeichen (PHP mit `\z`, kein Zeilenumbruch vor `$`), die letzte Stufe keine Zahl, auch nicht hexadezimal (`127.0x1` gilt sonst in URL-Parsern als IPv4), mehrfaches `domain=` ungültig, sonst 400 ohne Abruf (Review HD-2 bis HD-4, HD-14). Eigenes Rate-Limit 30 pro Minute und IP bzw. /64, Antwort `no-store` auch bei 429, kein Cache im Backend. Gelesen werden nur Code und Issuer aus `[[CURRENCIES]]`, `ACCOUNTS` und `NETWORK_PASSPHRASE`, je höchstens 50 Einträge, mit denselben Strukturgrenzen wie `/facts`. Das Netz der Datei geht nur als Kennung zurück (`fileNetwork`: public, testnet, futurenet, unknown oder null), nie ihr Text, weil er sonst als Freitext der Domain in einem SKM-Satz stünde (Review HD-1); Code und Adressen sind durch Zeichenklasse und Prüfsumme begrenzt. Node und PHP liefern wertgleiches JSON (PHP escapt `/` und Nicht-ASCII, wie bei `/facts`). Die Liste ist die Aussage der Domain, kein Beleg: Eine Domain kann jeden Issuer nennen, ein Konto jede Home-Domain. Die Oberfläche zeigt deshalb beide Richtungen als Fakten (dieselbe Domain, eine andere, keine, Konto im Netz nicht gefunden, nicht ladbar) und bewertet nicht (Regel 4). Dasselbe gilt für den Filter nach Home-Domain auf der Wallet-Startseite und in Token suchen (Home-Domain direkt von Horizon, Zeilenlabel „Home-Domain laut Issuer-Konto“, fester Hinweis, nicht ladbar zählt nie als Treffer, höchstens 200 Issuer je Liste, damit ein Konto mit vielen Spam-Trustlines nicht das Horizon-Budget der IP aufbraucht, der Rest zählt als nicht geprüft). Die DNS-Auflösung hat eine Frist von 2 s je Host (SSRF-Schutz oben, Review HD-11); eine selbst gewählte Domain mit langsamem Nameserver hält einen PHP-Worker also höchstens bis zum Ende der Frist bzw. des Abruflimits fest.
 - Logo-Proxy (`GET /api/trade/assets/logo`, `services/assetLogo.js`, `api/assetLogo.php`): Das Bild nennt der Issuer
   in seiner stellar.toml, das Ziel bestimmt also ein Dritter. Abruf nur über den SSRF-Schutz oben, nur https (auch
