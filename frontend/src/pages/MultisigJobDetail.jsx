@@ -9,7 +9,8 @@ import { SESSION_LOCKED_EVENT, getLockEpoch, getSessionSecret, rememberAfterSucc
 import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
 import { startFlow, useActionFlow } from '../utils/flow/actionFlow.js';
-import { parseAccessToken } from '../utils/multisig/jobResponse.js';
+import { jobEvidenceRank, parseAccessToken, parseJob } from '../utils/multisig/jobResponse.js';
+import { clarifiesOpenOutcome, classifyMergeError, isSubmitUnclearError, signerOutcome } from '../utils/multisig/mergeOutcome.js';
 import { describeOperations, findOperationWarnings, formatAsset } from '../utils/multisig/describeOperations.js';
 import OperationBlocks from '../components/multisig/OperationBlocks.jsx';
 import TransactionFacts from '../components/multisig/TransactionFacts.jsx';
@@ -67,18 +68,29 @@ function isNetworkChangedError(e) {
   return e?.code === 'network_changed';
 }
 
-// Review SGB-8: Fehler eines Merge, nach dem die Signatur beim Server angekommen sein kann (unlesbare 2xx-Antwort, 409,
-// Serverfehler, keine Antwort). Eindeutige Ablehnungen vor der Annahme (400, 401, 403, 404, 422) zaehlen nicht.
+// Review SGB-8, SGC-5: Fehler eines Merge, nach dem die Signatur beim Server angekommen sein kann. Gleiche Einordnung
+// wie in Zahlung senden (classifyMergeError): nur eindeutige Ablehnungen vor der Annahme (400, 401, 403, 404, 422)
+// zaehlen nicht, also auch 408 und 429 als offen.
 function mergeOutcomeUnknown(e) {
-  if (e?.code === 'invalid_response') return true;
-  const status = Number(e?.status || 0);
-  return !status || status === 409 || status >= 500;
+  return classifyMergeError(e) === 'unknown';
 }
 
 function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listStatus = '', listLedgerCheckPending = false, onBusyChange }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
   const numLocale = numberLocale(i18n);
   const [job, setJob] = useState(null);
+  // Review SGC-5: offener Ausgang eines Merge (Signieren oder Import) bis zur Klaerung durch einen geprueften Stand.
+  // { signerKeys: string[] | null, submitUnclear: boolean }. Sperrt Signieren und Import, uebersteht Nachladen.
+  const [outcome, setOutcome] = useState(null);
+  const outcomeRef = useRef(null);
+  const openOutcome = useCallback((next) => { outcomeRef.current = next; setOutcome(next); }, []);
+  // Review SGC-11: nur der zuletzt gestartete Abruf zaehlt, und ein Stand mit hoeherer Beweiskraft desselben Jobs wird
+  // nie durch einen schwaecheren ersetzt (etwa gesendet durch eine spaete offene Antwort).
+  const fetchSeqRef = useRef(0);
+  const applyJob = useCallback((next) => {
+    setJob((prev) => (prev && next && (prev.id ?? prev.jobId) === (next.id ?? next.jobId) && prev.txHash === next.txHash
+      && jobEvidenceRank(next) < jobEvidenceRank(prev) ? prev : next));
+  }, []);
   const [loading, setLoading] = useState(false);
   // Steht die Ansicht noch? Ausgehaengt wird nach dem Senden nichts gemerkt (AGENTS.md Regel 10, Review AB-5).
   const mountedRef = useRef(true);
@@ -166,6 +178,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     setUnlockInput('');
     setUnlockError('');
     setUnlocking(false);
+    // Review SGC-11: Optionen gelten fuer Job und Konto, ein offener Ausgang gehoert zum alten Kontext.
+    setUnlockRemember(true);
+    setDeclineRemember(true);
+    setShowUnlockAnyway(false);
+    outcomeRef.current = null;
+    setOutcome(null);
     return () => { unlockedKeypairRef.current = null; };
   }, [jobId, currentPublicKey]);
   useEffect(() => {
@@ -263,11 +281,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     }
   }, [accessToken, jobId, currentPublicKey, tokenKey, requestToken]);
 
-  const fetchJob = useCallback(async () => {
+  // forScope: Aufrufer aus einem Ablauf geben ihren Scope mit; hat er sich geaendert, wird nichts geladen (SGC-11).
+  const fetchJob = useCallback(async (forScope) => {
     if (!jobId) return;
     const scope = scopeRef.current;
-    // Review SFZ-3: auch nach dem Aushaengen nichts mehr abrufen oder anzeigen.
-    const stale = () => scope !== scopeRef.current || !mountedRef.current;
+    if (forScope !== undefined && forScope !== scope) return;
+    const seq = ++fetchSeqRef.current;
+    // Review SFZ-3: auch nach dem Aushaengen nichts mehr abrufen oder anzeigen. Review SGC-11: nur der letzte Abruf.
+    const stale = () => scope !== scopeRef.current || !mountedRef.current || seq !== fetchSeqRef.current;
     setLoading(true);
     setError('');
     let token = null;
@@ -276,7 +297,19 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       if (stale()) return;
       const data = await getPendingMultisigJob(jobId, token);
       if (stale()) return;
-      setJob(data);
+      // Review SGC-6: nur ein geprueftes Objekt mit dieser ID, bekanntem Status und gueltigen Feldtypen gilt als Job.
+      // Sonst bleibt der letzte gepruefte Stand samt offenem Ausgang. Ein anderes XDR prueft die Integritaetsanzeige.
+      const parsed = parseJob(data, { expectedId: jobId });
+      if (!parsed.ok) {
+        setError(t('multisig:detail.invalidResponse'));
+        return;
+      }
+      applyJob(parsed.job);
+      const open = outcomeRef.current;
+      if (open && clarifiesOpenOutcome(parsed.job, open.signerKeys, { submitUnclear: open.submitUnclear })) {
+        outcomeRef.current = null;
+        setOutcome(null);
+      }
       setInfo('');
       setNeedsUnlock(false);
     } catch (e) {
@@ -301,7 +334,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     } finally {
       if (!stale()) setLoading(false);
     }
-  }, [jobId, resolveToken, t, accessErrorText, forgetUnlockedKey]);
+  }, [jobId, resolveToken, t, accessErrorText, forgetUnlockedKey, applyJob]);
 
   useEffect(() => {
     void fetchJob();
@@ -580,12 +613,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     || (operationWarnings.unknownTypes.length > 0 && !unknownOpsConfirmed)
     || (operationWarnings.foreignOpSources.length > 0 && !foreignSourcesConfirmed)
     || (unusualPreconditions.length > 0 && !preconditionsConfirmed)
-    || (operationWarnings.accountMerge && !accountMergeConfirmed);
+    || (operationWarnings.accountMerge && !accountMergeConfirmed)
+    // Review SGC-5: offener Ausgang eines Merge, bis ein gepruefter Stand ihn klaert.
+    || !!outcome;
   // Review SGA-6: aktueller Stand fuer laufende Ablaeufe (die Closure haelt den Stand vom Klick).
   const signingBlockedRef = useRef(signingBlocked);
   signingBlockedRef.current = signingBlocked;
   // Importierte Signaturen zaehlen wie eigene: der Merge kann den Job einreichen.
-  const importBlocked = signingBlocked && !isFinalState;
+  const importBlocked = (signingBlocked && !isFinalState) || !!outcome;
   const importBlockedRef = useRef(importBlocked);
   importBlockedRef.current = importBlocked;
   // Harte Sperren: einen nur im Speicher gehaltenen Key nicht laenger aufheben.
@@ -871,7 +906,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
 
   const handleMerge = useCallback(async () => {
     // Review SFR-15: Import nur im Netz des Jobs, wie das Signieren (SKM-01).
-    if (!jobId || !importXdr.trim() || importBlocked || jobNetworkMismatch) return;
+    if (!jobId || !importXdr.trim() || importBlocked || jobNetworkMismatch || loading || outcomeRef.current) return;
     // Review SFX-5: das gespeicherte Netz lesen, nicht nur den letzten Render; ein anderer Tab kann es schon
     // gewechselt haben, bevor das storage-Ereignis ankommt. Unbekanntes Jobnetz: kein Import.
     const inJobNetwork = () => !!jobNetwork && normalizeNetworkId(jobNetwork) === readStoredNetworkId();
@@ -886,15 +921,28 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     });
     if (!flow) return;
     const signedXdr = importXdr.trim();
+    const scope = scopeRef.current;
+    const expectedHash = job?.txHash;
     setImporting(true);
     setError('');
+    let mergeStarted = false;
     try {
       const token = await resolveToken();
       if (!flow.valid() || !inJobNetwork()) return;
+      mergeStarted = true;
       const data = await mergeSignedXdr({ jobId, signedXdr, accessToken: token });
-      setJob(data);
+      // Review SGC-11: Antwort nur im Kontext des Klicks anzeigen.
+      if (!flow.valid()) return;
+      // Review SGC-6: nur eine gepruefte Antwort (ID, lokaler Hash, Status) gilt als Erfolg, sonst offener Ausgang.
+      const parsed = parseJob(data, { expectedId: jobId, expectedHash });
+      if (!parsed.ok) {
+        openOutcome({ signerKeys: null, submitUnclear: false });
+        void fetchJob(scope);
+        return;
+      }
+      applyJob(parsed.job);
       setImportXdr('');
-      setInfo(t('multisig:detail.signedXdr.success.body', { status: data?.status || '' }));
+      setInfo(t('multisig:detail.signedXdr.success.body', { status: parsed.job.status }));
     } catch (e) {
       if (isNetworkChangedError(e)) return;
       const raw = e?.message || 'merge_failed';
@@ -918,14 +966,17 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       } else {
         setError(raw);
       }
-      // Review SGB-8: Antwort ohne verlaesslichen Ausgang (kaputtes 2xx, 409, Serverfehler, keine Antwort): Stand des
-      // Jobs neu laden, statt nur einen Fehler zu zeigen.
-      if (mergeOutcomeUnknown(e) && mountedRef.current) void fetchJob();
+      // Review SGB-8, SGC-5: Antwort ohne verlaesslichen Ausgang (kaputtes 2xx, 409, Serverfehler, keine Antwort):
+      // offener Ausgang bis zur Klaerung, Stand des Jobs neu laden. Fehler vor dem POST (etwa beim Token) nicht.
+      if (mergeStarted && mergeOutcomeUnknown(e) && flow.valid()) {
+        openOutcome({ signerKeys: null, submitUnclear: isSubmitUnclearError(e) });
+        void fetchJob(scope);
+      }
     } finally {
       flow.end();
       if (mountedRef.current) setImporting(false);
     }
-  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, resolveToken, t, signFlow, fetchJob]);
+  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, job?.txHash, loading, resolveToken, t, signFlow, fetchJob, applyJob, openOutcome]);
 
   // flowStale: Waechter vom Klick (Review SFR-2, SFZ-6); ohne Angabe ab jetzt. Er umfasst Netzgeneration,
   // gespeichertes Netz, Sperre, Job mit Konto und das Aushaengen.
@@ -943,13 +994,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     const flowChanged = () => flowGuard() || normalizeNetworkId(jobNetwork) !== readStoredNetworkId();
     // Review SGA-6: zusaetzlich eine zurueckgenommene Bestaetigung (auch wieder gesetzt) oder eine neue Sperre.
     const offNetwork = () => flowChanged() || confirmRevRef.current !== confirmRev || signingBlockedRef.current;
-    if (!job || signingBlocked || offNetwork()) return;
+    if (!job || signingBlocked || outcomeRef.current || offNetwork()) return;
     const lockEpoch = getLockEpoch();
+    const scope = scopeRef.current;
     if (!canCurrentSign) {
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
       return;
     }
     let mergeStarted = false;
+    let ownKey = '';
     try {
       setLoading(true);
       setSigning(true);
@@ -960,6 +1013,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         return;
       }
       const kp = keypairFromSecret(secret);
+      ownKey = kp.publicKey();
+      // Review SGC-7: nur Keys der angezeigten aktiven Signer signieren; ein fremder Key wuerde vom Server still
+      // herausgefiltert.
+      const isJobSigner = (job.signers || []).some((sg) => sg.publicKey === ownKey && Number(sg.weight || 0) > 0);
+      if (!isJobSigner) {
+        setError(t('multisig:detail.signatures.keyNotSigner'));
+        return;
+      }
       // F2 auch fuer jeden anderen eingegebenen Key: Gehoert er zu einem Konto, das eine
       // Operation ausfuehrt, wuerde die Signatur diese Operation autorisieren.
       const txSource = verifyJobTransaction(job, tx).sourceAccountId;
@@ -1015,28 +1076,45 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         signers: signerMeta,
         accessToken: token,
       });
-      setJob(merged);
-      const st = merged?.status || 'pending_signatures';
-      setInfo(t('multisig:detail.signatures.signedLocalStatus', { status: t(`multisig:list.status.${st}`, st) }));
-      const submitErr = submitReasonText(merged?.submittedResult);
+      // Review SGC-11: Die Antwort gehoert zum Kontext des Klicks; nach einem Wechsel nichts anzeigen oder merken.
+      if (flowChanged()) return;
+      setShowSecretPrompt(false);
+      setSecretInput('');
+      forgetUnlockedKey();
+      // Review SGC-6: nur eine gepruefte Antwort (ID, lokaler Hash, Status, Signerlisten) gilt; sonst offener Ausgang,
+      // keine Erfolgsmeldung, kein Merken.
+      const parsed = parseJob(merged, { expectedId: jobId, expectedHash: job.txHash });
+      if (!parsed.ok) {
+        openOutcome({ signerKeys: [ownKey], submitUnclear: false });
+        setError('');
+        void fetchJob(scope);
+        return;
+      }
+      const mergedJob = parsed.job;
+      applyJob(mergedJob);
+      const st = mergedJob.status;
+      // Review SGC-7: als gespeichert gilt die Signatur erst, wenn der eigene Key danach in collectedSigners steht.
+      const signed = signerOutcome(job.collectedSigners, mergedJob.collectedSigners, [ownKey]);
+      setInfo(signed.accepted ? t('multisig:detail.signatures.signedLocalStatus', { status: t(`multisig:list.status.${st}`, st) }) : '');
+      const submitErr = submitReasonText(mergedJob.submittedResult);
       // F-2: unklar ist kein Fehler; der Hinweiskasten im Job erklaert es.
-      if (submitErr && st !== 'submit_unclear') {
-        const hint = submitFailureHint(merged?.submittedResult);
+      if (!signed.accepted) {
+        setError(t('multisig:confirm.result.job.signatureNotAccepted'));
+      } else if (submitErr && st !== 'submit_unclear') {
+        const hint = submitFailureHint(mergedJob.submittedResult);
         setError(`${t('multisig:detail.submitFailed', { reason: submitErr })}${hint ? ` ${hint}` : ''}`);
       } else {
         setError('');
       }
-      setShowSecretPrompt(false);
-      setSecretInput('');
-      forgetUnlockedKey();
       // Signatur angenommen: eingegebenen Key merken, wenn der Haken gesetzt war, nur im Netz des Jobs (unbekannt:
-      // nichts) und nur, wenn er Signer des Jobs mit Gewicht ist (Review M-13). Erfolg heisst hier: Signatur
-      // angenommen, auch wenn das danach ausgeloeste Senden scheitert oder unklar ist.
-      const isJobSigner = (job.signers || []).some((sg) => sg.publicKey === kp.publicKey() && Number(sg.weight || 0) > 0);
+      // nichts), nur fuer Signer des Jobs mit Gewicht (Review M-13, vor der Signatur geprueft) und nur bei belegter
+      // Uebernahme ohne offene Pruefung (Review SGC-7, SGC-9). Erfolg heisst hier: Signatur angenommen, auch wenn das
+      // danach ausgeloeste Senden scheitert oder unklar ist.
+      if (!signed.accepted || mergedJob.ledgerCheckPending || mergedJob.liveCheckIncomplete) return;
       // Review SFX-6, SFZ-2: Wechsel, Sperre, anderer Job oder Konto oder verlassene Ansicht nach dem Merge: Signatur
       // steht, Key wird nicht gemerkt.
       const genStale = () => flowChanged() || getLockEpoch() !== lockEpoch;
-      if (isJobSigner && mountedRef.current && !genStale()
+      if (mountedRef.current && !genStale()
         && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], remember, jobNetwork, lockEpoch, { isStale: genStale }) === 'insecure') {
         setError(t('secretKey:remember.insecureContextError'));
       }
@@ -1060,13 +1138,17 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         // Schluessel (z. B. signingFailed aus attachSignatures) uebersetzt anzeigen, nicht roh.
         setError(formatErrorForUi(t, e?.message ? e : new Error('multisig.jobs.merge_failed')));
       }
-      // Review SGB-8: Merge ohne verlaesslichen Ausgang: Stand des Jobs neu laden.
-      if (mergeStarted && mergeOutcomeUnknown(e) && mountedRef.current) void fetchJob();
+      // Review SGB-8, SGC-5: Merge ohne verlaesslichen Ausgang: offener Ausgang bis zur Klaerung (Signieren und Import
+      // gesperrt, Warnung bleibt beim Nachladen), Stand des Jobs neu laden.
+      if (mergeStarted && mergeOutcomeUnknown(e) && mountedRef.current && !flowChanged()) {
+        openOutcome({ signerKeys: ownKey ? [ownKey] : null, submitUnclear: isSubmitUnclearError(e) });
+        void fetchJob(scope);
+      }
     } finally {
       setLoading(false);
       setSigning(false);
     }
-  }, [job, jobId, canCurrentSign, signingBlocked, t, resolveToken, requestToken, tokenKey, submitFailureHint, forgetUnlockedKey, discardSignAttempt, currentPublicKey, jobNetwork, fetchJob]);
+  }, [job, jobId, canCurrentSign, signingBlocked, t, resolveToken, requestToken, tokenKey, submitFailureHint, forgetUnlockedKey, discardSignAttempt, currentPublicKey, jobNetwork, fetchJob, applyJob, openOutcome]);
 
   const handleSignWithSession = useCallback(async () => {
     if (!job || signingBlocked) return;
@@ -1311,7 +1393,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
             <button
               type="button"
               className="text-sm px-3 py-1 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-800"
-              onClick={fetchJob}
+              onClick={() => { void fetchJob(); }}
               disabled={loading}
             >
               {t('common:refresh', 'Refresh')}
@@ -1321,6 +1403,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       </div>
 
       {error && <div className="text-sm text-red-600">{error}</div>}
+      {outcome && (
+        <div role="alert" className="rounded-sm border border-orange-400 bg-orange-50 p-3 text-sm text-orange-900 dark:border-orange-700 dark:bg-orange-900/30 dark:text-orange-100" data-testid="job-outcome-open">
+          {t('multisig:detail.outcomeOpen')}
+        </div>
+      )}
       {deadStatus && (
         <div role="alert" className="rounded-sm border border-red-400 bg-red-50 p-3 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/30 dark:text-red-100 space-y-2" data-testid="job-dead">
           {ledgerCheckPending
@@ -2020,13 +2107,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                 type="button"
                 className="px-4 py-2 rounded-sm bg-blue-600 text-white disabled:opacity-50"
                 onClick={handleMerge}
-                disabled={importing || signFlow.busy || !importXdr.trim() || importBlocked || jobNetworkMismatch}
+                disabled={importing || loading || signFlow.busy || !importXdr.trim() || importBlocked || jobNetworkMismatch}
               >
                 {importing ? t('common:common.loading') : t('multisig:detail.signedXdr.submit')}
               </button>
               {importBlocked && (
                 <p className="text-xs text-red-800 dark:text-red-200" data-testid="job-import-blocked">
-                  {integrityBlocked
+                  {outcome
+                    ? t('multisig:detail.outcomeOpen')
+                    : integrityBlocked
                     ? t('multisig:detail.signedXdr.blockedIntegrityHint')
                     : ownAccountBlocked
                     ? t('multisig:detail.signedXdr.blockedOwnAccountHint', 'Import gesperrt, weil eine Operation von deinem aktuellen Konto ausgeführt wird.')

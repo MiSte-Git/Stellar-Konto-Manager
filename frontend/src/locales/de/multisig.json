@@ -194,7 +194,8 @@
       "missing": "fehlt",
       "noSessionSecret": "Kein Secret Key im Browser gespeichert. Bitte Secret eingeben oder signiertes XDR importieren.",
       "signedLocalStatus": "Signatur gespeichert. Aktueller Status: {{status}}",
-      "declined": "abgelehnt"
+      "declined": "abgelehnt",
+      "keyNotSigner": "Nicht signiert: Dieser Secret Key gehört zu keinem aktiven Signer dieses Jobs. Lade den Job neu, falls sich die Signer geändert haben."
     },
     "changes": {
       "title": "Geplante Änderungen",
@@ -519,7 +520,9 @@
       "failed": "Im Ledger gefunden, nicht über diesen Job gesendet. Die Transaktion ist im Ledger fehlgeschlagen.",
       "ledger": "Laut Horizon: Ledger {{ledger}}, {{time}}"
     },
-    "stalledClose": "Das dauert ungewöhnlich lange. Du kannst den Dialog schliessen, der Vorgang läuft im Hintergrund weiter. Den aktuellen Stand zeigt die Job-Liste beim nächsten Laden."
+    "stalledClose": "Das dauert ungewöhnlich lange. Du kannst den Dialog schliessen, der Vorgang läuft im Hintergrund weiter. Den aktuellen Stand zeigt die Job-Liste beim nächsten Laden.",
+    "outcomeOpen": "Das Ergebnis der letzten Signatur oder des Imports ist offen: Sie kann beim Server angekommen sein, und der Auftrag kann schon gesendet sein. Signieren und Import bleiben gesperrt, bis der Stand des Jobs geprüft geladen ist. Lade den Job neu, bevor du etwas neu anlegst.",
+    "invalidResponse": "Die Antwort des Servers passt nicht zu diesem Job. Angezeigt bleibt der zuletzt geprüfte Stand."
   },
   "secretModal": {
     "options": {

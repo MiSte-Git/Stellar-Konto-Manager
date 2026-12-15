@@ -1,6 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 15.12.2026 (zuletzt SGC-2, SGC-7 bis SGC-10 und SGC-21 aus dem Codex-Review des SGB-Umbaus, Zahlung senden:
+Stand: 15.12.2026 (zuletzt SGC-5, SGC-6, SGC-7 und SGC-11 aus dem Codex-Review des SGB-Umbaus, Job-Detail: offener
+Ausgang bis zur Klärung, geprüfte Antworten, Annahme der eigenen Signatur, Antworten an Job und Konto gebunden; davor
+SGC-2, SGC-7 bis SGC-10 und SGC-21, Zahlung senden:
 Endzustand nach Sendeversuch, Annahme der eigenen Signatur, Token und Status der Anlage, Rückweg; davor SGC-17 bis SGC-19, Backend-Anteil: HTML-Vorprüfung der
 stellar.toml, lineare Randbereinigung in Node, signer und signature ohne Randbereinigung; davor SGB-1 bis SGB-18 aus dem Codex-Review der SGA-Fixes: Umbau auf Ablauf-Objekt,
 strengen Antwortparser und Zustandsmaschine für den Merge-Ausgang, Schwere-Maßstab in docs/review-briefing.md; davor SGA-1 bis SGA-16 aus dem Codex-Review der SFZ-Fixes: Job-Detail mit Token vor der Signatur
@@ -163,6 +165,18 @@ Folgen daraus:
   Schließen schon während des Key-Lesens beendet. Das gemeinsame Key-Modal (`SecretKeyModal`) sperrt Keys und Merken,
   solange `isProcessing` gilt. Abbrechen der Key-Abfrage des Widerrufs, auch nach der Zeitfreigabe, entwertet den
   laufenden Widerruf vor Signatur und Senden (Review SGC-1, SGC-3, SGC-4).
+  Ein Merge ohne verlässlichen Ausgang (Einordnung wie in Zahlung senden: alles außer 400, 401, 403, 404, 422 vor der
+  Annahme, also auch 408 und 429) öffnet einen eigenen offenen Ausgang mit Warnung. Er übersteht das Nachladen und
+  Lesefehler und sperrt Signieren und Import, bis ein geprüfter Stand ihn klärt (`clarifiesOpenOutcome`, nach
+  `submit_unclear` nur belastbar); Fehler vor dem POST, etwa beim Token, öffnen ihn nicht (Review SGC-5). GET, Merge und
+  Import übernehmen nur Antworten, die `parseJob` besteht (angefragte ID, bekannter Status, Signerlisten als Listen,
+  beim Merge und Import zusätzlich der lokale Hash); sonst bleibt der letzte geprüfte Stand, ohne Erfolgsmeldung und
+  ohne Merken (Review SGC-6). Signiert wird nur mit dem Key eines angezeigten aktiven Signers; als gespeichert gilt die
+  Signatur erst, wenn der Key danach in `collectedSigners` steht, nur dann wird gemerkt (Review SGC-7). Antworten
+  gehören zum Kontext des Klicks (Job, Konto, Netz); nur der zuletzt gestartete Abruf zählt, und ein Stand mit höherer
+  Beweiskraft desselben Jobs (`jobEvidenceRank`, gemeinsam mit der Jobliste) wird nie durch einen schwächeren ersetzt.
+  Beim Wechsel von Job oder Konto gehen Merken beim Öffnen und Ablehnen sowie „Details trotzdem ansehen“ auf ihre
+  Anfangswerte zurück (Review SGC-11).
   Kontostand, Muxed-Konten, Empfangen und Wallet-Start lesen das Netz beim Start über `readStoredNetworkId`
   (Review SFY-11).
 - Zahlungsfreigabe (SKM-07): Die Bestätigung in „Zahlung senden“ ist an Quelle, Netz, aufgelöstes Ziel mit M-ID,

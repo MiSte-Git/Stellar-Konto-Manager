@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiUrl } from '../apiBase.js';
-import { FINAL_JOB_STATUSES } from './jobSigningState.js';
-import { isResolvedClarification, readCheckFlag } from './jobResponse.js';
+import { jobEvidenceRank, readCheckFlag } from './jobResponse.js';
 
 const PAGE_SIZE = 100;
 // PHP laedt je Seite bis zu 100 Jobs mit Live-Signern und klaert danach unklare Jobs ueber Horizon; bei kaltem
@@ -89,20 +88,13 @@ async function fetchPage({ query, offset, anchorId, total: previousTotal, seen =
 // Review SFZ-10: Eine abgeschlossene Klaerung eines unklaren Submits (beide Server setzen resolvedAt nur, wenn sie
 // den Status nach dem Ledger-Abgleich aendern) schlaegt den unklaren Submit; ohne resolvedAt oder mit noch
 // ausstehender Pruefung bleibt ein Endzustand abgeleitet und verdeckt keinen unklaren Submit.
-const LEDGER_STATUSES = new Set(['submitted_success', 'submitted_failed']);
 // Review SGA-3: Als Beleg zaehlt nur ein lesbarer Zeitpunkt (Node toISOString, PHP gmdate c) bei abgeschlossener
 // Pruefung. Ein Objekt, ein unlesbarer Text oder eine ausstehende Pruefung belegt nichts.
 // Review SGB-12: nur in einem der beiden Serverformate mit gueltigem Kalendertag, nur fuer Endzustaende, die eine
 // Klaerung ohne Ledger-Treffer ergibt (expired, obsolete_seq; nicht rejected), und nur bei vollstaendiger Pruefung.
 // Die Regel steht in jobResponse.js (isResolvedClarification), der Ergebnisdialog nutzt sie auch (Review SGC-2).
-const statusRank = (job) => {
-  const status = String(job?.status || '');
-  if (LEDGER_STATUSES.has(status)) return 3;
-  if (isResolvedClarification(job)) return 2.5;
-  if (status === 'submit_unclear') return 2;
-  if (FINAL_JOB_STATUSES.has(status)) return 1;
-  return 0;
-};
+// Rangfolge seit SGC-11 gemeinsam mit dem Job-Detail (jobEvidenceRank in jobResponse.js).
+const statusRank = jobEvidenceRank;
 const WARNING_FLAGS = ['liveCheckIncomplete', 'ledgerCheckPending'];
 const withFlagsOf = (base, other) => {
   const out = { ...base };

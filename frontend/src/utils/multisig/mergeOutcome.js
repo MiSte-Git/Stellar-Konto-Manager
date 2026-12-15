@@ -74,11 +74,14 @@ export function signerOutcome(beforeSigners, afterSigners, ownKeys = []) {
  * Andere Endzustaende (abgelaufen, Sequence verbraucht, abgelehnt): ja, der Dialog zeigt dann diesen Stand. Review
  * SGC-2: Hat der Server ausdruecklich submit_unclear gemeldet, klaert ein solcher Endzustand nur als belastbare
  * Klaerung wie in der Liste (resolvedAt, expired oder obsolete_seq, vollstaendige Pruefung).
+ * signerKeys null: kein eigener Key zu pruefen (Import eines fremd signierten XDR, Review SGC-5); dann klaert auch ein
+ * offener Stand ohne ausstehende Pruefung.
  */
 export function clarifiesOpenOutcome(job, signerKeys = [], { submitUnclear = false } = {}) {
   if (!job || job.ledgerCheckPending === true || job.liveCheckIncomplete === true) return false;
   if (SENT_JOB_STATUSES.has(job.status)) return true;
   if (OPEN_JOB_STATUSES.has(job.status)) {
+    if (signerKeys === null) return true;
     const signed = signerKeySet(job.collectedSigners);
     return signerKeys.length > 0 && signerKeys.every((k) => signed.has(k));
   }

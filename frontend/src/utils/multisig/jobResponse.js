@@ -84,6 +84,10 @@ export function parseJob(data, { expectedId, expectedHash } = {}) {
     }
   }
   if (typeof data.status !== 'string' || !KNOWN_JOB_STATUSES.has(data.status)) return { ok: false, reason: 'status' };
+  // Review SGC-6: mitgelieferte Signerlisten muessen Listen sein.
+  for (const key of ['signers', 'collectedSigners', 'missingSigners']) {
+    if (data[key] != null && !Array.isArray(data[key])) return { ok: false, reason: 'signers' };
+  }
   return {
     ok: true,
     job: {
@@ -103,6 +107,21 @@ export function isResolvedClarification(job) {
   return parseServerTimestamp(job?.resolvedAt) !== null
     && CLARIFIED_UNSENT_STATUSES.has(String(job?.status || ''))
     && job?.ledgerCheckPending !== true && job?.liveCheckIncomplete !== true;
+}
+
+const LEDGER_JOB_STATUSES = new Set(['submitted_success', 'submitted_failed']);
+const ENDED_JOB_STATUSES = new Set([...LEDGER_JOB_STATUSES, ...END_JOB_STATUSES]);
+/**
+ * Beweiskraft eines Status (Review SFY-5, SFZ-10): Ledger-Ergebnis 3, belastbare Klaerung 2.5, unklarer Submit 2,
+ * anderer Endzustand 1, offen 0. Gemeinsam fuer Jobliste und Job-Detail (Review SGC-11).
+ */
+export function jobEvidenceRank(job) {
+  const status = String(job?.status || '');
+  if (LEDGER_JOB_STATUSES.has(status)) return 3;
+  if (isResolvedClarification(job)) return 2.5;
+  if (status === 'submit_unclear') return 2;
+  if (ENDED_JOB_STATUSES.has(status)) return 1;
+  return 0;
 }
 
 /** Antwort einer Anfrage als JSON; bei 2xx ist unlesbares JSON ein eigener Fehler (code invalid_response). */
