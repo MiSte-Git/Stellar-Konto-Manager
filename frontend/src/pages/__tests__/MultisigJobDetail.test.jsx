@@ -3088,3 +3088,115 @@ describe('SGB Gruppe 2: Job-Detail auf dem Ablauf-Objekt', () => {
     else expect(hoisted.getJobMock.mock.calls.length).toBe(before);
   });
 });
+
+describe('SGC Gruppe H1: Eingaben waehrend eines Ablaufs', () => {
+  const VALID_TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const REASON = 'Betrag stimmt nicht';
+  let signSpy;
+  beforeEach(() => {
+    signSpy = vi.spyOn(Keypair.prototype, 'sign');
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.declineMock.mockResolvedValue({ ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: SIGNER_A.publicKey }] });
+  });
+  afterEach(() => {
+    signSpy.mockRestore();
+    vi.useRealTimers();
+  });
+  const hold = () => {
+    let release;
+    const promise = new Promise((resolve) => { release = resolve; });
+    return { promise, release: (value) => release(value) };
+  };
+  const page = (props = {}) => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobDetail jobId="job-1" onBack={() => {}} currentPublicKey={SIGNER_A.publicKey} {...props} />
+    </I18nextProvider>
+  );
+  const declineForm = () => screen.getByTestId('job-decline');
+  const openDeclineWithKey = async () => {
+    render(page({ accessToken: VALID_TOKEN }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
+    await screen.findByTestId('job-decline');
+    fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: REASON } });
+    fireEvent.change(await screen.findByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
+  };
+
+  it('SGC-1: Oeffnen: Key-Feld und Merken waehrend des Token-Abrufs gesperrt, Merken folgt dem Klick', async () => {
+    const token = hold();
+    hoisted.tokenMock.mockImplementationOnce(() => token.promise);
+    render(page());
+    await screen.findByTestId('job-unlock');
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Job öffnen und prüfen' }));
+    await waitFor(() => expect(hoisted.tokenMock).toHaveBeenCalledTimes(1));
+    expect(screen.getByRole('checkbox', { name: /In dieser Session merken/ })).toBeDisabled();
+    expect(screen.getByLabelText('Secret Key')).toBeDisabled();
+    await act(async () => { token.release(VALID_TOKEN); await new Promise((r) => setTimeout(r, 20)); });
+    await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
+    expect(hoisted.rememberMock.mock.calls[0][2]).toBe(true);
+  });
+
+  it('SGC-1: Ablehnen: Key, Grund und Merken waehrend der Challenge gesperrt, gesendet wird der Grund vom Klick', async () => {
+    await openDeclineWithKey();
+    const challenge = hold();
+    hoisted.challengeMock.mockImplementationOnce(() => challenge.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalledTimes(1));
+    expect(within(declineForm()).getByRole('checkbox', { name: /In dieser Session merken/ })).toBeDisabled();
+    expect(screen.getByLabelText('Grund der Ablehnung (Pflicht)')).toBeDisabled();
+    expect(screen.getByLabelText('Secret Key zum Ablehnen')).toBeDisabled();
+    await act(async () => { challenge.release({ challenge: 'AAAA' }); await new Promise((r) => setTimeout(r, 20)); });
+    await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledTimes(1));
+    expect(hoisted.declineMock.mock.calls[0][4]).toBe(REASON);
+    await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
+    expect(hoisted.rememberMock.mock.calls[0][2]).toBe(true);
+  });
+
+  it('SGC-1: Key-Abfrage des Widerrufs: Keys und Merken waehrend des Vorgangs gesperrt', async () => {
+    await openSecretModal({ accessToken: VALID_TOKEN });
+    const account = hold();
+    hoisted.loadAccountMock.mockImplementationOnce(() => account.promise);
+    typeSecrets(SIGNER_A.secret);
+    submitSecretModal();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalled());
+    const modal = screen.getByTestId('secret-key-modal');
+    Array.from(modal.querySelectorAll('input[type="password"]')).forEach((el) => expect(el).toBeDisabled());
+    expect(within(modal).getByRole('checkbox', { name: /merken|Remember/i })).toBeDisabled();
+    await act(async () => { account.release(horizonAccount('100')); await new Promise((r) => setTimeout(r, 20)); });
+  });
+
+  it('SGC-4: Schliessen waehrend des Key-Lesens beendet die Ablehnung', async () => {
+    await openDeclineWithKey();
+    const read = hold();
+    hoisted.sessionSecretMock.mockImplementationOnce(() => read.promise);
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    await waitFor(() => expect(hoisted.sessionSecretMock).toHaveBeenCalled());
+    fireEvent.click(within(declineForm()).getByRole('button', { name: 'Abbrechen' }));
+    await act(async () => { read.release(''); await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.challengeMock).not.toHaveBeenCalled();
+    expect(hoisted.declineMock).not.toHaveBeenCalled();
+  });
+
+  it('SGC-4 Gegenprobe: ohne Schliessen genau eine Ablehnung', async () => {
+    await openDeclineWithKey();
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('SGC-3: Abbrechen nach der Zeitfreigabe beendet den Widerruf vor der Signatur', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setTimeout', 'clearTimeout'] });
+    await openSecretModal({ accessToken: VALID_TOKEN });
+    const account = hold();
+    hoisted.loadAccountMock.mockImplementationOnce(() => account.promise);
+    typeSecrets(SIGNER_A.secret);
+    submitSecretModal();
+    await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalled());
+    await act(async () => { vi.advanceTimersByTime(61000); });
+    const modal = screen.getByTestId('secret-key-modal');
+    fireEvent.click(within(modal).getByRole('button', { name: 'Abbrechen' }));
+    expect(screen.queryByTestId('secret-key-modal')).toBeNull();
+    await act(async () => { account.release(horizonAccount('100')); await vi.advanceTimersByTimeAsync(50); });
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(hoisted.submitMock).not.toHaveBeenCalled();
+  });
+});

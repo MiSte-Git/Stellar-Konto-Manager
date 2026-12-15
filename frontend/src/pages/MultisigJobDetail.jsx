@@ -102,6 +102,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const [revoking, setRevoking] = useState(false);
   const [revokedHash, setRevokedHash] = useState('');
   const revokeInFlightRef = useRef(false);
+  // Review SGC-3: Abbrechen der Key-Abfrage des Widerrufs (auch nach der Zeitfreigabe) entwertet den laufenden Ablauf.
+  const revokeCancelRevRef = useRef(0);
 
   // A job's access token may arrive as a prop (main.jsx) or from in-app navigation
   // (takeMultisigJobToken, memory only; shared ?token= links are not supported, #10). The job list no longer hands out tokens at all (anyone who knew the public accountId could otherwise
@@ -795,7 +797,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     const lockEpoch = getLockEpoch();
     // Review SFY-2: Merken nach dem Widerruf nur ohne Wechsel und Sperre seit dem Start, bis in den Schreibvorgang.
     // Review SGB-5: seit dem Start des Widerrufs (Vorbereitung), nicht erst seit dem Bestaetigen.
-    const execStale = startFlowGuard();
+    const execStale = startFlowGuard({ extra: { revokeCancel: () => revokeCancelRevRef.current } });
     const prepStale = typeof revokePrep.isStale === 'function' ? revokePrep.isStale : () => true;
     const stale = () => prepStale() || execStale();
     if (stale()) {
@@ -1137,6 +1139,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   useEffect(() => () => { onBusyChangeRef.current?.(false); }, []);
   // Sofortige Sperre gegen Doppelklick: der State greift erst nach dem naechsten Render.
   const declineInFlightRef = useRef(false);
+  // Review SGC-1, SGC-4: Ablehnen als Ablauf ab dem Klick. Schliessen entwertet ihn; Key, Grund und Merken sind bis
+  // zum Ende gesperrt und gelten so, wie sie beim Klick waren.
+  const declineFlow = useActionFlow();
+  const cancelDeclineFlow = declineFlow.cancel;
   // Sperren leert auch eingetippte Keys in den Eingabefeldern dieser Ansicht (wie im Key-Dialog, Review M-2).
   useEffect(() => {
     const onLocked = () => {
@@ -1153,6 +1159,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     setDeclineReasonInput('');
     setDeclineError('');
     setDeclining(false);
+    cancelDeclineFlow();
     // Review SGB-4: Job- oder Kontowechsel verwirft auch Signiereingabe, Key-Abfrage, Merken-Auswahl, Import,
     // Vormerkungen, Bestaetigungen, einen vorbereiteten Widerruf und einen laufenden Ablauf.
     cancelSignFlow();
@@ -1165,7 +1172,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     setConfirmedFor({});
     setRevokePrep(null);
     setShowRevokeSecretModal(false);
-  }, [jobId, currentPublicKey, cancelSignFlow]);
+  }, [jobId, currentPublicKey, cancelSignFlow, cancelDeclineFlow]);
   // Netzwechsel: eingetippten Key im Ablehnen-Feld verwerfen (Review SFR-3).
   useEffect(() => {
     if (networkGen) setDeclineInput('');
@@ -1186,6 +1193,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   const declineReasonCheck = declineReasonState(declineReasonInput);
   const declineReady = !declining && declineReasonCheck.reason !== null && !(declineNeedsKey && !declineInput.trim());
   const closeDecline = () => {
+    cancelDeclineFlow();
     setShowDecline(false);
     setDeclineInput('');
     setDeclineReasonInput('');
@@ -1195,28 +1203,35 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // Bewusst ohne useCallback: liest bei jedem Klick den aktuellen Stand (Key-Eingabe, Job).
   const handleDecline = async () => {
     if (declineInFlightRef.current || declining || !canDecline) return;
+    const flow = declineFlow.begin({
+      localNetworkGen: () => networkGenRef.current,
+      scope: () => scopeRef.current,
+    });
+    if (!flow) return;
     declineInFlightRef.current = true;
     try {
-      await runDecline();
+      await runDecline(flow, { reasonText: declineReasonInput, typedKey: declineInput.trim(), remember: declineRemember });
     } finally {
       declineInFlightRef.current = false;
+      flow.end();
     }
   };
 
-  const runDecline = async () => {
+  const runDecline = async (flow, { reasonText, typedKey, remember }) => {
     setDeclineError('');
     // Der Knopf ist ohne gueltigen Grund gesperrt; diese Pruefung faengt Enter im Formular ab.
-    const reason = normalizeDeclineReason(declineReasonInput);
+    const reason = normalizeDeclineReason(reasonText);
     if (reason === null) {
       setDeclineError(t('multisig:detail.decline.invalidReason'));
       return;
     }
     // Review SFX-6, SFY-3, SFY-6: ein Waechter fuer den ganzen Ablauf (zugestellte und noch nicht zugestellte
     // Netzwechsel, Sperre, Scope).
-    const genStale = startFlowGuard();
+    // Review SGC-4: Schliessen des Dialogs entwertet den Ablauf (declineFlow) schon waehrend des Key-Lesens.
+    const genStale = flow.isStale;
     const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
     if (genStale()) return;
-    const secret = stored || unlockedKeypairRef.current?.secret() || declineInput.trim();
+    const secret = stored || unlockedKeypairRef.current?.secret() || typedKey;
     let kp;
     try {
       kp = keypairFromSecret(secret);
@@ -1233,7 +1248,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     // Wechsel bis zur lokalen Challenge-Signatur: nicht ablehnen. Nach einer schon gesendeten Ablehnung wird ihr
     // Ergebnis gezeigt, der Key aber nicht mehr gemerkt.
     // Nur ein hier eingetippter Key wird gemerkt (gemerkte und beim Oeffnen eingegebene sind schon behandelt).
-    const typed = !stored && !!declineInput.trim();
+    const typed = !stored && !!typedKey;
     setDeclining(true);
     try {
       const { challenge, signature } = await signFreshChallenge(kp.secret(), 'decline', genStale);
@@ -1242,7 +1257,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       if (scope !== scopeRef.current) return;
       if (!stored) forgetUnlockedKey();
       if (typed && mountedRef.current && !genStale()
-        && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], declineRemember, jobNetwork, lockEpoch, { isStale: genStale }) === 'insecure') {
+        && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], remember, jobNetwork, lockEpoch, { isStale: genStale }) === 'insecure') {
         setDeclineError(t('secretKey:remember.insecureContextError'));
       }
       setShowDecline(false);
@@ -1343,6 +1358,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
             <input
               type="password"
               value={unlockInput}
+              disabled={unlocking}
               onChange={(e) => setUnlockInput(e.target.value)}
               aria-label={t('multisig:detail.unlock.label', 'Secret Key')}
               className="w-full border-2 border-amber-500 rounded-sm px-3 py-2 text-sm bg-white dark:bg-gray-800 focus:outline-hidden focus:ring-2 focus:ring-amber-400"
@@ -1351,7 +1367,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
               spellCheck="false"
             />
             <label className="flex items-center gap-2 text-xs">
-              <input type="checkbox" checked={unlockRemember} onChange={(e) => setUnlockRemember(e.target.checked)} />
+              <input type="checkbox" checked={unlockRemember} disabled={unlocking} onChange={(e) => setUnlockRemember(e.target.checked)} />
               {t('multisig:detail.unlock.remember', 'In dieser Session merken (verschlüsselt, gelöscht nach Sperren, Inaktivität oder Neuladen)')}
             </label>
             {unlockError && <div className="text-xs text-red-600" role="alert">{unlockError}</div>}
@@ -1790,6 +1806,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                     id="job-decline-reason"
                     type="text"
                     value={declineReasonInput}
+                    disabled={declineFlow.busy}
                     onChange={(e) => setDeclineReasonInput(e.target.value)}
                     className="w-full border rounded-sm px-3 py-2 text-sm bg-white dark:bg-gray-900 border-gray-300 dark:border-gray-600"
                     aria-describedby="job-decline-reason-help"
@@ -1816,6 +1833,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                   <input
                     type="password"
                     value={declineInput}
+                    disabled={declineFlow.busy}
                     onChange={(e) => setDeclineInput(e.target.value)}
                     aria-label={t('multisig:detail.decline.keyLabel', 'Secret Key zum Ablehnen')}
                     className="w-full border-2 border-red-400 rounded-sm px-3 py-2 text-sm bg-white dark:bg-gray-800"
@@ -1826,7 +1844,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                 )}
                 {declineNeedsKey && (
                   <label className="flex items-center gap-2 text-xs">
-                    <input type="checkbox" checked={declineRemember} onChange={(e) => setDeclineRemember(e.target.checked)} />
+                    <input type="checkbox" checked={declineRemember} disabled={declineFlow.busy} onChange={(e) => setDeclineRemember(e.target.checked)} />
                     {t('multisig:detail.unlock.remember', 'In dieser Session merken (verschlüsselt, gelöscht nach Sperren, Inaktivität oder Neuladen)')}
                   </label>
                 )}
@@ -1918,7 +1936,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
           {showRevokeSecretModal && revokePrep && (
             <SecretKeyModal
               onConfirm={(collected, remember) => { void executeRevoke(collected, remember); }}
-              onCancel={() => { setShowRevokeSecretModal(false); setRevokeError(''); }}
+              onCancel={() => { revokeCancelRevRef.current += 1; setShowRevokeSecretModal(false); setRevokeError(''); }}
               errorMessage={revokeError}
               thresholds={revokePrep.account?.thresholds}
               signers={revokePrep.account?.signers || []}

@@ -446,6 +446,8 @@ function SecretKeyModal({
                 ref={idx === 0 ? firstSecretInputRef : undefined}
                 type={showSecret ? 'text' : 'password'}
                 value={val}
+                // Review SGC-1: Waehrend der Vorgang laeuft, gelten Keys und Merken vom Bestaetigen; nichts mehr aenderbar.
+                disabled={!!isProcessing}
                 onChange={(e) => {
                   const next = [...secretInputs];
                   next[idx] = e.target.value;
@@ -482,6 +484,7 @@ function SecretKeyModal({
           <input
             type="checkbox"
             checked={rememberSession}
+            disabled={!!isProcessing}
             onChange={() => setRememberSession(!rememberSession)}
           />
           {t('secretKey:remember.label', 'Remember for this session')}
