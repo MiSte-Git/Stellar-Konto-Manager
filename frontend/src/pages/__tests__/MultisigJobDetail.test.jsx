@@ -1,4 +1,5 @@
 import React from 'react';
+import { Buffer } from 'buffer';
 import { act, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import { Account, Asset, Keypair, LiquidityPoolAsset, LiquidityPoolFeeV18, Memo, MuxedAccount, Networks, Operation, TransactionBuilder } from '@stellar/stellar-sdk';
@@ -86,6 +87,25 @@ function jobTx(sequenceBefore = '100') {
   return TransactionBuilder.fromXDR(jobTxXdr.get(sequenceBefore), Networks.TESTNET);
 }
 
+// Review SGD-19: Wie beide Server nimmt der Merge nur die Signer auf, deren Signatur im eingereichten XDR steht
+// (Signaturhinweis der bekannten Signer), nicht die Angaben in clientCollected.
+const KNOWN_SIGNERS = [SIGNER_A, SIGNER_B].map((s) => ({ publicKey: s.publicKey, hint: Buffer.from(Keypair.fromSecret(s.secret).signatureHint()).toString('hex') }));
+function collectedFromSignedXdr(req) {
+  try {
+    const tx = TransactionBuilder.fromXDR(req?.signedXdr, Networks.TESTNET);
+    // Im SDK ist hint ein Objekt (SignatureHint) mit value bzw. JSON als Hex, aeltere Versionen hatten eine Funktion.
+    const hintHex = (sig) => {
+      const h = typeof sig.hint === 'function' ? sig.hint() : sig.hint;
+      if (h instanceof Uint8Array) return Buffer.from(h).toString('hex');
+      return String(h?.toJSON ? h.toJSON() : JSON.parse(JSON.stringify(h)));
+    };
+    const hints = new Set((tx.signatures || []).map(hintHex));
+    return KNOWN_SIGNERS.filter((s) => hints.has(s.hint)).map((s) => ({ publicKey: s.publicKey, weight: 1 }));
+  } catch {
+    return [];
+  }
+}
+
 function makeJob(overrides = {}) {
   const tx = jobTx('100');
   return {
@@ -118,7 +138,7 @@ function horizonAccount(sequence = '100', lowThreshold = 1) {
 function renderPage(extra = {}) {
   return render(
     <I18nextProvider i18n={i18n}>
-      <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} {...extra} />
+      <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} {...extra} />
     </I18nextProvider>
   );
 }
@@ -153,7 +173,7 @@ beforeEach(() => {
   hoisted.rememberedMock.mockResolvedValue([]);
   hoisted.rememberMock.mockResolvedValue(true);
   // Review SGC-7: Wie die Server nimmt der Merge den Signer der Anfrage in collectedSigners auf.
-  hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: req?.clientCollected || [] }));
+  hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
 });
 
 describe('Multisig-Job widerrufen (P2.3)', () => {
@@ -359,7 +379,7 @@ describe('Multisig-Job widerrufen (P2.3)', () => {
   it('B2c: auch beim Signieren mit gemerktem Key und Zusammenfuehren meldet das Detail busy (Review DE-6)', async () => {
     let release;
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
-    hoisted.mergeMock.mockImplementation((req) => new Promise((resolve) => { release = () => resolve(makeJob({ collectedSigners: req?.clientCollected || [] })); }));
+    hoisted.mergeMock.mockImplementation((req) => new Promise((resolve) => { release = () => resolve(makeJob({ collectedSigners: collectedFromSignedXdr(req) })); }));
     const onBusyChange = vi.fn();
     renderPage({ onBusyChange });
     const signButton = (await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0];
@@ -732,7 +752,7 @@ describe('Pruefung der Job-Transaktion (K1, M1)', () => {
     fireEvent.click(signButton());
     await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
     const call = hoisted.mergeMock.mock.calls[0][0];
-    expect(call.accessToken).toBe('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    expect(call.accessToken).toBe('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     expect(TransactionBuilder.fromXDR(call.signedXdr, Networks.TESTNET).signatures).toHaveLength(1);
   });
 
@@ -1170,7 +1190,7 @@ describe('Fremdes Quellkonto einer Operation', () => {
     hoisted.getJobMock.mockImplementation(async (id) => ({ ...jobFor(paymentTx(OTHER_SOURCE)), id }));
     render(
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SOURCE} onBack={() => {}} />
+        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SOURCE} onBack={() => {}} />
       </I18nextProvider>
     );
     await screen.findByRole('checkbox', { name: FOREIGN });
@@ -1199,14 +1219,14 @@ describe('Fremdes Quellkonto einer Operation', () => {
     hoisted.getJobMock.mockImplementation(async (id) => ({ ...jobFor(paymentTx(OTHER_SOURCE)), id }));
     const page = (jobId) => (
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId={jobId} accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+        <MultisigJobDetail jobId={jobId} accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
       </I18nextProvider>
     );
     const view = render(page('job-1'));
     fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN }));
     expect(signButton()).toBeEnabled();
     view.rerender(page('job-2'));
-    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: FOREIGN })).not.toBeChecked());
     expect(signButton()).toBeDisabled();
   });
@@ -1227,7 +1247,7 @@ describe('Fremdes Quellkonto einer Operation', () => {
     }
     render(
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
         <ClickDuringJobCommit />
       </I18nextProvider>
     );
@@ -1276,13 +1296,13 @@ describe('Fremdes Quellkonto einer Operation', () => {
     hoisted.getJobMock.mockImplementation(async (id) => ({ ...jobFor(tx), id }));
     const page = (jobId) => (
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId={jobId} accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+        <MultisigJobDetail jobId={jobId} accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
       </I18nextProvider>
     );
     const view = render(page('job-1'));
     fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN }));
     view.rerender(page('job-2'));
-    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: FOREIGN })).not.toBeChecked());
     expect(signButton()).toBeDisabled();
   });
@@ -1595,7 +1615,7 @@ describe('Memo, Fee und Preconditions im Job-Detail (H1)', () => {
   const importButton = () => screen.getByRole('button', { name: 'Signiertes XDR mergen' });
   const pageFor = (jobId) => (
     <I18nextProvider i18n={i18n}>
-      <MultisigJobDetail jobId={jobId} accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+      <MultisigJobDetail jobId={jobId} accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
     </I18nextProvider>
   );
 
@@ -1739,7 +1759,7 @@ describe('Memo, Fee und Preconditions im Job-Detail (H1)', () => {
     // Gleiches XDR in einem anderen Job
     fireEvent.click(screen.getByRole('checkbox', { name: PRECOND }));
     view.rerender(pageFor('job-2'));
-    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: PRECOND })).not.toBeChecked());
     expect(signButton()).toBeDisabled();
   });
@@ -2360,7 +2380,7 @@ describe('SFX Gruppe 3: Job-Detail und Netzwechsel', () => {
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
     const challenge = hold();
     hoisted.challengeMock.mockImplementation(() => challenge.promise);
-    hoisted.tokenMock.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    hoisted.tokenMock.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(
       <I18nextProvider i18n={i18n}>
         <MultisigJobDetail jobId="job-1" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
@@ -2505,7 +2525,7 @@ describe('SFY Gruppe 1: Ablaufwaechter im Job-Detail', () => {
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
     const challenge = hold();
     hoisted.challengeMock.mockImplementation(() => challenge.promise);
-    hoisted.tokenMock.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    hoisted.tokenMock.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(noTokenPage());
     await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalled());
     window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
@@ -2661,10 +2681,10 @@ describe('SFZ Gruppe 1: Ablaufwaechter bis zur letzten Aktion', () => {
 
   it.each([
     ['Ansicht verlassen', (view) => view.unmount()],
-    ['Kontowechsel', (view) => view.rerender(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', currentPublicKey: SIGNER_B.publicKey }))],
+    ['Kontowechsel', (view) => view.rerender(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', currentPublicKey: SIGNER_B.publicKey }))],
   ])('SFZ-6: %s waehrend der Key gelesen wird: keine Signatur zum Merge', async (_name, change) => {
     const onBusyChange = vi.fn();
-    const view = render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', onBusyChange }));
+    const view = render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', onBusyChange }));
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
     const secret = hold();
     hoisted.sessionSecretMock.mockImplementationOnce(() => secret.promise);
@@ -2679,7 +2699,7 @@ describe('SFZ Gruppe 1: Ablaufwaechter bis zur letzten Aktion', () => {
   });
 
   it('SFZ-6 Gegenprobe: ohne Aenderung wird mit dem gemerkten Key signiert und zusammengefuehrt', async () => {
-    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
     hoisted.sessionSecretMock.mockResolvedValueOnce(SIGNER_A.secret);
     fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
@@ -2806,7 +2826,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
   });
 
   it('SGA-1 Gegenprobe: mit Token signiert ein eingegebener Key von B wie bisher', async () => {
-    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
     fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
     await screen.findByText('Secret eingeben, um zu signieren');
@@ -2820,7 +2840,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
   it('SGA-6: Bestaetigung ist waehrend des Signierens gesperrt und laesst sich nicht zuruecknehmen', async () => {
     hoisted.getJobMock.mockImplementation(async () => foreignJob());
     hoisted.mergeMock.mockImplementation(async () => foreignJob());
-    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
     const box = await screen.findByRole('checkbox', { name: /fremden Quellkonten geprüft/ });
     fireEvent.click(box);
     expect(box).toBeChecked();
@@ -2837,7 +2857,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
 
   it('SGA-6: Bestaetigung durch Netzwechsel verworfen waehrend des Key-Lesens: nichts signiert, kein Merge', async () => {
     hoisted.getJobMock.mockImplementation(async () => foreignJob());
-    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /fremden Quellkonten geprüft/ }));
     const secret = hold();
     hoisted.sessionSecretMock.mockImplementationOnce(() => secret.promise);
@@ -2852,7 +2872,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
 
   it('SGA-10: Doppelklick liest den Key einmal, fuehrt einmal zusammen und meldet Busy erst danach frei', async () => {
     const onBusyChange = vi.fn();
-    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', onBusyChange }));
+    render(page({ accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx', onBusyChange }));
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
     const first = hold();
     const second = hold();
@@ -2922,7 +2942,7 @@ describe('SGA Gruppe 1: Job-Detail', () => {
 });
 
 describe('SGB Gruppe 2: Job-Detail auf dem Ablauf-Objekt', () => {
-  const VALID_TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const VALID_TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
   let signSpy;
   beforeEach(() => { signSpy = vi.spyOn(Keypair.prototype, 'sign'); });
   afterEach(() => {
@@ -3099,7 +3119,7 @@ describe('SGB Gruppe 2: Job-Detail auf dem Ablauf-Objekt', () => {
 });
 
 describe('SGC Gruppe H1: Eingaben waehrend eines Ablaufs', () => {
-  const VALID_TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const VALID_TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
   const REASON = 'Betrag stimmt nicht';
   let signSpy;
   beforeEach(() => {
@@ -3218,7 +3238,7 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
     hoisted.getJobMock.mockReset();
     hoisted.getJobMock.mockImplementation(async () => makeJob());
     hoisted.mergeMock.mockReset();
-    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: req?.clientCollected || [] }));
+    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
   });
   afterEach(() => { signSpy.mockRestore(); });
   const hold = () => {
@@ -3413,7 +3433,7 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
     const view = render(
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
       </I18nextProvider>,
     );
     fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
@@ -3421,7 +3441,7 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
     hoisted.getJobMock.mockImplementation(async () => makeJob({ status: 'submitted_success', collectedSigners: OWN }));
     view.rerender(
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_B.publicKey} onBack={() => {}} />
+        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_B.publicKey} onBack={() => {}} />
       </I18nextProvider>,
     );
     await settle(30);
@@ -3440,7 +3460,7 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
     hoisted.getJobMock.mockImplementation(() => bGet.promise);
     const withToken = (pk) => (
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={pk} onBack={() => {}} />
+        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={pk} onBack={() => {}} />
       </I18nextProvider>
     );
     view.rerender(withToken(SIGNER_B.publicKey));
@@ -3456,7 +3476,7 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
 });
 
 describe('SGC Gruppe H3: Ablehnen mit unklarer Antwort', () => {
-  const VALID_TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const VALID_TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
   const REASON = 'Betrag stimmt nicht';
   beforeEach(() => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
@@ -3502,7 +3522,7 @@ describe('SGD Gruppe J1: Endzustaende und Pruefflags im Job-Detail', () => {
     hoisted.getJobMock.mockReset();
     hoisted.getJobMock.mockImplementation(async () => makeJob());
     hoisted.mergeMock.mockReset();
-    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: req?.clientCollected || [] }));
+    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
   });
   afterEach(() => { signSpy.mockRestore(); });
   const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
@@ -3627,7 +3647,7 @@ describe('SGD Gruppe J2: Ergebniszuordnung im Job-Detail', () => {
     hoisted.getJobMock.mockReset();
     hoisted.getJobMock.mockImplementation(async () => makeJob());
     hoisted.mergeMock.mockReset();
-    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: req?.clientCollected || [] }));
+    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
     hoisted.declineMock.mockReset();
   });
@@ -3640,7 +3660,7 @@ describe('SGD Gruppe J2: Ergebniszuordnung im Job-Detail', () => {
   };
   const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
   const OWN = [{ publicKey: SIGNER_A.publicKey, weight: 1 }];
-  const TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
   const unclear = () => Object.assign(new Error('submit_unclear'), { status: 409, code: 'submit_unclear' });
   const lock = async () => {
     const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
@@ -3765,7 +3785,7 @@ describe('SGD Gruppe J4: Antworten und Zugang im Job-Detail', () => {
     hoisted.getJobMock.mockReset();
     hoisted.getJobMock.mockImplementation(async () => makeJob());
     hoisted.mergeMock.mockReset();
-    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: req?.clientCollected || [] }));
+    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
   });
   const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
@@ -3798,7 +3818,7 @@ describe('SGD Gruppe J4: Antworten und Zugang im Job-Detail', () => {
 
   // Review SGD-13: abgelehntes geholtes Token bei geladenem Job fuehrt sichtbar zur erneuten Anmeldung.
   it('SGD-13: geladener Job, Neu laden mit 403 fuer das geholte Token: Anmeldung sichtbar mit Hinweis', async () => {
-    hoisted.tokenMock.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    hoisted.tokenMock.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
     render(
       <I18nextProvider i18n={i18n}>
         <MultisigJobDetail jobId="job-1" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />

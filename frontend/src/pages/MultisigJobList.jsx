@@ -132,6 +132,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
     setSelected(new Set());
     setDeletePanel(null);
     setDeleteResult(null);
+    setDeleteError('');
   }, [netLabel, accountId, resetDeleteFlow]);
 
   const renderStatus = (status) => t(`multisig:list.status.${status}`, status);
@@ -181,10 +182,34 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
   // Wartezeit; ein laufender Lauf stoppt vor der naechsten Challenge (der Ablauf prueft die Sperr-Epoche).
   useEffect(() => {
     // Review SGC-12: auch ein wartender Ablauf wird freigegeben und ein laufender Countdown sofort beendet.
-    const onLocked = () => resetDeleteFlow('lock');
+    // Review SGD-15: Ein gemerkter Key gilt nach der Sperre nicht mehr; ein offenes Feld verlangt die Eingabe erneut.
+    const onLocked = () => {
+      resetDeleteFlow('lock');
+      setDeletePanel((panel) => (panel ? { needsKey: true } : panel));
+    };
     window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
     return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
   }, [resetDeleteFlow]);
+  // Review SGD-15: Netzwechsel hin und zurueck vor dem naechsten Rendern aendert netLabel nicht. Die gemeinsame Netzepoche
+  // (utils/globalNetwork.js, Listener beim Laden des Moduls registriert) hat dann den Ablauf schon entwertet: wartende
+  // Bestaetigung und Wartezeit sofort zuruecksetzen.
+  useEffect(() => {
+    const onNetworkEvent = (e) => {
+      if (e?.type === 'storage' && e.key != null && e.key !== 'SKM_NETWORK') return;
+      const pending = deletePendingRef.current;
+      const running = deleteFlow.running();
+      if ((pending && !pending.flow.valid()) || (running && !running.valid())) {
+        resetDeleteFlow('switch');
+        setDeletePanel(null);
+      }
+    };
+    window.addEventListener('storage', onNetworkEvent);
+    window.addEventListener('stm-network-changed', onNetworkEvent);
+    return () => {
+      window.removeEventListener('storage', onNetworkEvent);
+      window.removeEventListener('stm-network-changed', onNetworkEvent);
+    };
+  }, [resetDeleteFlow, deleteFlow]);
 
   const toggleHidden = (id) => {
     setHiddenIds((prev) => {
@@ -421,12 +446,17 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
       return;
     }
     // Review SGB-17: Abbrechen waehrend des Key-Lesens entwertet den Ablauf, es folgen weder Export noch Bestaetigung.
+    // Review SGD-14: auch ein noch laufendes Oeffnen gilt danach nicht mehr.
+    openGenRef.current += 1;
+    setOpeningPanel(false);
     deleteFlow.cancel();
     deletePendingRef.current?.flow?.end();
     deletePendingRef.current = null;
     setDeleteConfirm(null);
     setDeletePanel(null);
     setDeleteInput('');
+    // Mit dem Feld schliesst auch seine Meldung (sie stuende sonst ausserhalb weiter, SGD-14).
+    setDeleteError('');
   };
 
   const handleExport = () => {
@@ -527,7 +557,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
           <button
             className={BTN_DANGER}
             onClick={() => { void openDeletePanel(); }}
-            disabled={!selectedShown.length || loading || deleting || openingPanel || deleteFlow.busy}
+            disabled={!selectedShown.length || loading || deleting || openingPanel || deleteFlow.busy || !!deletePanel}
           >
             {t('multisig:list.deleteSelected', { n: selectedShown.length, defaultValue: 'Auswahl löschen ({{n}})' })}
           </button>
@@ -538,6 +568,10 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
           <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(!!e.target.checked)} />
           {t('multisig:list.showHidden', { n: hiddenCount, defaultValue: 'Ausgeblendete anzeigen ({{n}})' })}
         </label>
+      )}
+      {/* Review SGD-14: Fehler vor dem ersten Oeffnen (etwa abweichendes Netz) ausserhalb des noch geschlossenen Felds. */}
+      {deleteError && !deletePanel && (
+        <div className="text-xs text-red-700 dark:text-red-300" role="alert" data-testid="job-delete-open-error">{deleteError}</div>
       )}
       {deletePanel && (
         <form

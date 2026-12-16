@@ -130,6 +130,21 @@ fixture.stored.forEach((s, i) => {
   }
 });
 
+// SGD-18: Auch nach 409 token_unavailable ist die Nonce verbraucht, derselbe Request ergibt danach 400. Nur der
+// Token-Abruf kennt 409 token_unavailable, Ablehnen und Loeschen nicht (dort deckt challengeCases den Verbrauch ab).
+test('Job ohne Token: nach 409 token_unavailable ist die Nonce verbraucht, derselbe Request ergibt 400', async () => {
+  const id = jobId(missingIndex);
+  const nonce = await challenge(id, owner);
+  assert.ok(nonce, 'Challenge ausgestellt');
+  const body = { signer: owner.publicKey(), signature: sign(owner, nonce), challenge: nonce };
+  const first = await post(`${BASE}/${id}/token`, body);
+  assert.equal(first.status, 409);
+  assert.deepEqual(first.body, { ok: false, error: 'token_unavailable' });
+  const replay = await post(`${BASE}/${id}/token`, body);
+  assert.equal(replay.status, 400);
+  assert.deepEqual(replay.body, { ok: false, error: 'challenge_missing_or_expired' });
+});
+
 test('gespeichert fehlend: ohne Header und mit leerem Header kein Zugriff (403)', async () => {
   for (const headers of [{}, { 'x-job-token': '' }]) {
     assert.equal((await get(`${BASE}/${jobId(missingIndex)}`, headers)).status, 403);

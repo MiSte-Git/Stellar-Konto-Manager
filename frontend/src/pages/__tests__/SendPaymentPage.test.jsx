@@ -27,7 +27,8 @@ const mergedJobFields = (url, created) => {
   return body ? { id, txHash: hashOfXdr(body.txXdr, body.network) } : { id };
 };
 // Review SGC-8, SGC-9: Beide Server antworten bei der Anlage mit dem ganzen Job (Status, Hash, gueltiges Token).
-const TEST_JOB_TOKEN = `tok_${'x'.repeat(32)}`;
+// Serverform: Node 43 Zeichen base64url (Review SGD-19).
+const TEST_JOB_TOKEN = `${'A'.repeat(42)}_`;
 const createdJobFields = (init = {}) => {
   let body = null;
   try { body = JSON.parse(init.body); } catch { body = null; }
@@ -3950,6 +3951,9 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     ['ohne Aenderung', () => Promise.resolve(), true],
   ])('SGC-21: %s waehrend des Merge', async (_n, during, expected) => {
     sessionStorage.clear();
+    // Review SGD-18: tatsaechliche Schreibvorgaenge in die verschluesselte Map zaehlen, nicht nur den Endzustand.
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const mapWrites = () => setItem.mock.calls.filter(([key]) => String(key).startsWith('stm.session.secrets.')).length;
     const merge = hold();
     mergeImpl = (u) => merge.promise.then(() => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'pending_signatures', collectedSigners: OWN }) }));
     await startSignNowMerge();
@@ -3958,6 +3962,8 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     await settle(50);
     expect(mergeCalls).toHaveLength(1);
     expect(hasSessionSecrets(SENDER.publicKey)).toBe(expected);
+    expect(mapWrites()).toBe(expected ? 1 : 0);
+    setItem.mockRestore();
   });
 
   // ---- SGD Gruppe J3 ----

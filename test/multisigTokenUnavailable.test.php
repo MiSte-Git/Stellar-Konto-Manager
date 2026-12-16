@@ -162,6 +162,18 @@ try {
         }
     }
 
+    // SGD-18: Auch nach 409 token_unavailable ist die Nonce verbraucht, derselbe Request ergibt danach 400. Nur der
+    // Token-Abruf kennt 409 token_unavailable, Ablehnen und Loeschen nicht.
+    $nonce = (string)(request('POST', BASE_URL . "/st-{$missingIndex}/challenge", [], ['signer' => $owner->getAccountId()])['body']['challenge'] ?? '');
+    $replayBody = ['signer' => $owner->getAccountId(), 'signature' => signNonce($owner, $nonce, 'token'), 'challenge' => $nonce];
+    $first = request('POST', BASE_URL . "/st-{$missingIndex}/token", [], $replayBody);
+    $replay = request('POST', BASE_URL . "/st-{$missingIndex}/token", [], $replayBody);
+    check('Job ohne Token: nach 409 token_unavailable ist die Nonce verbraucht, derselbe Request ergibt 400',
+        $nonce !== ''
+        && $first['status'] === 409 && $first['body'] === ['ok' => false, 'error' => 'token_unavailable']
+        && $replay['status'] === 400 && $replay['body'] === ['ok' => false, 'error' => 'challenge_missing_or_expired'],
+        [$first, $replay]);
+
     foreach ([[], tokenHeader('')] as $headers) {
         $detail = request('GET', BASE_URL . "/st-{$missingIndex}", $headers);
         $merge = request('POST', BASE_URL . "/st-{$missingIndex}/merge-signed-xdr", $headers, []);

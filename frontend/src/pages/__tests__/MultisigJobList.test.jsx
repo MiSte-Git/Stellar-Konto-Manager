@@ -13,11 +13,13 @@ const hoisted = vi.hoisted(() => ({
   del: vi.fn(),
   sessionSecret: vi.fn(),
 }));
+// Review SGD-18: Zwecke der Challenge-Signaturen (ohne Key) mitschreiben, damit Tests die Wirkung zaehlen.
+const signedPurposes = vi.hoisted(() => []);
 vi.mock('../../utils/multisigApi.js', async (importOriginal) => ({
   ...(await importOriginal()),
   getMultisigJobChallenge: hoisted.challenge,
   getMultisigJobAccessToken: hoisted.token,
-  signMultisigJobChallenge: (_secret, _challenge, purpose) => `signature:${purpose}`,
+  signMultisigJobChallenge: (_secret, _challenge, purpose) => { signedPurposes.push(purpose); return `signature:${purpose}`; },
   deleteMultisigJob: hoisted.del,
 }));
 vi.mock('../../utils/sessionSecrets.js', async (importOriginal) => ({
@@ -1825,5 +1827,121 @@ describe('SGC Gruppe H3: Jobliste', () => {
       expect(screen.getByText(new RegExp(i18n.t('multisig:list.deleteUnclear').slice(0, 20)))).toBeInTheDocument();
       await waitFor(() => expect(fetchMock.mock.calls.length).toBeGreaterThan(calls));
     });
+  });
+});
+
+describe('SGD Gruppe J5: Loeschen in der Jobliste', () => {
+  const json = (rows, total) => new Response(JSON.stringify(rows), {
+    headers: total == null ? {} : { 'X-Total-Count': String(total) },
+  });
+  const params = (url) => new URL(url, window.location.origin).searchParams;
+  const jobCheckbox = (id) => ({ name: i18n.t('multisig:list.select', { id }) });
+  const findJob = (id) => screen.findByRole('checkbox', jobCheckbox(id));
+  const list = () => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobList publicKey={ME} />
+    </I18nextProvider>
+  );
+  const serve = (getRows, pageSize = 2) => async (url) => {
+    if (params(url).has('signer')) return json([], 0);
+    const rows = getRows();
+    const offset = Number(params(url).get('offset'));
+    return json(rows.slice(offset, offset + pageSize), rows.length);
+  };
+  let fetchMock;
+  let rows;
+  beforeEach(() => {
+    fetchMock = vi.spyOn(window, 'fetch');
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    Object.values(hoisted).forEach((fn) => fn.mockReset());
+    signedPurposes.length = 0;
+    hoisted.challenge.mockImplementation(async (id) => ({ challenge: `nonce-${id}` }));
+    hoisted.del.mockResolvedValue({ ok: true });
+    hoisted.sessionSecret.mockResolvedValue(ME_SECRET);
+    URL.createObjectURL = vi.fn(() => 'blob:skm-test');
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    rows = [job('a', { accountId: ME, status: 'expired', txHash: hx('h-a') }), job('b', { accountId: ME, status: 'expired', txHash: hx('h-b') })];
+    fetchMock.mockImplementation(serve(() => rows));
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+  });
+  const openPanelWith = async (...ids) => {
+    render(list());
+    for (const id of ids) fireEvent.click(await findJob(id));
+    fireEvent.click(screen.getByRole('button', { name: `Auswahl löschen (${ids.length})` }));
+    await screen.findByTestId('job-delete-panel');
+  };
+  const lock = async () => {
+    const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
+    act(() => { clearAllSessionSecrets(); });
+  };
+
+  // Review SGD-14: kein zweites Oeffnen bei offenem Feld; Fehler vor dem ersten Oeffnen sichtbar.
+  it('SGD-14: bei offenem Feld ist Auswahl loeschen gesperrt', async () => {
+    await openPanelWith('b');
+    expect(screen.getByRole('button', { name: 'Auswahl löschen (1)' })).toBeDisabled();
+  });
+
+  it('SGD-14: abweichendes Netz vor dem ersten Oeffnen: Meldung ausserhalb des Felds, kein Lesen', async () => {
+    render(list());
+    fireEvent.click(await findJob('b'));
+    window.localStorage.setItem('SKM_NETWORK', 'PUBLIC');
+    fireEvent.click(screen.getByRole('button', { name: 'Auswahl löschen (1)' }));
+    expect(await screen.findByTestId('job-delete-open-error')).toHaveTextContent(i18n.t('multisig:list.deleteListChanged'));
+    expect(screen.queryByTestId('job-delete-panel')).toBeNull();
+    expect(hoisted.sessionSecret).not.toHaveBeenCalled();
+  });
+
+  it('SGD-14: Abbrechen schliesst Feld und Meldung', async () => {
+    await openPanelWith('b');
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    fireEvent.click(await screen.findByTestId('job-delete-confirm-cancel'));
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }));
+    expect(screen.queryByTestId('job-delete-panel')).toBeNull();
+    expect(screen.queryByTestId('job-delete-open-error')).toBeNull();
+  });
+
+  // Review SGD-15: nach der Sperre neue Key-Eingabe; danach genau ein Export, eine Challenge-Signatur, ein Delete.
+  it('SGD-15: Sperre bei offener Bestaetigung (Key war gemerkt): Feld verlangt den Key, neuer Lauf genau einmal', async () => {
+    await openPanelWith('b');
+    expect(screen.queryByLabelText('Secret Key zum Löschen')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    await screen.findByTestId('job-delete-confirm');
+    hoisted.sessionSecret.mockResolvedValue('');
+    await lock();
+    const field = await screen.findByLabelText('Secret Key zum Löschen');
+    URL.createObjectURL.mockClear();
+    fireEvent.change(field, { target: { value: ME_SECRET } });
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    fireEvent.click(await screen.findByTestId('job-delete-confirm-ok'));
+    await waitFor(() => expect(hoisted.del).toHaveBeenCalledTimes(1));
+    expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
+    expect(signedPurposes).toEqual(['delete']);
+  });
+
+  it('SGD-15: Netz hin und zurueck vor dem naechsten Rendern: Bestaetigung weg, keine Challenge-Signatur, kein Delete', async () => {
+    await openPanelWith('b');
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    await screen.findByTestId('job-delete-confirm');
+    act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'TESTNET', newValue: 'PUBLIC' }));
+      window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: 'PUBLIC', newValue: 'TESTNET' }));
+    });
+    expect(screen.queryByTestId('job-delete-confirm')).toBeNull();
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(signedPurposes).toEqual([]);
+    expect(hoisted.del).not.toHaveBeenCalled();
+    expect(screen.getByRole('checkbox', jobCheckbox('b'))).not.toBeDisabled();
+  });
+
+  it('SGD-15 Gegenprobe: ohne Wechsel genau eine Challenge-Signatur und ein Delete', async () => {
+    await openPanelWith('b');
+    fireEvent.click(screen.getByRole('button', { name: 'Löschen' }));
+    fireEvent.click(await screen.findByTestId('job-delete-confirm-ok'));
+    await waitFor(() => expect(hoisted.del).toHaveBeenCalledTimes(1));
+    expect(signedPurposes).toEqual(['delete']);
   });
 });

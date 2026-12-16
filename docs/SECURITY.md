@@ -1,6 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGD-8, SGD-12, SGD-13, SGD-16 und SGD-17 aus dem Codex-Review der SGC-Fixes: Einträge der
+Stand: 16.12.2026 (zuletzt SGD-14, SGD-15, SGD-18 bis SGD-20 aus dem Codex-Review der SGC-Fixes: Löschfeld nach Schließen,
+Sperre und Netzrückkehr, Wirkungszähler und Fixtures, Beschreibung der HTML-Vorprüfung; davor SGD-8, SGD-12, SGD-13,
+SGD-16 und SGD-17: Einträge der
 Signerlisten, Ablehnung nur mit eigenem Eintrag, erneute Anmeldung bei geladenem Job, Widerspruch in einer Listenzeile,
 Klärungsbeleg nur .sssZ und +00:00; davor SGD-9, SGD-10 und SGD-11, Zahlung senden: Versandvermerk
 nur aus geprüfter Anlage, Meldungen an den Vorgang gebunden, Sendeversuch abgelehnt nur mit belegtem Code; davor
@@ -523,7 +525,11 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   an `getSessionSecret`, der Ablauf liest Konto und Netz der aktuellen Anzeige, das Öffnen hat eine eigene Generation
   (ein spätes Lesen öffnet kein Feld), und das Key-Feld ist ab dem Klick gesperrt (Review SGC-13). Löschbar ist nur
   eine Zeile mit Hash im Serverformat (64 Hexzeichen, `isTxHash`), schon als einzelner Treffer (Review SGC-14). Im
-  Widerspruch bleibt ein belegter Ledger-Erfolg unabhängig von der Reihenfolge sichtbar (Review SGC-15). Als
+  Widerspruch bleibt ein belegter Ledger-Erfolg unabhängig von der Reihenfolge sichtbar (Review SGC-15). Bei offenem
+  Löschfeld lässt sich die Auswahl nicht erneut öffnen, Schließen entwertet ein laufendes Öffnen, und Fehler vor dem
+  ersten Öffnen stehen außerhalb des Felds (Review SGD-14). Nach einer Sperre verlangt ein offenes Feld den Key erneut;
+  ein Netzwechsel hin und zurück vor dem nächsten Rendern setzt eine wartende Bestätigung und die Wartezeit über die
+  gemeinsame Netzepoche sofort zurück (Review SGD-15). Als
   Klärungsbeleg zählt `resolvedAt` nur in den beiden UTC-Formen der Server (Node `…000Z`, PHP `+00:00`) und nicht vor
   `createdAt` (Review SGC-22); ein nacktes `Z` ohne Millisekunden schreibt keiner der Server und zählt nicht, ein
   mitgeliefertes, aber unlesbares `createdAt` reicht für die Heraufstufung nicht (Review SGD-17). Eine Zeile mit
@@ -824,9 +830,12 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   zweites BOM), PHP als ASCII-Leerraum mit FF und VT, und die Extraktion entfernte das BOM zweimal. Jetzt in beiden
   gleich: genau ein BOM fällt weg, davor dürfen nur Leerzeichen, Tab, CR und LF stehen, dann `<!doctype` oder `<html`
   (nur ASCII ohne Groß-/Kleinschreibung); Aufruf immer mit dem Rohtext. Ein HTML-Kopf hinter NBSP gilt so in beiden
-  nicht als HTML, seine Zeilen werden nach der Zeilenregel gelesen. Die Vorprüfung bestimmt nur den Fehlercode, die
-  URL-Prüfung folgt weiter auf die Zeilenwahl. Fälle in `test/assets/federationCases.json` (`extractCases` und ganze
-  Auflösung ohne weiteren Abruf).
+  nicht als HTML, seine Zeilen werden nach der Zeilenregel gelesen. Die Vorprüfung entscheidet damit mehr als den
+  Fehlercode (Review SGD-20): Wird HTML erkannt, endet die Auswertung vor der Zeilenwahl (ein Abruf, `federation.notFound`).
+  Wird der Kopf nicht erkannt und enthält die Datei eine lesbare `FEDERATION_SERVER`-Zeile, wird diese gelesen, ihre
+  URL geprüft und der Dienst abgefragt (zweiter Abruf); ohne lesbare Zeile bleibt es bei einem Abruf. Die URL-Prüfung
+  nach der Zeilenwahl gilt in jedem Fall. Fälle in `test/assets/federationCases.json` (`extractCases` und ganze
+  Auflösung, mit und ohne zweiten Abruf).
 - **Lineare Randbereinigung in Node (SGC-18):** Ausdrücke der Form `/^[…]+|[…]+$/g` brauchen bei einer langen inneren
   Leerstelle quadratisch Zeit (32 000 Leerzeichen rund 650 ms, eine 256-KB-Zeile der stellar.toml rechnerisch rund
   40 s im Node-Prozess). Node nutzt dafür `services/edgeTrim.js` (Schleife von beiden Enden, ein Ausschnitt): Zeilenregel
