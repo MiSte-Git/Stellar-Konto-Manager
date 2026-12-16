@@ -2,7 +2,7 @@ import React from 'react';
 import { Buffer } from 'buffer';
 import { act, cleanup, render, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
-import { Account, AccountRequiresMemoError, Keypair, MuxedAccount, Networks, TransactionBuilder, NotFoundError } from '@stellar/stellar-sdk';
+import { Account, AccountRequiresMemoError, Keypair, MuxedAccount, Networks, Operation, TransactionBuilder, NotFoundError } from '@stellar/stellar-sdk';
 import i18n from '../../i18n.js';
 import SendPaymentPage from '../SendPaymentPage.jsx';
 import { clearSentPaymentsForTests, clearSendPaymentDraft, readSendPaymentDraft } from '../../utils/sendPaymentDraft.js';
@@ -29,6 +29,11 @@ const mergedJobFields = (url, created) => {
 // Review SGC-8, SGC-9: Beide Server antworten bei der Anlage mit dem ganzen Job (Status, Hash, gueltiges Token).
 // Serverform: Node 43 Zeichen base64url (Review SGD-19).
 const TEST_JOB_TOKEN = `${'A'.repeat(42)}_`;
+// Review SGE-18: Erfolg traegt den Hash des Jobs (beide Server melden ihn gleich). Platzhalter in Merge-Antworten.
+const JOB_TX_HASH = '__job_tx_hash__';
+const withJobHash = (body) => (body?.submittedResult?.hash === JOB_TX_HASH
+  ? { ...body, submittedResult: { ...body.submittedResult, hash: body.txHash } }
+  : body);
 const createdJobFields = (init = {}) => {
   let body = null;
   try { body = JSON.parse(init.body); } catch { body = null; }
@@ -55,6 +60,14 @@ function makeTwoOfTwo(acct) {
   return acct;
 }
 const DEST_PK = Keypair.random().publicKey();
+// Review SGE-18: gueltiges, aber fremdes XDR (andere Transaktion), das eine Antwort nie einschleusen darf.
+const FOREIGN_XDR = () => new TransactionBuilder(new Account(Keypair.random().publicKey(), '999'), { fee: '100', networkPassphrase: Networks.PUBLIC })
+  .addOperation(Operation.bumpSequence({ bumpTo: '1000' }))
+  .setTimeout(600)
+  .build()
+  .toXDR();
+// Review SGE-15: Antwort der Anlage, deren Inhalt sich nicht als JSON lesen laesst (204 ohne Inhalt, kaputtes JSON).
+const BAD_JSON = Symbol('bad-json');
 const ISSUER_PK = Keypair.random().publicKey();
 const ASSET_CODE = 'FOO';
 const ASSET_KEY = `${ASSET_CODE}:${ISSUER_PK}`;
@@ -2056,7 +2069,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
       if (u.includes('/merge-signed-xdr')) {
         mergeCalls.push(u);
         if (mergeGate) await mergeGate;
-        return { ok: mergeReply.ok, status: mergeReply.ok ? 200 : 409, json: async () => (mergeReply.ok ? { ...mergedJobFields(u, createCalls), ...mergeReply.body } : mergeReply.body) };
+        return { ok: mergeReply.ok, status: mergeReply.ok ? 200 : 409, json: async () => (mergeReply.ok ? withJobHash({ ...mergedJobFields(u, createCalls), ...mergeReply.body }) : mergeReply.body) };
       }
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
@@ -2167,7 +2180,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
   });
 
   it('R-2: Merge mit submitted_success zeigt gesendet mit Hash', async () => {
-    await signNowWithReply({ status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 } });
+    await signNowWithReply({ status: 'submitted_success', submittedResult: { hash: JOB_TX_HASH, ledger: 7 } });
     expect(await screen.findByTestId('multisig-result-submitted')).toHaveTextContent(i18n.t('multisig:job.statusHelp.submitted_success'));
     // Angezeigt wird der Hash des Jobs, also der Transaktion (lokal bekannt, von beiden Servern gleich geliefert).
     expect(screen.getByText(hashOfXdr(createCalls[0].txXdr))).toBeInTheDocument();
@@ -3602,7 +3615,11 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
         createCalls.push(body);
-        return { ok: true, json: async () => createPatch({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, ...createdJobFields(init), collectedSigners: [] }) };
+        return { ok: true, json: async () => {
+          const out = createPatch({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, ...createdJobFields(init), collectedSigners: [] });
+          if (out === BAD_JSON) throw new SyntaxError('Unexpected end of JSON input');
+          return out;
+        } };
       }
       if (/multisig\/jobs\/job-1$/.test(u) && jobGetImpl) return jobGetImpl();
       return { ok: false, json: async () => ({}) };
@@ -3762,7 +3779,7 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     const orig = crypto.subtle.encrypt.bind(crypto.subtle);
     const gate = hold();
     const spy = vi.spyOn(crypto.subtle, 'encrypt').mockImplementation(async (...args) => { await gate.promise; return orig(...args); });
-    mergeImpl = async (u) => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 }, collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] }) });
+    mergeImpl = async (u) => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), status: 'submitted_success', submittedResult: { hash: mergedJobFields(u, createCalls).txHash, ledger: 7 }, collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] }) });
     await startSignNowMerge();
     await waitFor(() => expect(spy).toHaveBeenCalled());
     otherTabSwitchAndBack();
@@ -3788,7 +3805,7 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
 
   // ---- SGC Gruppe H2a ----
   const OWN = [{ publicKey: SENDER.publicKey, weight: 1 }];
-  const mergeReply = (body) => { mergeImpl = async (u) => ({ ok: true, status: 200, json: async () => ({ ...mergedJobFields(u, createCalls), ...body }) }); };
+  const mergeReply = (body) => { mergeImpl = async (u) => ({ ok: true, status: 200, json: async () => withJobHash({ ...mergedJobFields(u, createCalls), ...body }) }); };
 
   // Review SGC-2: Endzustand nach einem Sendeversuch (beide Server: tx_too_late -> expired, tx_bad_seq -> obsolete_seq).
   it.each([
@@ -3796,7 +3813,7 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     ['expired', 'tx_too_late', false],
   ])('SGC-2: Merge 200 mit %s nach Sendeversuch: Sendeversuch abgelehnt mit Grund, nie noch nicht gesendet', async (status, reason, seqHint) => {
     // F-3-Form beider Server: Fehlertext und result_codes (Review SGD-11, SGD-19).
-    mergeReply({ status, submittedResult: { error: reason, detail: { extras: { result_codes: { transaction: reason } } } }, collectedSigners: OWN });
+    mergeReply({ status, submittedResult: { error: reason, detail: { message: reason, extras: { result_codes: { transaction: reason } } } }, collectedSigners: OWN });
     await startSignNowMerge();
     const box = await screen.findByTestId('multisig-result-attempt-rejected');
     expect(box).toHaveTextContent(i18n.t(`multisig:confirm.result.job.attemptRejected.${status}`));
@@ -3824,7 +3841,7 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
   });
 
   it('SGC-2: 409 submit_unclear, belastbar geklaert obsolete_seq: Endzustand mit ADR-0014-Hinweis', async () => {
-    mergeImpl = async () => { jobGet({ ...job1(), status: 'obsolete_seq', resolvedAt: '2026-12-15T10:00:00+00:00' }); return conflict; };
+    mergeImpl = async () => { jobGet({ ...job1(), status: 'obsolete_seq', resolvedAt: '2026-12-15T10:00:00+00:00', ledgerCheckedAt: '2026-12-15T10:00:00+00:00' }); return conflict; };
     await startSignNowMerge();
     expect(await screen.findByTestId('multisig-result-ended')).toHaveTextContent(i18n.t('multisig:job.statusHelp.obsolete_seq'));
     expect(screen.getByTestId('multisig-result-seq-check')).toBeInTheDocument();
@@ -3858,7 +3875,7 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
 
   it('SGC-7: Versandstatus bleibt sichtbar, auch wenn der eigene Signer fehlt', async () => {
     sessionStorage.clear();
-    mergeReply({ status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 }, collectedSigners: [] });
+    mergeReply({ status: 'submitted_success', submittedResult: { hash: JOB_TX_HASH, ledger: 7 }, collectedSigners: [] });
     await startSignNowMerge();
     expect(await screen.findByTestId('multisig-result-submitted')).toBeInTheDocument();
     expect(screen.getByTestId('multisig-result-signature-not-accepted')).toBeInTheDocument();
@@ -3969,8 +3986,9 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
   // ---- SGD Gruppe J3 ----
   // Review SGD-9: verworfene Anlageantwort setzt keinen Versandvermerk und liefert weder Hash noch XDR.
   it.each([
-    ['ok false mit gesendet', (b) => ({ ...b, ok: false, status: 'submitted_success' })],
-    ['fremder Hash mit gesendet', (b) => ({ ...b, txHash: 'f'.repeat(64), status: 'submitted_success' })],
+    // Review SGE-18: je Fall ein Wert geaendert, dazu ein fremdes XDR, das nie uebernommen werden darf.
+    ['ok false mit gesendet', (b) => ({ ...b, ok: false, status: 'submitted_success', txXdrCurrent: FOREIGN_XDR() })],
+    ['fremder Hash mit gesendet', (b) => ({ ...b, txHash: 'f'.repeat(64), status: 'submitted_success', txXdrCurrent: FOREIGN_XDR() })],
   ])('SGD-9: Anlage %s: offener Anlageausgang, kein Vermerk gesendet, lokaler Hash', async (_n, patch) => {
     createPatch = patch;
     await createJobResult();
@@ -3982,9 +4000,58 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
   });
 
   it('SGD-9 Gegenprobe: gepruefte Anlage mit gesendet setzt den Vermerk', async () => {
-    createPatch = (b) => ({ ...b, status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 } });
+    createPatch = (b) => ({ ...b, status: 'submitted_success', submittedResult: { hash: b.txHash, ledger: 7 } });
     await createJobResult();
     await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent('bereits gesendet'));
+  });
+
+  // Review SGE-15: 2xx ohne eindeutige Job-ID: der Job kann angelegt sein. Offener Anlageausgang mit lokalem Hash,
+  // Verweis auf die Jobliste, kein Zum Job, kein Jetzt signieren, kein Fehler create_failed, Vermerk als Job.
+  it.each([
+    ['leeres Objekt', () => ({})],
+    ['204 ohne Inhalt', () => BAD_JSON],
+    ['null', () => null],
+    ['ID kein Text', (b) => ({ ...b, id: 7 })],
+    ['leere ID', (b) => ({ ...b, id: '  ' })],
+    ['widerspruechliche IDs', (b) => ({ ...b, jobId: 'job-9' })],
+  ])('SGE-15: Anlage mit %s: offener Ausgang ohne Job-ID, lokaler Hash, kein Zum Job', async (_n, patch) => {
+    createPatch = patch;
+    await createJobResult();
+    expect(screen.getByTestId('multisig-result-outcome-open')).toHaveTextContent(i18n.t('multisig:confirm.result.job.outcomeOpenCreateNoId'));
+    expect(screen.getByText(hashOfXdr(createCalls[0].txXdr))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: i18n.t('multisig:confirm.result.job.openJob') })).toBeNull();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+    expect(screen.queryByText(/create_failed|Fehler beim Senden/)).toBeNull();
+    expect(screen.queryByText('job-9')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('send-sent-before')).toBeInTheDocument());
+    expect(screen.getByTestId('send-sent-before')).not.toHaveTextContent('bereits gesendet');
+    expect(createCalls).toHaveLength(1);
+    expect(mergeCalls).toHaveLength(0);
+  });
+
+  it('SGE-15 Gegenprobe: gueltige Anlage zeigt Zum Job und Jetzt signieren', async () => {
+    await createJobResult();
+    expect(screen.getByRole('button', { name: i18n.t('multisig:confirm.result.job.openJob') })).toBeInTheDocument();
+    expect(screen.getByTestId('multisig-result-sign-now')).toBeInTheDocument();
+    expect(screen.queryByTestId('multisig-result-outcome-open')).toBeNull();
+  });
+
+  // Review SGE-18: Eine sonst gueltige Anlage mit fremdem XDR wird nicht signiert (Pruefung gegen den lokalen Hash).
+  it('SGE-18: gueltige Anlage mit fremdem XDR: Jetzt signieren signiert nichts und merged nicht', async () => {
+    createPatch = (b) => ({ ...b, txXdrCurrent: FOREIGN_XDR() });
+    const signSpy = vi.spyOn(Keypair.prototype, 'sign');
+    await createJobResult();
+    const before = signSpy.mock.calls.length;
+    fireEvent.click(screen.getByTestId('multisig-result-sign-now'));
+    await screen.findByText(SECRET_TITLE);
+    const modal = screen.getByTestId('secret-key-modal');
+    fireEvent.change(within(modal).getAllByPlaceholderText('z.B.')[0], { target: { value: SENDER.secret } });
+    fireEvent.click(within(modal).getByRole('button', { name: 'Senden' }));
+    await settle(50);
+    expect(mergeCalls).toHaveLength(0);
+    expect(signSpy.mock.calls.length).toBe(before);
+    signSpy.mockRestore();
   });
 
   // Review SGD-10: spaete Fehler eines verlassenen Vorgangs erzeugen keine Seitenmeldung und keinen Alert.
@@ -4019,7 +4086,7 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
 
   it('SGD-11: 409, geklaert expired mit gespeichertem Timeout (PHP-Zeitstempel): kein zu spaet', async () => {
     mergeImpl = async () => {
-      jobGet({ ...job1(), status: 'expired', resolvedAt: '2026-12-16T10:00:00+00:00', submittedResult: { error: 'submit_timeout', detail: { extras: {} } } });
+      jobGet({ ...job1(), status: 'expired', resolvedAt: '2026-12-16T10:00:00+00:00', ledgerCheckedAt: '2026-12-16T10:00:00+00:00', submittedResult: { error: 'submit_timeout', detail: { message: 'submit_timeout', extras: {} } } });
       return conflict;
     };
     await startSignNowMerge();

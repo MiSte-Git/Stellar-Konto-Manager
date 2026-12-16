@@ -355,8 +355,8 @@ describe('MultisigJobList: Abruf und Pagination', () => {
 
   // Review SFZ-10: belegte Klaerung eines unklaren Submits gilt auch beim Nachladen; ein nur abgeleiteter Ablauf nicht.
   it.each([
-    ['expired mit resolvedAt', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00Z' }, 'expired'],
-    ['obsolete_seq mit resolvedAt', { status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00Z' }, 'obsolete_seq'],
+    ['expired mit resolvedAt', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00.000Z' }, 'expired'],
+    ['obsolete_seq mit resolvedAt', { status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00.000Z' }, 'obsolete_seq'],
     ['expired ohne resolvedAt', { status: 'expired' }, 'submit_unclear'],
     ['expired mit resolvedAt, Pruefung ausstehend', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: true }, 'submit_unclear'],
   ])('SFZ-10: Nachladen, unklar gegen %s', async (_n, later, expected) => {
@@ -911,7 +911,8 @@ describe('MultisigJobList: Filter', () => {
         const dialog = await screen.findByTestId('job-delete-confirm');
         expect(dialog).toHaveTextContent('Datei gespeichert? 3 Jobs jetzt löschen');
         expect(dialog).toHaveTextContent('Prüfe, ob die Datei gespeichert wurde');
-        expect(screen.getByTestId('job-delete-confirm-cancel')).toHaveFocus();
+        // DialogShell setzt den Anfangsfokus im Effekt nach dem Rendern; unter Last kann findBy vorher zurueckkehren.
+        await waitFor(() => expect(screen.getByTestId('job-delete-confirm-cancel')).toHaveFocus());
         expect(downloads).toHaveLength(1);
         // Blob-URL noch nicht freigegeben (manche Browser lesen die Datei erst nach dem Speichern-Dialog)
         expect(URL.revokeObjectURL).not.toHaveBeenCalled();

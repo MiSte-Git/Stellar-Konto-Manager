@@ -1539,7 +1539,7 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
     hoisted.poolMock.mockResolvedValue(poolRecord());
     hoisted.getJobMock.mockImplementation(async () => lpJob([poolTrustOp(), depositOp()], {
       status: 'submitted_failed',
-      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: codes } } },
+      submittedResult: { error: 'Transaction Failed', detail: { message: 'Transaction Failed', extras: { result_codes: codes } } },
     }));
     const view = renderPage();
     expect(await screen.findByTestId('job-submit-liquidity-error')).toHaveTextContent('außerhalb der bestätigten Preisgrenzen (op_bad_price)');
@@ -1618,7 +1618,7 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
       withdrawOp(),
     ], {
       status: 'submitted_failed',
-      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded', 'op_success'] } } } },
+      submittedResult: { error: 'Transaction Failed', detail: { message: 'Transaction Failed', extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded', 'op_success'] } } } },
     }));
     renderPage();
     expect(await screen.findByText(/op_underfunded/)).toBeInTheDocument();
@@ -1628,7 +1628,7 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
   it('uebersetzt Op-Codes anderer Jobs nicht als Pool-Fehler', async () => {
     hoisted.getJobMock.mockImplementation(async () => makeJob({
       status: 'submitted_failed',
-      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded'] } } } },
+      submittedResult: { error: 'Transaction Failed', detail: { message: 'Transaction Failed', extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded'] } } } },
     }));
     renderPage();
     expect(await screen.findByText(/op_underfunded/)).toBeInTheDocument();
@@ -1639,7 +1639,7 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
   it('erklaert op_low_reserve beim spaeteren Einreichen auch ausserhalb von Pool-Jobs (D5-13)', async () => {
     hoisted.getJobMock.mockImplementation(async () => makeJob({
       status: 'submitted_failed',
-      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_success', 'op_low_reserve'] } } } },
+      submittedResult: { error: 'Transaction Failed', detail: { message: 'Transaction Failed', extras: { result_codes: { transaction: 'tx_failed', operations: ['op_success', 'op_low_reserve'] } } } },
     }));
     renderPage();
     expect(await screen.findByTestId('job-submit-low-reserve')).toHaveTextContent('beim Einreichen zu wenig freie XLM für die Mindestreserve hatte (op_low_reserve)');
@@ -1649,7 +1649,7 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
   it('zeigt den Reserve-Text nicht, wenn zuerst ein anderer Op scheitert (D5-13)', async () => {
     hoisted.getJobMock.mockImplementation(async () => makeJob({
       status: 'submitted_failed',
-      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded', 'op_low_reserve'] } } } },
+      submittedResult: { error: 'Transaction Failed', detail: { message: 'Transaction Failed', extras: { result_codes: { transaction: 'tx_failed', operations: ['op_underfunded', 'op_low_reserve'] } } } },
     }));
     renderPage();
     expect(await screen.findByText(/op_underfunded/)).toBeInTheDocument();
@@ -1672,7 +1672,7 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
       withdrawOp(),
     ], {
       status: 'submitted_failed',
-      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve', 'op_success'] } } } },
+      submittedResult: { error: 'Transaction Failed', detail: { message: 'Transaction Failed', extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve', 'op_success'] } } } },
     }));
     renderPage();
     expect(await screen.findByTestId('job-submit-low-reserve')).toHaveTextContent('beteiligtes Konto');
@@ -1685,7 +1685,7 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
       Operation.createAccount({ destination: Keypair.random().publicKey(), startingBalance: '0.5' }),
     ], {
       status: 'submitted_failed',
-      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve'] } } } },
+      submittedResult: { error: 'Transaction Failed', detail: { message: 'Transaction Failed', extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve'] } } } },
     }));
     renderPage();
     const hint = await screen.findByTestId('job-submit-low-reserve');
@@ -1697,7 +1697,7 @@ describe('Liquidity-Pool-Jobs im Job-Detail (Stufe 2b)', () => {
     hoisted.poolMock.mockResolvedValue(poolRecord());
     hoisted.getJobMock.mockImplementation(async () => lpJob([poolTrustOp(), depositOp()], {
       status: 'submitted_failed',
-      submittedResult: { error: 'Transaction Failed', detail: { extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve'] } } } },
+      submittedResult: { error: 'Transaction Failed', detail: { message: 'Transaction Failed', extras: { result_codes: { transaction: 'tx_failed', operations: ['op_low_reserve'] } } } },
     }));
     renderPage();
     expect(await screen.findByTestId('job-submit-liquidity-error')).toHaveTextContent('zusätzliche Mindestreserve (op_low_reserve)');
@@ -3635,7 +3635,8 @@ describe('SGD Gruppe J1: Endzustaende und Pruefflags im Job-Detail', () => {
   const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
   const OWN = [{ publicKey: SIGNER_A.publicKey, weight: 1 }];
   // F-3-Form beider Server fuer einen abgewiesenen Submit mit tx_bad_seq.
-  const badSeq = { error: 'tx_bad_seq', detail: { extras: { result_codes: { transaction: 'tx_bad_seq' } } } };
+  // F-3-Form beider Server: error und detail.message gleich, Codes unter detail.extras.result_codes (Review SGE-18).
+  const badSeq = { error: 'tx_bad_seq', detail: { message: 'tx_bad_seq', extras: { result_codes: { transaction: 'tx_bad_seq' } } } };
   const RECREATE_OBSOLETE = () => i18n.t('multisig:detail.dead.obsolete_seq');
   const RECREATE_EXPIRED = () => i18n.t('multisig:detail.dead.expired');
   const REFRESH = () => screen.queryByRole('button', { name: i18n.t('common:refresh') });
@@ -3914,8 +3915,8 @@ describe('SGD Gruppe J2: Ergebniszuordnung im Job-Detail', () => {
     await waitFor(() => expect(screen.getAllByText(sentLabel()).length).toBeGreaterThan(0));
     hoisted.getJobMock.mockImplementation(async () => makeJob({ status: 'submitted_failed' }));
     // Ein neues Token laedt denselben Job im selben Kontext neu.
-    view.rerender(page(`tok_${'y'.repeat(32)}`));
-    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-1', `tok_${'y'.repeat(32)}`));
+    view.rerender(page(`tok_${'y'.repeat(39)}`));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-1', `tok_${'y'.repeat(39)}`));
     await settle(30);
     expect(screen.getAllByText(sentLabel()).length).toBeGreaterThan(0);
     expect(screen.queryByText(i18n.t('multisig:list.status.submitted_failed'))).toBeNull();

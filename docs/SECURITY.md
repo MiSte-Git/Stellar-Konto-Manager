@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGE-10 bis SGE-13, SGE-16 und SGE-19 aus dem Review der SGD-Fixes, Job-Detail: Import meldet
+Stand: 16.12.2026 (zuletzt SGE-15 und SGE-18 aus dem Review der SGD-Fixes, Zahlung senden: Anlage ohne eindeutige
+Job-ID als offener Ausgang, Fixtures nach der Serverform; davor SGE-10 bis SGE-13, SGE-16 und SGE-19, Job-Detail: Import meldet
 nur neu übernommene Signaturen, Import ohne Zugriff führt zur Anmeldung, Ablehnen nach Sperre mit Key-Feld, ungeklärte
 Sequence nicht als gültig, Signer nur über publicKey, Wirkungszähler je Rolle; davor SGE-4, SGE-5, SGE-7 bis SGE-9 und
 SGE-20, Job-Detail: Hash nach
@@ -297,6 +298,13 @@ Folgen daraus:
   und Alert eines Merge erscheinen nur, solange der Vorgang aktuell und nicht verlassen ist (Review SGD-10). „Sendeversuch
   abgelehnt“ steht nur bei belegtem Code der Transaktion (`tx_too_late` bzw. `tx_bad_seq` in den F-3-`result_codes`,
   `isRejectedSendAttempt`); ein früherer unklarer Versuch mit späterer Klärung wird getrennt genannt (Review SGD-11).
+  Eine 2xx-Antwort der Anlage ohne eindeutige Job-ID (204, leeres oder unlesbares JSON, ID kein Text oder leer, `id` und
+  `jobId` verschieden) gilt nicht als Fehler, denn der Job kann angelegt sein: Der Dialog zeigt den offenen
+  Anlageausgang mit lokalem Hash und Verweis auf die Jobliste, ohne „Zum Job“ und ohne „Jetzt signieren“; vermerkt wird
+  die Zahlung als Job ohne ID, gemerkt wird nichts. Signaturstand und Gewicht im Dialog kommen nur aus der geprüften
+  Antwort (Review SGE-15). „Jetzt signieren“ prüft das XDR gegen den lokalen Hash; ein fremdes XDR in einer sonst
+  gültigen Antwort wird weder signiert noch gemergt, und die Tests bilden Anlage, Merge und F-3 nach der Ausgabe beider
+  Server nach (Review SGE-18).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in
   `frontend/src/utils/secretKeyDetection.js`, mit Prüfsumme, auch über Trennzeichen). Die Eingabe-Historie
   (`utils/inputHistory.js`, alle `TEXT_INPUT_HISTORY_KEYS`: Empfänger, Beträge, Memos, `recentWallets`) lässt beim

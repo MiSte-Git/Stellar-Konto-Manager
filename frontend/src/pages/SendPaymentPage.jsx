@@ -1813,9 +1813,45 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           } finally {
             clearTimeout(jobTimer);
           }
-          const jobId = job?.id || job?.jobId || '';
-          if (!jobId || typeof jobId !== 'string') {
-            handlePaymentError(new Error('multisig.jobs.create_failed'));
+          // Review SGE-15: Eine eindeutige Job-ID gibt es nur aus einem Objekt mit lesbarer id bzw. jobId, die sich nicht
+          // widersprechen. Ohne sie (204, leeres oder kaputtes JSON, widerspruechliche IDs) kann der Job trotzdem angelegt
+          // sein: offener Anlageausgang mit lokalem Hash und XDR, Verweis auf die Jobliste, kein Zum Job, kein Jetzt
+          // signieren, Vermerk als Job ohne ID, nichts gemerkt.
+          const isObj = !!job && typeof job === 'object' && !Array.isArray(job);
+          const idConflict = isObj && job.id != null && job.jobId != null && job.id !== job.jobId;
+          const rawJobId = isObj ? (job.id ?? job.jobId) : undefined;
+          const jobId = !idConflict && typeof rawJobId === 'string' && rawJobId.trim() ? rawJobId : '';
+          const jobSummary = {
+            source: publicKey,
+            recipient: meta.recipient,
+            amount: `${sendAmountFmt.format(meta.amountDisplay)} ${meta.asset}`,
+            memo: meta.memo || '-',
+            network: netLabel,
+            validUntil: tx?.timeBounds?.maxTime,
+          };
+          const expectedJob = { network: getNetworkConfig(netLabel).backendId, accountId: publicKey, txHash: hashHex };
+          if (!jobId) {
+            setResultDialog({
+              type: 'job',
+              summary: jobSummary,
+              jobId: '',
+              hash: hashHex,
+              xdr,
+              muxedActivationCapture: meta.muxedActivationCapture,
+              requiredWeight: null,
+              collectedSigners: collectedForJob,
+              accessToken: '',
+              status: '',
+              ledgerCheckPending: false,
+              liveCheckIncomplete: false,
+              outcomeOpen: true,
+              outcomeKind: 'createNoId',
+              submitAttempted: false,
+              submitReason: '',
+              expectedJob,
+            });
+            markSent({ ...sentKeyAtStart, resolvedDest: meta.recipient || '' }, { hash: hashHex, status: 'job' });
+            closeConfirmDialogs();
             return;
           }
           // Review SGC-8, SGC-9: Antwort gegen den lokalen Hash, bekannten Status und gueltiges Token pruefen. Passt sie
@@ -1823,27 +1859,20 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           // signieren, nichts gemerkt.
           const parsedJob = parseJob(job, { expectedHash: hashHex });
           const createdJob = parsedJob.ok ? parsedJob.job : null;
-          const jobToken = parseAccessToken(job?.accessToken) || '';
+          const jobToken = createdJob ? (parseAccessToken(createdJob.accessToken) || '') : '';
           // Review SGD-9: Hash und XDR aus der geprueften Antwort oder lokal, nie aus einer verworfenen Antwort.
           const jobHash = hashHex;
           const jobXdr = (createdJob && typeof createdJob.txXdrCurrent === 'string' && createdJob.txXdrCurrent) || xdr;
           setResultDialog({
             type: 'job',
-            summary: {
-              source: publicKey,
-              recipient: meta.recipient,
-              amount: `${sendAmountFmt.format(meta.amountDisplay)} ${meta.asset}`,
-              memo: meta.memo || '-',
-              network: netLabel,
-              validUntil: tx?.timeBounds?.maxTime,
-            },
+            summary: jobSummary,
             jobId,
             hash: jobHash,
             xdr: jobXdr,
             muxedActivationCapture: meta.muxedActivationCapture,
-            // Signaturstand und Zugriffstoken aus der Backend-Antwort (fuer Fortschritt und "Zum Job")
-            requiredWeight: Number(job?.requiredWeight || 0) || null,
-            collectedSigners: Array.isArray(job?.collectedSigners) ? job.collectedSigners : collectedForJob,
+            // Review SGE-15: Signaturstand und Gewicht nur aus der geprueften Antwort, sonst lokal bekannt.
+            requiredWeight: Number(createdJob?.requiredWeight || 0) || null,
+            collectedSigners: createdJob && Array.isArray(createdJob.collectedSigners) ? createdJob.collectedSigners : collectedForJob,
             accessToken: jobToken,
             // R-2: Erreicht schon die Signatur beim Anlegen die Schwelle, sendet das Backend sofort.
             status: createdJob ? createdJob.status : '',
@@ -1854,7 +1883,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             submitAttempted: !!createdJob && isRejectedSendAttempt(createdJob.status, createdJob.submittedResult),
             submitReason: createdJob ? submitReasonText(createdJob.submittedResult) : '',
             // Lokal bekannte Werte, nicht aus der Backend-Antwort: Dagegen prueft "Jetzt signieren".
-            expectedJob: { network: getNetworkConfig(netLabel).backendId, accountId: publicKey, txHash: hashHex },
+            expectedJob,
           });
           // Der Job existiert auch nach einem Abbruch (er wird angezeigt), also vermerken.
           // Reicht die Signatur beim Anlegen schon, sendet das Backend sofort (R-2): dann als gesendet vermerken (F5R-5).
@@ -3415,7 +3444,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           jobStatus={resultDialog.type === 'job' ? resultDialog.status : undefined}
           submitReason={resultDialog.type === 'job' ? resultDialog.submitReason : undefined}
           outcomeOpen={resultDialog.type === 'job' && !!resultDialog.outcomeOpen}
-          outcomeKind={resultDialog.type === 'job' && resultDialog.outcomeKind === 'create' && resultDialog.outcomeOpen ? 'create' : 'sign'}
+          outcomeKind={resultDialog.type === 'job' && ['create', 'createNoId'].includes(resultDialog.outcomeKind) && resultDialog.outcomeOpen ? resultDialog.outcomeKind : 'sign'}
           submitAttempted={resultDialog.type === 'job' && !!resultDialog.submitAttempted}
           checkPending={resultDialog.type === 'job' && (resultDialog.ledgerCheckPending === true || resultDialog.liveCheckIncomplete === true)}
           signatureNotAccepted={resultDialog.type === 'job' && !!resultDialog.signatureNotAccepted}
