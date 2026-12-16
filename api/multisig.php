@@ -711,6 +711,7 @@ function resolveUnclearJobs(string $jobFile, array $jobs, string $readErrorCode,
         if (!$c['unclear'] && !$sequenceConsumed) {
             // ES-9: Endzustand mit freier Sequence. Erst nach maxTime plus Marge laut Serveruhr nach der Ledger-Zeit
             // fragen (keine Abfrage der Transaktion, kein Budget); entscheidet die Ledger-Zeit (R-1), bleibt der Status.
+            // Review SGE-6: ein gespeichert offener Job wird dann expired (skm_external_unconsumed_outcome).
             if (!skm_past_max_time_by_clock($c['maxTimeUnix'], $nowUnix) || skm_external_unconsumed_outcome($c['readStatus'], true) === null) continue;
             $closedAt = $ledgerClosedAt($net);
             if ($closedAt === null) $incomplete[$c['index']] = true;

@@ -127,6 +127,7 @@ foreach ($fixture['routeCases'] as $i => $c) {
     }
     $id = "case-{$i}";
     $items[] = seedJob($id, $owner, $tx, $maxTime, $c['storedStatus'], $extra);
+    $seed = end($items);
     // Konto unbekannt (ES-4): kein Cache-Eintrag, der Stub antwortet auf GET /accounts/{id} mit 404.
     if (!empty($c['txSourceDiffers'])) {
         // ES-11: Altjob von vor K1. sequenceConsumed gilt fuer die Tx-Quelle, accountIdSequenceConsumed fuer accountId.
@@ -139,7 +140,7 @@ foreach ($fixture['routeCases'] as $i => $c) {
         $txs[$hash] = ['hash' => $hash] + json_decode(str_replace('$JOB_HASH', $hash, (string)json_encode($c['horizon']['record'])), true);
     }
     if (isset($c['horizon']['status'])) $txs[$hash] = ['status' => $c['horizon']['status']];
-    $cases[] = $c + ['id' => $id, 'owner' => $owner, 'hash' => $hash];
+    $cases[] = $c + ['id' => $id, 'owner' => $owner, 'hash' => $hash, 'seed' => $seed];
 }
 
 // --- Budget und Reihenfolge: ein Konto, alle Sequences verbraucht (wie im Node-Test) ---
@@ -302,6 +303,14 @@ try {
     foreach ($cases as $c) {
         $n = 'Route: ' . $c['name'];
         $e = $c['expected'];
+        // Review SGE-6: Jeder Schreibvorgang eines frueheren Falls laeuft durch withJobsLock und damit durch
+        // expireStalePendingJobs, das einen gespeichert offenen Job mit vergangener maxTime ohne Marker auf expired
+        // setzt. Damit jeder Fall vom gespeicherten Status der Fixture ausgeht, wird sein Job vorher zurueckgesetzt.
+        $data = json_decode((string)file_get_contents($jobsFile), true);
+        foreach ($data['items'] as &$it) if (($it['id'] ?? '') === $c['id']) $it = $c['seed'];
+        unset($it);
+        file_put_contents($jobsFile, json_encode($data));
+        check("{$n}: gespeichert vorher {$c['storedStatus']}", ($stored($c['id'])['status'] ?? '') === $c['storedStatus']);
         $l = $list($c['owner']);
         $fromList = $find($l['body'], $c['id']) ?? [];
         $d = $detail($c['id']);

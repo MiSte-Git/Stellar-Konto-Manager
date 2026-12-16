@@ -225,23 +225,30 @@ function externalOutcome(lookup, ledgerPastMaxTime, storedStatus) {
 }
 
 // ES-9: Endzustaende, die SKM ohne Blick ins Ledger setzt. Bei ihnen markiert eine Ledger-Zeit nach maxTime plus Marge
-// auch ohne verbrauchte Sequence die Klaerung als erledigt (offene Jobs setzt vorher der Waechter auf expired).
+// auch ohne verbrauchte Sequence die Klaerung als erledigt.
 const EXTERNAL_UNCONSUMED_FINAL_STATUSES = new Set(['expired', 'obsolete_seq', 'rejected']);
+// Review SGE-6: Gespeichert offene Jobs, die nur beim Lesen als expired erscheinen (ohne weiteren Schreibvorgang setzt
+// sie niemand auf expired). Mit freier Sequence und Ledger-Zeit nach maxTime plus Marge kann die Transaktion nie mehr
+// ins Ledger: gespeichert wird expired mit ledgerCheckedAt.
+const EXTERNAL_UNCONSUMED_OPEN_STATUSES = new Set(['pending_signatures', 'ready_to_submit']);
 
 /**
- * ADR 0014 (ES-9): Ergebnis fuer einen Kandidaten im Endzustand, dessen Sequence laut Live-Daten nicht verbraucht ist.
- * Meldet Horizon einen Ledger mehr als 60 s nach maxTime (R-1), kann die Transaktion nie mehr ins Ledger: Status
- * bleibt, es kommt nur ledgerCheckedAt dazu, und der Job ist kein Kandidat mehr (sonst kostete er bei jedem Lesen
- * Kontodaten). Ohne Zeitgrenze (maxTime 0, nur Altjobs) nie: Ohne maxTime gibt es keinen Zeitpunkt, ab dem die
- * Transaktion sicher nicht mehr ins Ledger kann. Offene Jobs nie (die Klaerung speichert offene Jobs nur nach einem
- * Ledger-Befund zu ihrem Hash). Sonst null. Gleich wie skm_external_unconsumed_outcome in api/submitUnclear.php.
+ * ADR 0014 (ES-9): Ergebnis fuer einen Kandidaten, dessen Sequence laut Live-Daten nicht verbraucht ist. Meldet Horizon
+ * einen Ledger mehr als 60 s nach maxTime (R-1), kann die Transaktion nie mehr ins Ledger: Ein Endzustand bleibt, es
+ * kommt nur ledgerCheckedAt dazu; ein gespeichert offener Job (pending_signatures, ready_to_submit) wird expired mit
+ * ledgerCheckedAt (Review SGE-6). Danach ist der Job kein Kandidat mehr (sonst kostete er bei jedem Lesen Kontodaten).
+ * Ohne Zeitgrenze (maxTime 0, nur Altjobs) nie: Ohne maxTime gibt es keinen Zeitpunkt, ab dem die Transaktion sicher
+ * nicht mehr ins Ledger kann. Gesendete und unklare Jobs nie. Gespeichert wird unter dem Job-Lock nur, wenn der Status
+ * dort noch dem gelesenen entspricht. Sonst null. Gleich wie skm_external_unconsumed_outcome in api/submitUnclear.php.
  * @param {string} storedStatus
  * @param {boolean} ledgerPastMaxTime
  * @returns {{ status: string } | null}
  */
 function externalUnconsumedOutcome(storedStatus, ledgerPastMaxTime) {
-  if (ledgerPastMaxTime !== true || !EXTERNAL_UNCONSUMED_FINAL_STATUSES.has(storedStatus)) return null;
-  return { status: storedStatus };
+  if (ledgerPastMaxTime !== true) return null;
+  if (EXTERNAL_UNCONSUMED_FINAL_STATUSES.has(storedStatus)) return { status: storedStatus };
+  if (EXTERNAL_UNCONSUMED_OPEN_STATUSES.has(storedStatus)) return { status: 'expired' };
+  return null;
 }
 
 module.exports = {

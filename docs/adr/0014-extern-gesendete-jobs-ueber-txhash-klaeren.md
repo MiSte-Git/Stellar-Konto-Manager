@@ -28,7 +28,10 @@ Serveruhr auf `expired` setzt. Kennt Horizon das Konto nicht mehr (404, etwa nac
 das `accountId`, bei Altjobs von vor K1 ein anderes Konto. Ein Kandidat im Endzustand (`expired`, `obsolete_seq`,
 `rejected`), dessen Sequence nicht verbraucht ist, wird ohne Abfrage der Transaktion geklärt, sobald Horizon einen
 Ledger mehr als 60 s nach `maxTime` meldet: Die Transaktion kann nie mehr ins Ledger, der Status bleibt, es kommt nur
-`ledgerCheckedAt` dazu. Jede gespeicherte Klärung,
+`ledgerCheckedAt` dazu. Dasselbe gilt für einen gespeichert offenen Job (`pending_signatures`, `ready_to_submit`), der
+nur beim Lesen als `expired` erscheint, weil kein weiterer Schreibvorgang ihn umstellt: Er wird als `expired` mit
+`ledgerCheckedAt` gespeichert (Nachtrag 16.12.2026, Review SGE-6; vorher blieb er ohne Beleg, und das Detail riet zu
+Recht nie zur Neuanlage). Jede gespeicherte Klärung,
 auch die von `submit_unclear`, setzt `ledgerCheckedAt`; danach wird der Job nie wieder abgefragt. Alles andere
 (Horizon-Fehler, 404 vor der Marge, `successful` fehlt, fremder Hash im Datensatz) speichert nichts, das nächste
 Lesen fragt erneut. Es wird nie gesendet.

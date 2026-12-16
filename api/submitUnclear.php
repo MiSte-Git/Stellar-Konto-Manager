@@ -235,16 +235,26 @@ function skm_external_outcome(array $lookup, bool $ledgerPastMaxTime, string $st
     return null;
 }
 
-// ES-9: Endzustaende, die SKM ohne Blick ins Ledger setzt. Gleich wie EXTERNAL_UNCONSUMED_FINAL_STATUSES in Node.
+// ES-9: Endzustaende, die SKM ohne Blick ins Ledger setzt. Bei ihnen markiert eine Ledger-Zeit nach maxTime plus Marge
+// auch ohne verbrauchte Sequence die Klaerung als erledigt. Gleich wie EXTERNAL_UNCONSUMED_FINAL_STATUSES in Node.
 const EXTERNAL_UNCONSUMED_FINAL_STATUSES = ['expired', 'obsolete_seq', 'rejected'];
+// Review SGE-6: Gespeichert offene Jobs, die nur beim Lesen als expired erscheinen (ohne weiteren Schreibvorgang setzt
+// sie niemand auf expired). Mit freier Sequence und Ledger-Zeit nach maxTime plus Marge kann die Transaktion nie mehr
+// ins Ledger: gespeichert wird expired mit ledgerCheckedAt. Gleich wie EXTERNAL_UNCONSUMED_OPEN_STATUSES in Node.
+const EXTERNAL_UNCONSUMED_OPEN_STATUSES = ['pending_signatures', 'ready_to_submit'];
 
 /**
- * ADR 0014 (ES-9): Kandidat im Endzustand, Sequence laut Live-Daten nicht verbraucht. Meldet Horizon einen Ledger mehr
- * als 60 s nach maxTime (R-1), kann die Transaktion nie mehr ins Ledger: Status bleibt, nur ledgerCheckedAt kommt
- * dazu. Ohne Zeitgrenze (maxTime 0, nur Altjobs) und fuer offene Jobs nie. Sonst null. Gleich wie
- * externalUnconsumedOutcome in Node.
+ * ADR 0014 (ES-9): Ergebnis fuer einen Kandidaten, dessen Sequence laut Live-Daten nicht verbraucht ist. Meldet Horizon
+ * einen Ledger mehr als 60 s nach maxTime (R-1), kann die Transaktion nie mehr ins Ledger: Ein Endzustand bleibt, es
+ * kommt nur ledgerCheckedAt dazu; ein gespeichert offener Job (pending_signatures, ready_to_submit) wird expired mit
+ * ledgerCheckedAt (Review SGE-6). Danach ist der Job kein Kandidat mehr (sonst kostete er bei jedem Lesen Kontodaten).
+ * Ohne Zeitgrenze (maxTime 0, nur Altjobs) nie: Ohne maxTime gibt es keinen Zeitpunkt, ab dem die Transaktion sicher
+ * nicht mehr ins Ledger kann. Gesendete und unklare Jobs nie. Gespeichert wird unter dem Job-Lock nur, wenn der Status
+ * dort noch dem gelesenen entspricht. Sonst null. Gleich wie externalUnconsumedOutcome in Node.
  */
 function skm_external_unconsumed_outcome(string $storedStatus, bool $ledgerPastMaxTime): ?array {
-    if (!$ledgerPastMaxTime || !in_array($storedStatus, EXTERNAL_UNCONSUMED_FINAL_STATUSES, true)) return null;
-    return ['status' => $storedStatus];
+    if (!$ledgerPastMaxTime) return null;
+    if (in_array($storedStatus, EXTERNAL_UNCONSUMED_FINAL_STATUSES, true)) return ['status' => $storedStatus];
+    if (in_array($storedStatus, EXTERNAL_UNCONSUMED_OPEN_STATUSES, true)) return ['status' => 'expired'];
+    return null;
 }

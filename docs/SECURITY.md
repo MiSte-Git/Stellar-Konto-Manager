@@ -1,6 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGE-15 und SGE-18 aus dem Review der SGD-Fixes, Zahlung senden: Anlage ohne eindeutige
+Stand: 16.12.2026 (zuletzt SGE-6 aus dem Review der SGD-Fixes, Backends: abgelaufene, gespeichert offene Jobs mit freier
+Sequence werden nach der Ledger-Zeit als expired mit ledgerCheckedAt geklärt; davor SGE-15 und
+SGE-18, Zahlung senden: Anlage ohne eindeutige
 Job-ID als offener Ausgang, Fixtures nach der Serverform; davor SGE-10 bis SGE-13, SGE-16 und SGE-19, Job-Detail: Import meldet
 nur neu übernommene Signaturen, Import ohne Zugriff führt zur Anmeldung, Ablehnen nach Sperre mit Key-Feld, ungeklärte
 Sequence nicht als gültig, Signer nur über publicKey, Wirkungszähler je Rolle; davor SGE-4, SGE-5, SGE-7 bis SGE-9 und
@@ -494,7 +496,9 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   gespeichert `obsolete_seq` und `rejected` bleiben (ein `expired` des Wächters nach einem Widerruf wird `obsolete_seq`).
   Kennt Horizon das Konto nicht mehr (404), gilt die Sequence als verbraucht. Geprüft wird die Sequence der Tx-Quelle
   (bei Altjobs von vor K1 nicht `accountId`). Ein Endzustand mit nicht verbrauchter Sequence gilt als geklärt, sobald
-  Horizon einen Ledger mehr als 60 s nach `maxTime` meldet (Status bleibt). Jede gespeicherte Klärung setzt
+  Horizon einen Ledger mehr als 60 s nach `maxTime` meldet (Status bleibt); ein gespeichert offener Job mit freier
+  Sequence wird dann als `expired` gespeichert, beides unter dem Job-Lock mit Statusvergleich und nur mit Ledger-Zeit
+  (Review SGE-6). Jede gespeicherte Klärung setzt
   `ledgerCheckedAt`, danach keine Abfrage mehr. Das Anlegen lehnt eine schon tote Transaktion ab (409 `tx_not_viable`),
   das Löschen einen ungeprüften Kandidaten mit verbrauchter Sequence (409 `ledger_check_pending`).
   Horizon-Fehler, 404 vor der Marge oder fehlendes `successful` speichern nichts. Gespeichert wird unter dem Job-Lock

@@ -1036,7 +1036,8 @@ async function resolveUnclearJobs(items, storedItems, budget = null) {
     let outcome;
     if (!c.unclear && !sequenceConsumed) {
       // ES-9: Endzustand mit freier Sequence. Erst nach maxTime plus Marge laut Serveruhr nach der Ledger-Zeit fragen
-      // (keine Abfrage der Transaktion, kein Budget); entscheidet die Ledger-Zeit (R-1), bleibt der Status.
+      // (keine Abfrage der Transaktion, kein Budget); entscheidet die Ledger-Zeit (R-1), bleibt der Status. Review
+      // SGE-6: ein gespeichert offener Job wird dann expired (externalUnconsumedOutcome).
       if (!isPastMaxTimeByClock(c.maxTimeUnix, nowUnix) || !externalUnconsumedOutcome(c.readStatus, true)) continue;
       const closedAt = await ledgerClosedAt(j.network);
       if (closedAt === null) incomplete.add(c.index);
