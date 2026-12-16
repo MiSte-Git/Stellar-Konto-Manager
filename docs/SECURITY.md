@@ -1,6 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGD-2, SGD-3, SGD-4 und SGD-6 aus dem Codex-Review der SGC-Fixes, Job-Detail: Ergebnis nach
+Stand: 16.12.2026 (zuletzt SGD-9, SGD-10 und SGD-11 aus dem Codex-Review der SGC-Fixes, Zahlung senden: Versandvermerk
+nur aus geprüfter Anlage, Meldungen an den Vorgang gebunden, Sendeversuch abgelehnt nur mit belegtem Code; davor
+SGD-2, SGD-3, SGD-4 und SGD-6, Job-Detail: Ergebnis nach
 Sperre sichtbar, Antworten an die Ansicht gebunden, kein offener Stand klärt submit_unclear, Hash am offenen Ausgang;
 davor SGD-1, SGD-5 und SGD-7, Job-Detail: keine Neuanlage vor belegter Ledger-Klärung, Prüfflags sperren Signieren und Import; davor SGC-12 bis SGC-16 und SGC-22, Jobliste und API-Hülle:
 Löschablauf nach Sperre und Wechsel, Netzabgleich, Hashformat, Erfolg im Widerspruch, ok:true bei Ablehnen und Löschen,
@@ -246,6 +248,11 @@ Folgen daraus:
   übernimmt nur gültige Tokens, ohne Token meldet sich das Job-Detail per Challenge an (Review SGC-8). Alle Ausgänge
   des Ergebnisdialogs, auch „Zurück“, beenden den Vorgang (Review SGC-10). Merken nach dem Job-Merge läuft über
   `startFlow` mit der gemeinsamen Netzepoche vom Bestätigen bis zum Schreibvorgang (Review SGC-21).
+  Der Versandvermerk der Anlage („bereits gesendet“), Hash und XDR des Dialogs kommen nur aus einer geprüften Antwort,
+  sonst aus der lokalen Transaktion; der offene Ausgang einer Anlage hat einen eigenen Text (Review SGD-9). Seitenmeldung
+  und Alert eines Merge erscheinen nur, solange der Vorgang aktuell und nicht verlassen ist (Review SGD-10). „Sendeversuch
+  abgelehnt“ steht nur bei belegtem Code der Transaktion (`tx_too_late` bzw. `tx_bad_seq` in den F-3-`result_codes`,
+  `isRejectedSendAttempt`); ein früherer unklarer Versuch mit späterer Klärung wird getrennt genannt (Review SGD-11).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in
   `frontend/src/utils/secretKeyDetection.js`, mit Prüfsumme, auch über Trennzeichen). Die Eingabe-Historie
   (`utils/inputHistory.js`, alle `TEXT_INPUT_HISTORY_KEYS`: Empfänger, Beträge, Memos, `recentWallets`) lässt beim

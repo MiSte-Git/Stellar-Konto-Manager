@@ -14,3 +14,14 @@ export const BACKEND_SENT_STATUSES = new Set(['submitted_success', 'submitted_fa
 export function isBackendSentStatus(jobStatus) {
   return BACKEND_SENT_STATUSES.has(String(jobStatus || '').toLowerCase());
 }
+
+// Review SGD-11: "Sendeversuch abgelehnt (zu spaet bzw. Sequence verbraucht)" nur, wenn der Ablehnungscode der
+// Transaktion genau das belegt (F-3: submittedResult.detail.extras.result_codes.transaction, altes Node-Format unter
+// error.extras). Ein frueherer unklarer Versuch (Timeout) mit spaeterer Klaerung ist kein solcher Beleg.
+const ATTEMPT_CODE_BY_STATUS = { expired: 'tx_too_late', obsolete_seq: 'tx_bad_seq' };
+export function isRejectedSendAttempt(jobStatus, submittedResult) {
+  const expected = ATTEMPT_CODE_BY_STATUS[String(jobStatus || '')];
+  if (!expected) return false;
+  const codes = submittedResult?.detail?.extras?.result_codes ?? submittedResult?.error?.extras?.result_codes;
+  return !!codes && typeof codes === 'object' && codes.transaction === expected;
+}

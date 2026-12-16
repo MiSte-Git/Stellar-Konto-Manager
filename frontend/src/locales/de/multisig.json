@@ -106,7 +106,9 @@
         "seqCheckHint": "Ob genau diese Transaktion schon im Ledger steht, zum Beispiel weil sie außerhalb von SKM gesendet wurde, klärt SKM beim Laden der Jobliste oder des Jobs. Lege den Auftrag bis dahin nicht neu an, sonst kann die Zahlung zweimal ausgeführt werden.",
         "checkPending": "Der Stand dieses Jobs ist noch nicht vollständig geprüft. Prüfe ihn über „Zum Job“, bevor du weiter signierst oder den Auftrag neu anlegst.",
         "signatureNotAccepted": "Der Server hat die Signatur dieses Secret Keys nicht übernommen. Vermutlich gehört der Key nicht zu den Signern dieses Jobs. Der Key wurde nicht gemerkt.",
-        "accessMissing": "Für diesen Job liegt kein gültiges Zugriffstoken vor. Signiere über „Zum Job“; dort meldest du dich mit deinem Secret Key am Job an."
+        "accessMissing": "Für diesen Job liegt kein gültiges Zugriffstoken vor. Signiere über „Zum Job“; dort meldest du dich mit deinem Secret Key am Job an.",
+        "earlierAttemptReason": "Ein früherer Sendeversuch blieb ohne eindeutige Antwort ({{reason}}). SKM hat danach geklärt, dass die Transaktion nicht im Ledger steht.",
+        "outcomeOpenCreate": "Ob der Multisig-Job angelegt wurde und in welchem Stand, ist offen: Die Antwort des Servers ließ sich nicht prüfen. Prüfe den Stand über „Zum Job“ oder die Jobliste, bevor du den Auftrag neu anlegst."
       },
       "sent": {
         "title": "Transaktion gesendet",

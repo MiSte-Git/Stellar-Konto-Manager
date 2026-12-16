@@ -1139,9 +1139,10 @@ describe('muxedActivationCapture hint surfaces on every result path (G4)', () =>
     });
 
     it('F5R-5: Job, den das Backend beim Anlegen schon gesendet hat, gilt als gesendet', async () => {
-      const fetchMock = vi.fn(async () => ({
+      // Review SGD-9: gesendet gilt nur aus einer geprueften Anlage (lokaler Hash, bekannter Status).
+      const fetchMock = vi.fn(async (_u, init = {}) => ({
         ok: true,
-        json: async () => ({ id: 'job-124', txHash: 'deadbeefcafe', txXdrCurrent: 'AAAAAA==', status: 'submitted_success' }),
+        json: async () => ({ ...createdJobFields(init), id: 'job-124', txXdrCurrent: 'AAAAAA==', status: 'submitted_success' }),
       }));
       vi.stubGlobal('fetch', fetchMock);
       try {
@@ -3793,7 +3794,8 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     ['obsolete_seq', 'tx_bad_seq', true],
     ['expired', 'tx_too_late', false],
   ])('SGC-2: Merge 200 mit %s nach Sendeversuch: Sendeversuch abgelehnt mit Grund, nie noch nicht gesendet', async (status, reason, seqHint) => {
-    mergeReply({ status, submittedResult: { error: reason }, collectedSigners: OWN });
+    // F-3-Form beider Server: Fehlertext und result_codes (Review SGD-11, SGD-19).
+    mergeReply({ status, submittedResult: { error: reason, detail: { extras: { result_codes: { transaction: reason } } } }, collectedSigners: OWN });
     await startSignNowMerge();
     const box = await screen.findByTestId('multisig-result-attempt-rejected');
     expect(box).toHaveTextContent(i18n.t(`multisig:confirm.result.job.attemptRejected.${status}`));
@@ -3956,6 +3958,74 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     await settle(50);
     expect(mergeCalls).toHaveLength(1);
     expect(hasSessionSecrets(SENDER.publicKey)).toBe(expected);
+  });
+
+  // ---- SGD Gruppe J3 ----
+  // Review SGD-9: verworfene Anlageantwort setzt keinen Versandvermerk und liefert weder Hash noch XDR.
+  it.each([
+    ['ok false mit gesendet', (b) => ({ ...b, ok: false, status: 'submitted_success' })],
+    ['fremder Hash mit gesendet', (b) => ({ ...b, txHash: 'f'.repeat(64), status: 'submitted_success' })],
+  ])('SGD-9: Anlage %s: offener Anlageausgang, kein Vermerk gesendet, lokaler Hash', async (_n, patch) => {
+    createPatch = patch;
+    await createJobResult();
+    expect(screen.getByTestId('multisig-result-outcome-open')).toHaveTextContent(i18n.t('multisig:confirm.result.job.outcomeOpenCreate'));
+    expect(screen.getByText(hashOfXdr(createCalls[0].txXdr))).toBeInTheDocument();
+    expect(screen.queryByText('f'.repeat(64))).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('send-sent-before')).toBeInTheDocument());
+    expect(screen.getByTestId('send-sent-before')).not.toHaveTextContent('bereits gesendet');
+  });
+
+  it('SGD-9 Gegenprobe: gepruefte Anlage mit gesendet setzt den Vermerk', async () => {
+    createPatch = (b) => ({ ...b, status: 'submitted_success', submittedResult: { hash: 'e'.repeat(64), ledger: 7 } });
+    await createJobResult();
+    await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent('bereits gesendet'));
+  });
+
+  // Review SGD-10: spaete Fehler eines verlassenen Vorgangs erzeugen keine Seitenmeldung und keinen Alert.
+  it.each([
+    ['409', () => conflict],
+    ['403', () => ({ ok: false, status: 403, json: async () => ({ ok: false, error: 'forbidden' }) })],
+    ['Transportfehler', () => { throw new TypeError('Failed to fetch'); }],
+  ])('SGD-10: Zurueck im offenen Ergebnis, spaeter %s: keine Seitenmeldung, kein Alert', async (_n, reply) => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    const merge = hold();
+    mergeImpl = (u) => merge.promise.then(() => reply(u));
+    await startSignNowMerge();
+    otherTabSwitchAndBack();
+    fireEvent.click(within(screen.getByTestId('multisig-result-dialog')).getByRole('button', { name: 'Zurück' }));
+    alertSpy.mockClear();
+    await act(async () => { merge.release(); await new Promise((r) => setTimeout(r, 30)); });
+    expect(alertSpy).not.toHaveBeenCalled();
+    expect(screen.queryByText(i18n.t('multisig:detail.access.submitUnclear'))).toBeNull();
+    expect(screen.queryByTestId('multisig-result-dialog')).toBeNull();
+  });
+
+  // Review SGD-11: "Sendeversuch abgelehnt" nur bei belegtem tx_too_late bzw. tx_bad_seq.
+  it('SGD-11: Merge 200 mit expired und frueherem Timeout: Endzustand mit frueherem Versuch, nicht zu spaet', async () => {
+    mergeReply({ status: 'expired', submittedResult: { error: 'submit_timeout', detail: { message: 'timeout', extras: {} } }, collectedSigners: OWN });
+    await startSignNowMerge();
+    const box = await screen.findByTestId('multisig-result-ended');
+    expect(box).toHaveTextContent(i18n.t('multisig:job.statusHelp.expired'));
+    expect(box).toHaveTextContent(i18n.t('multisig:confirm.result.job.earlierAttemptReason', { reason: 'submit_timeout' }));
+    expect(screen.queryByTestId('multisig-result-attempt-rejected')).toBeNull();
+    expect(screen.queryByText(NOT_SENT)).toBeNull();
+  });
+
+  it('SGD-11: 409, geklaert expired mit gespeichertem Timeout (PHP-Zeitstempel): kein zu spaet', async () => {
+    mergeImpl = async () => {
+      jobGet({ ...job1(), status: 'expired', resolvedAt: '2026-12-16T10:00:00+00:00', submittedResult: { error: 'submit_timeout', detail: { extras: {} } } });
+      return conflict;
+    };
+    await startSignNowMerge();
+    const box = await screen.findByTestId('multisig-result-ended');
+    expect(box).toHaveTextContent(i18n.t('multisig:confirm.result.job.earlierAttemptReason', { reason: 'submit_timeout' }));
+    expect(screen.queryByTestId('multisig-result-attempt-rejected')).toBeNull();
+  });
+
+  it('SGD-11 Gegenprobe: altes Node-Format mit result_codes unter error.extras gilt als belegter Versuch', async () => {
+    mergeReply({ status: 'obsolete_seq', submittedResult: { error: { title: 'tx_bad_seq', extras: { result_codes: { transaction: 'tx_bad_seq' } } } }, collectedSigners: OWN });
+    await startSignNowMerge();
+    expect(await screen.findByTestId('multisig-result-attempt-rejected')).toHaveTextContent(i18n.t('multisig:confirm.result.job.attemptRejected.obsolete_seq'));
   });
 });
 

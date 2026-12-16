@@ -49,6 +49,7 @@ async function copyText(text, onDone) {
  *   checkPending?: boolean,              // nur 'job': Ledger- oder Live-Pruefung offen (Review SGC-9)
  *   signatureNotAccepted?: boolean,      // nur 'job': Server hat die eigene Signatur nicht uebernommen (Review SGC-7)
  *   accessMissing?: boolean,             // nur 'job': kein gueltiges Zugriffstoken (Review SGC-8)
+ *   outcomeKind?: 'sign'|'create',       // nur 'job': offener Ausgang einer Signatur oder der Anlage (Review SGD-9)
  *   onClose: () => void, onBack?: () => void, onSignNow?: () => void, onOpenJob?: () => void,
  * }} props
  */
@@ -77,6 +78,7 @@ export default function MultisigResultDialog({
   checkPending = false,
   signatureNotAccepted = false,
   accessMissing = false,
+  outcomeKind = 'sign',
 }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
   const [copiedXdr, setCopiedXdr] = useState(false);
@@ -180,7 +182,7 @@ export default function MultisigResultDialog({
         )}
         {type === 'job' && outcomeOpen && !backendSent && (
           <div role="alert" className="mb-3 text-sm text-orange-800 dark:text-orange-200" data-testid="multisig-result-outcome-open">
-            {t('multisig:confirm.result.job.outcomeOpen')}
+            {t(outcomeKind === 'create' ? 'multisig:confirm.result.job.outcomeOpenCreate' : 'multisig:confirm.result.job.outcomeOpen')}
           </div>
         )}
         {type === 'xdr' && (

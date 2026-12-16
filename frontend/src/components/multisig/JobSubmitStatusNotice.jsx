@@ -5,7 +5,8 @@ import { useTranslation } from 'react-i18next';
 // MultisigResultDialog und MultisigPrepareDialog; Texte wie im Job-Detail. Fuer jeden anderen Status
 // (pending_signatures, leer) nichts. Ob gesendet: isBackendSentStatus in utils/multisig/submitReason.js.
 // Review SGC-2: Mit showEnded zeigt er auch Endzustaende ohne Ledger-Ergebnis (expired, obsolete_seq, rejected), nie
-// als "noch nicht gesendet". Nach einem Sendeversuch (submitAttempted) heisst das "Sendeversuch abgelehnt" mit Grund.
+// als "noch nicht gesendet". Nach einem belegt abgewiesenen Sendeversuch (submitAttempted, isRejectedSendAttempt)
+// heisst das "Sendeversuch abgelehnt" mit Grund; ein frueherer unklarer Versuch wird getrennt genannt (Review SGD-11).
 // Bei obsolete_seq kommt der Hinweis nach ADR 0014 dazu: Die verbrauchte Sequence schliesst einen Versand nicht aus.
 
 function SequenceCheckHint() {
@@ -23,7 +24,11 @@ export default function JobSubmitStatusNotice({ jobStatus, submitReason = '', su
           {submitAttempted ? t(`multisig:confirm.result.job.attemptRejected.${status}`) : t(`multisig:job.statusHelp.${status}`)}
         </div>
         {submitReason && (
-          <p className="text-xs opacity-80 break-all">{t('multisig:confirm.result.job.attemptReason', { reason: submitReason })}</p>
+          <p className="text-xs opacity-80 break-all">
+            {submitAttempted
+              ? t('multisig:confirm.result.job.attemptReason', { reason: submitReason })
+              : t('multisig:confirm.result.job.earlierAttemptReason', { reason: submitReason })}
+          </p>
         )}
         {status === 'obsolete_seq' && <SequenceCheckHint />}
       </div>

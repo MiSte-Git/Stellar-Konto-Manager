@@ -26,7 +26,7 @@ import { getPendingMultisigJob } from '../utils/multisigApi.js';
 import { parseAccessToken, parseJob } from '../utils/multisig/jobResponse.js';
 import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, isSubmitUnclearError, jobIsSignable, signerOutcome, startMergeOutcome } from '../utils/multisig/mergeOutcome.js';
 import { startFlow } from '../utils/flow/actionFlow.js';
-import { submitReasonText } from '../utils/multisig/submitReason.js';
+import { isRejectedSendAttempt, submitReasonText } from '../utils/multisig/submitReason.js';
 import { getRequiredThreshold } from '../utils/getRequiredThreshold.js';
 import { useSettings } from '../utils/useSettings';
 import { buildExplorerUrl } from '../utils/stellar/accountUtils.js';
@@ -928,7 +928,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     if (op.dismissed) return;
     setResultDialog((prev) => (prev && prev.mergeOpId !== op.id && prev.jobId !== op.jobId
       ? prev
-      : { ...op.job, outcomeOpen: true, noNewSignature: false, mergeOpId: op.id }));
+      : { ...op.job, outcomeOpen: true, outcomeKind: 'sign', noNewSignature: false, mergeOpId: op.id }));
   }, []);
   // Offenen Ausgang zeigen und den Stand des Jobs nachladen. Uebernommen wird er nur mit passender Job-ID und lokalem
   // Hash und nur, wenn er den Ausgang wirklich klaert (clarifiesOpenOutcome); sonst bleibt er offen (SGB-7).
@@ -953,7 +953,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       liveCheckIncomplete: job.liveCheckIncomplete,
       collectedSigners: Array.isArray(job.collectedSigners) ? job.collectedSigners : cur.collectedSigners,
       submitReason: submitReasonText(job.submittedResult),
-      submitAttempted: job.submittedResult != null,
+      submitAttempted: isRejectedSendAttempt(job.status, job.submittedResult),
       // Ein offener Stand mit schon vorher vorhandener eigener Signatur belegt keine neue Annahme (SGC-2, SGC-7).
       noNewSignature: signed.accepted && !signed.newSignature,
       outcomeOpen: false,
@@ -1814,8 +1814,6 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             clearTimeout(jobTimer);
           }
           const jobId = job?.id || job?.jobId || '';
-          const jobHash = job?.txHash || job?.tx_hash || hashHex;
-          const jobXdr = job?.txXdrCurrent || job?.tx_xdr_current || xdr;
           if (!jobId || typeof jobId !== 'string') {
             handlePaymentError(new Error('multisig.jobs.create_failed'));
             return;
@@ -1826,6 +1824,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           const parsedJob = parseJob(job, { expectedHash: hashHex });
           const createdJob = parsedJob.ok ? parsedJob.job : null;
           const jobToken = parseAccessToken(job?.accessToken) || '';
+          // Review SGD-9: Hash und XDR aus der geprueften Antwort oder lokal, nie aus einer verworfenen Antwort.
+          const jobHash = hashHex;
+          const jobXdr = (createdJob && typeof createdJob.txXdrCurrent === 'string' && createdJob.txXdrCurrent) || xdr;
           setResultDialog({
             type: 'job',
             summary: {
@@ -1849,15 +1850,17 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             ledgerCheckPending: createdJob ? createdJob.ledgerCheckPending : false,
             liveCheckIncomplete: createdJob ? createdJob.liveCheckIncomplete : false,
             outcomeOpen: !createdJob,
-            submitAttempted: !!createdJob && createdJob.submittedResult != null,
-            submitReason: submitReasonText(job?.submittedResult),
+            outcomeKind: 'create',
+            submitAttempted: !!createdJob && isRejectedSendAttempt(createdJob.status, createdJob.submittedResult),
+            submitReason: createdJob ? submitReasonText(createdJob.submittedResult) : '',
             // Lokal bekannte Werte, nicht aus der Backend-Antwort: Dagegen prueft "Jetzt signieren".
             expectedJob: { network: getNetworkConfig(netLabel).backendId, accountId: publicKey, txHash: hashHex },
           });
           // Der Job existiert auch nach einem Abbruch (er wird angezeigt), also vermerken.
           // Reicht die Signatur beim Anlegen schon, sendet das Backend sofort (R-2): dann als gesendet vermerken (F5R-5).
           markSent({ ...sentKeyAtStart, resolvedDest: meta.recipient || '' }, {
-            hash: jobHash, status: job?.status === 'submitted_success' ? 'success' : 'job', jobId,
+            // Review SGD-9: gesendet nur aus der geprueften Antwort.
+            hash: jobHash, status: createdJob?.status === 'submitted_success' ? 'success' : 'job', jobId,
           });
           // Abgebrochen, waehrend der Job angelegt wurde: Job anzeigen, aber keine Keys merken. Ungepruefte Antwort: auch
           // nicht (Review SGC-9).
@@ -3412,6 +3415,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           jobStatus={resultDialog.type === 'job' ? resultDialog.status : undefined}
           submitReason={resultDialog.type === 'job' ? resultDialog.submitReason : undefined}
           outcomeOpen={resultDialog.type === 'job' && !!resultDialog.outcomeOpen}
+          outcomeKind={resultDialog.type === 'job' && resultDialog.outcomeKind === 'create' && resultDialog.outcomeOpen ? 'create' : 'sign'}
           submitAttempted={resultDialog.type === 'job' && !!resultDialog.submitAttempted}
           checkPending={resultDialog.type === 'job' && (resultDialog.ledgerCheckPending === true || resultDialog.liveCheckIncomplete === true)}
           signatureNotAccepted={resultDialog.type === 'job' && !!resultDialog.signatureNotAccepted}
@@ -3587,7 +3591,7 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                       // R-2: Grund aus der Merge-Antwort (Ablehnung oder unklares Senden). Review SGC-2: Endzustand nach
                       // einem Sendeversuch (submittedResult vorhanden) heisst "Sendeversuch abgelehnt".
                       submitReason: submitReasonText(accepted.submittedResult),
-                      submitAttempted: accepted.submittedResult != null,
+                      submitAttempted: isRejectedSendAttempt(status, accepted.submittedResult),
                       mergeOpId: op.id,
                     };
                     // Ein vom Nutzer geschlossener Dialog kommt nicht wieder, ein fremder wird nicht ersetzt (SGB-10).
@@ -3620,17 +3624,20 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   else if (detail === 'submit_unclear') detail = t('multisig:detail.access.submitUnclear');
                   // Eindeutige Ablehnung vor der Annahme: nichts gesendet. Ohne Unterbrechung bleibt die Key-Abfrage mit
                   // Fehler; nach einer Unterbrechung zeigt der offene Dialog wieder den bekannten Stand des Jobs.
+                  // Review SGD-10: Meldungen gehoeren zu diesem Vorgang. Hat der Nutzer ihn verlassen (Zurueck, Schliessen) oder
+                  // laeuft schon ein neuer, keine Seitenmeldung und kein Alert mehr.
+                  const opCurrent = () => !op.dismissed && mergeOpRef.current === op;
                   if (mergeErr && classifyMergeError(mergeErr, [JOB_INTEGRITY_ERROR, JOB_ACCESS_ERROR]) === 'rejected') {
                     if (op.interrupted && !op.dismissed) {
                       setResultDialog((prev) => (prev?.mergeOpId === op.id ? { ...jobToSign } : prev));
                     }
-                    showErrorMessage(detail);
+                    if (opCurrent()) showErrorMessage(detail);
                     return;
                   }
                   // Ausgang offen (unlesbare oder unpassende Antwort, 409, Serverfehler, keine Antwort): nie "noch nicht
                   // gesendet", kein Jetzt signieren, Stand des Jobs nachladen (SGB-7, SGB-8).
                   if (!op.interrupted) closeSecretModal();
-                  showErrorMessage(mergeErr ? detail : t('multisig:confirm.result.job.outcomeOpen'));
+                  if (opCurrent()) showErrorMessage(mergeErr ? detail : t('multisig:confirm.result.job.outcomeOpen'));
                   await showJobOutcome(op, { submitUnclear: isSubmitUnclearError(mergeErr) });
                 } catch (mergeErr) {
                   if (flow.cancelled) return;
