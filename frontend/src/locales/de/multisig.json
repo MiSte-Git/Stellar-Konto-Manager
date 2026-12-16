@@ -237,7 +237,8 @@
       },
       "blockedIntegrityHint": "Import gesperrt, weil die Transaktion die Prüfung oben nicht bestanden hat.",
       "blockedHint": "Zuerst die Warnungen oben bestätigen (Transaktion und Operationen).",
-      "blockedOwnAccountHint": "Import gesperrt, weil eine Operation von deinem aktuellen Konto ausgeführt wird."
+      "blockedOwnAccountHint": "Import gesperrt, weil eine Operation von deinem aktuellen Konto ausgeführt wird.",
+      "blockedCheckHint": "Import gesperrt, bis die Prüfung dieses Jobs abgeschlossen ist (Neu laden)."
     },
     "secretPrompt": {
       "title": "Secret eingeben, um zu signieren",
@@ -504,7 +505,8 @@
       "expired": "Dieser Job kann nicht mehr signiert oder gesendet werden: Sein Gültigkeitszeitraum ist abgelaufen. Lege den Auftrag bei Bedarf neu an.",
       "skipUnlock": "Du musst dafür keinen Secret Key eingeben.",
       "ledgerCheckPending": "Die Sequence dieses Jobs ist verbraucht. SKM prüft noch über Horizon, ob genau diese Transaktion schon im Ledger steht, zum Beispiel weil sie außerhalb von SKM gesendet wurde. Lege den Auftrag bis dahin nicht neu an, sonst kann die Zahlung zweimal ausgeführt werden. Geklärt wird beim nächsten Laden der Liste oder dieses Jobs.",
-      "showAnyway": "Details trotzdem ansehen (Secret Key nötig)"
+      "showAnyway": "Details trotzdem ansehen (Secret Key nötig)",
+      "expiredUnclarified": "Dieser Job kann nicht mehr signiert oder gesendet werden: Sein Gültigkeitszeitraum ist abgelaufen. Ob die Transaktion vorher schon im Ledger steht, ist noch nicht geklärt. Lege den Auftrag bis dahin nicht neu an, sonst kann die Zahlung zweimal ausgeführt werden. Geklärt wird beim nächsten Laden der Liste oder dieses Jobs."
     },
     "foreignSources": {
       "notAutoSubmitted": "Für das Job-Konto liegen genug Signaturen vor. SKM sendet diesen Auftrag trotzdem nicht automatisch, weil Operationen andere Quellkonten haben: {{accounts}}. Ob deren Signer und Thresholds erfüllt sind, prüft SKM nicht.",
@@ -523,7 +525,8 @@
     },
     "stalledClose": "Das dauert ungewöhnlich lange. Du kannst den Dialog schliessen, der Vorgang läuft im Hintergrund weiter. Den aktuellen Stand zeigt die Job-Liste beim nächsten Laden.",
     "outcomeOpen": "Das Ergebnis der letzten Signatur oder des Imports ist offen: Sie kann beim Server angekommen sein, und der Auftrag kann schon gesendet sein. Signieren und Import bleiben gesperrt, bis der Stand des Jobs geprüft geladen ist. Lade den Job neu, bevor du etwas neu anlegst.",
-    "invalidResponse": "Die Antwort des Servers passt nicht zu diesem Job. Angezeigt bleibt der zuletzt geprüfte Stand."
+    "invalidResponse": "Die Antwort des Servers passt nicht zu diesem Job. Angezeigt bleibt der zuletzt geprüfte Stand.",
+    "liveCheckIncomplete": "Dieser Job wurde nicht vollständig live geprüft (gespeicherter Stand). Signieren und Import sind gesperrt, bis Neu laden ihn vollständig prüft."
   },
   "secretModal": {
     "options": {

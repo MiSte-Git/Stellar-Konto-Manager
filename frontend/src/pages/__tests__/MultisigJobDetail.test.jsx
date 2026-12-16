@@ -3485,3 +3485,128 @@ describe('SGC Gruppe H3: Ablehnen mit unklarer Antwort', () => {
     expect(screen.queryByText(i18n.t('multisig:detail.decline.unclear'))).toBeNull();
   });
 });
+
+describe('SGD Gruppe J1: Endzustaende und Pruefflags im Job-Detail', () => {
+  let signSpy;
+  beforeEach(() => {
+    signSpy = vi.spyOn(Keypair.prototype, 'sign');
+    hoisted.getJobMock.mockReset();
+    hoisted.getJobMock.mockImplementation(async () => makeJob());
+    hoisted.mergeMock.mockReset();
+    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: req?.clientCollected || [] }));
+  });
+  afterEach(() => { signSpy.mockRestore(); });
+  const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const OWN = [{ publicKey: SIGNER_A.publicKey, weight: 1 }];
+  // F-3-Form beider Server fuer einen abgewiesenen Submit mit tx_bad_seq.
+  const badSeq = { error: 'tx_bad_seq', detail: { extras: { result_codes: { transaction: 'tx_bad_seq' } } } };
+  const RECREATE_OBSOLETE = () => i18n.t('multisig:detail.dead.obsolete_seq');
+  const RECREATE_EXPIRED = () => i18n.t('multisig:detail.dead.expired');
+  const REFRESH = () => screen.queryByRole('button', { name: i18n.t('common:refresh') });
+  const sessionSign = async () => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    renderPage();
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+  };
+
+  // Review SGD-1: Merge mit tx_bad_seq (beide Server: 200, obsolete_seq, submittedResult) empfiehlt keine Neuanlage.
+  it('SGD-1: Merge endet mit obsolete_seq: Hinweis nach ADR 0014 statt Neuanlage, Nachladen, Neu laden bleibt', async () => {
+    hoisted.mergeMock.mockResolvedValueOnce(makeJob({ status: 'obsolete_seq', submittedResult: badSeq, collectedSigners: OWN }));
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? makeJob() : makeJob({ status: 'obsolete_seq', submittedResult: badSeq }); });
+    await sessionSign();
+    await settle();
+    expect(gets).toBe(2);
+    expect(screen.getByTestId('job-ledger-check-pending')).toHaveTextContent(i18n.t('multisig:detail.dead.ledgerCheckPending'));
+    expect(screen.queryByText(RECREATE_OBSOLETE())).toBeNull();
+    expect(REFRESH()).not.toBeNull();
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+    expect(signSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([['Node', '2026-12-16T10:00:00.000Z'], ['PHP', '2026-12-16T10:00:00+00:00']])(
+    'SGD-1: nach belegter Klaerung (%s, ledgerCheckedAt) erscheint der Hinweis zur Neuanlage',
+    async (_n, at) => {
+      hoisted.getJobMock.mockImplementation(async () => makeJob({ status: 'obsolete_seq', submittedResult: badSeq, ledgerCheckedAt: at }));
+      renderPage();
+      expect(await screen.findByText(RECREATE_OBSOLETE())).toBeInTheDocument();
+      expect(screen.queryByTestId('job-ledger-check-pending')).toBeNull();
+    },
+  );
+
+  it('SGD-1: Import endet mit obsolete_seq: Hinweis statt Neuanlage und Nachladen', async () => {
+    renderPage();
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.mergeMock.mockResolvedValueOnce(makeJob({ status: 'obsolete_seq', submittedResult: badSeq }));
+    const before = hoisted.getJobMock.mock.calls.length;
+    fireEvent.change(screen.getByPlaceholderText(i18n.t('multisig:detail.signedXdr.label')), { target: { value: makeJob().txXdr } });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') }));
+    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(before));
+    await settle();
+    expect(screen.getByTestId('job-ledger-check-pending')).toBeInTheDocument();
+    expect(screen.queryByText(RECREATE_OBSOLETE())).toBeNull();
+  });
+
+  it('SGD-1: abgelaufen ohne belegte Klaerung: eigener Hinweis statt Neuanlage, Neu laden sichtbar', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ status: 'expired' }));
+    renderPage();
+    expect(await screen.findByText(i18n.t('multisig:detail.dead.expiredUnclarified'))).toBeInTheDocument();
+    expect(screen.queryByText(RECREATE_EXPIRED())).toBeNull();
+    expect(REFRESH()).not.toBeNull();
+  });
+
+  it('SGD-1 Gegenprobe: abgelaufen mit ledgerCheckedAt: Neuanlage, kein Neu laden', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ status: 'expired', ledgerCheckedAt: '2026-12-16T10:00:00.000Z' }));
+    renderPage();
+    expect(await screen.findByText(RECREATE_EXPIRED())).toBeInTheDocument();
+    expect(REFRESH()).toBeNull();
+  });
+
+  // Review SGD-5: offener Ausgang und schwacher Endzustand: keine Neuanlage, Neu laden bleibt.
+  it('SGD-5: 409 submit_unclear, Nachladen expired ohne resolvedAt: offener Ausgang ohne Neuanlage, Neu laden sichtbar', async () => {
+    hoisted.mergeMock.mockRejectedValueOnce(Object.assign(new Error('submit_unclear'), { status: 409, code: 'submit_unclear' }));
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? makeJob() : makeJob({ status: 'expired', ledgerCheckedAt: '2026-12-16T10:00:00.000Z' }); });
+    await sessionSign();
+    await settle();
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    expect(screen.queryByText(RECREATE_EXPIRED())).toBeNull();
+    expect(REFRESH()).not.toBeNull();
+  });
+
+  // Review SGD-7: ausstehende oder unvollstaendige Pruefung sperrt Signieren und Import.
+  it.each([
+    ['ledgerCheckPending', { ledgerCheckPending: true }, 'job-ledger-check-pending'],
+    ['liveCheckIncomplete null', { liveCheckIncomplete: null }, 'job-live-check-incomplete'],
+    ['liveCheckIncomplete true', { liveCheckIncomplete: true }, 'job-live-check-incomplete'],
+  ])('SGD-7: offener Job mit %s: Hinweis, Signieren und Import gesperrt, keine Signatur', async (_n, flags, hintId) => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    hoisted.getJobMock.mockImplementation(async () => makeJob(flags));
+    renderPage();
+    const buttons = await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    expect(screen.getByTestId(hintId)).toBeInTheDocument();
+    buttons.forEach((b) => expect(b).toBeDisabled());
+    fireEvent.click(buttons[0]);
+    fireEvent.change(screen.getByPlaceholderText(i18n.t('multisig:detail.signedXdr.label')), { target: { value: makeJob().txXdr } });
+    expect(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') })).toBeDisabled();
+    expect(screen.getByTestId('job-import-blocked')).toHaveTextContent(i18n.t('multisig:detail.signedXdr.blockedCheckHint'));
+    await settle();
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
+  it('SGD-7 Gegenprobe: nach vollstaendig geprueftem Neu laden genau eine Signatur und ein Merge', async () => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ ledgerCheckPending: true }));
+    renderPage();
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.getJobMock.mockImplementation(async () => makeJob());
+    fireEvent.click(REFRESH());
+    await waitFor(() => expect(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]).toBeEnabled());
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    expect(signSpy).toHaveBeenCalledTimes(1);
+  });
+});

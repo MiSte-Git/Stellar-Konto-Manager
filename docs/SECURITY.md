@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 15.12.2026 (zuletzt SGC-12 bis SGC-16 und SGC-22 aus dem Codex-Review des SGB-Umbaus, Jobliste und API-Hülle:
+Stand: 16.12.2026 (zuletzt SGD-1, SGD-5 und SGD-7 aus dem Codex-Review der SGC-Fixes, Job-Detail: keine Neuanlage vor
+belegter Ledger-Klärung, Prüfflags sperren Signieren und Import; davor SGC-12 bis SGC-16 und SGC-22, Jobliste und API-Hülle:
 Löschablauf nach Sperre und Wechsel, Netzabgleich, Hashformat, Erfolg im Widerspruch, ok:true bei Ablehnen und Löschen,
 Klärungsbeleg nur in UTC; davor SGC-5, SGC-6, SGC-7 und SGC-11, Job-Detail: offener
 Ausgang bis zur Klärung, geprüfte Antworten, Annahme der eigenen Signatur, Antworten an Job und Konto gebunden; davor
@@ -179,6 +180,12 @@ Folgen daraus:
   Beweiskraft desselben Jobs (`jobEvidenceRank`, gemeinsam mit der Jobliste) wird nie durch einen schwächeren ersetzt.
   Beim Wechsel von Job oder Konto gehen Merken beim Öffnen und Ablehnen sowie „Details trotzdem ansehen“ auf ihre
   Anfangswerte zurück (Review SGC-11).
+  Abgelaufen oder Sequence verbraucht ist im Detail erst mit belegter Klärung (`ledgerCheckedAt`, beide Server setzen
+  es mit jeder gespeicherten Klärung) ein Grund zur Neuanlage. Vorher, etwa direkt nach einem Merge oder Import mit
+  `tx_bad_seq` (beide Server: 200, `obsolete_seq`, `submittedResult`), und solange ein Ausgang offen ist, zeigt das
+  Detail den Hinweis nach ADR 0014, lädt den Job nach (das Backend klärt beim Lesen) und behält „Neu laden“ (Review
+  SGD-1, SGD-5). `ledgerCheckPending` und `liveCheckIncomplete` sperren wie im Zahlungsdialog Signieren und Import, mit
+  eigenem Hinweis, auch für laufende Abläufe (Review SGD-7).
   Kontostand, Muxed-Konten, Empfangen und Wallet-Start lesen das Netz beim Start über `readStoredNetworkId`
   (Review SFY-11).
 - Zahlungsfreigabe (SKM-07): Die Bestätigung in „Zahlung senden“ ist an Quelle, Netz, aufgelöstes Ziel mit M-ID,

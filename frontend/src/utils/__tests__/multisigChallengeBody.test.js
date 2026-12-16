@@ -14,7 +14,8 @@ describe('Nonce im Body von Token, Ablehnen und Loeschen', () => {
 
   it.each([
     ['token', (n) => getMultisigJobAccessToken('job-1', 'GSIGNER', 'sig', n), { accessToken: 'T'.repeat(43) }, {}],
-    ['decline', (n) => declineMultisigJob('job-1', 'GSIGNER', 'sig', n, 'Betrag falsch'), { ok: true }, { reason: 'Betrag falsch' }],
+    // Review SGC-16: vollstaendige Antwort wie beide Server (ok, status, declinedSigners).
+    ['decline', (n) => declineMultisigJob('job-1', 'GSIGNER', 'sig', n, 'Betrag falsch'), { ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: 'GSIGNER' }] }, { reason: 'Betrag falsch' }],
     ['delete', (n) => deleteMultisigJob('job-1', 'GSIGNER', 'sig', n), { ok: true }, {}],
   ])('%s: signer, signature und challenge', async (action, call, json, extra) => {
     const fetchMock = stubFetch(json);
@@ -24,13 +25,13 @@ describe('Nonce im Body von Token, Ablehnen und Loeschen', () => {
   });
 
   it('J2: Ablehnen ohne Grund schickt einen leeren String, das Backend antwortet invalid_reason', async () => {
-    const fetchMock = stubFetch({ ok: true });
+    const fetchMock = stubFetch({ ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: 'GSIGNER' }] });
     await declineMultisigJob('job-1', 'GSIGNER', 'sig', 'NONCE');
     expect(bodyOf(fetchMock).reason).toBe('');
   });
 
   it('ohne Nonce geht ein leerer String mit, das Backend lehnt dann mit challenge_missing_or_expired ab', async () => {
-    const fetchMock = stubFetch({ ok: true });
+    const fetchMock = stubFetch({ ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: 'GSIGNER' }] });
     await declineMultisigJob('job-1', 'GSIGNER', 'sig');
     expect(bodyOf(fetchMock).challenge).toBe('');
   });

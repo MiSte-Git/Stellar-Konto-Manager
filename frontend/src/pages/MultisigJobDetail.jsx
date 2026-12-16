@@ -9,7 +9,7 @@ import { SESSION_LOCKED_EVENT, getLockEpoch, getSessionSecret, rememberAfterSucc
 import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
 import { startFlow, useActionFlow } from '../utils/flow/actionFlow.js';
-import { jobEvidenceRank, parseAccessToken, parseJob } from '../utils/multisig/jobResponse.js';
+import { jobEvidenceRank, parseAccessToken, parseJob, parseServerTimestamp } from '../utils/multisig/jobResponse.js';
 import { clarifiesOpenOutcome, classifyMergeError, isSubmitUnclearError, signerOutcome } from '../utils/multisig/mergeOutcome.js';
 import { describeOperations, findOperationWarnings, formatAsset } from '../utils/multisig/describeOperations.js';
 import OperationBlocks from '../components/multisig/OperationBlocks.jsx';
@@ -73,6 +73,12 @@ function isNetworkChangedError(e) {
 // zaehlen nicht, also auch 408 und 429 als offen.
 function mergeOutcomeUnknown(e) {
   return classifyMergeError(e) === 'unknown';
+}
+
+// Review SGD-1 (ADR 0014): abgelaufen oder Sequence verbraucht ohne belegte Klaerung. Die Klaerung macht das Backend
+// beim naechsten Lesen (ledgerCheckPending, danach ledgerCheckedAt).
+function needsLedgerClarification(job) {
+  return ['expired', 'obsolete_seq'].includes(String(job?.status || '')) && parseServerTimestamp(job?.ledgerCheckedAt) === null;
 }
 
 function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listStatus = '', listLedgerCheckPending = false, onBusyChange }) {
@@ -615,7 +621,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     || (unusualPreconditions.length > 0 && !preconditionsConfirmed)
     || (operationWarnings.accountMerge && !accountMergeConfirmed)
     // Review SGC-5: offener Ausgang eines Merge, bis ein gepruefter Stand ihn klaert.
-    || !!outcome;
+    || !!outcome
+    // Review SGD-7: ausstehende Ledger-Pruefung oder unvollstaendige Live-Pruefung (wie im Zahlungsdialog).
+    || job?.ledgerCheckPending === true || job?.liveCheckIncomplete === true;
   // Review SGA-6: aktueller Stand fuer laufende Ablaeufe (die Closure haelt den Stand vom Klick).
   const signingBlockedRef = useRef(signingBlocked);
   signingBlockedRef.current = signingBlocked;
@@ -941,6 +949,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         return;
       }
       applyJob(parsed.job);
+      if (needsLedgerClarification(parsed.job)) void fetchJob(scope);
       setImportXdr('');
       setInfo(t('multisig:detail.signedXdr.success.body', { status: parsed.job.status }));
     } catch (e) {
@@ -1092,6 +1101,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       }
       const mergedJob = parsed.job;
       applyJob(mergedJob);
+      // Review SGD-1: Endzustand ohne belegte Klaerung (etwa tx_bad_seq): Stand neu laden, das Backend klaert beim Lesen.
+      if (needsLedgerClarification(mergedJob)) void fetchJob(scope);
       const st = mergedJob.status;
       // Review SGC-7: als gespeichert gilt die Signatur erst, wenn der eigene Key danach in collectedSigners steht.
       const signed = signerOutcome(job.collectedSigners, mergedJob.collectedSigners, [ownKey]);
@@ -1374,6 +1385,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // zum Neuanlegen auffordern. Ohne geladenen Job (kein gemerkter Key) gilt der Stand aus der Liste: Das Detail braucht
   // ein Token, die Liste klaert ohne.
   const ledgerCheckPending = job ? job.ledgerCheckPending === true : listLedgerCheckPending === true;
+  // Review SGD-1, SGD-5 (ADR 0014): Ein Endzustand ohne Ledger-Ergebnis (abgelaufen, Sequence verbraucht) ist erst nach
+  // einer belegten Klaerung (ledgerCheckedAt, beide Server setzen es mit jeder gespeicherten Klaerung) ein Grund, den
+  // Auftrag neu anzulegen. Vorher, etwa direkt nach einem Merge mit tx_bad_seq, und solange ein Ausgang offen ist:
+  // Hinweis statt Neuanlage, Neu laden bleibt.
+  const endUnclarified = !!deadStatus && !!job && (!!outcome || parseServerTimestamp(job.ledgerCheckedAt) === null);
+  const deadHintKey = ledgerCheckPending || (endUnclarified && deadStatus === 'obsolete_seq')
+    ? 'multisig:detail.dead.ledgerCheckPending'
+    : (endUnclarified ? 'multisig:detail.dead.expiredUnclarified' : '');
 
   return (
     <div className="space-y-4">
@@ -1394,8 +1413,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
               {t('common:option.back', 'Zurück')}
             </button>
           )}
-          {/* Neu laden nur, solange sich am Job noch etwas aendern kann (andere Signer). */}
-          {!isFinalState && (
+          {/* Neu laden, solange sich am Job noch etwas aendern kann (andere Signer) oder eine Klaerung aussteht (SGD-5). */}
+          {(!isFinalState || ledgerCheckPending || endUnclarified || !!outcome) && (
             <button
               type="button"
               className="text-sm px-3 py-1 rounded-sm border hover:bg-gray-100 dark:hover:bg-gray-800"
@@ -1416,8 +1435,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       )}
       {deadStatus && (
         <div role="alert" className="rounded-sm border border-red-400 bg-red-50 p-3 text-sm text-red-900 dark:border-red-700 dark:bg-red-900/30 dark:text-red-100 space-y-2" data-testid="job-dead">
-          {ledgerCheckPending
-            ? <p data-testid="job-ledger-check-pending">{t('multisig:detail.dead.ledgerCheckPending')}</p>
+          {deadHintKey
+            ? <p data-testid="job-ledger-check-pending">{t(deadHintKey)}</p>
             : <p>{t(`multisig:detail.dead.${deadStatus}`)}</p>}
           {needsUnlock && !job && (
             <p className="text-xs">{t('multisig:detail.dead.skipUnlock')}</p>
@@ -1605,6 +1624,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
             {ledgerCheckPending && !deadStatus && (
               <div role="status" className="mt-2 rounded-sm border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100" data-testid="job-ledger-check-pending">
                 {t('multisig:detail.dead.ledgerCheckPending')}
+              </div>
+            )}
+            {job?.liveCheckIncomplete === true && !deadStatus && (
+              <div role="status" className="mt-2 rounded-sm border border-amber-300 bg-amber-50 p-2 text-xs text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100" data-testid="job-live-check-incomplete">
+                {t('multisig:detail.liveCheckIncomplete')}
               </div>
             )}
             {notAutoSubmitted && (
@@ -2121,6 +2145,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
                 <p className="text-xs text-red-800 dark:text-red-200" data-testid="job-import-blocked">
                   {outcome
                     ? t('multisig:detail.outcomeOpen')
+                    : (job?.ledgerCheckPending === true || job?.liveCheckIncomplete === true)
+                    ? t('multisig:detail.signedXdr.blockedCheckHint')
                     : integrityBlocked
                     ? t('multisig:detail.signedXdr.blockedIntegrityHint')
                     : ownAccountBlocked
