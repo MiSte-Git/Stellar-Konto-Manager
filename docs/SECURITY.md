@@ -1,6 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGD-9, SGD-10 und SGD-11 aus dem Codex-Review der SGC-Fixes, Zahlung senden: Versandvermerk
+Stand: 16.12.2026 (zuletzt SGD-8, SGD-12, SGD-13, SGD-16 und SGD-17 aus dem Codex-Review der SGC-Fixes: Einträge der
+Signerlisten, Ablehnung nur mit eigenem Eintrag, erneute Anmeldung bei geladenem Job, Widerspruch in einer Listenzeile,
+Klärungsbeleg nur .sssZ und +00:00; davor SGD-9, SGD-10 und SGD-11, Zahlung senden: Versandvermerk
 nur aus geprüfter Anlage, Meldungen an den Vorgang gebunden, Sendeversuch abgelehnt nur mit belegtem Code; davor
 SGD-2, SGD-3, SGD-4 und SGD-6, Job-Detail: Ergebnis nach
 Sperre sichtbar, Antworten an die Ansicht gebunden, kein offener Stand klärt submit_unclear, Hash am offenen Ausgang;
@@ -523,10 +525,16 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   eine Zeile mit Hash im Serverformat (64 Hexzeichen, `isTxHash`), schon als einzelner Treffer (Review SGC-14). Im
   Widerspruch bleibt ein belegter Ledger-Erfolg unabhängig von der Reihenfolge sichtbar (Review SGC-15). Als
   Klärungsbeleg zählt `resolvedAt` nur in den beiden UTC-Formen der Server (Node `…000Z`, PHP `+00:00`) und nicht vor
-  `createdAt` (Review SGC-22). Ablehnen und Löschen zählen eine 2xx-Antwort nur mit lesbarem JSON und `ok: true`,
+  `createdAt` (Review SGC-22); ein nacktes `Z` ohne Millisekunden schreibt keiner der Server und zählt nicht, ein
+  mitgeliefertes, aber unlesbares `createdAt` reicht für die Heraufstufung nicht (Review SGD-17). Eine Zeile mit
+  `ok` ungleich `true` oder verschiedenen `id` und `jobId` ist nicht auswählbar und gilt als Widerspruch (Review SGD-16). Ablehnen und Löschen zählen eine 2xx-Antwort nur mit lesbarem JSON und `ok: true`,
   Ablehnen zusätzlich mit `status` und `declinedSigners`; sonst `invalid_response`: kein Erfolg, kein Merken, Stand
   neu laden. Der Job-GET behält bei Fehlern den HTTP-Status, damit ein abgelehntes geholtes Token zur erneuten
-  Anmeldung führt (Review SGC-16).
+  Anmeldung führt (Review SGC-16). Eine Ablehnung zählt nur mit Folgestatus offen oder `rejected` und dem eigenen Key in
+  `declinedSigners` (Review SGD-12). Die erneute Anmeldung ist auch bei geladenem Job sichtbar, mit Hinweis auf den
+  möglicherweise veralteten Stand; GET-Fehler heißen `get_failed` (Review SGD-13). `parseJob` prüft auch die Einträge
+  von `signers`, `collectedSigners`, `missingSigners` und `declinedSigners` (Objekt, `publicKey` falls vorhanden ein
+  Text); ein defekter Eintrag ändert den letzten geprüften Stand nicht (Review SGD-8).
 - **Ablauf-Objekt und Netzepoche (Review SGB, Baustein 1):** `utils/globalNetwork.js` führt eine gemeinsame
   Netzepoche (`getNetworkEpoch`), die bei jedem echten Wechsel steigt, auch bei Hin und Zurück in einem anderen Tab, bei
   geändertem Speicher ohne Ereignis und bei einem Ereignis, dessen Detail vom gespeicherten Netz abweicht.

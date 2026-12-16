@@ -58,3 +58,30 @@ describe('Review SGC-16: Ablehnen und Loeschen zaehlen nur ok:true mit vereinbar
     await expect(remove()).rejects.toMatchObject({ status: 429, message: 'too_many_requests', retryAfter: 12 });
   });
 });
+
+describe('Review SGD-12, SGD-13: Ablehnung nur mit eigenem Eintrag, GET-Fehler benannt', () => {
+  const decline = () => declineMultisigJob('j', 'GME', 's', 'c', 'Grund');
+  it.each([
+    ['leere Liste, offen', { ok: true, status: 'pending_signatures', declinedSigners: [] }],
+    ['leere Liste, gesendet', { ok: true, status: 'submitted_success', declinedSigners: [] }],
+    ['leere Liste, abgelehnt', { ok: true, status: 'rejected', declinedSigners: [] }],
+    ['nur fremder Signer', { ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: 'GOTHER' }] }],
+    ['null als Element', { ok: true, status: 'rejected', declinedSigners: [null] }],
+    ['leerer Status', { ok: true, status: '', declinedSigners: [{ publicKey: 'GME' }] }],
+    ['gesendet als Folgestatus', { ok: true, status: 'submitted_success', declinedSigners: [{ publicKey: 'GME' }] }],
+  ])('%s: invalid_response', async (_n, body) => {
+    respond(200, body);
+    await expect(decline()).rejects.toMatchObject({ code: 'invalid_response' });
+  });
+  it.each([
+    ['Job bleibt offen', { ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: 'GME' }] }],
+    ['Job abgelehnt', { ok: true, status: 'rejected', declinedSigners: [{ publicKey: 'GOTHER' }, { publicKey: 'GME' }] }],
+  ])('Gegenprobe %s', async (_n, body) => {
+    respond(200, body);
+    await expect(decline()).resolves.toMatchObject({ ok: true });
+  });
+  it('GET-Fehler heisst get_failed, nicht create_failed', async () => {
+    respond(500, { ok: false });
+    await expect(getPendingMultisigJob('j', 'tok')).rejects.toMatchObject({ message: 'multisig.jobs.get_failed', status: 500 });
+  });
+});

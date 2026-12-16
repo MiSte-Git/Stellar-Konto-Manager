@@ -99,15 +99,35 @@ describe('isTxHash (SGC-14)', () => {
 describe('isResolvedClarification: nur UTC-Formen der Server, nicht vor der Anlage (SGC-22)', () => {
   const base = { status: 'expired', createdAt: '2026-10-31T12:00:00Z' };
   it.each([
-    ['Node', '2026-12-14T10:00:00.000Z', true], ['PHP', '2026-12-14T10:00:00+00:00', true], ['Z ohne ms', '2026-12-14T10:00:00Z', true],
+    ['Node', '2026-12-14T10:00:00.000Z', true], ['PHP', '2026-12-14T10:00:00+00:00', true], ['Z ohne ms (SGD-17)', '2026-12-14T10:00:00Z', false],
     ['+01:00', '2026-12-14T11:00:00+01:00', false], ['-23:59', '0100-01-01T00:00:00-23:59', false],
     ['Mikrosekunden +23:59', '2026-12-15T13:01:01.000001+23:59', false], ['Mikrosekunden Z', '2026-12-14T10:00:00.000001Z', false],
     ['vor createdAt', '2026-10-30T10:00:00.000Z', false], ['30. Februar', '2026-02-30T10:00:00Z', false],
   ])('%s', (_n, resolvedAt, expected) => {
     expect(isResolvedClarification({ ...base, resolvedAt })).toBe(expected);
   });
-  it('ohne lesbares createdAt zaehlt nur die Form', () => {
+  it('ohne createdAt (Altjob) zaehlt nur die Form, ein unlesbares createdAt reicht nicht (SGD-17)', () => {
     expect(isResolvedClarification({ status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00.000Z' })).toBe(true);
-    expect(isResolvedClarification({ status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00.000Z', createdAt: 'x' })).toBe(true);
+    expect(isResolvedClarification({ status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00.000Z', createdAt: 'x' })).toBe(false);
+    expect(isResolvedClarification({ status: 'expired', resolvedAt: '0100-01-01T00:00:00Z', createdAt: 'x' })).toBe(false);
+    expect(isResolvedClarification({ status: 'expired', resolvedAt: '0100-01-01T00:00:00.000Z' })).toBe(true);
+  });
+});
+
+describe('parseJob: Eintraege der Signerlisten (SGD-8)', () => {
+  const base = { id: 'job-1', txHash: 'h1', status: 'pending_signatures' };
+  it.each([
+    ['signers [null]', { signers: [null] }], ['collectedSigners [null]', { collectedSigners: [null] }],
+    ['declinedSigners Objekt', { declinedSigners: {} }], ['declinedSigners [1]', { declinedSigners: [1] }],
+    ['publicKey Zahl', { signers: [{ publicKey: 5 }] }], ['Eintrag Liste', { missingSigners: [[]] }],
+  ])('%s: verworfen', (_n, extra) => {
+    expect(parseJob({ ...base, ...extra }, { expectedId: 'job-1', expectedHash: 'h1' })).toEqual({ ok: false, reason: 'signers' });
+  });
+  it.each([
+    ['regulaer', { signers: [{ publicKey: 'GA', weight: 1 }], declinedSigners: [{ publicKey: 'GB', reason: 'x' }] }],
+    ['Altjob ohne publicKey im Eintrag', { collectedSigners: [{ weight: 1 }] }],
+    ['Listen fehlen', {}],
+  ])('Gegenprobe %s', (_n, extra) => {
+    expect(parseJob({ ...base, ...extra }, { expectedId: 'job-1', expectedHash: 'h1' }).ok).toBe(true);
   });
 });

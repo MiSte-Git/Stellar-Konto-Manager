@@ -3759,3 +3759,60 @@ describe('SGD Gruppe J2: Ergebniszuordnung im Job-Detail', () => {
     expect(screen.queryByText(i18n.t('multisig:list.status.submitted_failed'))).toBeNull();
   });
 });
+
+describe('SGD Gruppe J4: Antworten und Zugang im Job-Detail', () => {
+  beforeEach(() => {
+    hoisted.getJobMock.mockReset();
+    hoisted.getJobMock.mockImplementation(async () => makeJob());
+    hoisted.mergeMock.mockReset();
+    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: req?.clientCollected || [] }));
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+  });
+  const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const REFRESH = () => screen.getByRole('button', { name: i18n.t('common:refresh') });
+
+  // Review SGD-8: unlesbare Signereintraege fuehren nicht zum Absturz, der letzte Stand bleibt.
+  it.each([
+    ['signers [null]', { signers: [null] }],
+    ['collectedSigners [null]', { collectedSigners: [null] }],
+    ['declinedSigners Objekt', { declinedSigners: {} }],
+  ])('SGD-8: Nachladen mit %s: Hinweis, letzter Stand bleibt, kein Absturz', async (_n, extra) => {
+    renderPage();
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.getJobMock.mockImplementation(async () => makeJob(extra));
+    fireEvent.click(REFRESH());
+    expect(await screen.findByText(i18n.t('multisig:detail.invalidResponse'))).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]).toBeEnabled();
+  });
+
+  it('SGD-8: Merge 200 mit collectedSigners [null]: offener Ausgang, nichts gemerkt', async () => {
+    hoisted.mergeMock.mockResolvedValueOnce(makeJob({ collectedSigners: [null] }));
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    renderPage();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    await settle();
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  // Review SGD-13: abgelehntes geholtes Token bei geladenem Job fuehrt sichtbar zur erneuten Anmeldung.
+  it('SGD-13: geladener Job, Neu laden mit 403 fuer das geholte Token: Anmeldung sichtbar mit Hinweis', async () => {
+    hoisted.tokenMock.mockResolvedValue('tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MultisigJobDetail jobId="job-1" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+      </I18nextProvider>,
+    );
+    await screen.findByTestId('job-unlock');
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Job öffnen und prüfen' }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    expect(screen.queryByTestId('job-unlock')).toBeNull();
+    hoisted.getJobMock.mockRejectedValueOnce(Object.assign(new Error('multisig.jobs.get_failed'), { status: 403 }));
+    fireEvent.click(REFRESH());
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    expect(screen.getByTestId('job-unlock-stale')).toHaveTextContent(i18n.t('multisig:detail.unlock.staleHint'));
+    expect(screen.getByText(i18n.t('multisig:detail.access.tokenRejected'))).toBeInTheDocument();
+  });
+});

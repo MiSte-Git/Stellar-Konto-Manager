@@ -71,6 +71,9 @@ export function readCheckFlag(job, name) {
 }
 
 const isNonEmptyString = (v) => typeof v === 'string' && v.trim() !== '';
+const SIGNER_LIST_FIELDS = ['signers', 'collectedSigners', 'missingSigners', 'declinedSigners'];
+const isSignerEntry = (entry) => !!entry && typeof entry === 'object' && !Array.isArray(entry)
+  && (entry.publicKey === undefined || typeof entry.publicKey === 'string');
 
 /**
  * Job aus einer Antwort pruefen. expectedId und expectedHash sind Pflicht, wenn angegeben: Die Antwort muss genau
@@ -94,9 +97,12 @@ export function parseJob(data, { expectedId, expectedHash } = {}) {
     }
   }
   if (typeof data.status !== 'string' || !KNOWN_JOB_STATUSES.has(data.status)) return { ok: false, reason: 'status' };
-  // Review SGC-6: mitgelieferte Signerlisten muessen Listen sein.
-  for (const key of ['signers', 'collectedSigners', 'missingSigners']) {
-    if (data[key] != null && !Array.isArray(data[key])) return { ok: false, reason: 'signers' };
+  // Review SGC-6, SGD-8: mitgelieferte Signerlisten muessen Listen sein, jeder Eintrag ein Objekt, publicKey (falls
+  // vorhanden) ein Text. Altjobs ohne Liste oder ohne publicKey im Eintrag bleiben lesbar.
+  for (const key of SIGNER_LIST_FIELDS) {
+    const list = data[key];
+    if (list == null) continue;
+    if (!Array.isArray(list) || !list.every(isSignerEntry)) return { ok: false, reason: 'signers' };
   }
   return {
     ok: true,
@@ -111,21 +117,25 @@ export function parseJob(data, { expectedId, expectedHash } = {}) {
 // Review SGC-22: Als Beleg zaehlen nur die beiden Formen, die die Server schreiben: Node toISOString
 // (2026-12-15T10:00:00.000Z) und PHP gmdate('c') (2026-12-15T10:00:00+00:00), also UTC. Andere Offsets liest
 // parseServerTimestamp weiter, als Klaerungsbeleg gelten sie nicht.
-const UTC_STAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3}Z|Z|\+00:00)$/;
+// Review SGD-17: genau diese zwei Formen (Node mit Millisekunden und Z, PHP mit +00:00), kein nacktes Z.
+const UTC_STAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3}Z|\+00:00)$/;
 function clarificationTime(job) {
   const value = job?.resolvedAt;
   if (typeof value !== 'string' || !UTC_STAMP_RE.test(value)) return null;
   const at = parseServerTimestamp(value);
   if (at === null) return null;
-  // Eine Klaerung vor der Anlage des Jobs ist unplausibel.
-  const created = parseServerTimestamp(job?.createdAt);
-  if (created !== null && at < created) return null;
+  // Eine Klaerung vor der Anlage des Jobs ist unplausibel. Ein mitgeliefertes, aber unlesbares createdAt reicht fuer
+  // eine Heraufstufung nicht; fehlt es (Altjob), zaehlt nur die Form (Review SGD-17).
+  if (job?.createdAt != null) {
+    const created = parseServerTimestamp(job.createdAt);
+    if (created === null || at < created) return null;
+  }
   return at;
 }
 
 /**
- * Belastbare Klaerung ohne Ledger-Treffer (Review SFZ-10, SGA-3, SGB-12, SGC-22): resolvedAt in einer der beiden
- * UTC-Formen der Server und nicht vor createdAt, Status expired oder obsolete_seq (nicht rejected), vollstaendige
+ * Belastbare Klaerung ohne Ledger-Treffer (Review SFZ-10, SGA-3, SGB-12, SGC-22, SGD-17): resolvedAt in einer der beiden
+ * UTC-Formen der Server und nicht vor einem lesbaren createdAt, Status expired oder obsolete_seq (nicht rejected), vollstaendige
  * Pruefung. Gemeinsam fuer Jobliste und Ergebnisdialog (Review SGC-2).
  */
 export function isResolvedClarification(job) {

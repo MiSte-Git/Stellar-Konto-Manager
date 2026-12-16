@@ -21,6 +21,12 @@ function readJob(job) {
   // Review SGA-3, SGB-12: Pruefflags muessen boolesch sein. Jeder andere mitgelieferte Wert (auch null oder "true")
   // gilt als gesetzt: Pruefung ausstehend bzw. unvollstaendig, die Zeile ist nicht auswaehlbar und belegt keine Klaerung.
   let out = job.id === id ? job : { ...job, id };
+  // Review SGD-16: ausdruecklicher Misserfolg oder widerspruechliche IDs (id und jobId verschieden) in einer Zeile: nicht
+  // auswaehlbar, Hinweis auf Widerspruch wie bei abweichenden Hashes.
+  const idConflict = job.id != null && job.jobId != null && job.id !== job.jobId;
+  if ((Object.prototype.hasOwnProperty.call(job, 'ok') && job.ok !== true) || idConflict) {
+    out = { ...out, liveCheckIncomplete: true, listConflict: true };
+  }
   for (const flag of ['ledgerCheckPending', 'liveCheckIncomplete']) {
     if (Object.prototype.hasOwnProperty.call(out, flag) && out[flag] !== undefined && typeof out[flag] !== 'boolean') {
       out = { ...out, [flag]: readCheckFlag(out, flag) };

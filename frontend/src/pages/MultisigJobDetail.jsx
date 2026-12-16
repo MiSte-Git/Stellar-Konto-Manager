@@ -1473,8 +1473,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
           )}
         </div>
       )}
-      {needsUnlock && !job && !hideUnlockForDeadJob && (
+      {needsUnlock && !hideUnlockForDeadJob && (
         <div className="border border-amber-500 rounded-sm p-3 space-y-3 bg-amber-50 dark:bg-amber-900/40 shadow-xs" data-testid="job-unlock">
+          {/* Review SGD-13: auch bei geladenem Job erreichbar (abgelehntes Token, Sperre ohne gemerkten Key). */}
+          {job && (
+            <div role="alert" className="text-xs text-amber-900 dark:text-amber-100" data-testid="job-unlock-stale">
+              {t('multisig:detail.unlock.staleHint')}
+            </div>
+          )}
           <div className="text-sm font-semibold text-amber-900 dark:text-amber-100">
             {t('multisig:detail.unlock.title', 'Secret Key eingeben, um den Job zu öffnen')}
           </div>

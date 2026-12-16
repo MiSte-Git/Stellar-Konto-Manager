@@ -353,10 +353,10 @@ describe('MultisigJobList: Abruf und Pagination', () => {
 
   // Review SFZ-10: belegte Klaerung eines unklaren Submits gilt auch beim Nachladen; ein nur abgeleiteter Ablauf nicht.
   it.each([
-    ['expired mit resolvedAt', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckedAt: '2026-12-14T10:00:00Z' }, 'expired'],
-    ['obsolete_seq mit resolvedAt', { status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckedAt: '2026-12-14T10:00:00Z' }, 'obsolete_seq'],
+    ['expired mit resolvedAt', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00Z' }, 'expired'],
+    ['obsolete_seq mit resolvedAt', { status: 'obsolete_seq', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00Z' }, 'obsolete_seq'],
     ['expired ohne resolvedAt', { status: 'expired' }, 'submit_unclear'],
-    ['expired mit resolvedAt, Pruefung ausstehend', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckPending: true }, 'submit_unclear'],
+    ['expired mit resolvedAt, Pruefung ausstehend', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: true }, 'submit_unclear'],
   ])('SFZ-10: Nachladen, unklar gegen %s', async (_n, later, expected) => {
     let rows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: 'submit_unclear' }), job('c', { accountId: ME })];
     fetchMock.mockImplementation(async (url) => (params(url).has('signer') ? json([], 0) : serve({ account: rows }, 2)(url)));
@@ -371,7 +371,7 @@ describe('MultisigJobList: Abruf und Pagination', () => {
   it('SFZ-10: Erstladen, geklaerter Stand neben unklarem in der anderen Abfrage: Klaerung gilt', async () => {
     fetchMock.mockImplementation(serve({
       account: [job('dup', { accountId: ME, status: 'submit_unclear' })],
-      signer: [job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00Z' })],
+      signer: [job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z' })],
     }));
     render(list());
     await findJob('dup');
@@ -1263,8 +1263,8 @@ describe('SGA Gruppe 3: Jobliste', () => {
   const later = [
     ['resolvedAt als Objekt', { status: 'expired', resolvedAt: {} }],
     ['resolvedAt unlesbar', { status: 'expired', resolvedAt: 'not-a-date' }],
-    ['anderer Hash', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', txHash: hx('h-anders') }],
-    ['ledgerCheckPending als Text', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckPending: 'true' }],
+    ['anderer Hash', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', txHash: hx('h-anders') }],
+    ['ledgerCheckPending als Text', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: 'true' }],
   ];
   it.each(later)('SGA-3: Nachladen, unklar gegen %s: bleibt unklar und nicht auswaehlbar', async (_n, change) => {
     let rows = [job('a', { accountId: ME }), job('b', { accountId: ME, status: 'submit_unclear', txHash: hx('h-b') }), job('c', { accountId: ME })];
@@ -1290,7 +1290,7 @@ describe('SGA Gruppe 3: Jobliste', () => {
 
   it('SGA-3: anderer Hash fuer dieselbe ID zeigt den Widerspruchshinweis', async () => {
     fetchMock.mockImplementation(async (url) => (params(url).has('signer')
-      ? json([job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', txHash: hx('h-2') })], 1)
+      ? json([job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', txHash: hx('h-2') })], 1)
       : json([job('dup', { accountId: ME, status: 'submit_unclear', txHash: hx('h-1') })], 1)));
     render(list());
     await findJob('dup');
@@ -1437,11 +1437,11 @@ describe('SGB Gruppe 1: Jobliste', () => {
   // Review SGB-12: unbrauchbare Klaerungsbelege verdraengen einen unklaren Submit nicht.
   const weak = [
     ['resolvedAt "0"', { status: 'expired', resolvedAt: '0' }],
-    ['30. Februar', { status: 'expired', resolvedAt: '2026-02-30T10:00:00Z' }],
-    ['ledgerCheckPending null', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckPending: null }],
-    ['liveCheckIncomplete', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', liveCheckIncomplete: true }],
-    ['leerer Hash', { status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', txHash: '' }],
-    ['rejected', { status: 'rejected', resolvedAt: '2026-12-14T10:00:00Z' }],
+    ['30. Februar', { status: 'expired', resolvedAt: '2026-02-30T10:00:00.000Z' }],
+    ['ledgerCheckPending null', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: null }],
+    ['liveCheckIncomplete', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', liveCheckIncomplete: true }],
+    ['leerer Hash', { status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', txHash: '' }],
+    ['rejected', { status: 'rejected', resolvedAt: '2026-12-14T10:00:00.000Z' }],
   ];
   it.each(weak)('SGB-12: Erstladen, unklar neben %s: bleibt unklar und gesperrt', async (_n, change) => {
     fetchMock.mockImplementation(async (url) => (params(url).has('signer')
@@ -1486,7 +1486,7 @@ describe('SGB Gruppe 1: Jobliste', () => {
     render(list());
     await findJob('b');
     expect(screen.getByTestId('job-list-conflict')).toBeInTheDocument();
-    accountRows = accountRows.map((r) => (r.id === 'b' ? { ...r, status: 'expired', resolvedAt: '2026-12-14T10:00:00Z', ledgerCheckPending: false } : r));
+    accountRows = accountRows.map((r) => (r.id === 'b' ? { ...r, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: false } : r));
     fireEvent.click(more());
     await findJob('c');
     expect(screen.getByTestId('job-list-conflict')).toBeInTheDocument();
@@ -1639,6 +1639,21 @@ describe('SGC Gruppe H3: Jobliste', () => {
     await findJob('dup');
     expect(rowOf('dup').textContent).toContain(statusText('submit_unclear'));
     expect(screen.getByRole('checkbox', jobCheckbox('dup'))).toBeDisabled();
+  });
+
+  // Review SGD-16: widerspruechliche Zeile (ok false, id und jobId verschieden) ist nicht auswaehlbar.
+  it.each([
+    ['ok false', { ok: false }], ['ok null', { ok: null }], ['jobId verschieden', { jobId: 'other' }],
+  ])('SGD-16: abgelaufene Zeile mit %s: nicht auswaehlbar, Hinweis auf Widerspruch', async (_n, extra) => {
+    fetchMock.mockImplementation(serve(() => [job('b', { accountId: ME, status: 'expired', txHash: hx('h-b'), ...extra })]));
+    render(list());
+    expect(await findJob('b')).toBeDisabled();
+    expect(screen.getByTestId('job-list-conflict')).toBeInTheDocument();
+  });
+  it('SGD-16 Gegenprobe: ok true und gleiche jobId bleiben auswaehlbar', async () => {
+    fetchMock.mockImplementation(serve(() => [job('b', { accountId: ME, status: 'expired', txHash: hx('h-b'), ok: true, jobId: 'b' })]));
+    render(list());
+    expect(await findJob('b')).not.toBeDisabled();
   });
 
   // Review SGC-15: ein belegter Ledger-Erfolg bleibt im Widerspruch sichtbar, in beiden Reihenfolgen.

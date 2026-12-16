@@ -15,7 +15,8 @@ function invalidResponseError(message, extra = {}) {
 
 function ensureOk(res) {
   if (res.ok) return;
-  const err = new Error('multisig.jobs.create_failed');
+  // Review SGD-13: Fehler beim Abruf heisst get_failed (vorher create_failed).
+  const err = new Error('multisig.jobs.get_failed');
   err.status = res.status;
   throw err;
 }
@@ -247,6 +248,9 @@ async function jobRequest(url, options, fallbackError, isValid = () => true) {
   }
 }
 
+// Folgestatus einer Ablehnung beider Server (applyDecline): weiter offen oder abgelehnt.
+const DECLINE_RESULT_STATUSES = new Set(['pending_signatures', 'ready_to_submit', 'rejected']);
+
 // Ablehnen: signature ist die mit dem Signer-Key signierte Challenge (wie beim Token),
 // damit das Backend weiss, welcher Signer ablehnt; challenge ist deren Nonce. reason ist der Pflichtgrund (J2,
 // 3 bis 200 Zeichen, siehe utils/multisig/declineReason.js); er ist nicht signiert. Antwort: { ok, status, declinedSigners }.
@@ -255,7 +259,10 @@ export async function declineMultisigJob(jobId, signerPublicKey, signature, chal
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ signer: signerPublicKey || '', signature: signature || '', challenge: challenge || '', reason: reason || '' }),
-  }, 'multisig.jobs.decline_failed', (data) => typeof data.status === 'string' && Array.isArray(data.declinedSigners));
+  }, 'multisig.jobs.decline_failed', (data) => DECLINE_RESULT_STATUSES.has(data.status)
+    && Array.isArray(data.declinedSigners)
+    // Review SGD-12: die Ablehnung gilt nur, wenn der ablehnende Signer selbst eingetragen ist.
+    && data.declinedSigners.some((d) => d && typeof d === 'object' && d.publicKey === signerPublicKey));
 }
 
 // Einzelnen Job im Endzustand loeschen (C1): signature ist die mit dem Signer-Key und Zweck

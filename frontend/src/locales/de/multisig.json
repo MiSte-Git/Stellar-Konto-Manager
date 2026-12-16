@@ -453,7 +453,8 @@
       "invalid": "Ungültiger Secret Key.",
       "wrongKey": "Dieser Secret Key gehört nicht zum geladenen Konto {{account}}.",
       "keyReady": "Der eingegebene Key wird verwendet, keine weitere Abfrage.",
-      "rememberFailed": "Der Key konnte nicht in der Session gemerkt werden. Er bleibt nur in dieser Ansicht."
+      "rememberFailed": "Der Key konnte nicht in der Session gemerkt werden. Er bleibt nur in dieser Ansicht.",
+      "staleHint": "Der Zugriff auf diesen Job fehlt oder wurde abgelehnt. Der angezeigte Stand kann veraltet sein; melde dich mit deinem Secret Key erneut am Job an."
     },
     "access": {
       "notFound": "Diesen Job gibt es nicht mehr. Ein Signer kann ihn gelöscht haben. Sonst löscht der Server abgeschlossene Jobs 90 Tage nach dem Anlegen, gesendete 90 Tage nach dem Senden.",
