@@ -23,6 +23,7 @@ const SOURCE = Keypair.random().publicKey();
 const OTHER_SOURCE = Keypair.random().publicKey();
 
 const hoisted = vi.hoisted(() => ({
+  serverSubmits: 0,
   getJobMock: vi.fn(),
   mergeMock: vi.fn(),
   sessionSecretMock: vi.fn(),
@@ -87,23 +88,82 @@ function jobTx(sequenceBefore = '100') {
   return TransactionBuilder.fromXDR(jobTxXdr.get(sequenceBefore), Networks.TESTNET);
 }
 
-// Review SGD-19: Wie beide Server nimmt der Merge nur die Signer auf, deren Signatur im eingereichten XDR steht
-// (Signaturhinweis der bekannten Signer), nicht die Angaben in clientCollected.
-const KNOWN_SIGNERS = [SIGNER_A, SIGNER_B].map((s) => ({ publicKey: s.publicKey, hint: Buffer.from(Keypair.fromSecret(s.secret).signatureHint()).toString('hex') }));
-function collectedFromSignedXdr(req) {
-  try {
-    const tx = TransactionBuilder.fromXDR(req?.signedXdr, Networks.TESTNET);
-    // Im SDK ist hint ein Objekt (SignatureHint) mit value bzw. JSON als Hex, aeltere Versionen hatten eine Funktion.
-    const hintHex = (sig) => {
-      const h = typeof sig.hint === 'function' ? sig.hint() : sig.hint;
-      if (h instanceof Uint8Array) return Buffer.from(h).toString('hex');
-      return String(h?.toJSON ? h.toJSON() : JSON.parse(JSON.stringify(h)));
-    };
-    const hints = new Set((tx.signatures || []).map(hintHex));
-    return KNOWN_SIGNERS.filter((s) => hints.has(s.hint)).map((s) => ({ publicKey: s.publicKey, weight: 1 }));
-  } catch {
-    return [];
+// Review SGD-19, SGE-17: Merge wie beide Server (server.js mergeSignedXdr, api/multisig.php): Signaturen des eingereichten
+// XDR zaehlen nur, wenn sie zu einem Signer des Jobs gehoeren und gegen den Hash der Transaktion gueltig sind (nicht
+// schon wegen des Hinweises). Sie werden mit dem gespeicherten XDR zusammengefuehrt; collectedSigners, Gewicht und
+// txXdrCurrent folgen daraus. Erreicht das Gewicht die Schwelle, sendet der Server (serverSubmits); das Ergebnis des
+// Sendens gibt der Test vor (submitted, Standard submitted_success).
+const SIGNER_KEYPAIRS = () => [SIGNER_A, SIGNER_B].map((s) => Keypair.fromSecret(s.secret));
+// Im SDK sind hint und signature Objekte mit value (Uint8Array), aeltere Versionen hatten Funktionen. verify braucht
+// unter jsdom ein rohes Uint8Array (ein Buffer aus dem Polyfill ergibt false).
+function xdrBytes(field) {
+  const v = typeof field === 'function' ? field() : field;
+  if (v instanceof Uint8Array) return new Uint8Array(v);
+  if (v?.value instanceof Uint8Array) return new Uint8Array(v.value);
+  return new Uint8Array(Buffer.from(String(v?.toJSON ? v.toJSON() : ''), 'hex'));
+}
+function validSignerKeys(tx, signers) {
+  const hash = tx.hash();
+  const keys = [];
+  for (const sig of tx.signatures || []) {
+    for (const kp of SIGNER_KEYPAIRS()) {
+      if (!signers.some((sg) => sg.publicKey === kp.publicKey() && Number(sg.weight || 0) > 0)) continue;
+      if (Buffer.from(xdrBytes(sig.hint)).equals(Buffer.from(kp.signatureHint())) && kp.verify(hash, xdrBytes(sig.signature))) {
+        if (!keys.includes(kp.publicKey())) keys.push(kp.publicKey());
+      }
+    }
   }
+  return keys;
+}
+function serverMerge(req, stored = makeJob(), { submitted = { status: 'submitted_success' } } = {}) {
+  const base = TransactionBuilder.fromXDR(stored.txXdrCurrent || stored.txXdr, Networks.TESTNET);
+  let incoming;
+  try {
+    incoming = TransactionBuilder.fromXDR(req?.signedXdr, Networks.TESTNET);
+  } catch {
+    throw Object.assign(new Error('invalid_xdr'), { status: 400 });
+  }
+  if (!Buffer.from(incoming.hash()).equals(Buffer.from(base.hash()))) {
+    throw Object.assign(new Error('mismatched_hash'), { status: 400 });
+  }
+  const signers = stored.signers || [];
+  const have = validSignerKeys(base, signers);
+  for (const sig of incoming.signatures || []) {
+    const one = TransactionBuilder.fromXDR(incoming.toXDR(), Networks.TESTNET);
+    one.signatures.splice(0, one.signatures.length, sig);
+    const key = validSignerKeys(one, signers)[0];
+    if (key && !have.includes(key)) {
+      base.signatures.push(sig);
+      have.push(key);
+    }
+  }
+  const collectedSigners = have.map((pk) => ({ publicKey: pk, weight: Number(signers.find((sg) => sg.publicKey === pk)?.weight || 0) }));
+  const collectedWeight = collectedSigners.reduce((acc, sg) => acc + sg.weight, 0);
+  const mergedXdr = base.toXDR();
+  const merged = { ...stored, txXdr: mergedXdr, txXdrCurrent: mergedXdr, collectedSigners, collectedWeight };
+  if (Number(stored.requiredWeight || 0) > 0 && collectedWeight >= Number(stored.requiredWeight)) {
+    hoisted.serverSubmits += 1;
+    return { ...merged, status: 'ready_to_submit', ...submitted };
+  }
+  return { ...merged, status: 'pending_signatures' };
+}
+// XDR der Job-Transaktion mit gueltigen Signaturen dieser Signer. Einmal je Kombination berechnet (beim ersten Aufruf
+// ausserhalb der Tests, siehe unten), damit Spies auf Keypair.prototype.sign nur die Signaturen der Ansicht zaehlen.
+const signedXdrCache = new Map();
+function signedXdrOf(signerList) {
+  const key = signerList.map((sg) => sg.publicKey).join(',');
+  if (!signedXdrCache.has(key)) {
+    const tx = jobTx('100');
+    for (const sg of signerList) tx.sign(Keypair.fromSecret(sg.secret));
+    signedXdrCache.set(key, tx.toXDR());
+  }
+  return signedXdrCache.get(key);
+}
+// Gespeicherter Job mit gueltigen Signaturen dieser Signer im XDR (gemeinsame Ausgangslage fuer 2-von-2).
+function signedJob(signerList, overrides = {}) {
+  const signed = signedXdrOf(signerList);
+  const collectedSigners = signerList.map((sg) => ({ publicKey: sg.publicKey, weight: 1 }));
+  return makeJob({ txXdr: signed, txXdrCurrent: signed, collectedSigners, collectedWeight: collectedSigners.length, ...overrides });
 }
 
 function makeJob(overrides = {}) {
@@ -121,6 +181,9 @@ function makeJob(overrides = {}) {
     ...overrides,
   };
 }
+
+// Vorberechnet beim Laden der Datei (vor allen Spies).
+[[SIGNER_B], [SIGNER_A], [SIGNER_B, SIGNER_A]].forEach(signedXdrOf);
 
 function horizonAccount(sequence = '100', lowThreshold = 1) {
   const acct = new Account(SOURCE, sequence);
@@ -165,6 +228,7 @@ function submitSecretModal() {
 beforeEach(() => {
   window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
   vi.clearAllMocks();
+  hoisted.serverSubmits = 0;
   hoisted.getJobMock.mockImplementation(async () => makeJob());
   hoisted.loadAccountMock.mockImplementation(async () => horizonAccount('100'));
   hoisted.submitMock.mockResolvedValue({ hash: 'revokehash' });
@@ -173,7 +237,7 @@ beforeEach(() => {
   hoisted.rememberedMock.mockResolvedValue([]);
   hoisted.rememberMock.mockResolvedValue(true);
   // Review SGC-7: Wie die Server nimmt der Merge den Signer der Anfrage in collectedSigners auf.
-  hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
+  hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req));
 });
 
 describe('Multisig-Job widerrufen (P2.3)', () => {
@@ -379,7 +443,7 @@ describe('Multisig-Job widerrufen (P2.3)', () => {
   it('B2c: auch beim Signieren mit gemerktem Key und Zusammenfuehren meldet das Detail busy (Review DE-6)', async () => {
     let release;
     hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
-    hoisted.mergeMock.mockImplementation((req) => new Promise((resolve) => { release = () => resolve(makeJob({ collectedSigners: collectedFromSignedXdr(req) })); }));
+    hoisted.mergeMock.mockImplementation((req) => new Promise((resolve) => { release = () => resolve(serverMerge(req)); }));
     const onBusyChange = vi.fn();
     renderPage({ onBusyChange });
     const signButton = (await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0];
@@ -3278,7 +3342,7 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
     hoisted.getJobMock.mockReset();
     hoisted.getJobMock.mockImplementation(async () => makeJob());
     hoisted.mergeMock.mockReset();
-    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
+    hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req));
   });
   afterEach(() => { signSpy.mockRestore(); });
   const hold = () => {
@@ -3562,7 +3626,7 @@ describe('SGD Gruppe J1: Endzustaende und Pruefflags im Job-Detail', () => {
     hoisted.getJobMock.mockReset();
     hoisted.getJobMock.mockImplementation(async () => makeJob());
     hoisted.mergeMock.mockReset();
-    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
+    hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req));
   });
   afterEach(() => { signSpy.mockRestore(); });
   const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
@@ -3581,13 +3645,16 @@ describe('SGD Gruppe J1: Endzustaende und Pruefflags im Job-Detail', () => {
   };
 
   // Review SGD-1: Merge mit tx_bad_seq (beide Server: 200, obsolete_seq, submittedResult) empfiehlt keine Neuanlage.
+  // Review SGE-17: 2-von-2, B hat schon signiert; erst die Signatur von A erreicht die Schwelle, dann sendet der Server.
   it('SGD-1: Merge endet mit obsolete_seq: Hinweis nach ADR 0014 statt Neuanlage, Nachladen, Neu laden bleibt', async () => {
-    hoisted.mergeMock.mockResolvedValueOnce(makeJob({ status: 'obsolete_seq', submittedResult: badSeq, collectedSigners: OWN }));
+    const storedB = signedJob([SIGNER_B]);
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, storedB, { submitted: { status: 'obsolete_seq', submittedResult: badSeq } }));
     let gets = 0;
-    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? makeJob() : makeJob({ status: 'obsolete_seq', submittedResult: badSeq }); });
+    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? storedB : signedJob([SIGNER_B, SIGNER_A], { status: 'obsolete_seq', submittedResult: badSeq }); });
     await sessionSign();
     await settle();
     expect(gets).toBe(2);
+    expect(hoisted.serverSubmits).toBe(1);
     expect(screen.getByTestId('job-ledger-check-pending')).toHaveTextContent(i18n.t('multisig:detail.dead.ledgerCheckPending'));
     expect(screen.queryByText(RECREATE_OBSOLETE())).toBeNull();
     expect(REFRESH()).not.toBeNull();
@@ -3606,14 +3673,20 @@ describe('SGD Gruppe J1: Endzustaende und Pruefflags im Job-Detail', () => {
   );
 
   it('SGD-1: Import endet mit obsolete_seq: Hinweis statt Neuanlage und Nachladen', async () => {
+    const storedB = signedJob([SIGNER_B]);
+    hoisted.getJobMock.mockImplementation(async () => storedB);
     renderPage();
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
-    hoisted.mergeMock.mockResolvedValueOnce(makeJob({ status: 'obsolete_seq', submittedResult: badSeq }));
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, storedB, { submitted: { status: 'obsolete_seq', submittedResult: badSeq } }));
+    hoisted.getJobMock.mockImplementation(async () => signedJob([SIGNER_B, SIGNER_A], { status: 'obsolete_seq', submittedResult: badSeq }));
     const before = hoisted.getJobMock.mock.calls.length;
-    fireEvent.change(screen.getByPlaceholderText(i18n.t('multisig:detail.signedXdr.label')), { target: { value: makeJob().txXdr } });
+    const signedA = jobTx('100');
+    signedA.sign(Keypair.fromSecret(SIGNER_A.secret));
+    fireEvent.change(screen.getByPlaceholderText(i18n.t('multisig:detail.signedXdr.label')), { target: { value: signedA.toXDR() } });
     fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') }));
     await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(before));
     await settle();
+    expect(hoisted.serverSubmits).toBe(1);
     expect(screen.getByTestId('job-ledger-check-pending')).toBeInTheDocument();
     expect(screen.queryByText(RECREATE_OBSOLETE())).toBeNull();
   });
@@ -3648,9 +3721,10 @@ describe('SGD Gruppe J1: Endzustaende und Pruefflags im Job-Detail', () => {
   });
 
   it('SGE-2: Merge endet mit obsolete_seq und Beleg mit nacktem Z: Nachladen statt Klaerung', async () => {
-    hoisted.mergeMock.mockResolvedValueOnce(makeJob({ status: 'obsolete_seq', submittedResult: badSeq, collectedSigners: OWN, ledgerCheckedAt: '2026-12-16T10:00:00Z' }));
+    const storedB = signedJob([SIGNER_B]);
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, storedB, { submitted: { status: 'obsolete_seq', submittedResult: badSeq, ledgerCheckedAt: '2026-12-16T10:00:00Z' } }));
     let gets = 0;
-    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? makeJob() : makeJob({ status: 'obsolete_seq', submittedResult: badSeq }); });
+    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? storedB : signedJob([SIGNER_B, SIGNER_A], { status: 'obsolete_seq', submittedResult: badSeq }); });
     await sessionSign();
     await settle();
     expect(gets).toBe(2);
@@ -3712,7 +3786,7 @@ describe('SGD Gruppe J2: Ergebniszuordnung im Job-Detail', () => {
     hoisted.getJobMock.mockReset();
     hoisted.getJobMock.mockImplementation(async () => makeJob());
     hoisted.mergeMock.mockReset();
-    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
+    hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req));
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
     hoisted.declineMock.mockReset();
   });
@@ -3850,7 +3924,7 @@ describe('SGD Gruppe J4: Antworten und Zugang im Job-Detail', () => {
     hoisted.getJobMock.mockReset();
     hoisted.getJobMock.mockImplementation(async () => makeJob());
     hoisted.mergeMock.mockReset();
-    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: collectedFromSignedXdr(req) }));
+    hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req));
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
   });
   const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
@@ -3899,5 +3973,311 @@ describe('SGD Gruppe J4: Antworten und Zugang im Job-Detail', () => {
     expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
     expect(screen.getByTestId('job-unlock-stale')).toHaveTextContent(i18n.t('multisig:detail.unlock.staleHint'));
     expect(screen.getByText(i18n.t('multisig:detail.access.tokenRejected'))).toBeInTheDocument();
+  });
+});
+
+// Review SGE (K2): Ergebniszuordnung im Job-Detail. Ausgangslage 2-von-2 mit gueltiger Signatur von B im gespeicherten
+// XDR; die Signatur von A erreicht die Schwelle, der Server sendet (serverMerge, SGE-17).
+describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
+  let signSpy;
+  const storedB = () => signedJob([SIGNER_B]);
+  beforeEach(() => {
+    signSpy = vi.spyOn(Keypair.prototype, 'sign');
+    hoisted.getJobMock.mockReset();
+    hoisted.getJobMock.mockImplementation(async () => storedB());
+    hoisted.mergeMock.mockReset();
+    hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req, storedB()));
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+  });
+  afterEach(() => {
+    signSpy.mockRestore();
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+  });
+  const hold = () => {
+    let release;
+    let reject;
+    const promise = new Promise((res, rej) => { release = res; reject = rej; });
+    return { promise, release: (v) => release(v), reject: (e) => reject(e) };
+  };
+  const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const badSeq = { error: 'tx_bad_seq', detail: { message: 'tx_bad_seq', extras: { result_codes: { transaction: 'tx_bad_seq' } } } };
+  const unclear = () => Object.assign(new Error('submit_unclear'), { status: 409, code: 'submit_unclear' });
+  const H1 = () => txHashHex(jobTx('100'));
+  const otherTxJob = (overrides) => {
+    const tx = jobTx('200');
+    return makeJob({ txXdr: tx.toXDR(), txHash: txHashHex(tx), ...overrides });
+  };
+  const sentJob = (overrides = {}) => signedJob([SIGNER_B, SIGNER_A], {
+    status: 'submitted_success', submittedResult: { hash: H1(), ledger: 7 }, ...overrides,
+  });
+  const pageAs = (pk) => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobDetail jobId="job-1" accessToken={TOKEN} currentPublicKey={pk} onBack={() => {}} />
+    </I18nextProvider>
+  );
+  const signedByA = () => signedXdrOf([SIGNER_A]);
+  const REFRESH = () => screen.queryByRole('button', { name: i18n.t('common:refresh') });
+  const importAs = async (xdr) => {
+    fireEvent.change(screen.getByPlaceholderText(i18n.t('multisig:detail.signedXdr.label')), { target: { value: xdr } });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') }));
+  };
+  const toNetwork = (net) => act(() => {
+    window.localStorage.setItem('SKM_NETWORK', net);
+    window.dispatchEvent(new StorageEvent('storage', { key: 'SKM_NETWORK', oldValue: net === 'PUBLIC' ? 'TESTNET' : 'PUBLIC', newValue: net }));
+  });
+  const sessionSign = async () => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    const view = render(pageAs(SIGNER_A.publicKey));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    return view;
+  };
+
+  // Review SGE-17: Kontrolle des Server-Mocks selbst.
+  describe('Server-Mock (SGE-17)', () => {
+    it('B gespeichert, A dazu: beide gueltig, Gewicht 2, Senden einmal, XDR mit zwei Signaturen', () => {
+      const out = serverMerge({ signedXdr: signedByA() }, storedB());
+      expect(out.collectedSigners.map((s) => s.publicKey).sort()).toEqual([SIGNER_A.publicKey, SIGNER_B.publicKey].sort());
+      expect(out.collectedWeight).toBe(2);
+      expect(out.status).toBe('submitted_success');
+      expect(hoisted.serverSubmits).toBe(1);
+      expect(TransactionBuilder.fromXDR(out.txXdrCurrent, Networks.TESTNET).signatures).toHaveLength(2);
+    });
+    it('kaputtes Signaturbyte: der Hinweis allein belegt nichts', () => {
+      const tx = jobTx('100');
+      tx.sign(Keypair.fromSecret(SIGNER_A.secret));
+      // Letztes Byte der Signatur im XDR kippen; Hinweis (Signer A) bleibt gleich.
+      const field = tx.signatures[0].signature;
+      const bytes = typeof field === 'function' ? field() : (field?.value ?? field);
+      bytes[bytes.length - 1] ^= 0xff;
+      const broken = tx.toXDR();
+      expect(TransactionBuilder.fromXDR(broken, Networks.TESTNET).signatures).toHaveLength(1);
+      const out = serverMerge({ signedXdr: broken }, makeJob());
+      expect(out.collectedSigners).toEqual([]);
+      expect(hoisted.serverSubmits).toBe(0);
+    });
+    it('fremder Key und doppelte Signatur zaehlen nicht zusaetzlich', () => {
+      const tx = jobTx('100');
+      tx.sign(Keypair.random());
+      tx.sign(Keypair.fromSecret(SIGNER_A.secret));
+      tx.sign(Keypair.fromSecret(SIGNER_A.secret));
+      const out = serverMerge({ signedXdr: tx.toXDR() }, makeJob());
+      expect(out.collectedSigners.map((s) => s.publicKey)).toEqual([SIGNER_A.publicKey]);
+      expect(out.status).toBe('pending_signatures');
+    });
+  });
+
+  // Review SGE-4: Der Klaerungsabruf nach tx_bad_seq ist an den Hash des Merge gebunden.
+  it('SGE-4: Signieren, obsolete_seq ohne Beleg, Nachladen liefert anderen Hash mit Beleg: keine Neuanlage, Warnung bleibt', async () => {
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, storedB(), { submitted: { status: 'obsolete_seq', submittedResult: badSeq } }));
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => {
+      gets += 1;
+      return gets === 1 ? storedB() : otherTxJob({ status: 'expired', ledgerCheckedAt: '2026-12-16T10:00:00.000Z' });
+    });
+    await sessionSign();
+    await settle();
+    expect(gets).toBe(2);
+    expect(screen.getByText(i18n.t('multisig:detail.invalidResponse'))).toBeInTheDocument();
+    expect(screen.getByTestId('job-ledger-check-pending')).toBeInTheDocument();
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+    expect(REFRESH()).not.toBeNull();
+    // Manuelles Nachladen mit demselben falschen Stand aendert nichts; danach H1 mit externem Treffer klaert.
+    fireEvent.click(REFRESH());
+    await settle();
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+    hoisted.getJobMock.mockImplementation(async () => sentJob({ submittedExternally: true }));
+    fireEvent.click(REFRESH());
+    expect(await screen.findByTestId('job-submitted-externally')).toBeInTheDocument();
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('SGE-4: Import, obsolete_seq ohne Beleg, Nachladen liefert anderen Hash: keine Neuanlage', async () => {
+    render(pageAs(SIGNER_A.publicKey));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, storedB(), { submitted: { status: 'obsolete_seq', submittedResult: badSeq } }));
+    hoisted.getJobMock.mockImplementation(async () => otherTxJob({ status: 'expired', ledgerCheckedAt: '2026-12-16T10:00:00.000Z' }));
+    await importAs(signedByA());
+    await settle();
+    expect(hoisted.getJobMock.mock.calls.length).toBe(2);
+    expect(screen.getByText(i18n.t('multisig:detail.invalidResponse'))).toBeInTheDocument();
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+    expect(REFRESH()).not.toBeNull();
+  });
+
+  it('SGE-4 Gegenprobe: Nachladen mit demselben Hash und Beleg: Neuanlage', async () => {
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, storedB(), { submitted: { status: 'obsolete_seq', submittedResult: badSeq } }));
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => {
+      gets += 1;
+      return gets === 1 ? storedB() : signedJob([SIGNER_B, SIGNER_A], { status: 'obsolete_seq', submittedResult: badSeq, ledgerCheckedAt: '2026-12-16T10:00:00.000Z' });
+    });
+    await sessionSign();
+    expect(await screen.findByText(/Lege den Auftrag bei Bedarf neu an/)).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('multisig:detail.invalidResponse'))).toBeNull();
+  });
+
+  // Review SGE-5: Der Sendefehler des eigenen Versuchs weicht einem staerkeren Stand derselben Transaktion.
+  it('SGE-5: tx_bad_seq, Nachladen findet den externen Erfolg: kein Sendefehler neben dem Treffer', async () => {
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, storedB(), { submitted: { status: 'obsolete_seq', submittedResult: badSeq } }));
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? storedB() : sentJob({ submittedExternally: true }); });
+    await sessionSign();
+    expect(await screen.findByTestId('job-submitted-externally')).toBeInTheDocument();
+    await settle();
+    expect(screen.queryByTestId('job-attempt-error')).toBeNull();
+    expect(screen.queryByText(/Beim Senden ist ein Fehler aufgetreten/)).toBeNull();
+  });
+
+  it('SGE-5 Gegenprobe: Nachladen ohne Klaerung: Sendefehler des Versuchs bleibt sichtbar', async () => {
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, storedB(), { submitted: { status: 'obsolete_seq', submittedResult: badSeq } }));
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? storedB() : signedJob([SIGNER_B, SIGNER_A], { status: 'obsolete_seq', submittedResult: badSeq }); });
+    await sessionSign();
+    await settle();
+    expect(gets).toBe(2);
+    expect(screen.getByTestId('job-attempt-error')).toHaveTextContent('tx_bad_seq');
+  });
+
+  // Review SGE-7: Import und bestehende Meldungen gehoeren zum Konto des Klicks.
+  it('SGE-7: Import von A, Wechsel zu B, spaeter 409 fuer A: kein Fehler bei B', async () => {
+    const merge = hold();
+    hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
+    const view = render(pageAs(SIGNER_A.publicKey));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    await importAs(signedByA());
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    view.rerender(pageAs(SIGNER_B.publicKey));
+    await settle();
+    const getsAtSwitch = hoisted.getJobMock.mock.calls.length;
+    await act(async () => { merge.reject(unclear()); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.queryByText(i18n.t('multisig:detail.access.submitUnclear'))).toBeNull();
+    expect(screen.queryByTestId('job-outcome-open')).toBeNull();
+    expect(hoisted.getJobMock.mock.calls.length).toBe(getsAtSwitch);
+  });
+
+  it('SGE-7: Signieren von A abgeschlossen, Wechsel zu B: keine Erfolgsmeldung von A bei B', async () => {
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, makeJob()));
+    hoisted.getJobMock.mockImplementation(async () => makeJob());
+    const view = await sessionSign();
+    const savedText = i18n.t('multisig:detail.signatures.signedLocalStatus', { status: i18n.t('multisig:list.status.pending_signatures') });
+    expect(await screen.findByText(savedText)).toBeInTheDocument();
+    hoisted.getJobMock.mockImplementation(() => new Promise(() => {}));
+    view.rerender(pageAs(SIGNER_B.publicKey));
+    await settle();
+    expect(screen.queryByText(savedText)).toBeNull();
+  });
+
+  // Review SGE-8: Antwort im anderen Netz: offener Ausgang, bei Rueckkehr nachladen.
+  it('SGE-8: Signieren, Netzwechsel waehrend des POST, Erfolg im fremden Netz, Rueckkehr: Nachladen zeigt gesendet', async () => {
+    const merge = hold();
+    hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
+    await sessionSign();
+    await toNetwork('PUBLIC');
+    const req = hoisted.mergeMock.mock.calls[0][0];
+    await act(async () => { merge.release(serverMerge(req, storedB())); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    expect(screen.queryByText(/Signatur gespeichert/)).toBeNull();
+    const before = hoisted.getJobMock.mock.calls.length;
+    hoisted.getJobMock.mockImplementation(async () => sentJob());
+    await toNetwork('TESTNET');
+    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(before));
+    await waitFor(() => expect(screen.queryByTestId('job-outcome-open')).toBeNull());
+    expect(screen.getAllByText(i18n.t('multisig:list.status.submitted_success')).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole('button', { name: 'Jetzt signieren' })).toHaveLength(0);
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it('SGE-8: Import, Netzwechsel waehrend des POST, 409 im fremden Netz, Rueckkehr: Nachladen', async () => {
+    const merge = hold();
+    hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
+    render(pageAs(SIGNER_A.publicKey));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    await importAs(signedByA());
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    await toNetwork('PUBLIC');
+    await act(async () => { merge.reject(unclear()); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('multisig:detail.access.submitUnclear'))).toBeNull();
+    const before = hoisted.getJobMock.mock.calls.length;
+    await toNetwork('TESTNET');
+    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(before));
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('SGE-8 Gegenprobe: eindeutige Ablehnung (400) im fremden Netz: kein offener Ausgang, kein Nachladen', async () => {
+    const merge = hold();
+    hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
+    await sessionSign();
+    await toNetwork('PUBLIC');
+    await act(async () => { merge.reject(Object.assign(new Error('mismatched_hash'), { status: 400 })); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.queryByTestId('job-outcome-open')).toBeNull();
+    const before = hoisted.getJobMock.mock.calls.length;
+    await toNetwork('TESTNET');
+    await settle();
+    expect(hoisted.getJobMock.mock.calls.length).toBe(before);
+  });
+
+  // Review SGE-9: Ein inzwischen geladener Endstatus stoppt den laufenden Signierablauf vor dem Signieren.
+  it.each([
+    ['submitted_success', () => sentJob()],
+    ['submit_unclear', () => signedJob([SIGNER_B], { status: 'submit_unclear' })],
+  ])('SGE-9: Key-Lesen wartet, Neu laden liefert %s: keine Signatur, kein Merge', async (_n, endJob) => {
+    const secret = hold();
+    hoisted.sessionSecretMock.mockImplementation(() => secret.promise);
+    render(pageAs(SIGNER_A.publicKey));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
+    await waitFor(() => expect(hoisted.sessionSecretMock).toHaveBeenCalled());
+    hoisted.getJobMock.mockImplementation(async () => endJob());
+    fireEvent.click(REFRESH());
+    await waitFor(() => expect(screen.queryAllByRole('button', { name: 'Jetzt signieren' })).toHaveLength(0));
+    await act(async () => { secret.release(SIGNER_A.secret); await new Promise((r) => setTimeout(r, 20)); });
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
+  it('SGE-9 Gegenprobe: Neu laden liefert denselben offenen Job: genau eine Signatur und ein Merge', async () => {
+    const secret = hold();
+    hoisted.sessionSecretMock.mockImplementation(() => secret.promise);
+    render(pageAs(SIGNER_A.publicKey));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
+    await waitFor(() => expect(hoisted.sessionSecretMock).toHaveBeenCalled());
+    fireEvent.click(REFRESH());
+    await settle();
+    await act(async () => { secret.release(SIGNER_A.secret); await new Promise((r) => setTimeout(r, 20)); });
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    expect(signSpy).toHaveBeenCalledTimes(1);
+  });
+
+  // Review SGE-20: Bei offenem Ausgang keine Aufforderung zum externen Senden.
+  const FOREIGN_CONFIRM = /fremden Quellkonten geprüft/;
+  const foreignJob = (overrides = {}) => {
+    const tx = new TransactionBuilder(new Account(SOURCE, '100'), { fee: '1000', networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.payment({ source: OTHER_SOURCE, destination: SIGNER_A.publicKey, asset: Asset.native(), amount: '1' }))
+      .setTimeout(86400)
+      .build();
+    return makeJob({ txXdr: tx.toXDR(), txHash: txHashHex(tx), foreignOpSources: [OTHER_SOURCE], ...overrides });
+  };
+  it('SGE-20: Import 409, widerspruechlicher Stand ready_to_submit mit fremder Quelle: kein Exporthinweis', async () => {
+    const job1 = foreignJob();
+    hoisted.getJobMock.mockImplementation(async () => job1);
+    hoisted.mergeMock.mockImplementationOnce(async () => { throw unclear(); });
+    render(pageAs(SIGNER_A.publicKey));
+    fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN_CONFIRM }));
+    hoisted.getJobMock.mockImplementation(async () => foreignJob({ status: 'ready_to_submit', collectedWeight: 2 }));
+    await importAs('AAAA-signiert');
+    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(1));
+    await settle();
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('multisig:detail.foreignSources.exportHint'))).toBeNull();
+  });
+
+  it('SGE-20 Gegenprobe: ohne offenen Ausgang zeigt ready_to_submit mit fremder Quelle den Exporthinweis', async () => {
+    hoisted.getJobMock.mockImplementation(async () => foreignJob({ status: 'ready_to_submit', collectedWeight: 2 }));
+    render(pageAs(SIGNER_A.publicKey));
+    expect(await screen.findByText(i18n.t('multisig:detail.foreignSources.exportHint'))).toBeInTheDocument();
   });
 });

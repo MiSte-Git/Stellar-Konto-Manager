@@ -1,6 +1,9 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGE-1, SGE-2, SGE-3 und SGE-14 aus dem Review der SGD-Fixes, Job-Detail: Listenstand an die
+Stand: 16.12.2026 (zuletzt SGE-4, SGE-5, SGE-7 bis SGE-9 und SGE-20 aus dem Review der SGD-Fixes, Job-Detail: Hash nach
+jedem Merge gebunden, Sendefehler an den Versuch gebunden, Antwort im fremden Netz als offener Ausgang mit Nachladen,
+Endstatus stoppt laufende Abläufe, kein Exporthinweis bei offenem Ausgang; davor SGE-1, SGE-2, SGE-3 und SGE-14,
+Job-Detail: Listenstand an die
 Job-ID gebunden, Klärungsbeleg auch ohne geladenen Job und für `ledgerCheckedAt` streng, `createdAt: null` belegt nichts;
 davor SGD-14, SGD-15, SGD-18 bis SGD-20 aus dem Codex-Review der SGC-Fixes: Löschfeld nach Schließen,
 Sperre und Netzrückkehr, Wirkungszähler und Fixtures, Beschreibung der HTML-Vorprüfung; davor SGD-8, SGD-12, SGD-13,
@@ -203,6 +206,18 @@ Folgen daraus:
   `main.jsx` hält diesen Listenstand als ein Objekt mit Job-ID; Browser-Zurück oder -Vorwärts auf eine andere ID verwirft
   ihn, und Dialog und Detail nehmen ihn nur für dieselbe ID an. Ohne passenden Stand zeigt das Detail keinen
   Endzustandstext, bis es den Job selbst geladen hat (Review SGE-3).
+  Ab dem ersten Merge (Signieren oder Import) gilt im selben Kontext (Job und Konto) nur ein Stand mit demselben Hash:
+  Ein Abruf mit anderem Hash ersetzt nichts und klärt nichts, auch ohne offenen Ausgang, beim automatischen und beim
+  manuellen Nachladen (Review SGE-4). Der Sendefehler des eigenen Versuchs ist an Hash und Status gebunden und weicht
+  einem stärkeren Stand derselben Transaktion (Ledger-Ergebnis, belegte Klärung); das Nachladen startet erst nach der
+  Meldung (Review SGE-5). Fehler und Meldungen eines Imports oder Signierens erscheinen nicht nach einem Wechsel von
+  Job oder Konto, und der Wechsel leert bestehende Meldungen (Review SGE-7). Kommt die Antwort eines Merge an, während
+  ein anderes Netz aktiv ist, wird sie nicht angezeigt und nichts gemerkt; ein möglicher Eingang beim Server bleibt als
+  offener Ausgang (Signieren und Import gesperrt), und bei Rückkehr ins Netz des Jobs lädt das Detail den Stand nach.
+  Eine eindeutige Ablehnung vor der Annahme hinterlässt keinen offenen Ausgang (Review SGE-8). Laufende Abläufe
+  prüfen vor Key-Lesen, Token und Merge auch einen inzwischen geladenen Endzustand (einschließlich `submit_unclear`)
+  und den Hash; der Import ist bei Endzuständen ganz gesperrt (Review SGE-9). Solange ein Ausgang offen ist, zeigt das
+  Detail keine Aufforderung zum externen Senden bei fremden Quellkonten (Review SGE-20).
   Nach dem POST von Signieren und Import zählt für die Anzeige nur, ob die Ansicht noch denselben Job im selben Netz für
   dasselbe Konto zeigt: Eine Sperre beendet die Key-Nutzung (kein Merken), das Ergebnis oder der offene Ausgang bleibt
   sichtbar (Review SGD-2). Fehler, Ende einer Ablehnung und Nachladen gehören zum Konto des Klicks (`fetchJob(scope)`)
