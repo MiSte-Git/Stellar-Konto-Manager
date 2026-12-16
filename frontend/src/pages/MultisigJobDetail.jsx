@@ -10,7 +10,7 @@ import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
 import { startFlow, useActionFlow } from '../utils/flow/actionFlow.js';
 import { hasLedgerClarification, jobEvidenceRank, parseAccessToken, parseJob, readCheckFlag } from '../utils/multisig/jobResponse.js';
-import { clarifiesOpenOutcome, classifyMergeError, isSubmitUnclearError, signerOutcome } from '../utils/multisig/mergeOutcome.js';
+import { clarifiesOpenOutcome, classifyMergeError, isSubmitUnclearError, newSignerKeys, signerOutcome } from '../utils/multisig/mergeOutcome.js';
 import { describeOperations, findOperationWarnings, formatAsset } from '../utils/multisig/describeOperations.js';
 import OperationBlocks from '../components/multisig/OperationBlocks.jsx';
 import TransactionFacts from '../components/multisig/TransactionFacts.jsx';
@@ -689,6 +689,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   // computeMultisigLifecycleStatus() already runs server-side on every GET -
   // see summarizeJob()/annotateJobsLifecycleStatus()) - this only interprets
   // the already-recomputed job.status the backend just sent.
+  // Review SGE-13: Bei ausstehender oder unvollstaendiger Pruefung ist offen, ob die Sequence verbraucht ist (beide
+  // Server setzen ledgerCheckPending auch bei unbekannter Sequence): weder gruen gueltig noch rot verbraucht.
+  const sequenceUnclear = job?.ledgerCheckPending === true || job?.liveCheckIncomplete === true;
   const sequenceLooksAlive = useMemo(() => {
     const s = String(job?.status || '').toLowerCase();
     return s !== 'expired' && s !== 'obsolete_seq';
@@ -993,8 +996,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     setImporting(true);
     setError('');
     let mergeStarted = false;
+    let token = null;
     try {
-      const token = await resolveToken();
+      token = await resolveToken();
       if (!flow.valid() || !inJobNetwork()) return;
       mergeStarted = true;
       expectHashRef.current = { scope, hash: expectedHash };
@@ -1015,7 +1019,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       applyJob(parsed.job);
       if (needsLedgerClarification(parsed.job)) void fetchJob(scope);
       setImportXdr('');
-      setInfo(t('multisig:detail.signedXdr.success.body', { status: parsed.job.status }));
+      // Review SGE-10: Erfolg nur mit mindestens einer neu uebernommenen Signatur; sonst neutral der zurueckgegebene Stand
+      // (fremde, ungueltige oder schon vorhandene Signaturen filtern beide Server still heraus).
+      const statusLabel = t(`multisig:list.status.${parsed.job.status}`, parsed.job.status);
+      setInfo(newSignerKeys(job?.collectedSigners, parsed.job.collectedSigners).length > 0
+        ? t('multisig:detail.signedXdr.success.body', { status: statusLabel })
+        : t('multisig:detail.signedXdr.noNewSignature', { status: statusLabel }));
     } catch (e) {
       if (isNetworkChangedError(e)) return;
       // Review SGE-7: kein Fehler eines verlassenen Kontexts beim naechsten Konto oder Job.
@@ -1030,7 +1039,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       if (e?.code === 'no_public_key') {
         setError(t('multisig:detail.noAccessToken', 'Kein Zugriffstoken verfügbar. Bitte zuerst das Konto laden, das Signer dieses Auftrags ist.'));
       } else if (e?.code === 'no_local_secret') {
-        setError(t('multisig:detail.noLocalSecretForToken', 'Kein Zugriffstoken verfügbar: Es bleibt nur bis zum Neuladen der Seite erhalten, und für dieses Konto ist in diesem Browser kein Secret gespeichert. Bitte den Job-Link mit Zugriffstoken erneut öffnen oder das Konto einmal mit "Secret merken" laden.'));
+        // Review SGE-11: kein Zugriff in diesem Browser (etwa nach einer Sperre): dieselbe sichtbare Anmeldung wie beim
+        // Laden, keine Empfehlung zum Merken. Der Import laeuft danach erst mit einem neuen Klick.
+        setNeedsUnlock(true);
+      } else if (e?.status === 403 && token && fetchedTokenRef.current?.token === token) {
+        // Review SGE-11: geholtes Token abgelehnt: verwerfen und neu anmelden lassen, nicht Kein Signer melden.
+        fetchedTokenRef.current = null;
+        forgetUnlockedKey();
+        setUnlockError(t('multisig:detail.access.tokenRejected', 'Der Zugriff wurde abgelehnt. Bitte den Secret Key erneut eingeben.'));
+        setNeedsUnlock(true);
       } else if (e?.status === 403) {
         setError(t('multisig:detail.notASigner', 'Dieses Konto ist kein aktiver Signer dieses Auftrags.'));
       } else if (raw === 'mismatched_hash') {
@@ -1057,7 +1074,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       flow.end();
       if (mountedRef.current) setImporting(false);
     }
-  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, job?.txHash, loading, resolveToken, t, signFlow, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
+  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, job?.txHash, job?.collectedSigners, loading, resolveToken, forgetUnlockedKey, t, signFlow, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
 
   // flowStale: Waechter vom Klick (Review SFR-2, SFZ-6); ohne Angabe ab jetzt. Er umfasst Netzgeneration,
   // gespeichertes Netz, Sperre, Job mit Konto und das Aushaengen.
@@ -1348,6 +1365,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       setSecretInput('');
       setDeclineInput('');
       setUnlockInput('');
+      // Review SGE-12: Nach einer Sperre gibt es keinen gemerkten oder freigeschalteten Key mehr: der Ablehnungsdialog
+      // verlangt ihn wieder (Feld sichtbar). Ein noch nicht abgeschickter Ablauf endet ueber die Sperr-Epoche (isStale),
+      // ein abgeschickter wird weiter ausgewertet.
+      setDeclineNeedsKey(true);
     };
     window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
     return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
@@ -1431,6 +1452,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     const stored = await getSessionSecret(job?.accountId || '', currentPublicKey, jobNetwork);
     if (genStale()) return;
     const secret = stored || unlockedKeypairRef.current?.secret() || typedKey;
+    // Review SGE-12: kein Key vorhanden (etwa nach einer Sperre): Feld zeigen statt Ungueltiger Secret Key.
+    if (!secret) {
+      setDeclineNeedsKey(true);
+      return;
+    }
     let kp;
     try {
       kp = keypairFromSecret(secret);
@@ -1905,8 +1931,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
             <div className="flex flex-wrap gap-x-6 gap-y-1">
               <div>
                 <span className="text-gray-600 dark:text-gray-300">{t('multisig:detail.sequenceStatus.label', 'Sequenz-Status')}: </span>
-                <span className={`font-medium ${sequenceLooksAlive ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400'}`}>
-                  {sequenceLooksAlive
+                <span data-testid="job-sequence-status" className={`font-medium ${sequenceUnclear ? 'text-amber-700 dark:text-amber-300' : (sequenceLooksAlive ? 'text-green-700 dark:text-green-400' : 'text-red-700 dark:text-red-400')}`}>
+                  {sequenceUnclear
+                    ? t('multisig:detail.sequenceStatus.unclear')
+                    : sequenceLooksAlive
                     ? t('multisig:detail.sequenceStatus.valid', 'aktuell gültig')
                     : t('multisig:detail.sequenceStatus.dead', 'nicht mehr einlösbar')}
                 </span>

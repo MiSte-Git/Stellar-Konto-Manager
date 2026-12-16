@@ -24,6 +24,7 @@ const OTHER_SOURCE = Keypair.random().publicKey();
 
 const hoisted = vi.hoisted(() => ({
   serverSubmits: 0,
+  challengePurposes: [],
   getJobMock: vi.fn(),
   mergeMock: vi.fn(),
   sessionSecretMock: vi.fn(),
@@ -46,7 +47,8 @@ vi.mock('../../utils/multisigApi.js', async (importOriginal) => ({
   mergeSignedXdr: hoisted.mergeMock,
   getMultisigJobChallenge: hoisted.challengeMock,
   getMultisigJobAccessToken: hoisted.tokenMock,
-  signMultisigJobChallenge: (_secret, _challenge, purpose) => `signature:${purpose}`,
+  // Review SGE-16: Zweck jeder Challenge-Signatur zaehlen (getrennt von Transaktionssignaturen und POSTs).
+  signMultisigJobChallenge: (_secret, _challenge, purpose) => { hoisted.challengePurposes.push(purpose); return `signature:${purpose}`; },
   declineMultisigJob: hoisted.declineMock,
 }));
 
@@ -229,6 +231,7 @@ beforeEach(() => {
   window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
   vi.clearAllMocks();
   hoisted.serverSubmits = 0;
+  hoisted.challengePurposes.length = 0;
   hoisted.getJobMock.mockImplementation(async () => makeJob());
   hoisted.loadAccountMock.mockImplementation(async () => horizonAccount('100'));
   hoisted.submitMock.mockResolvedValue({ hash: 'revokehash' });
@@ -4279,5 +4282,239 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
     hoisted.getJobMock.mockImplementation(async () => foreignJob({ status: 'ready_to_submit', collectedWeight: 2 }));
     render(pageAs(SIGNER_A.publicKey));
     expect(await screen.findByText(i18n.t('multisig:detail.foreignSources.exportHint'))).toBeInTheDocument();
+  });
+});
+
+// Review SGE (K3): Import, Zugang, Ablehnen, Anzeige und Wirkungszaehler im Job-Detail.
+describe('SGE Gruppe K3: Import, Zugang und Ablehnen im Job-Detail', () => {
+  let signSpy;
+  let setItemSpy;
+  const storedB = () => signedJob([SIGNER_B]);
+  beforeEach(() => {
+    signSpy = vi.spyOn(Keypair.prototype, 'sign');
+    setItemSpy = vi.spyOn(Storage.prototype, 'setItem');
+    sessionStorage.clear();
+    hoisted.getJobMock.mockReset();
+    hoisted.getJobMock.mockImplementation(async () => storedB());
+    hoisted.mergeMock.mockReset();
+    hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req, storedB()));
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.tokenMock.mockResolvedValue('tok-unlock_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    hoisted.declineMock.mockReset();
+  });
+  afterEach(() => {
+    signSpy.mockRestore();
+    setItemSpy.mockRestore();
+    sessionStorage.clear();
+  });
+  const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const page = (props = {}) => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobDetail jobId="job-1" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} {...props} />
+    </I18nextProvider>
+  );
+  const importAs = (value) => {
+    fireEvent.change(screen.getByPlaceholderText(i18n.t('multisig:detail.signedXdr.label')), { target: { value } });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') }));
+  };
+  const statusLabel = (st) => i18n.t(`multisig:list.status.${st}`);
+  const mapWrites = () => setItemSpy.mock.calls.filter(([key]) => String(key).startsWith('stm.session.secrets.')).length;
+  const realRemember = async () => {
+    const actual = await vi.importActual('../../utils/sessionSecrets.js');
+    hoisted.rememberMock.mockImplementation((...args) => actual.rememberAfterSuccess(...args));
+  };
+  const lock = async () => {
+    hoisted.sessionSecretMock.mockResolvedValue('');
+    const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
+    act(() => { clearAllSessionSecrets(); });
+  };
+  const openWithKey = async ({ remember = true } = {}) => {
+    await screen.findByTestId('job-unlock');
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    if (!remember) fireEvent.click(within(screen.getByTestId('job-unlock')).getByRole('checkbox', { name: /In dieser Session merken/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Job öffnen und prüfen' }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+  };
+
+  // Review SGE-10: Import meldet Erfolg nur mit neu uebernommener Signatur. Folge 0 -> 1 -> 1 wie beide Server.
+  it('SGE-10: Import der Signatur von A: hinzugekommen, Erfolgsmeldung', async () => {
+    render(page({ accessToken: TOKEN }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    importAs(signedXdrOf([SIGNER_A]));
+    expect(await screen.findByText(i18n.t('multisig:detail.signedXdr.success.body', { status: statusLabel('submitted_success') }))).toBeInTheDocument();
+  });
+
+  it.each([
+    ['fremder Key', () => { const tx = jobTx('100'); tx.sign(Keypair.random()); return tx.toXDR(); }],
+    ['schon vorhandene Signatur von B', () => signedXdrOf([SIGNER_B])],
+  ])('SGE-10: Import mit %s: keine Erfolgsmeldung, neutraler Stand', async (_n, xdrOf) => {
+    const value = xdrOf();
+    render(page({ accessToken: TOKEN }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    importAs(value);
+    expect(await screen.findByText(i18n.t('multisig:detail.signedXdr.noNewSignature', { status: statusLabel('pending_signatures') }))).toBeInTheDocument();
+    expect(screen.queryByText(/erfolgreich mit diesem Multisig-Job gemergt/)).toBeNull();
+    expect(hoisted.serverSubmits).toBe(0);
+  });
+
+  // Review SGE-11: Import nach Sperre ohne gemerkten Key: Anmeldung statt Empfehlung zum Merken, kein Merge.
+  it('SGE-11: per Challenge geoeffnet, Sperre, Import: Anmeldung sichtbar, kein Merge; erst neuer Klick merged', async () => {
+    render(page());
+    await openWithKey({ remember: false });
+    await lock();
+    importAs(signedXdrOf([SIGNER_A]));
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    expect(screen.queryByText(/Secret merken/)).toBeNull();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Job öffnen und prüfen' }));
+    await waitFor(() => expect(screen.queryByTestId('job-unlock')).toBeNull());
+    await settle();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') }));
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+  });
+
+  it('SGE-11: Import mit 403 fuer das geholte Token: Token verworfen, Anmeldung mit Hinweis statt Kein Signer', async () => {
+    render(page());
+    await openWithKey({ remember: false });
+    hoisted.mergeMock.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }));
+    importAs(signedXdrOf([SIGNER_A]));
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('multisig:detail.access.tokenRejected'))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('multisig:detail.notASigner'))).toBeNull();
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('SGE-11 Gegenprobe: 403 bei Token aus der Prop: weiterhin Kein Signer', async () => {
+    render(page({ accessToken: TOKEN }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.mergeMock.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }));
+    importAs(signedXdrOf([SIGNER_A]));
+    expect(await screen.findByText(i18n.t('multisig:detail.notASigner'))).toBeInTheDocument();
+    expect(screen.queryByTestId('job-unlock')).toBeNull();
+  });
+
+  // Review SGE-12: Sperre bei offenem Ablehnungsdialog: Feld fuer den Key, keine Challenge, kein POST bis zur Eingabe.
+  it('SGE-12: gemerkter Key, Ablehnen offen, Sperre: Key-Feld statt Ungueltiger Secret Key, danach genau eine Ablehnung', async () => {
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    hoisted.declineMock.mockResolvedValue({ ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: SIGNER_A.publicKey }] });
+    render(page({ accessToken: TOKEN }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
+    await screen.findByTestId('job-decline');
+    expect(screen.queryByLabelText('Secret Key zum Ablehnen')).toBeNull();
+    await lock();
+    fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: 'Betrag stimmt nicht' } });
+    expect(await screen.findByLabelText('Secret Key zum Ablehnen')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Job ablehnen' })).toBeDisabled();
+    expect(screen.queryByText(/Ungültiger Secret Key/)).toBeNull();
+    expect(hoisted.challengePurposes).toEqual([]);
+    expect(hoisted.declineMock).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledTimes(1));
+    expect(hoisted.challengePurposes).toEqual(['decline']);
+  });
+
+  // Review SGE-13: offener Job mit ausstehender Pruefung: Sequence weder gruen gueltig noch verbraucht.
+  it.each([['ledgerCheckPending', { ledgerCheckPending: true }], ['liveCheckIncomplete', { liveCheckIncomplete: true }]])(
+    'SGE-13: offener Job mit %s: Sequenz-Status noch nicht geklaert',
+    async (_n, extra) => {
+      hoisted.getJobMock.mockImplementation(async () => ({ ...storedB(), ...extra }));
+      render(page({ accessToken: TOKEN }));
+      expect(await screen.findByTestId('job-sequence-status')).toHaveTextContent(i18n.t('multisig:detail.sequenceStatus.unclear'));
+      expect(screen.getByTestId('job-sequence-status')).not.toHaveTextContent(i18n.t('multisig:detail.sequenceStatus.valid'));
+    },
+  );
+
+  it('SGE-13 Gegenprobe: offener Job ohne Pruefflag: aktuell gueltig', async () => {
+    render(page({ accessToken: TOKEN }));
+    expect(await screen.findByTestId('job-sequence-status')).toHaveTextContent(i18n.t('multisig:detail.sequenceStatus.valid'));
+  });
+
+  // Review SGE-19: Alias statt publicKey belegt keine Uebernahme: keine Erfolgsmeldung, kein Merken.
+  it.each([['key', (pk) => ({ key: pk, weight: 1 })], ['public_key', (pk) => ({ public_key: pk, weight: 1 })]])(
+    'SGE-19: Antwort mit Alias %s fuer den eigenen Key: nicht angenommen, nichts gemerkt',
+    async (_n, entry) => {
+      await realRemember();
+      hoisted.mergeMock.mockImplementationOnce(async () => makeJob({ collectedSigners: [entry(SIGNER_A.publicKey)] }));
+      hoisted.getJobMock.mockImplementation(async () => makeJob());
+      render(page({ accessToken: TOKEN }));
+      fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
+      await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
+      fireEvent.change(document.querySelector('input[type="password"]'), { target: { value: SIGNER_A.secret } });
+      fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[1]);
+      await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+      expect(await screen.findByText(i18n.t('multisig:confirm.result.job.signatureNotAccepted'))).toBeInTheDocument();
+      expect(screen.queryByText(/Signatur gespeichert/)).toBeNull();
+      await settle();
+      expect(mapWrites()).toBe(0);
+    },
+  );
+
+  // Review SGE-16: Wirkungen je Rolle: Challenge-Zwecke, Transaktionssignaturen, POSTs und echte Schreibvorgaenge.
+  it.each([[true, 1], [false, 0]])('SGE-16: Signieren mit eingegebenem Key, Merken %s: 0 Challenges, 1 Signatur, 1 Merge, %i Schreibvorgang', async (remember, writes) => {
+    await realRemember();
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, makeJob()));
+    hoisted.getJobMock.mockImplementation(async () => makeJob());
+    render(page({ accessToken: TOKEN }));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
+    await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
+    fireEvent.change(document.querySelector('input[type="password"]'), { target: { value: SIGNER_A.secret } });
+    if (!remember) fireEvent.click(screen.getByRole('checkbox', { name: /In dieser Session merken/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[1]);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    await settle(50);
+    expect(hoisted.challengePurposes).toEqual([]);
+    expect(signSpy).toHaveBeenCalledTimes(1);
+    expect(mapWrites()).toBe(writes);
+  });
+
+  it.each([[true, 1], [false, 0]])('SGE-16: Oeffnen mit Key, Merken %s: 1 Challenge token, 0 Signaturen, %i Schreibvorgang', async (remember, writes) => {
+    await realRemember();
+    render(page());
+    await openWithKey({ remember });
+    await settle(50);
+    expect(hoisted.challengePurposes).toEqual(['token']);
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    expect(mapWrites()).toBe(writes);
+  });
+
+  it.each([[true, 1], [false, 0]])('SGE-16: Ablehnen mit eingegebenem Key, Merken %s: 1 Challenge decline, 1 POST, 0 Merge, %i Schreibvorgang', async (remember, writes) => {
+    await realRemember();
+    hoisted.declineMock.mockResolvedValue({ ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: SIGNER_A.publicKey }] });
+    render(page({ accessToken: TOKEN }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
+    const dialog = await screen.findByTestId('job-decline');
+    fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: 'Betrag stimmt nicht' } });
+    fireEvent.change(await screen.findByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
+    if (!remember) fireEvent.click(within(dialog).getByRole('checkbox'));
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledTimes(1));
+    await settle(50);
+    expect(hoisted.challengePurposes).toEqual(['decline']);
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    expect(mapWrites()).toBe(writes);
+  });
+
+  it('SGE-16: Ablehnen abgebrochen waehrend der Challenge: 0 Signaturen, 0 POST, 0 Schreibvorgaenge', async () => {
+    await realRemember();
+    let release;
+    hoisted.challengeMock.mockImplementationOnce(() => new Promise((r) => { release = () => r({ challenge: 'AAAA' }); }));
+    render(page({ accessToken: TOKEN }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
+    await screen.findByTestId('job-decline');
+    fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: 'Betrag stimmt nicht' } });
+    fireEvent.change(await screen.findByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalled());
+    await lock();
+    await act(async () => { release(); await new Promise((r) => setTimeout(r, 30)); });
+    expect(hoisted.challengePurposes).toEqual([]);
+    expect(hoisted.declineMock).not.toHaveBeenCalled();
+    expect(mapWrites()).toBe(0);
   });
 });

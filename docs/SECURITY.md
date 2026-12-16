@@ -1,6 +1,9 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGE-4, SGE-5, SGE-7 bis SGE-9 und SGE-20 aus dem Review der SGD-Fixes, Job-Detail: Hash nach
+Stand: 16.12.2026 (zuletzt SGE-10 bis SGE-13, SGE-16 und SGE-19 aus dem Review der SGD-Fixes, Job-Detail: Import meldet
+nur neu übernommene Signaturen, Import ohne Zugriff führt zur Anmeldung, Ablehnen nach Sperre mit Key-Feld, ungeklärte
+Sequence nicht als gültig, Signer nur über publicKey, Wirkungszähler je Rolle; davor SGE-4, SGE-5, SGE-7 bis SGE-9 und
+SGE-20, Job-Detail: Hash nach
 jedem Merge gebunden, Sendefehler an den Versuch gebunden, Antwort im fremden Netz als offener Ausgang mit Nachladen,
 Endstatus stoppt laufende Abläufe, kein Exporthinweis bei offenem Ausgang; davor SGE-1, SGE-2, SGE-3 und SGE-14,
 Job-Detail: Listenstand an die
@@ -218,6 +221,18 @@ Folgen daraus:
   prüfen vor Key-Lesen, Token und Merge auch einen inzwischen geladenen Endzustand (einschließlich `submit_unclear`)
   und den Hash; der Import ist bei Endzuständen ganz gesperrt (Review SGE-9). Solange ein Ausgang offen ist, zeigt das
   Detail keine Aufforderung zum externen Senden bei fremden Quellkonten (Review SGE-20).
+  Ein Import meldet Erfolg nur, wenn danach mindestens ein Signer in `collectedSigners` steht, der vorher fehlte; sonst
+  nennt das Detail neutral den zurückgegebenen Stand (beide Server filtern fremde, ungültige und doppelte Signaturen
+  still heraus, Review SGE-10). Fehlt beim Import der Zugriff (kein Token, kein gemerkter Key, etwa nach einer Sperre)
+  oder lehnt der Server ein geholtes Token ab, zeigt das Detail dieselbe Anmeldung wie beim Laden; importiert wird erst
+  nach einem neuen Klick, eine Empfehlung zum Merken gibt es dort nicht (Review SGE-11). Nach einer Sperre verlangt der
+  Ablehnungsdialog den Key wieder im Feld; ohne Key gibt es weder Challenge noch POST (Review SGE-12). Bei
+  `ledgerCheckPending` oder `liveCheckIncomplete` heißt der Sequenz-Status „noch nicht geklärt“, der Hinweis nennt die
+  Sequence verbraucht oder nicht abrufbar (beide Server setzen das Flag auch bei unbekannter Sequence, Review SGE-13).
+  Signereinträge belegen eine Übernahme nur über `publicKey` (Vertrag beider Server); Aliase wie `key` oder
+  `public_key` bleiben lesbar, zählen aber weder für Annahme, Klärung, Anzeige noch Merken (Review SGE-19). Die
+  Detail-Tests zählen Challenge-Signaturen nach Zweck, Transaktionssignaturen, POSTs und echte Schreibvorgänge in
+  `stm.session.secrets.*` je Rolle (Signieren, Öffnen, Ablehnen, mit und ohne Merken, Abbruch; Review SGE-16).
   Nach dem POST von Signieren und Import zählt für die Anzeige nur, ob die Ansicht noch denselben Job im selben Netz für
   dasselbe Konto zeigt: Eine Sperre beendet die Key-Nutzung (kein Merken), das Ergebnis oder der offene Ausgang bleibt
   sichtbar (Review SGD-2). Fehler, Ende einer Ablehnung und Nachladen gehören zum Konto des Klicks (`fetchJob(scope)`)

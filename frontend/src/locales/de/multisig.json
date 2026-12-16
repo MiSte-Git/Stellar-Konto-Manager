@@ -237,6 +237,7 @@
         "title": "Signaturen aktualisiert",
         "body": "Die Signaturen wurden erfolgreich mit diesem Multisig-Job gemergt. Aktueller Status: {{status}}."
       },
+      "noNewSignature": "Keine neue Signatur übernommen: Das XDR enthält keine gültige Signatur eines Signers dieses Jobs, die noch fehlte. Aktueller Status: {{status}}.",
       "blockedIntegrityHint": "Import gesperrt, weil die Transaktion die Prüfung oben nicht bestanden hat.",
       "blockedHint": "Zuerst die Warnungen oben bestätigen (Transaktion und Operationen).",
       "blockedOwnAccountHint": "Import gesperrt, weil eine Operation von deinem aktuellen Konto ausgeführt wird.",
@@ -366,7 +367,8 @@
     "sequenceStatus": {
       "label": "Sequenz-Status",
       "valid": "aktuell gültig",
-      "dead": "nicht mehr einlösbar"
+      "dead": "nicht mehr einlösbar",
+      "unclear": "noch nicht geklärt"
     },
     "revoke": {
       "title": "Job widerrufen",
@@ -507,7 +509,7 @@
       "obsolete_seq": "Dieser Job kann nicht mehr signiert oder gesendet werden: Das Konto hat seit dem Anlegen eine andere Transaktion gesendet, dadurch passt die Sequence-Nummer nicht mehr. Eine Stellar-Transaktion gilt nur für genau eine Sequence-Nummer. Lege den Auftrag bei Bedarf neu an.",
       "expired": "Dieser Job kann nicht mehr signiert oder gesendet werden: Sein Gültigkeitszeitraum ist abgelaufen. Lege den Auftrag bei Bedarf neu an.",
       "skipUnlock": "Du musst dafür keinen Secret Key eingeben.",
-      "ledgerCheckPending": "Die Sequence dieses Jobs ist verbraucht. SKM prüft noch über Horizon, ob genau diese Transaktion schon im Ledger steht, zum Beispiel weil sie außerhalb von SKM gesendet wurde. Lege den Auftrag bis dahin nicht neu an, sonst kann die Zahlung zweimal ausgeführt werden. Geklärt wird beim nächsten Laden der Liste oder dieses Jobs.",
+      "ledgerCheckPending": "Die Sequence dieses Jobs ist verbraucht oder ihr Stand lässt sich gerade nicht abrufen. SKM prüft noch über Horizon, ob genau diese Transaktion schon im Ledger steht, zum Beispiel weil sie außerhalb von SKM gesendet wurde. Lege den Auftrag bis dahin nicht neu an, sonst kann die Zahlung zweimal ausgeführt werden. Geklärt wird beim nächsten Laden der Liste oder dieses Jobs.",
       "showAnyway": "Details trotzdem ansehen (Secret Key nötig)",
       "expiredUnclarified": "Dieser Job kann nicht mehr signiert oder gesendet werden: Sein Gültigkeitszeitraum ist abgelaufen. Ob die Transaktion vorher schon im Ledger steht, ist noch nicht geklärt. Lege den Auftrag bis dahin nicht neu an, sonst kann die Zahlung zweimal ausgeführt werden. Geklärt wird beim nächsten Laden der Liste oder dieses Jobs."
     },

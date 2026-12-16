@@ -1,4 +1,4 @@
-import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, isSubmitUnclearError, jobIsSignable, signerOutcome, startMergeOutcome } from '../multisig/mergeOutcome.js';
+import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, isSubmitUnclearError, jobIsSignable, newSignerKeys, signerOutcome, startMergeOutcome } from '../multisig/mergeOutcome.js';
 
 const job = { jobId: 'job-1', expectedJob: { txHash: 'h1' }, accessToken: 't' };
 
@@ -93,5 +93,44 @@ describe('mergeOutcome (Review SGB Baustein 3)', () => {
   });
   it('signerOutcome ohne eigene Keys ist nie angenommen', () => {
     expect(signerOutcome([], [{ publicKey: 'GA' }], [])).toEqual({ accepted: false, newSignature: false });
+  });
+});
+
+// Review SGE-19: nur publicKey (Vertrag beider Server) belegt eine Uebernahme; Aliase bleiben lesbar, zaehlen aber nicht.
+describe('Signer-Eintraege nach Vertrag (SGE-19)', () => {
+  const A = 'GA'.padEnd(56, 'A');
+  it.each([
+    ['key', { key: A, weight: 1 }],
+    ['public_key', { public_key: A, weight: 1 }],
+    ['publicKey kein Text', { publicKey: 7, weight: 1 }],
+    ['ohne Key', { weight: 1 }],
+  ])('Alias %s: keine Annahme, keine Klaerung, kein neuer Signer', (_n, entry) => {
+    expect(signerOutcome([], [entry], [A]).accepted).toBe(false);
+    expect(clarifiesOpenOutcome({ status: 'pending_signatures', collectedSigners: [entry] }, [A])).toBe(false);
+    expect(newSignerKeys([], [entry])).toEqual([]);
+  });
+  it('Gegenprobe: publicKey belegt die Uebernahme', () => {
+    const entry = { publicKey: A, weight: 1 };
+    expect(signerOutcome([], [entry], [A])).toEqual({ accepted: true, newSignature: true });
+    expect(clarifiesOpenOutcome({ status: 'pending_signatures', collectedSigners: [entry] }, [A])).toBe(true);
+  });
+  it('konkurrierende Felder: publicKey zaehlt, key wird ignoriert', () => {
+    const B = 'GB'.padEnd(56, 'B');
+    expect(signerOutcome([], [{ publicKey: B, key: A }], [A]).accepted).toBe(false);
+    expect(signerOutcome([], [{ publicKey: A, key: B }], [A]).accepted).toBe(true);
+  });
+});
+
+// Review SGE-10: hinzugekommene Signer eines Imports.
+describe('newSignerKeys (SGE-10)', () => {
+  const A = 'GA'.padEnd(56, 'A');
+  const B = 'GB'.padEnd(56, 'B');
+  it.each([
+    ['0 -> 1', [], [{ publicKey: A }], [A]],
+    ['1 -> 1 (dieselbe)', [{ publicKey: A }], [{ publicKey: A }], []],
+    ['1 -> 2', [{ publicKey: B }], [{ publicKey: B }, { publicKey: A }], [A]],
+    ['unbekannte Listen', null, undefined, []],
+  ])('%s', (_n, before, after, expected) => {
+    expect(newSignerKeys(before, after)).toEqual(expected);
   });
 });
