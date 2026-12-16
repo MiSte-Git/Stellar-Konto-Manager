@@ -80,12 +80,14 @@ export function signerOutcome(beforeSigners, afterSigners, ownKeys = []) {
 export function clarifiesOpenOutcome(job, signerKeys = [], { submitUnclear = false } = {}) {
   if (!job || job.ledgerCheckPending === true || job.liveCheckIncomplete === true) return false;
   if (SENT_JOB_STATUSES.has(job.status)) return true;
+  // Review SGD-4: Nach ausdruecklichem submit_unclear klaert nur ein Ledger-Ergebnis, ein weiter unklarer Stand oder eine
+  // belastbare Klaerung; ein offener Stand (auch mit eigener Signatur) widerlegt den Versand nicht.
+  if (submitUnclear) return isResolvedClarification(job);
   if (OPEN_JOB_STATUSES.has(job.status)) {
     if (signerKeys === null) return true;
     const signed = signerKeySet(job.collectedSigners);
     return signerKeys.length > 0 && signerKeys.every((k) => signed.has(k));
   }
-  if (submitUnclear) return isResolvedClarification(job);
   return true;
 }
 

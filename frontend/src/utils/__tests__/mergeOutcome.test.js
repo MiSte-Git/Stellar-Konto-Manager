@@ -60,7 +60,9 @@ describe('mergeOutcome (Review SGB Baustein 3)', () => {
     [{ status: 'obsolete_seq', resolvedAt: at }, true], [{ status: 'expired', resolvedAt: '2026-12-15T10:00:00+00:00' }, true],
     [{ status: 'obsolete_seq', resolvedAt: at, ledgerCheckPending: true }, false],
     [{ status: 'submitted_failed' }, true], [{ status: 'submit_unclear' }, true],
-    [{ status: 'pending_signatures', collectedSigners: [{ publicKey: 'GA' }] }, true],
+    // Review SGD-4: ein offener Stand klaert ein ausdrueckliches submit_unclear nie, auch mit eigener Signatur.
+    [{ status: 'pending_signatures', collectedSigners: [{ publicKey: 'GA' }] }, false],
+    [{ status: 'ready_to_submit', collectedSigners: [{ publicKey: 'GA' }] }, false],
   ])('clarifiesOpenOutcome nach submit_unclear %j', (j, expected) => {
     expect(clarifiesOpenOutcome(j, ['GA'], { submitUnclear: true })).toBe(expected);
   });

@@ -93,9 +93,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
   // Review SGC-11: nur der zuletzt gestartete Abruf zaehlt, und ein Stand mit hoeherer Beweiskraft desselben Jobs wird
   // nie durch einen schwaecheren ersetzt (etwa gesendet durch eine spaete offene Antwort).
   const fetchSeqRef = useRef(0);
+  // Review SGD-6: Widersprechen sich bei gleichem Hash zwei Ledger-Ergebnisse, bleibt gesendet sichtbar (wie in der Liste).
   const applyJob = useCallback((next) => {
-    setJob((prev) => (prev && next && (prev.id ?? prev.jobId) === (next.id ?? next.jobId) && prev.txHash === next.txHash
-      && jobEvidenceRank(next) < jobEvidenceRank(prev) ? prev : next));
+    setJob((prev) => {
+      if (!prev || !next || (prev.id ?? prev.jobId) !== (next.id ?? next.jobId) || prev.txHash !== next.txHash) return next;
+      if (jobEvidenceRank(next) < jobEvidenceRank(prev)) return prev;
+      if (prev.status === 'submitted_success' && next.status === 'submitted_failed') return prev;
+      return next;
+    });
   }, []);
   const [loading, setLoading] = useState(false);
   // Steht die Ansicht noch? Ausgehaengt wird nach dem Senden nichts gemerkt (AGENTS.md Regel 10, Review AB-5).
@@ -310,8 +315,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         setError(t('multisig:detail.invalidResponse'));
         return;
       }
-      applyJob(parsed.job);
       const open = outcomeRef.current;
+      // Review SGD-6: Bei offenem Ausgang gehoert der Stand nur mit dem lokalen Hash zu diesem Ausgang; ein anderer Hash
+      // ersetzt den bisherigen Stand nicht und klaert nichts.
+      if (open?.hash && parsed.job.txHash !== open.hash) {
+        setError(t('multisig:detail.invalidResponse'));
+        return;
+      }
+      applyJob(parsed.job);
       if (open && clarifiesOpenOutcome(parsed.job, open.signerKeys, { submitUnclear: open.submitUnclear })) {
         outcomeRef.current = null;
         setOutcome(null);
@@ -931,6 +942,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     const signedXdr = importXdr.trim();
     const scope = scopeRef.current;
     const expectedHash = job?.txHash;
+    const importViewChanged = () => scope !== scopeRef.current || !mountedRef.current || !inJobNetwork();
     setImporting(true);
     setError('');
     let mergeStarted = false;
@@ -939,12 +951,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       if (!flow.valid() || !inJobNetwork()) return;
       mergeStarted = true;
       const data = await mergeSignedXdr({ jobId, signedXdr, accessToken: token });
-      // Review SGC-11: Antwort nur im Kontext des Klicks anzeigen.
-      if (!flow.valid()) return;
+      // Review SGC-11, SGD-2: Antwort nur in der Ansicht des Klicks anzeigen; eine Sperre verwirft sie nicht.
+      if (importViewChanged()) return;
       // Review SGC-6: nur eine gepruefte Antwort (ID, lokaler Hash, Status) gilt als Erfolg, sonst offener Ausgang.
       const parsed = parseJob(data, { expectedId: jobId, expectedHash });
       if (!parsed.ok) {
-        openOutcome({ signerKeys: null, submitUnclear: false });
+        openOutcome({ signerKeys: null, submitUnclear: false, hash: expectedHash });
         void fetchJob(scope);
         return;
       }
@@ -977,8 +989,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       }
       // Review SGB-8, SGC-5: Antwort ohne verlaesslichen Ausgang (kaputtes 2xx, 409, Serverfehler, keine Antwort):
       // offener Ausgang bis zur Klaerung, Stand des Jobs neu laden. Fehler vor dem POST (etwa beim Token) nicht.
-      if (mergeStarted && mergeOutcomeUnknown(e) && flow.valid()) {
-        openOutcome({ signerKeys: null, submitUnclear: isSubmitUnclearError(e) });
+      if (mergeStarted && mergeOutcomeUnknown(e) && !importViewChanged()) {
+        openOutcome({ signerKeys: null, submitUnclear: isSubmitUnclearError(e), hash: expectedHash });
         void fetchJob(scope);
       }
     } finally {
@@ -1006,6 +1018,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
     if (!job || signingBlocked || outcomeRef.current || offNetwork()) return;
     const lockEpoch = getLockEpoch();
     const scope = scopeRef.current;
+    const localHash = job.txHash;
+    // Review SGD-2, SGD-3: Nach dem POST zaehlt fuer die Anzeige nur, ob die Ansicht noch denselben Job im selben Netz
+    // zeigt. Eine Sperre beendet die Key-Nutzung (Merken, genStale unten), nicht die Anzeige des Ergebnisses.
+    const viewChanged = () => scope !== scopeRef.current || !mountedRef.current
+      || normalizeNetworkId(jobNetwork) !== readStoredNetworkId();
     if (!canCurrentSign) {
       setError(t('multisig:detail.signatures.missing', 'fehlt'));
       return;
@@ -1085,8 +1102,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         signers: signerMeta,
         accessToken: token,
       });
-      // Review SGC-11: Die Antwort gehoert zum Kontext des Klicks; nach einem Wechsel nichts anzeigen oder merken.
-      if (flowChanged()) return;
+      // Review SGC-11, SGD-2: Die Antwort gehoert zur Ansicht des Klicks; nach einem Wechsel nichts anzeigen oder merken.
+      if (viewChanged()) return;
       setShowSecretPrompt(false);
       setSecretInput('');
       forgetUnlockedKey();
@@ -1094,7 +1111,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       // keine Erfolgsmeldung, kein Merken.
       const parsed = parseJob(merged, { expectedId: jobId, expectedHash: job.txHash });
       if (!parsed.ok) {
-        openOutcome({ signerKeys: [ownKey], submitUnclear: false });
+        openOutcome({ signerKeys: [ownKey], submitUnclear: false, hash: localHash });
         setError('');
         void fetchJob(scope);
         return;
@@ -1131,6 +1148,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       }
     } catch (e) {
       if (isNetworkChangedError(e)) return;
+      // Review SGD-3: Fehler eines verlassenen Kontexts nicht beim naechsten Konto oder Job zeigen.
+      if (viewChanged()) return;
       if (e?.code === 'no_public_key') {
         setError(t('multisig:detail.noAccessToken', 'Kein Zugriffstoken verfügbar. Bitte zuerst das Konto laden, das Signer dieses Auftrags ist.'));
       } else if (e?.code === 'no_local_secret') {
@@ -1151,8 +1170,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
       }
       // Review SGB-8, SGC-5: Merge ohne verlaesslichen Ausgang: offener Ausgang bis zur Klaerung (Signieren und Import
       // gesperrt, Warnung bleibt beim Nachladen), Stand des Jobs neu laden.
-      if (mergeStarted && mergeOutcomeUnknown(e) && mountedRef.current && !flowChanged()) {
-        openOutcome({ signerKeys: ownKey ? [ownKey] : null, submitUnclear: isSubmitUnclearError(e) });
+      if (mergeStarted && mergeOutcomeUnknown(e)) {
+        openOutcome({ signerKeys: ownKey ? [ownKey] : null, submitUnclear: isSubmitUnclearError(e), hash: localHash });
         void fetchJob(scope);
       }
     } finally {
@@ -1353,10 +1372,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
         && await rememberAfterSuccess(currentPublicKey, [{ keypair: kp }], remember, jobNetwork, lockEpoch, { isStale: genStale }) === 'insecure') {
         setDeclineError(t('secretKey:remember.insecureContextError'));
       }
+      // Review SGD-3: nach dem Warten auf Merken erneut pruefen; Formular und Nachladen gehoeren zum Kontext des Klicks.
+      if (scope !== scopeRef.current) return;
       setShowDecline(false);
       setDeclineInput('');
       setDeclineReasonInput('');
-      await fetchJob();
+      await fetchJob(scope);
       if (scope === scopeRef.current) {
         setInfo(result?.status === 'rejected'
           ? t('multisig:detail.decline.doneRejected', 'Abgelehnt. Ohne dich reicht das Gewicht nicht mehr, der Job ist damit abgelehnt und nimmt keine Signaturen mehr an.')

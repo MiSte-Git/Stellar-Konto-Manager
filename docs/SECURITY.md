@@ -1,7 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGD-1, SGD-5 und SGD-7 aus dem Codex-Review der SGC-Fixes, Job-Detail: keine Neuanlage vor
-belegter Ledger-Klärung, Prüfflags sperren Signieren und Import; davor SGC-12 bis SGC-16 und SGC-22, Jobliste und API-Hülle:
+Stand: 16.12.2026 (zuletzt SGD-2, SGD-3, SGD-4 und SGD-6 aus dem Codex-Review der SGC-Fixes, Job-Detail: Ergebnis nach
+Sperre sichtbar, Antworten an die Ansicht gebunden, kein offener Stand klärt submit_unclear, Hash am offenen Ausgang;
+davor SGD-1, SGD-5 und SGD-7, Job-Detail: keine Neuanlage vor belegter Ledger-Klärung, Prüfflags sperren Signieren und Import; davor SGC-12 bis SGC-16 und SGC-22, Jobliste und API-Hülle:
 Löschablauf nach Sperre und Wechsel, Netzabgleich, Hashformat, Erfolg im Widerspruch, ok:true bei Ablehnen und Löschen,
 Klärungsbeleg nur in UTC; davor SGC-5, SGC-6, SGC-7 und SGC-11, Job-Detail: offener
 Ausgang bis zur Klärung, geprüfte Antworten, Annahme der eigenen Signatur, Antworten an Job und Konto gebunden; davor
@@ -186,6 +187,14 @@ Folgen daraus:
   Detail den Hinweis nach ADR 0014, lädt den Job nach (das Backend klärt beim Lesen) und behält „Neu laden“ (Review
   SGD-1, SGD-5). `ledgerCheckPending` und `liveCheckIncomplete` sperren wie im Zahlungsdialog Signieren und Import, mit
   eigenem Hinweis, auch für laufende Abläufe (Review SGD-7).
+  Nach dem POST von Signieren und Import zählt für die Anzeige nur, ob die Ansicht noch denselben Job im selben Netz für
+  dasselbe Konto zeigt: Eine Sperre beendet die Key-Nutzung (kein Merken), das Ergebnis oder der offene Ausgang bleibt
+  sichtbar (Review SGD-2). Fehler, Ende einer Ablehnung und Nachladen gehören zum Konto des Klicks (`fetchJob(scope)`)
+  (Review SGD-3). Nach einem ausdrücklichen `submit_unclear` klärt nur ein Ledger-Ergebnis, ein weiter unklarer Stand
+  oder eine belastbare Klärung; ein offener Stand widerlegt den Versand nicht, auch mit eigener Signatur und beim Import
+  (Review SGD-4, gilt auch für „Zahlung senden“). Der offene Ausgang hält den lokalen Hash: Ein Stand mit anderem Hash
+  ersetzt den bisherigen nicht und klärt nichts; bei gleichem Hash bleibt „gesendet“ gegen „fehlgeschlagen“ stehen
+  (Review SGD-6).
   Kontostand, Muxed-Konten, Empfangen und Wallet-Start lesen das Netz beim Start über `readStoredNetworkId`
   (Review SFY-11).
 - Zahlungsfreigabe (SKM-07): Die Bestätigung in „Zahlung senden“ ist an Quelle, Netz, aufgelöstes Ziel mit M-ID,

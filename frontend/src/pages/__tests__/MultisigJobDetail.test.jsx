@@ -71,11 +71,19 @@ vi.mock('../../utils/stellar/submitTransactionSafely.js', async (importOriginal)
 }));
 
 // Job-Transaktion mit Sequence 101 (Konto stand bei Erstellung auf 100).
+// Review SGD-19: Je Sequence XDR, Hash und Zeitfenster einmal je Testdatei; jeder Aufruf liefert ein frisches Objekt
+// derselben Transaktion (Signieren veraendert nur die Kopie). Sonst ergibt ein Sekundenwechsel zwischen GET und Merge
+// einen anderen Hash fuer denselben Job.
+const jobTxXdr = new Map();
 function jobTx(sequenceBefore = '100') {
-  return new TransactionBuilder(new Account(SOURCE, sequenceBefore), { fee: '1000', networkPassphrase: Networks.TESTNET })
-    .addOperation(Operation.payment({ destination: SIGNER_A.publicKey, asset: Asset.native(), amount: '1' }))
-    .setTimeout(86400)
-    .build();
+  if (!jobTxXdr.has(sequenceBefore)) {
+    jobTxXdr.set(sequenceBefore, new TransactionBuilder(new Account(SOURCE, sequenceBefore), { fee: '1000', networkPassphrase: Networks.TESTNET })
+      .addOperation(Operation.payment({ destination: SIGNER_A.publicKey, asset: Asset.native(), amount: '1' }))
+      .setTimeout(86400)
+      .build()
+      .toXDR());
+  }
+  return TransactionBuilder.fromXDR(jobTxXdr.get(sequenceBefore), Networks.TESTNET);
 }
 
 function makeJob(overrides = {}) {
@@ -3255,7 +3263,8 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
 
   it.each([
     ['gesendet', () => makeJob({ status: 'submitted_success', collectedSigners: OWN }), true],
-    ['offen mit eigener Signatur', () => makeJob({ collectedSigners: OWN }), true],
+    // Review SGD-4: nach submit_unclear widerlegt ein offener Stand den Versand nicht, auch mit eigener Signatur.
+    ['offen mit eigener Signatur', () => makeJob({ collectedSigners: OWN }), false],
     ['offen ohne eigene Signatur', () => makeJob({ collectedSigners: [] }), false],
     ['Endzustand ohne Klaerung', () => makeJob({ status: 'obsolete_seq' }), false],
     ['unklar mit ausstehender Pruefung', () => makeJob({ status: 'submit_unclear', ledgerCheckPending: null }), false],
@@ -3608,5 +3617,145 @@ describe('SGD Gruppe J1: Endzustaende und Pruefflags im Job-Detail', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
     await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
     expect(signSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('SGD Gruppe J2: Ergebniszuordnung im Job-Detail', () => {
+  let signSpy;
+  beforeEach(() => {
+    signSpy = vi.spyOn(Keypair.prototype, 'sign');
+    hoisted.getJobMock.mockReset();
+    hoisted.getJobMock.mockImplementation(async () => makeJob());
+    hoisted.mergeMock.mockReset();
+    hoisted.mergeMock.mockImplementation(async (req) => makeJob({ collectedSigners: req?.clientCollected || [] }));
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.declineMock.mockReset();
+  });
+  afterEach(() => { signSpy.mockRestore(); });
+  const hold = () => {
+    let release;
+    let reject;
+    const promise = new Promise((res, rej) => { release = res; reject = rej; });
+    return { promise, release: (v) => release(v), reject: (e) => reject(e) };
+  };
+  const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const OWN = [{ publicKey: SIGNER_A.publicKey, weight: 1 }];
+  const TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const unclear = () => Object.assign(new Error('submit_unclear'), { status: 409, code: 'submit_unclear' });
+  const lock = async () => {
+    const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
+    act(() => { clearAllSessionSecrets(); });
+  };
+  const pageAs = (pk) => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobDetail jobId="job-1" accessToken={TOKEN} currentPublicKey={pk} onBack={() => {}} />
+    </I18nextProvider>
+  );
+  const startHeldSign = async () => {
+    const merge = hold();
+    hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    const view = render(pageAs(SIGNER_A.publicKey));
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    return { merge, view };
+  };
+  const sentLabel = () => i18n.t('multisig:list.status.submitted_success');
+
+  // Review SGD-2: Eine Sperre waehrend des Merge beendet die Key-Nutzung, nicht die Anzeige des Ergebnisses.
+  it('SGD-2: Sperre waehrend des Merge, danach gesendet: Ergebnis sichtbar, kein Jetzt signieren, nichts gemerkt', async () => {
+    const { merge } = await startHeldSign();
+    await lock();
+    await act(async () => { merge.release(makeJob({ status: 'submitted_success', collectedSigners: OWN })); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getAllByText(sentLabel()).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole('button', { name: 'Jetzt signieren' }).every((b) => b.disabled)).toBe(true);
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+    expect(signSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('SGD-2: Sperre waehrend des Merge, danach 409: offener Ausgang und Nachladen', async () => {
+    const { merge } = await startHeldSign();
+    const before = hoisted.getJobMock.mock.calls.length;
+    await lock();
+    await act(async () => { merge.reject(unclear()); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(before));
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Review SGD-3: Fehler und Ende einer Ablehnung gehoeren zum Konto des Klicks.
+  it('SGD-3: A -> B, spaeter 409 fuer A: kein Fehler und kein offener Ausgang bei B', async () => {
+    const { merge, view } = await startHeldSign();
+    view.rerender(pageAs(SIGNER_B.publicKey));
+    await settle();
+    await act(async () => { merge.reject(unclear()); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.queryByTestId('job-outcome-open')).toBeNull();
+    expect(screen.queryByText(i18n.t('multisig:detail.access.submitUnclear'))).toBeNull();
+  });
+
+  it('SGD-3: Ablehnung von A, Wechsel zu B waehrend des Merkens: kein Nachladen mit A, keine Meldung bei B', async () => {
+    hoisted.declineMock.mockResolvedValue({ ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: SIGNER_A.publicKey }] });
+    const remember = hold();
+    hoisted.rememberMock.mockImplementationOnce(() => remember.promise);
+    const view = render(pageAs(SIGNER_A.publicKey));
+    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
+    await screen.findByTestId('job-decline');
+    fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: 'Betrag stimmt nicht' } });
+    fireEvent.change(await screen.findByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
+    await waitFor(() => expect(hoisted.rememberMock).toHaveBeenCalledTimes(1));
+    view.rerender(pageAs(SIGNER_B.publicKey));
+    await settle();
+    const getsAfterSwitch = hoisted.getJobMock.mock.calls.length;
+    await act(async () => { remember.release(true); await new Promise((r) => setTimeout(r, 20)); });
+    expect(hoisted.getJobMock.mock.calls.length).toBe(getsAfterSwitch);
+    expect(screen.queryByText(/^Abgelehnt\./)).toBeNull();
+    expect(hoisted.declineMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Review SGD-4: nach submit_unclear klaert ein offener Stand auch beim Import nicht.
+  it('SGD-4: Import mit 409 submit_unclear, Nachladen offen: Ausgang bleibt offen, Import gesperrt', async () => {
+    renderPage();
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.mergeMock.mockRejectedValueOnce(unclear());
+    fireEvent.change(screen.getByPlaceholderText(i18n.t('multisig:detail.signedXdr.label')), { target: { value: makeJob().txXdr } });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') }));
+    await settle(30);
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') })).toBeDisabled();
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+  });
+
+  // Review SGD-6: Hash am offenen Ausgang, Vorrang eines Erfolgs.
+  it('SGD-6: 409, Nachladen mit anderem Hash und gesendet: Ausgang bleibt offen, Hinweis, kein Versandstatus', async () => {
+    hoisted.mergeMock.mockRejectedValueOnce(unclear());
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? makeJob() : makeJob({ txHash: 'f'.repeat(64), status: 'submitted_success' }); });
+    hoisted.sessionSecretMock.mockResolvedValue(SIGNER_A.secret);
+    renderPage();
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
+    await settle(30);
+    expect(gets).toBe(2);
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('multisig:detail.invalidResponse'))).toBeInTheDocument();
+    expect(screen.queryByText(sentLabel())).toBeNull();
+  });
+
+  it('SGD-6: gesendet, danach Abruf mit fehlgeschlagen (gleicher Hash): gesendet bleibt', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ status: 'submitted_success' }));
+    const page = (token) => (
+      <I18nextProvider i18n={i18n}>
+        <MultisigJobDetail jobId="job-1" accessToken={token} currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+      </I18nextProvider>
+    );
+    const view = render(page(TOKEN));
+    await waitFor(() => expect(screen.getAllByText(sentLabel()).length).toBeGreaterThan(0));
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ status: 'submitted_failed' }));
+    // Ein neues Token laedt denselben Job im selben Kontext neu.
+    view.rerender(page(`tok_${'y'.repeat(32)}`));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-1', `tok_${'y'.repeat(32)}`));
+    await settle(30);
+    expect(screen.getAllByText(sentLabel()).length).toBeGreaterThan(0);
+    expect(screen.queryByText(i18n.t('multisig:list.status.submitted_failed'))).toBeNull();
   });
 });

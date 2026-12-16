@@ -3674,6 +3674,8 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     ['leerer Status', () => ({ ...job1(), status: '' })],
     ['fremder Hash', () => ({ id: 'job-1', txHash: 'f'.repeat(64), status: 'submitted_success' })],
     ['unklar mit ausstehender Pruefung', () => ({ ...job1(), status: 'submit_unclear', ledgerCheckPending: true })],
+    // Review SGD-4: nach submit_unclear widerlegt ein offener Stand den Versand nicht, auch mit eigener Signatur.
+    ['offen mit eigener Signatur', () => ({ ...job1(), status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] })],
   ])('SGB-7: 409, nachgeladener Stand %s: Ausgang bleibt offen', async (_n, body) => {
     mergeImpl = async () => { jobGet(body()); return conflict; };
     await startSignNowMerge();
@@ -3685,7 +3687,6 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     // Review SGC-2: nach ausdruecklichem submit_unclear nur als belastbare Klaerung mit resolvedAt.
     ['abgelaufen und geklaert', () => ({ ...job1(), status: 'expired', resolvedAt: '2026-12-15T10:00:00.000Z' })],
     ['unklar gesendet', () => ({ ...job1(), status: 'submit_unclear' })],
-    ['offen mit eigener Signatur', () => ({ ...job1(), status: 'pending_signatures', collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] })],
   ])('SGB-7: 409, nachgeladener Stand %s: geklaert, kein Jetzt signieren', async (_n, body) => {
     mergeImpl = async () => { jobGet(body()); return conflict; };
     await startSignNowMerge();
