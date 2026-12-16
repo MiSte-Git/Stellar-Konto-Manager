@@ -97,7 +97,7 @@ describe('MultisigJobDetail: Zugriffstoken', () => {
     });
 
     it('veralteter Job laut Liste: Erklaerung statt Secret-Key-Abfrage, Abfrage nur auf Wunsch', async () => {
-      renderDetail({ jobId: 'd-reload', currentPublicKey: SIGNER, listStatus: 'obsolete_seq' });
+      renderDetail({ jobId: 'd-reload', currentPublicKey: SIGNER, listJob: { id: 'd-reload', status: 'obsolete_seq', ledgerCheckPending: false, ledgerCheckedAt: '2026-12-14T10:00:00.000Z' } });
       expect(await screen.findByTestId('job-dead')).toHaveTextContent('Sequence-Nummer');
       expect(screen.queryByTestId('job-unlock')).toBeNull();
       fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:detail.dead.showAnyway') }));

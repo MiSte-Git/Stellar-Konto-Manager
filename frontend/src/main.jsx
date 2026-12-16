@@ -204,15 +204,16 @@ function Main() {
   // Job-Detail-Dialog (components/multisig/JobDetailDialog.jsx) schliessen. Die Liste laedt der Effekt unten neu,
   // auch wenn das Detail ueber Browser-Zurueck zugeht (Review DE-5).
   const closeActiveJob = () => {
-    setActiveJobId(null); setActiveJobToken(null); setActiveJobListStatus(''); setActiveJobListLedgerCheckPending(false);
+    setActiveJobId(null); setActiveJobToken(null); setActiveJobListEntry(null);
   };
   const [showBackToTop, setShowBackToTop] = useState(false);
   const [showSecretInfo, setShowSecretInfo] = useState(false);
   const [activeJobId, setActiveJobId] = useState(() => readMenuStateFromUrl().activeJobId);
   const [activeJobToken, setActiveJobToken] = useState(() => readMenuStateFromUrl().activeJobToken);
-  // Status des Jobs laut Liste (z. B. obsolete_seq), bevor die Detailansicht ihn selbst geladen hat.
-  const [activeJobListStatus, setActiveJobListStatus] = useState('');
-  const [activeJobListLedgerCheckPending, setActiveJobListLedgerCheckPending] = useState(false);
+  // Stand des Jobs laut Liste (Status, Pruefflags, ledgerCheckedAt, createdAt, txHash), bevor die Detailansicht ihn
+  // selbst geladen hat. Review SGE-1, SGE-3: ein Objekt mit der Job-ID; ein Wechsel auf eine andere ID (auch ueber
+  // Browser-Zurueck oder -Vorwaerts) verwirft es, damit nie der Stand eines anderen Jobs angezeigt wird.
+  const [activeJobListEntry, setActiveJobListEntry] = useState(null);
   // Erhoeht beim Schliessen eines Jobs, damit die Jobliste den neuen Status laedt.
   const [jobListRefresh, setJobListRefresh] = useState(0);
   // Job-Detail ging zu (Schliessen oder Browser-Zurueck): Job-Liste neu laden (Review DE-5).
@@ -603,6 +604,7 @@ function Main() {
       setMenuSelection((prev) => (next.menuSelection !== null || MANAGED_MENU_SELECTIONS.includes(prev) ? next.menuSelection : prev));
       setActiveJobId(next.activeJobId);
       setActiveJobToken(next.activeJobToken);
+      setActiveJobListEntry((prev) => (prev && next.activeJobId && prev.id === next.activeJobId ? prev : null));
     };
     window.addEventListener('popstate', applyFromUrl);
     return () => window.removeEventListener('popstate', applyFromUrl);
@@ -1300,7 +1302,7 @@ function Main() {
             refreshKey={jobListRefresh}
             publicKey={sourcePublicKey}
             onBack={() => setMenuSelection(null)}
-            onOpenDetail={(id, status, ledgerCheckPending) => { setActiveJobId(id); setActiveJobToken(null); setActiveJobListStatus(status || ''); setActiveJobListLedgerCheckPending(ledgerCheckPending === true); }}
+            onOpenDetail={(id, entry) => { setActiveJobId(id); setActiveJobToken(null); setActiveJobListEntry(entry && entry.id === id ? entry : null); }}
           />
         </div>
       )}
@@ -1383,8 +1385,7 @@ function Main() {
           jobId={activeJobId}
           accessToken={activeJobToken}
           currentPublicKey={sourcePublicKey}
-          listStatus={activeJobListStatus}
-          listLedgerCheckPending={activeJobListLedgerCheckPending}
+          listJob={activeJobListEntry && activeJobListEntry.id === activeJobId ? activeJobListEntry : null}
           onClose={closeActiveJob}
         />
       )}

@@ -897,16 +897,19 @@ describe('Fremdes Quellkonto einer Operation', () => {
 
   // ES-8: Ohne gemerkten Key laedt das Detail den Job nicht (Token noetig) und klaert ihn deshalb auch nicht. Der Stand
   // kommt aus der Liste, die ohne Token klaert; dann nie "Lege den Auftrag bei Bedarf neu an".
-  const renderFromList = (listStatus, listLedgerCheckPending) => render(
+  // Review SGE-1: Auch ohne Flag rät der Listenstand erst mit belegter Klaerung (ledgerCheckedAt) zur Neuanlage.
+  const renderFromList = (entry) => render(
     <I18nextProvider i18n={i18n}>
       <MultisigJobDetail jobId="job-1" accessToken={null} currentPublicKey={SIGNER_A.publicKey} onBack={() => {}}
-        listStatus={listStatus} listLedgerCheckPending={listLedgerCheckPending} />
+        listJob={entry} />
     </I18nextProvider>
   );
+  const LIST_CREATED = '2026-12-14T09:00:00.000Z';
+  const LIST_CHECKED = '2026-12-14T10:00:00.000Z';
 
   it.each(['obsolete_seq', 'expired'])('ES-8: %s aus der Liste ohne Key, noch nicht geklaert: Hinweis statt neu anlegen', async (status) => {
     hoisted.sessionSecretMock.mockResolvedValue(null);
-    renderFromList(status, true);
+    renderFromList({ id: 'job-1', status, ledgerCheckPending: true });
     const hint = await screen.findByTestId('job-ledger-check-pending');
     expect(hint).toHaveTextContent('SKM prüft noch über Horizon, ob genau diese Transaktion schon im Ledger steht');
     expect(hint).toHaveTextContent('Lege den Auftrag bis dahin nicht neu an');
@@ -914,11 +917,48 @@ describe('Fremdes Quellkonto einer Operation', () => {
     expect(hoisted.getJobMock).not.toHaveBeenCalled();
   });
 
-  it('ES-8 Gegenprobe: obsolete_seq aus der Liste, geklaert (ledgerCheckPending false): Text zum Neuanlegen bleibt', async () => {
+  it.each([['obsolete_seq', 'multisig:detail.dead.ledgerCheckPending'], ['expired', 'multisig:detail.dead.expiredUnclarified']])(
+    'SGE-1: %s aus der Liste ohne Key, Flag false, aber ohne ledgerCheckedAt: Hinweis statt Neuanlage',
+    async (status, key) => {
+      hoisted.sessionSecretMock.mockResolvedValue(null);
+      renderFromList({ id: 'job-1', status, ledgerCheckPending: false, createdAt: LIST_CREATED });
+      expect(await screen.findByTestId('job-ledger-check-pending')).toHaveTextContent(i18n.t(key));
+      expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+      expect(hoisted.getJobMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ['nacktes Z', { ledgerCheckedAt: '2026-12-14T10:00:00Z', createdAt: LIST_CREATED }],
+    ['Marker vor der Anlage', { ledgerCheckedAt: '2026-12-14T08:00:00.000Z', createdAt: LIST_CREATED }],
+    ['liveCheckIncomplete', { ledgerCheckedAt: LIST_CHECKED, createdAt: LIST_CREATED, liveCheckIncomplete: true }],
+    ['createdAt null', { ledgerCheckedAt: LIST_CHECKED, createdAt: null }],
+  ])('SGE-1, SGE-2: Listenstand obsolete_seq mit schwachem Beleg (%s): Hinweis statt Neuanlage', async (_n, extra) => {
     hoisted.sessionSecretMock.mockResolvedValue(null);
-    renderFromList('obsolete_seq', false);
-    expect(await screen.findByText(/Lege den Auftrag bei Bedarf neu an/)).toBeInTheDocument();
-    expect(screen.queryByTestId('job-ledger-check-pending')).toBeNull();
+    renderFromList({ id: 'job-1', status: 'obsolete_seq', ledgerCheckPending: false, ...extra });
+    expect(await screen.findByTestId('job-ledger-check-pending')).toBeInTheDocument();
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+  });
+
+  it.each([['Node', LIST_CHECKED, LIST_CREATED], ['PHP', '2026-12-14T10:00:00+00:00', '2026-12-14T09:00:00+00:00']])(
+    'ES-8 Gegenprobe: obsolete_seq aus der Liste mit belegter Klaerung (%s): Text zum Neuanlegen',
+    async (_n, ledgerCheckedAt, createdAt) => {
+      hoisted.sessionSecretMock.mockResolvedValue(null);
+      renderFromList({ id: 'job-1', status: 'obsolete_seq', ledgerCheckPending: false, ledgerCheckedAt, createdAt });
+      expect(await screen.findByText(/Lege den Auftrag bei Bedarf neu an/)).toBeInTheDocument();
+      expect(screen.queryByTestId('job-ledger-check-pending')).toBeNull();
+    },
+  );
+
+  it.each([
+    ['anderer Job', { id: 'job-2', status: 'expired', ledgerCheckedAt: LIST_CHECKED }],
+    ['id und jobId widerspruechlich', { id: 'job-1', jobId: 'job-2', status: 'expired', ledgerCheckedAt: LIST_CHECKED }],
+  ])('SGE-3: Listenstand fuer %s gilt hier nicht: kein Endzustandstext, Anmeldung', async (_n, entry) => {
+    hoisted.sessionSecretMock.mockResolvedValue(null);
+    renderFromList(entry);
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    expect(screen.queryByTestId('job-dead')).toBeNull();
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
   });
 
   it('ES-8: geladener Job mit ledgerCheckPending (abgelehnt, Sequence verbraucht): Hinweis, kein Text zum Neuanlegen', async () => {
@@ -3591,6 +3631,31 @@ describe('SGD Gruppe J1: Endzustaende und Pruefflags im Job-Detail', () => {
     renderPage();
     expect(await screen.findByText(RECREATE_EXPIRED())).toBeInTheDocument();
     expect(REFRESH()).toBeNull();
+  });
+
+  // Review SGE-2: derselbe Belegpruefer wie fuer resolvedAt; schwache Belege lassen Hinweis und Neu laden stehen.
+  it.each([
+    ['nacktes Z', { ledgerCheckedAt: '2026-12-16T10:00:00Z', createdAt: '2026-12-16T09:00:00.000Z' }],
+    ['Marker vor der Anlage', { ledgerCheckedAt: '2026-12-16T08:00:00.000Z', createdAt: '2026-12-16T09:00:00.000Z' }],
+    ['liveCheckIncomplete', { ledgerCheckedAt: '2026-12-16T10:00:00.000Z', liveCheckIncomplete: true }],
+    ['createdAt null', { ledgerCheckedAt: '2026-12-16T10:00:00.000Z', createdAt: null }],
+  ])('SGE-2: abgelaufen, GET mit schwachem Beleg (%s): Hinweis statt Neuanlage, Neu laden sichtbar', async (_n, extra) => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ status: 'expired', ...extra }));
+    renderPage();
+    expect(await screen.findByText(i18n.t('multisig:detail.dead.expiredUnclarified'))).toBeInTheDocument();
+    expect(screen.queryByText(RECREATE_EXPIRED())).toBeNull();
+    expect(REFRESH()).not.toBeNull();
+  });
+
+  it('SGE-2: Merge endet mit obsolete_seq und Beleg mit nacktem Z: Nachladen statt Klaerung', async () => {
+    hoisted.mergeMock.mockResolvedValueOnce(makeJob({ status: 'obsolete_seq', submittedResult: badSeq, collectedSigners: OWN, ledgerCheckedAt: '2026-12-16T10:00:00Z' }));
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? makeJob() : makeJob({ status: 'obsolete_seq', submittedResult: badSeq }); });
+    await sessionSign();
+    await settle();
+    expect(gets).toBe(2);
+    expect(screen.getByTestId('job-ledger-check-pending')).toBeInTheDocument();
+    expect(screen.queryByText(RECREATE_OBSOLETE())).toBeNull();
   });
 
   // Review SGD-5: offener Ausgang und schwacher Endzustand: keine Neuanlage, Neu laden bleibt.

@@ -119,14 +119,18 @@ export function parseJob(data, { expectedId, expectedHash } = {}) {
 // parseServerTimestamp weiter, als Klaerungsbeleg gelten sie nicht.
 // Review SGD-17: genau diese zwei Formen (Node mit Millisekunden und Z, PHP mit +00:00), kein nacktes Z.
 const UTC_STAMP_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3}Z|\+00:00)$/;
-function clarificationTime(job) {
-  const value = job?.resolvedAt;
+
+/**
+ * Zeitpunkt eines Belegs (resolvedAt oder ledgerCheckedAt) in Millisekunden, sonst null. Review SGE-2: gemeinsam fuer
+ * beide Felder. Nur die beiden UTC-Formen der Server, und nicht vor der Anlage des Jobs. Review SGE-14: Ist createdAt
+ * mitgeliefert (auch null oder leer), muss es lesbar sein; nur ein fehlendes Feld (Altjob) laesst die Form allein gelten.
+ */
+function evidenceTime(job, field) {
+  const value = job?.[field];
   if (typeof value !== 'string' || !UTC_STAMP_RE.test(value)) return null;
   const at = parseServerTimestamp(value);
   if (at === null) return null;
-  // Eine Klaerung vor der Anlage des Jobs ist unplausibel. Ein mitgeliefertes, aber unlesbares createdAt reicht fuer
-  // eine Heraufstufung nicht; fehlt es (Altjob), zaehlt nur die Form (Review SGD-17).
-  if (job?.createdAt != null) {
+  if (Object.prototype.hasOwnProperty.call(job, 'createdAt') && job.createdAt !== undefined) {
     const created = parseServerTimestamp(job.createdAt);
     if (created === null || at < created) return null;
   }
@@ -135,13 +139,26 @@ function clarificationTime(job) {
 
 /**
  * Belastbare Klaerung ohne Ledger-Treffer (Review SFZ-10, SGA-3, SGB-12, SGC-22, SGD-17): resolvedAt in einer der beiden
- * UTC-Formen der Server und nicht vor einem lesbaren createdAt, Status expired oder obsolete_seq (nicht rejected), vollstaendige
- * Pruefung. Gemeinsam fuer Jobliste und Ergebnisdialog (Review SGC-2).
+ * UTC-Formen der Server und nicht vor createdAt, Status expired oder obsolete_seq (nicht rejected), vollstaendige
+ * Pruefung. Gemeinsam fuer Jobliste und Ergebnisdialog (Review SGC-2). Klaert einen offenen Ausgang.
  */
 export function isResolvedClarification(job) {
-  return clarificationTime(job) !== null
+  return evidenceTime(job, 'resolvedAt') !== null
     && CLARIFIED_UNSENT_STATUSES.has(String(job?.status || ''))
     && job?.ledgerCheckPending !== true && job?.liveCheckIncomplete !== true;
+}
+
+/**
+ * ADR 0014 (Review SGD-1, SGE-1, SGE-2): Hat das Backend die Ledger-Pruefung dieses Stands belegt abgeschlossen?
+ * ledgerCheckedAt in einer der beiden UTC-Formen und nicht vor createdAt, keine ausstehende und keine unvollstaendige
+ * Pruefung (jeder mitgelieferte Wert ausser false gilt als gesetzt). Erst dann darf ein Endzustand ohne Ledger-Ergebnis
+ * (abgelaufen, Sequence verbraucht) zur Neuanlage raten. Gilt fuer einen geladenen Job und fuer den Stand aus der Liste.
+ * Getrennt von isResolvedClarification: resolvedAt klaert einen offenen Ausgang, ledgerCheckedAt die Neuanlage.
+ */
+export function hasLedgerClarification(job) {
+  if (!job || typeof job !== 'object') return false;
+  return evidenceTime(job, 'ledgerCheckedAt') !== null
+    && !readCheckFlag(job, 'ledgerCheckPending') && !readCheckFlag(job, 'liveCheckIncomplete');
 }
 
 const LEDGER_JOB_STATUSES = new Set(['submitted_success', 'submitted_failed']);

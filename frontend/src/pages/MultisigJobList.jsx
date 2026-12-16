@@ -22,6 +22,16 @@ const BTN_ROW_PRIMARY = 'rounded-sm border border-blue-600 bg-blue-600 px-3 py-1
 const BTN_ROW_SECONDARY = 'rounded-sm border border-gray-300 bg-white px-3 py-1 text-xs text-gray-800 hover:bg-gray-50 whitespace-nowrap dark:border-gray-600 dark:bg-gray-900 dark:text-gray-100 dark:hover:bg-gray-800';
 // Jobs, die nie mehr gueltig werden koennen: kein Signieren mehr anbieten.
 const DEAD_JOB_STATUSES = new Set(['obsolete_seq', 'expired']);
+// Review SGE-1, SGE-3: Stand einer Zeile fuer das Job-Detail, das ihn ohne gemerkten Key nicht selbst laden kann. Nur die
+// Felder, die das Detail fuer Status und Klaerung braucht; fehlende Felder bleiben fehlend (createdAt: Altjob).
+const DETAIL_ENTRY_FIELDS = ['status', 'ledgerCheckPending', 'liveCheckIncomplete', 'ledgerCheckedAt', 'createdAt', 'txHash'];
+function listEntryForDetail(j) {
+  const entry = { id: j.id };
+  for (const key of DETAIL_ENTRY_FIELDS) {
+    if (Object.prototype.hasOwnProperty.call(j, key) && j[key] !== undefined) entry[key] = j[key];
+  }
+  return entry;
+}
 const BTN_ROW_LINK = 'rounded-sm border-0 bg-transparent px-1 py-0.5 text-xs text-gray-600 hover:underline dark:bg-transparent dark:text-gray-300 whitespace-nowrap';
 
 // Netzwerkfehler von fetch: Chrome 'Failed to fetch', Safari/WebKit 'Load failed', Firefox 'NetworkError ...'.
@@ -779,7 +789,7 @@ function MultisigJobList({ onBack, publicKey, onOpenDetail, refreshKey = 0 }) {
                     <div className="flex flex-col items-end gap-1">
                     <button
                       className={FINAL_JOB_STATUSES.has(String(j.status || '')) ? BTN_ROW_SECONDARY : BTN_ROW_PRIMARY}
-                      onClick={() => onOpenDetail(j.id, String(j.status || ''), j.ledgerCheckPending === true)}
+                      onClick={() => onOpenDetail(j.id, listEntryForDetail(j))}
                     >
                       {FINAL_JOB_STATUSES.has(String(j.status || ''))
                         ? t('multisig:list.detailsOnly', 'Details')

@@ -1,6 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGD-14, SGD-15, SGD-18 bis SGD-20 aus dem Codex-Review der SGC-Fixes: Löschfeld nach Schließen,
+Stand: 16.12.2026 (zuletzt SGE-1, SGE-2, SGE-3 und SGE-14 aus dem Review der SGD-Fixes, Job-Detail: Listenstand an die
+Job-ID gebunden, Klärungsbeleg auch ohne geladenen Job und für `ledgerCheckedAt` streng, `createdAt: null` belegt nichts;
+davor SGD-14, SGD-15, SGD-18 bis SGD-20 aus dem Codex-Review der SGC-Fixes: Löschfeld nach Schließen,
 Sperre und Netzrückkehr, Wirkungszähler und Fixtures, Beschreibung der HTML-Vorprüfung; davor SGD-8, SGD-12, SGD-13,
 SGD-16 und SGD-17: Einträge der
 Signerlisten, Ablehnung nur mit eigenem Eintrag, erneute Anmeldung bei geladenem Job, Widerspruch in einer Listenzeile,
@@ -193,6 +195,14 @@ Folgen daraus:
   Detail den Hinweis nach ADR 0014, lädt den Job nach (das Backend klärt beim Lesen) und behält „Neu laden“ (Review
   SGD-1, SGD-5). `ledgerCheckPending` und `liveCheckIncomplete` sperren wie im Zahlungsdialog Signieren und Import, mit
   eigenem Hinweis, auch für laufende Abläufe (Review SGD-7).
+  Als Beleg zählt `ledgerCheckedAt` nach denselben Regeln wie `resolvedAt` (`hasLedgerClarification` in
+  `utils/multisig/jobResponse.js`): nur die beiden UTC-Formen der Server, nicht vor `createdAt`, ohne
+  `ledgerCheckPending` und ohne `liveCheckIncomplete`; sonst Hinweis, Nachladen und „Neu laden“ (Review SGE-2). Das gilt
+  auch ohne geladenen Job: Ein weiterer Signer ohne gemerkten Key sieht beim Öffnen aus der Liste deren Stand
+  (Status, beide Flags, `ledgerCheckedAt`, `createdAt`, Hash) und den Rat zur Neuanlage erst mit Beleg (Review SGE-1).
+  `main.jsx` hält diesen Listenstand als ein Objekt mit Job-ID; Browser-Zurück oder -Vorwärts auf eine andere ID verwirft
+  ihn, und Dialog und Detail nehmen ihn nur für dieselbe ID an. Ohne passenden Stand zeigt das Detail keinen
+  Endzustandstext, bis es den Job selbst geladen hat (Review SGE-3).
   Nach dem POST von Signieren und Import zählt für die Anzeige nur, ob die Ansicht noch denselben Job im selben Netz für
   dasselbe Konto zeigt: Eine Sperre beendet die Key-Nutzung (kein Merken), das Ergebnis oder der offene Ausgang bleibt
   sichtbar (Review SGD-2). Fehler, Ende einer Ablehnung und Nachladen gehören zum Konto des Klicks (`fetchJob(scope)`)
@@ -532,7 +542,8 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   gemeinsame Netzepoche sofort zurück (Review SGD-15). Als
   Klärungsbeleg zählt `resolvedAt` nur in den beiden UTC-Formen der Server (Node `…000Z`, PHP `+00:00`) und nicht vor
   `createdAt` (Review SGC-22); ein nacktes `Z` ohne Millisekunden schreibt keiner der Server und zählt nicht, ein
-  mitgeliefertes, aber unlesbares `createdAt` reicht für die Heraufstufung nicht (Review SGD-17). Eine Zeile mit
+  mitgeliefertes, aber unlesbares `createdAt` reicht für die Heraufstufung nicht (Review SGD-17), auch nicht `null` oder
+  leer; nur ein fehlendes Feld (Altjob) lässt die Form allein gelten (Review SGE-14). Eine Zeile mit
   `ok` ungleich `true` oder verschiedenen `id` und `jobId` ist nicht auswählbar und gilt als Widerspruch (Review SGD-16). Ablehnen und Löschen zählen eine 2xx-Antwort nur mit lesbarem JSON und `ok: true`,
   Ablehnen zusätzlich mit `status` und `declinedSigners`; sonst `invalid_response`: kein Erfolg, kein Merken, Stand
   neu laden. Der Job-GET behält bei Fehlern den HTTP-Status, damit ein abgelehntes geholtes Token zur erneuten

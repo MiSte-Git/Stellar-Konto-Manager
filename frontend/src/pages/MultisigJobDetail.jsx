@@ -9,7 +9,7 @@ import { SESSION_LOCKED_EVENT, getLockEpoch, getSessionSecret, rememberAfterSucc
 import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
 import { startFlow, useActionFlow } from '../utils/flow/actionFlow.js';
-import { jobEvidenceRank, parseAccessToken, parseJob, parseServerTimestamp } from '../utils/multisig/jobResponse.js';
+import { hasLedgerClarification, jobEvidenceRank, parseAccessToken, parseJob, readCheckFlag } from '../utils/multisig/jobResponse.js';
 import { clarifiesOpenOutcome, classifyMergeError, isSubmitUnclearError, signerOutcome } from '../utils/multisig/mergeOutcome.js';
 import { describeOperations, findOperationWarnings, formatAsset } from '../utils/multisig/describeOperations.js';
 import OperationBlocks from '../components/multisig/OperationBlocks.jsx';
@@ -75,13 +75,22 @@ function mergeOutcomeUnknown(e) {
   return classifyMergeError(e) === 'unknown';
 }
 
+const DEAD_STATUSES = ['expired', 'obsolete_seq'];
 // Review SGD-1 (ADR 0014): abgelaufen oder Sequence verbraucht ohne belegte Klaerung. Die Klaerung macht das Backend
-// beim naechsten Lesen (ledgerCheckPending, danach ledgerCheckedAt).
+// beim naechsten Lesen (ledgerCheckPending, danach ledgerCheckedAt). Review SGE-2: derselbe Pruefer wie fuer die
+// Anzeige (Serverform, nicht vor createdAt, keine ausstehende oder unvollstaendige Pruefung).
 function needsLedgerClarification(job) {
-  return ['expired', 'obsolete_seq'].includes(String(job?.status || '')) && parseServerTimestamp(job?.ledgerCheckedAt) === null;
+  return DEAD_STATUSES.includes(String(job?.status || '')) && !hasLedgerClarification(job);
 }
 
-function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listStatus = '', listLedgerCheckPending = false, onBusyChange }) {
+// Review SGE-1, SGE-3: Stand aus der Liste nur fuer genau diesen Job (id oder jobId gleich, nicht widerspruechlich).
+function listEntryFor(listJob, jobId) {
+  if (!listJob || typeof listJob !== 'object' || !jobId) return null;
+  if (listJob.id != null && listJob.jobId != null && listJob.id !== listJob.jobId) return null;
+  return (listJob.id ?? listJob.jobId) === jobId ? listJob : null;
+}
+
+function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJob = null, onBusyChange }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
   const numLocale = numberLocale(i18n);
   const [job, setJob] = useState(null);
@@ -1398,19 +1407,22 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listS
 
   if (!jobId) return null;
 
-  const deadStatus = ['obsolete_seq', 'expired'].includes(String(job?.status || ''))
-    ? String(job.status)
-    : (!job && ['obsolete_seq', 'expired'].includes(String(listStatus || '')) ? String(listStatus) : '');
+  // Review SGE-1, SGE-3: Ohne geladenen Job (kein gemerkter Key) gilt der Stand aus der Liste, aber nur fuer diesen Job.
+  // Das Detail braucht ein Token, die Liste klaert ohne. Ohne passenden Listenstand (Direktlink, Browser-Zurueck) kein
+  // Endzustandstext, bis der Job selbst geladen ist.
+  const listEntry = job ? null : listEntryFor(listJob, jobId);
+  const shownState = job || listEntry;
+  const deadStatus = DEAD_STATUSES.includes(String(shownState?.status || '')) ? String(shownState.status) : '';
   const hideUnlockForDeadJob = !!deadStatus && !job && !showUnlockAnyway;
   // ES-8 (ADR 0014): Sequence verbraucht, aber noch nicht geklaert, ob genau diese Transaktion im Ledger steht. Dann nie
-  // zum Neuanlegen auffordern. Ohne geladenen Job (kein gemerkter Key) gilt der Stand aus der Liste: Das Detail braucht
-  // ein Token, die Liste klaert ohne.
-  const ledgerCheckPending = job ? job.ledgerCheckPending === true : listLedgerCheckPending === true;
-  // Review SGD-1, SGD-5 (ADR 0014): Ein Endzustand ohne Ledger-Ergebnis (abgelaufen, Sequence verbraucht) ist erst nach
-  // einer belegten Klaerung (ledgerCheckedAt, beide Server setzen es mit jeder gespeicherten Klaerung) ein Grund, den
-  // Auftrag neu anzulegen. Vorher, etwa direkt nach einem Merge mit tx_bad_seq, und solange ein Ausgang offen ist:
-  // Hinweis statt Neuanlage, Neu laden bleibt.
-  const endUnclarified = !!deadStatus && !!job && (!!outcome || parseServerTimestamp(job.ledgerCheckedAt) === null);
+  // zum Neuanlegen auffordern.
+  const ledgerCheckPending = !!shownState && readCheckFlag(shownState, 'ledgerCheckPending');
+  // Review SGD-1, SGD-5, SGE-1, SGE-2 (ADR 0014): Ein Endzustand ohne Ledger-Ergebnis (abgelaufen, Sequence verbraucht)
+  // ist erst nach einer belegten Klaerung (ledgerCheckedAt in Serverform, nicht vor der Anlage, ohne ausstehende oder
+  // unvollstaendige Pruefung) ein Grund, den Auftrag neu anzulegen. Das gilt fuer den geladenen Job und fuer den Stand
+  // aus der Liste. Vorher, etwa direkt nach einem Merge mit tx_bad_seq, und solange ein Ausgang offen ist: Hinweis
+  // statt Neuanlage, Neu laden bleibt.
+  const endUnclarified = !!deadStatus && (!!outcome || !hasLedgerClarification(shownState));
   const deadHintKey = ledgerCheckPending || (endUnclarified && deadStatus === 'obsolete_seq')
     ? 'multisig:detail.dead.ledgerCheckPending'
     : (endUnclarified ? 'multisig:detail.dead.expiredUnclarified' : '');

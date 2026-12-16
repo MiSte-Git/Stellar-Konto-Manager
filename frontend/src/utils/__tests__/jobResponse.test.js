@@ -1,4 +1,4 @@
-import { isResolvedClarification, isTxHash, parseAccessToken, parseJob, parseServerTimestamp, readCheckFlag } from '../multisig/jobResponse.js';
+import { hasLedgerClarification, isResolvedClarification, isTxHash, parseAccessToken, parseJob, parseServerTimestamp, readCheckFlag } from '../multisig/jobResponse.js';
 
 describe('parseAccessToken (SGB-2)', () => {
   it.each([
@@ -129,5 +129,46 @@ describe('parseJob: Eintraege der Signerlisten (SGD-8)', () => {
     ['Listen fehlen', {}],
   ])('Gegenprobe %s', (_n, extra) => {
     expect(parseJob({ ...base, ...extra }, { expectedId: 'job-1', expectedHash: 'h1' }).ok).toBe(true);
+  });
+});
+
+// Review SGE-14: ein mitgeliefertes createdAt (auch null oder leer) muss lesbar sein; nur ein fehlendes Feld ist ein Altjob.
+describe('isResolvedClarification: createdAt null oder leer belegt nichts (SGE-14)', () => {
+  const at = '2026-12-14T10:00:00.000Z';
+  it.each([['null', null], ['leer', ''], ['unlesbar', 'x']])('createdAt %s', (_n, createdAt) => {
+    expect(isResolvedClarification({ status: 'expired', resolvedAt: at, createdAt })).toBe(false);
+    expect(isResolvedClarification({ status: 'expired', resolvedAt: '0100-01-01T00:00:00.000Z', createdAt })).toBe(false);
+  });
+  it('Gegenprobe: fehlendes Feld und undefined zaehlen nur die Form', () => {
+    expect(isResolvedClarification({ status: 'expired', resolvedAt: at })).toBe(true);
+    expect(isResolvedClarification({ status: 'expired', resolvedAt: at, createdAt: undefined })).toBe(true);
+  });
+});
+
+// Review SGE-1, SGE-2: belegte Ledger-Klaerung fuer Detail und Listenstand, gleiche Regeln wie resolvedAt.
+describe('hasLedgerClarification (SGE-1, SGE-2)', () => {
+  const created = '2026-12-14T09:00:00.000Z';
+  it.each([
+    ['Node', { ledgerCheckedAt: '2026-12-14T10:00:00.000Z', createdAt: created }, true],
+    ['PHP', { ledgerCheckedAt: '2026-12-14T10:00:00+00:00', createdAt: '2026-12-14T09:00:00+00:00' }, true],
+    ['Altjob ohne createdAt', { ledgerCheckedAt: '2026-12-14T10:00:00.000Z' }, true],
+    ['fehlt', { createdAt: created }, false],
+    ['nacktes Z', { ledgerCheckedAt: '2026-12-14T10:00:00Z', createdAt: created }, false],
+    ['anderer Offset', { ledgerCheckedAt: '2026-12-14T11:00:00+01:00', createdAt: created }, false],
+    ['vor der Anlage', { ledgerCheckedAt: '2026-12-14T08:00:00.000Z', createdAt: created }, false],
+    ['createdAt null', { ledgerCheckedAt: '2026-12-14T10:00:00.000Z', createdAt: null }, false],
+    ['ledgerCheckPending', { ledgerCheckedAt: '2026-12-14T10:00:00.000Z', createdAt: created, ledgerCheckPending: true }, false],
+    ['liveCheckIncomplete', { ledgerCheckedAt: '2026-12-14T10:00:00.000Z', createdAt: created, liveCheckIncomplete: true }, false],
+    ['Flag als Text', { ledgerCheckedAt: '2026-12-14T10:00:00.000Z', createdAt: created, ledgerCheckPending: 'false' }, false],
+    ['Flags false', { ledgerCheckedAt: '2026-12-14T10:00:00.000Z', createdAt: created, ledgerCheckPending: false, liveCheckIncomplete: false }, true],
+  ])('%s', (_n, job, expected) => {
+    expect(hasLedgerClarification({ status: 'expired', ...job })).toBe(expected);
+  });
+  it('kein Objekt', () => {
+    expect(hasLedgerClarification(null)).toBe(false);
+    expect(hasLedgerClarification(undefined)).toBe(false);
+  });
+  it('resolvedAt ersetzt ledgerCheckedAt nicht', () => {
+    expect(hasLedgerClarification({ status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z' })).toBe(false);
   });
 });

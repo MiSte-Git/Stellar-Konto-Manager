@@ -12,7 +12,8 @@ import useOperationGuard from '../../utils/useOperationGuard.js';
 // Wie vorher in main.jsx nachgeladen (eigener Chunk).
 const MultisigJobDetail = lazy(() => import('../../pages/MultisigJobDetail.jsx'));
 
-export default function JobDetailDialog({ jobId, accessToken, currentPublicKey, listStatus, listLedgerCheckPending, onClose }) {
+// listJob: Stand des Jobs aus der Liste (Review SGE-1, SGE-3); nur weitergegeben, wenn er zu jobId gehoert.
+export default function JobDetailDialog({ jobId, accessToken, currentPublicKey, listJob = null, onClose }) {
   const { t } = useTranslation(['multisig', 'common']);
   const [busy, setBusy] = useState(false);
   const stalled = useStallRelease(busy);
@@ -43,8 +44,7 @@ export default function JobDetailDialog({ jobId, accessToken, currentPublicKey, 
         jobId={jobId}
         accessToken={accessToken}
         currentPublicKey={currentPublicKey}
-        listStatus={listStatus}
-        listLedgerCheckPending={listLedgerCheckPending}
+        listJob={listJob && listJob.id === jobId ? listJob : null}
         onBusyChange={setBusy}
       />
       </Suspense>

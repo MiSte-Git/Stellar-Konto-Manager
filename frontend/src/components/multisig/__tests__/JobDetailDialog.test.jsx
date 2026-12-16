@@ -26,7 +26,7 @@ vi.mock('../../../pages/MultisigJobDetail.jsx', () => ({
 
 const renderDialog = (onClose) => render(
   <I18nextProvider i18n={i18n}>
-    <JobDetailDialog jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey="G" listStatus="" listLedgerCheckPending={false} onClose={onClose} />
+    <JobDetailDialog jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey="G" listJob={null} onClose={onClose} />
   </I18nextProvider>,
 );
 const esc = () => fireEvent.keyDown(window, { key: 'Escape' });
@@ -76,5 +76,25 @@ describe('JobDetailDialog', () => {
     expect(screen.getByTestId('legacy-secret')).toBeInTheDocument();
     esc();
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+// Review SGE-3: Der Listenstand geht nur an das Detail, wenn er zur angezeigten Job-ID gehoert.
+describe('JobDetailDialog: Listenstand (SGE-3)', () => {
+  const renderWith = (listJob) => render(
+    <I18nextProvider i18n={i18n}>
+      <JobDetailDialog jobId="job-1" accessToken={null} currentPublicKey="G" listJob={listJob} onClose={() => {}} />
+    </I18nextProvider>,
+  );
+  it('gibt den Stand desselben Jobs weiter', async () => {
+    const entry = { id: 'job-1', status: 'expired' };
+    renderWith(entry);
+    await screen.findByText('busy');
+    expect(hoisted.props.listJob).toBe(entry);
+  });
+  it('verwirft den Stand eines anderen Jobs', async () => {
+    renderWith({ id: 'job-2', status: 'expired' });
+    await screen.findByText('busy');
+    expect(hoisted.props.listJob).toBeNull();
   });
 });

@@ -681,7 +681,9 @@ describe('MultisigJobList: Filter', () => {
     expect(await screen.findByTestId('job-dead-hint')).toHaveTextContent(i18n.t('multisig:list.deadHint'));
     expect(screen.queryByRole('button', { name: i18n.t('multisig:list.details') })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:list.detailsOnly') }));
-    expect(onOpenDetail).toHaveBeenCalledWith('tot', 'obsolete_seq', false);
+    expect(onOpenDetail).toHaveBeenCalledWith('tot', {
+      id: 'tot', status: 'obsolete_seq', createdAt: '2026-10-31T12:00:00Z', txHash: hx('tothash'),
+    });
   });
 
   it('ES-8: gibt ledgerCheckPending an das Detail weiter (dort ohne Key nicht ladbar)', async () => {
@@ -693,7 +695,26 @@ describe('MultisigJobList: Filter', () => {
       </I18nextProvider>
     );
     fireEvent.click(await screen.findByRole('button', { name: i18n.t('multisig:list.detailsOnly') }));
-    expect(onOpenDetail).toHaveBeenCalledWith('offen-geprueft', 'obsolete_seq', true);
+    expect(onOpenDetail).toHaveBeenCalledWith('offen-geprueft', expect.objectContaining({ id: 'offen-geprueft', status: 'obsolete_seq', ledgerCheckPending: true }));
+  });
+
+  // Review SGE-1: Das Detail bekommt den Klaerungsbeleg mit (ohne Key kann es den Job nicht laden), nur bekannte Felder.
+  it('SGE-1: gibt ledgerCheckedAt, createdAt, Hash und beide Flags an das Detail weiter, sonst nichts', async () => {
+    const onOpenDetail = vi.fn();
+    window.fetch.mockImplementation(async () => ({ ok: true, json: async () => [job('geklaert', {
+      accountId: ME, status: 'expired', ledgerCheckPending: false, liveCheckIncomplete: false,
+      ledgerCheckedAt: '2026-11-01T10:00:00.000Z', createdAt: '2026-10-31T12:00:00.000Z',
+    })] }));
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MultisigJobList publicKey={ME} onBack={() => {}} onOpenDetail={onOpenDetail} />
+      </I18nextProvider>
+    );
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('multisig:list.detailsOnly') }));
+    expect(onOpenDetail).toHaveBeenCalledWith('geklaert', {
+      id: 'geklaert', status: 'expired', ledgerCheckPending: false, liveCheckIncomplete: false,
+      ledgerCheckedAt: '2026-11-01T10:00:00.000Z', createdAt: '2026-10-31T12:00:00.000Z', txHash: hx('geklaerthash'),
+    });
   });
 
   it('zeigt submit_unclear als Sendestatus unklar und bietet kein Loeschen an (F-2)', async () => {
