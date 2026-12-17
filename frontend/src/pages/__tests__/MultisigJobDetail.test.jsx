@@ -4259,7 +4259,40 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
     await sessionSign();
     await settle();
     expect(gets).toBe(2);
-    expect(screen.getByTestId('job-attempt-error')).toHaveTextContent('tx_bad_seq');
+    // Review SGF-6: sichtbar genau einmal, im Kasten des Jobs mit den F-3-Details (die eigene Zeile entfaellt dann).
+    expect(screen.getAllByText(/Beim Senden ist ein Fehler aufgetreten/)).toHaveLength(1);
+    expect(screen.getByTestId('job-submit-error')).toHaveTextContent('tx_bad_seq');
+    expect(screen.queryByTestId('job-attempt-error')).toBeNull();
+  });
+
+  // Review SGF-6: derselbe Sendefehler nur einmal im ganzen Dialog; nach belegter Klaerung bei gleichem Status als
+  // frueherer Versuch, F-3-Details bleiben.
+  const tooLate = { error: 'tx_too_late', detail: { message: 'tx_too_late', extras: { result_codes: { transaction: 'tx_too_late' } } } };
+  const CHECKED_AT = { Node: '2026-12-16T10:00:00.000Z', PHP: '2026-12-16T10:00:00+00:00' };
+  it.each([
+    ['tx_bad_seq', 'obsolete_seq', 'ohne Beleg', null, badSeq],
+    ['tx_bad_seq', 'obsolete_seq', 'Node', 'Node', badSeq],
+    ['tx_bad_seq', 'obsolete_seq', 'PHP', 'PHP', badSeq],
+    ['tx_too_late', 'expired', 'ohne Beleg', null, tooLate],
+    ['tx_too_late', 'expired', 'Node', 'Node', tooLate],
+    ['tx_too_late', 'expired', 'PHP', 'PHP', tooLate],
+  ])('SGF-6: %s (%s), Klaerung %s: Meldung genau einmal', async (code, status, _label, form, result) => {
+    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, storedB(), { submitted: { status, submittedResult: result } }));
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => {
+      gets += 1;
+      if (gets === 1) return storedB();
+      return signedJob([SIGNER_B, SIGNER_A], { status, submittedResult: result, ...(form ? { ledgerCheckedAt: CHECKED_AT[form] } : {}) });
+    });
+    await sessionSign();
+    await waitFor(() => expect(gets).toBe(2));
+    await settle();
+    const failed = screen.queryAllByText(/Beim Senden ist ein Fehler aufgetreten/).length;
+    const earlier = screen.queryAllByText(/Früherer Sendeversuch/).length;
+    expect(failed + earlier).toBe(1);
+    expect(earlier).toBe(form ? 1 : 0);
+    expect(screen.getByTestId('job-submit-error')).toHaveTextContent(code);
+    expect(screen.queryByTestId('job-attempt-error')).toBeNull();
   });
 
   // Review SGE-7: Import und bestehende Meldungen gehoeren zum Konto des Klicks.
@@ -4517,6 +4550,18 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
     await settle();
     expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
     expect(screen.queryByText(i18n.t('multisig:detail.foreignSources.exportHint'))).toBeNull();
+  });
+
+  // Review SGF-9: Bei ausstehender oder unvollstaendiger Pruefung keine Aufforderung zum externen Senden; Fakten und XDR
+  // bleiben.
+  it.each(['ledgerCheckPending', 'liveCheckIncomplete'])('SGF-9: ready_to_submit mit fremder Quelle und %s: kein Exporthinweis', async (flag) => {
+    hoisted.getJobMock.mockImplementation(async () => foreignJob({ status: 'ready_to_submit', collectedWeight: 2, [flag]: true }));
+    render(pageAs(SIGNER_A.publicKey));
+    expect(await screen.findByText(i18n.t('multisig:detail.xdr.title'))).toBeInTheDocument();
+    await settle();
+    expect(screen.queryByTestId('job-foreign-not-auto-submitted')).toBeNull();
+    expect(screen.queryByText(i18n.t('multisig:detail.foreignSources.exportHint'))).toBeNull();
+    expect(screen.getAllByText(new RegExp(OTHER_SOURCE.slice(0, 8))).length).toBeGreaterThan(0);
   });
 
   it('SGE-20 Gegenprobe: ohne offenen Ausgang zeigt ready_to_submit mit fremder Quelle den Exporthinweis', async () => {

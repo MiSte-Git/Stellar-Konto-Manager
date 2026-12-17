@@ -632,7 +632,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   // Integritaetspruefung sperrt. Sonst wuerde SKM selbst dazu auffordern, die gesperrte Operation
   // anderswo zu signieren.
   // Review SGE-20: Bei offenem Ausgang keine Aufforderung zum externen Senden; erst ein geklaerter Stand zaehlt.
-  const notAutoSubmitted = foreignWaiting && !ownAccountBlocked && !integrityBlocked && !outcome;
+  // Review SGF-9: ebenso bei ausstehender oder unvollstaendiger Pruefung; ob die Transaktion schon ausgefuehrt wurde, ist
+  // dann offen. Fakten zu fremden Quellen und das XDR bleiben sichtbar.
+  const notAutoSubmitted = foreignWaiting && !ownAccountBlocked && !integrityBlocked && !outcome
+    && job?.ledgerCheckPending !== true && job?.liveCheckIncomplete !== true;
   // Kein automatisches Senden ist bei fremder Quelle der Normalfall fuer offene Jobs (nicht bei
   // submit_unclear: der wurde vor ADR 0013 schon gesendet).
   const foreignNoAutoSubmit = foreignSources.length > 0 && !isFinalState && job?.status !== 'submit_unclear';
@@ -1602,10 +1605,16 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   // aus der Liste. Vorher, etwa direkt nach einem Merge mit tx_bad_seq, und solange ein Ausgang offen ist: Hinweis
   // statt Neuanlage, Neu laden bleibt.
   const endUnclarified = !!deadStatus && (!!outcome || !hasLedgerClarification(shownState));
+  // Review SGF-6: Der Kasten unten zeigt den Sendefehler des Jobs samt F-3-Details. Nach belegter Klaerung eines
+  // Endzustands ohne Ledger-Ergebnis heisst er Frueherer Sendeversuch statt Fehler.
+  const jobShowsSubmitError = !!job && !!submitError && !isSubmitUnclear && !submittedExternally;
+  const submitErrorEarlier = jobShowsSubmitError && DEAD_STATUSES.includes(String(job.status)) && hasLedgerClarification(job);
   // Review SGE-5: Sendefehler des eigenen Versuchs nur, solange der Stand derselben Transaktion nicht staerker ist.
+  // Review SGF-6: und nur, wenn der Kasten unten ihn nicht schon zeigt (gleicher Status), damit er einmal erscheint.
   const attemptErrorShown = !!attemptError && !!job && job.txHash === attemptError.hash
     && !(job.status !== attemptError.status
-      && (['submitted_success', 'submitted_failed'].includes(String(job.status)) || hasLedgerClarification(job)));
+      && (['submitted_success', 'submitted_failed'].includes(String(job.status)) || hasLedgerClarification(job)))
+    && !(jobShowsSubmitError && job.status === attemptError.status);
   const deadHintKey = ledgerCheckPending || (endUnclarified && deadStatus === 'obsolete_seq')
     ? 'multisig:detail.dead.ledgerCheckPending'
     : (endUnclarified ? 'multisig:detail.dead.expiredUnclarified' : '');
@@ -2299,9 +2308,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
               )}
             </div>
           )}
-          {submitError && !isSubmitUnclear && !submittedExternally && (
-            <div className="border border-red-400 bg-red-50 dark:bg-red-900/30 text-xs text-red-800 dark:text-red-200 rounded-sm p-2 space-y-1">
-              <div>{t('multisig:detail.submitFailed', { reason: submitError })}</div>
+          {jobShowsSubmitError && (
+            <div className="border border-red-400 bg-red-50 dark:bg-red-900/30 text-xs text-red-800 dark:text-red-200 rounded-sm p-2 space-y-1" data-testid="job-submit-error">
+              <div>{submitErrorEarlier
+                ? t('multisig:detail.submitFailedEarlier', { reason: submitError })
+                : t('multisig:detail.submitFailed', { reason: submitError })}</div>
               {liquiditySubmitText(job.submittedResult) && (
                 <div data-testid="job-submit-liquidity-error">{liquiditySubmitText(job.submittedResult)}</div>
               )}

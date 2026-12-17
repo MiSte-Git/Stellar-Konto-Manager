@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGF-5 und SGF-8 aus dem Review der SGE-Fixes: Signerstand vor Signatur und Merge erneut
+Stand: 17.12.2026 (zuletzt SGF-6 und SGF-9 aus dem Review der SGE-Fixes: Sendefehler nur einmal, kein Exporthinweis
+bei ausstehender Prüfung; davor SGF-5 und SGF-8: Signerstand vor Signatur und Merge erneut
 geprüft, abgewiesenes geholtes Token auch beim Signieren; davor SGF-3 und SGF-4: erster Detailabruf gegen den Listenstand,
 Beweiskraft einer 200-Antwort im fremden Netz; davor SGF-7: Import meldet nur die vom Server unter dem Lock neu
 übernommenen Signer (newSigners); davor SGF-1 und SGF-2: Konto-Sequence nur als gültige Ganzzahl,
@@ -239,7 +240,12 @@ Folgen daraus:
   ebenfalls die Warnung (fail-closed, nach dem Neuladen meist aufgelöst). Laufende Abläufe
   prüfen vor Key-Lesen, Token und Merge auch einen inzwischen geladenen Endzustand (einschließlich `submit_unclear`)
   und den Hash; der Import ist bei Endzuständen ganz gesperrt (Review SGE-9). Solange ein Ausgang offen ist, zeigt das
-  Detail keine Aufforderung zum externen Senden bei fremden Quellkonten (Review SGE-20).
+  Detail keine Aufforderung zum externen Senden bei fremden Quellkonten (Review SGE-20), ebenso bei
+  `ledgerCheckPending` oder `liveCheckIncomplete`, weil dann offen ist, ob die Transaktion schon ausgeführt wurde; Fakten
+  zu den fremden Quellen und das XDR bleiben sichtbar (Review SGF-9). Der Sendefehler eines eigenen Versuchs erscheint
+  nur einmal: Zeigt der Kasten des Jobs denselben Fehler samt F-3-Details (gleicher Hash und Status), entfällt die
+  eigene Zeile; nach belegter Klärung eines Endzustands ohne Ledger-Ergebnis heißt der Kasten „Früherer Sendeversuch“
+  statt Fehler (Review SGF-6).
   Ein Import meldet Erfolg nur mit den Signern, die der Server in diesem Merge neu übernommen hat: Beide Server
   vergleichen unter dem Job-Lock mit denselben live geholten Signern, wer vor und nach dem Merge gültig signiert hat,
   und geben die Differenz als `newSigners` nur in der 200-Antwort zurück (nie gespeichert, nicht in GET, Liste und 409;

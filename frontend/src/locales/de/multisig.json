@@ -252,6 +252,7 @@
       "signNow": "Jetzt signieren"
     },
     "submitFailed": "Beim Senden ist ein Fehler aufgetreten: {{reason}}",
+    "submitFailedEarlier": "Früherer Sendeversuch: {{reason}}",
     "submitNoExtras": "Keine weiteren Fehlerdetails verfügbar.",
     "submitLowReserve": "Das Netz hat die Transaktion abgelehnt, weil ein beteiligtes Konto beim Einreichen zu wenig freie XLM für die Mindestreserve hatte (op_low_reserve). Es zählt der Kontostand beim Einreichen, nicht beim Anlegen des Jobs. Nach dem Aufladen muss der Auftrag neu angelegt werden.",
     "submitLowReserveCreateAccount": "Das Netz hat die Transaktion abgelehnt, weil das Startguthaben des neuen Kontos unter der Mindestreserve lag (op_low_reserve). Aufladen hilft hier nicht: Der Auftrag muss mit höherem Startguthaben neu angelegt werden.",
