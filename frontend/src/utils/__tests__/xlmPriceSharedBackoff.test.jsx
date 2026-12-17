@@ -138,6 +138,9 @@ describe('gemeinsamer Backoff', () => {
 
   it('XD-34 Gegenprobe: nach 10 Minuten steht der Kurs noch, mit seiner Uhrzeit', async () => {
     vi.useFakeTimers();
+    // Feste Tageszeit: lief der Test kurz vor Mitternacht, wechselte in den 10 Minuten das Datum, und die Uhrzeit trug
+    // dann das Datum mit (bewusstes Verhalten der Anzeige, nicht Gegenstand dieses Tests).
+    vi.setSystemTime(new Date(2026, 11, 17, 12, 0, 0));
     try {
       const { hook } = await openTabThenFailures();
       const label = hook.result.current.updatedLabel;
