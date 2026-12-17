@@ -24,6 +24,7 @@ import { StrKey } from '@stellar/stellar-sdk';
 import { containsSecretKey } from './secretKeyDetection.js';
 import { normalizeAmount } from './batchPayment/batchPaymentStore.js';
 import { canonicalMemo, routingFingerprint } from './paymentIdentity.js';
+import { parseJobId } from './multisig/jobId.js';
 
 const SENT_MAX = 20;
 const SENT_WINDOW_MS = 20 * 60 * 60 * 1000;
@@ -150,7 +151,8 @@ function sameIdentity(a, b) {
 
 // Jedes Feld, das im Vermerk landet oder ihn bestimmt (F5R-4): Die Liste ueberlebt das Sperren.
 const carriesSecret = (p) => ['dest', 'resolvedDest', 'federationAccount', 'amount', 'memoVal'].some((f) => isSecretValue(p?.[f]));
-const cleanJobId = (v) => (/^[A-Za-z0-9_-]{1,64}$/.test(String(v || '')) && !isSecretValue(String(v)) ? String(v) : '');
+// Review SGF-11: dieselbe Regel wie Anlage und Navigation (utils/multisig/jobId.js).
+const cleanJobId = (v) => parseJobId(v);
 const lowerHash = (v) => String(v || '').toLowerCase();
 
 // Ersetzt ein neuer Vermerk einen alten derselben Zahlung? Vorbereitet ersetzt nur vorbereitet.

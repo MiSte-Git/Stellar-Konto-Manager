@@ -107,6 +107,9 @@ export default function MultisigResultDialog({
   const jobEnded = type === 'job' && END_JOB_STATUSES.has(String(jobStatus || '').toLowerCase());
   // "Noch nicht gesendet" nur fuer einen offenen Job mit abgeschlossener Pruefung (Review SGC-9).
   const notSentKnown = type === 'job' && !backendSent && !jobEnded && !outcomeOpen && !checkPending;
+  // Review SGF-10: Anlage ohne eindeutige Job-ID. Kein Zugangshinweis (es gibt kein Zum Job), keine gewoehnlichen
+  // naechsten Schritte; Fortschritt und Signerlisten nur als lokal berechnet gekennzeichnet.
+  const noJobId = type === 'job' && outcomeOpen && outcomeKind === 'createNoId';
   // Review SGA-2: Offener Ausgang einer gestarteten Signatur: kein "noch nicht gesendet", kein Jetzt signieren.
   const showSignNow = !!onSignNow && !backendSent && !jobEnded && !outcomeOpen && !checkPending;
 
@@ -160,6 +163,11 @@ export default function MultisigResultDialog({
                 {t('multisig:confirm.result.job.progress', { collected: signing.collected, required: signing.required })}
               </div>
             )}
+            {signing && noJobId && (
+              <div className="text-xs text-gray-700 dark:text-gray-300" data-testid="multisig-result-local">
+                {t('multisig:confirm.result.job.localHint')}
+              </div>
+            )}
           </div>
         )}
         {(backendSent || jobEnded) && (
@@ -175,7 +183,7 @@ export default function MultisigResultDialog({
             {t('multisig:confirm.result.job.signatureNotAccepted')}
           </div>
         )}
-        {type === 'job' && accessMissing && !backendSent && !jobEnded && (
+        {type === 'job' && accessMissing && !noJobId && !backendSent && !jobEnded && (
           <div className="mb-3 text-sm text-gray-700 dark:text-gray-300" data-testid="multisig-result-access-missing">
             {t('multisig:confirm.result.job.accessMissing')}
           </div>
@@ -195,7 +203,7 @@ export default function MultisigResultDialog({
           </div>
         )}
         {notice}
-        {type === 'job' && (
+        {type === 'job' && !noJobId && (
           <div className="flex justify-end mb-3">
             <button
               type="button"
@@ -207,7 +215,7 @@ export default function MultisigResultDialog({
             </button>
           </div>
         )}
-        {type === 'job' && showJobInfo && (
+        {type === 'job' && showJobInfo && !noJobId && (
           <div className="border rounded-sm p-3 mb-3 bg-blue-50 dark:bg-blue-900/30 text-sm text-gray-800 dark:text-gray-100">
             <div className="font-semibold mb-1">{t('multisig:confirm.result.job.infoTitle')}</div>
             <p className="mb-2 text-gray-700 dark:text-gray-200">{t('multisig:confirm.options.job.desc')}</p>
@@ -247,6 +255,7 @@ export default function MultisigResultDialog({
         {type === 'job' && signing && (signing.signedSigners || []).length > 0 && (
           <div className="border rounded-sm p-3 mb-3 text-sm" data-testid="multisig-result-signed">
             <div className="font-semibold mb-1">{t('multisig:confirm.result.job.signedTitle')}</div>
+            {noJobId && <div className="text-xs text-gray-700 dark:text-gray-300 mb-1">{t('multisig:confirm.result.job.localHint')}</div>}
             <ul className="list-disc ml-5 space-y-0.5 text-green-700 dark:text-green-300">
               {signing.signedSigners.map((s) => (
                 <li key={s.publicKey}>
@@ -260,6 +269,7 @@ export default function MultisigResultDialog({
         {type === 'job' && signing && signing.missingSigners.length > 0 && (
           <div className="border rounded-sm p-3 mb-3 text-sm" data-testid="multisig-result-missing">
             <div className="font-semibold mb-1">{t('multisig:confirm.result.job.missingTitle')}</div>
+            {noJobId && <div className="text-xs text-gray-700 dark:text-gray-300 mb-1">{t('multisig:confirm.result.job.localHint')}</div>}
             <ul className="list-disc ml-5 space-y-0.5">
               {signing.missingSigners.map((s) => (
                 <li key={s.publicKey}>

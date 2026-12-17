@@ -4038,6 +4038,62 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     expect(screen.queryByTestId('multisig-result-outcome-open')).toBeNull();
   });
 
+  // Review SGF-10, SGF-11: Anlage ohne eindeutige oder ohne unveraendert verwendbare Job-ID. Kein Zugangshinweis (es gibt
+  // kein Zum Job), keine gewoehnlichen naechsten Schritte, Fortschritt und Signerlisten nur als lokal berechnet, Vermerk
+  // im Formular als moeglicherweise angelegt. Ein POST, kein Merge, nichts gemerkt.
+  const SECRET_ID = Keypair.random().secret();
+  it.each([
+    ['leeres Objekt', () => ({})],
+    ['204 ohne Inhalt', () => BAD_JSON],
+    ['null', () => null],
+    ['ID kein Text', (b) => ({ ...b, id: 7 })],
+    ['leere ID', (b) => ({ ...b, id: '  ' })],
+    ['widerspruechliche IDs', (b) => ({ ...b, jobId: 'job-9' })],
+    ['ID mit Leerzeichen am Rand', (b) => ({ ...b, id: ' job-1 ' })],
+    ['ID mit Schraegstrich', (b) => ({ ...b, id: 'job/1' })],
+    ['ID mit Punkt', (b) => ({ ...b, id: 'job.1' })],
+    ['ID mit Steuerzeichen', (b) => ({ ...b, id: 'job-1\u0007' })],
+    ['ID mit 65 Zeichen', (b) => ({ ...b, id: 'a'.repeat(65) })],
+    ['ID als Secret Key', (b) => ({ ...b, id: SECRET_ID })],
+  ])('SGF-10/11: Anlage mit %s: keine Aufforderung zu Zum Job, Fortschritt lokal, Vermerk moeglicherweise', async (_n, patch) => {
+    sessionStorage.clear();
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const mapWrites = () => setItem.mock.calls.filter(([key]) => String(key).startsWith('stm.session.secrets.')).length;
+    createPatch = patch;
+    await createJobResult();
+    expect(screen.getByTestId('multisig-result-outcome-open')).toHaveTextContent(i18n.t('multisig:confirm.result.job.outcomeOpenCreateNoId'));
+    expect(screen.queryByTestId('multisig-result-access-missing')).toBeNull();
+    expect(screen.queryByText(/Signiere über/)).toBeNull();
+    expect(screen.queryByRole('button', { name: i18n.t('multisig:confirm.result.job.infoButton') })).toBeNull();
+    expect(screen.queryByText(/Es wird nichts direkt gesendet/)).toBeNull();
+    expect(screen.queryByRole('button', { name: i18n.t('multisig:confirm.result.job.openJob') })).toBeNull();
+    expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+    if (screen.queryByTestId('multisig-result-progress')) expect(screen.getByTestId('multisig-result-local')).toBeInTheDocument();
+    expect(screen.getAllByText(i18n.t('multisig:confirm.result.job.localHint')).length).toBeGreaterThan(0);
+    await waitFor(() => expect(screen.getByTestId('send-sent-before')).toBeInTheDocument());
+    expect(screen.getByTestId('send-sent-before')).toHaveTextContent(/möglicherweise/);
+    expect(screen.getByTestId('send-sent-before')).not.toHaveTextContent(/schon einen Multisig-Job angelegt/);
+    expect(createCalls).toHaveLength(1);
+    expect(mergeCalls).toHaveLength(0);
+    expect(mapWrites()).toBe(0);
+    setItem.mockRestore();
+  });
+
+  it.each([
+    ['Node (UUID)', '3f2b8c1e-9d4a-4b7e-8c21-5a6f0e9d1b37'],
+    ['Node (Rueckfall)', 'lq8x2k-9f3a1b2c'],
+    ['PHP (24 Hex)', '0123456789abcdef01234567'],
+  ])('SGF-10/11 Gegenprobe: gueltige ID %s: Zum Job, Jetzt signieren, Zugangsweg normal, Vermerk ohne moeglicherweise', async (_n, id) => {
+    createPatch = (b) => ({ ...b, id });
+    await createJobResult();
+    expect(screen.getByRole('button', { name: i18n.t('multisig:confirm.result.job.openJob') })).toBeInTheDocument();
+    expect(screen.getByTestId('multisig-result-sign-now')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: i18n.t('multisig:confirm.result.job.infoButton') })).toBeInTheDocument();
+    expect(screen.queryByTestId('multisig-result-local')).toBeNull();
+    expect(screen.getByText(id)).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent(/schon einen Multisig-Job angelegt/));
+  });
+
   // Review SGE-18: Eine sonst gueltige Anlage mit fremdem XDR wird nicht signiert (Pruefung gegen den lokalen Hash).
   it('SGE-18: gueltige Anlage mit fremdem XDR: Jetzt signieren signiert nichts und merged nicht', async () => {
     createPatch = (b) => ({ ...b, txXdrCurrent: FOREIGN_XDR() });

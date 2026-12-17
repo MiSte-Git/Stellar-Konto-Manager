@@ -16,6 +16,7 @@ import MultisigResultDialog from '../components/multisig/MultisigResultDialog.js
 import { openMultisigJob } from '../components/multisig/multisigNavigation.js';
 import ClearInputButton from '../components/ClearInputButton.jsx';
 import { computeJobSigningState } from '../utils/multisig/jobSigningState.js';
+import { parseJobId } from '../utils/multisig/jobId.js';
 import { needsMultipleSignatures } from '../utils/stellar/isMultisigAccount.js';
 import { apiUrl } from '../utils/apiBase.js';
 import { backendErrorMessage } from '../utils/multisigErrors.js';
@@ -618,7 +619,10 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
     if (sentBefore.status === 'job' || sentBefore.status === 'xdr') {
       return (
         <div role="alert" data-testid="send-sent-before" className={`text-xs ${spacing} text-amber-700 dark:text-amber-400`}>
-          {sentBefore.status === 'job'
+          {sentBefore.status === 'job' && !parseJobId(sentBefore.jobId)
+            // Review SGF-10: Vermerk ohne gueltige Job-ID (Anlage ohne eindeutige ID): moeglicherweise angelegt.
+            ? t('common:payment.send.sentBeforeJobMaybe', { time })
+            : sentBefore.status === 'job'
             ? t('common:payment.send.sentBeforeJob', { time, defaultValue: 'For this payment with the same data you already created a multisig job from this account ({{time}}). It may still be open or already sent: check it in the job list before sending again or creating a new job.' })
             : t('common:payment.send.sentBeforeXdr', { time, defaultValue: 'You already exported this payment with the same data from this account as XDR ({{time}}). If it was signed and submitted elsewhere, a new one sends the amount twice.' })}
         </div>
@@ -1820,7 +1824,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           const isObj = !!job && typeof job === 'object' && !Array.isArray(job);
           const idConflict = isObj && job.id != null && job.jobId != null && job.id !== job.jobId;
           const rawJobId = isObj ? (job.id ?? job.jobId) : undefined;
-          const jobId = !idConflict && typeof rawJobId === 'string' && rawJobId.trim() ? rawJobId : '';
+          // Review SGF-11: nur eine unveraendert verwendbare ID (gemeinsame Regel mit Navigation und Vermerk); sonst wie
+          // fehlend (offener Anlageausgang createNoId).
+          const jobId = idConflict ? '' : parseJobId(rawJobId);
           const jobSummary = {
             source: publicKey,
             recipient: meta.recipient,

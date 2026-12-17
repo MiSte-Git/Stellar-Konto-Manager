@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGF-6 und SGF-9 aus dem Review der SGE-Fixes: Sendefehler nur einmal, kein Exporthinweis
+Stand: 17.12.2026 (zuletzt SGF-10 und SGF-11 aus dem Review der SGE-Fixes: Anlage ohne eindeutige Job-ID ohne
+widersprüchliche Anzeigen, gemeinsame Regel für Job-IDs; davor SGF-6 und SGF-9: Sendefehler nur einmal, kein Exporthinweis
 bei ausstehender Prüfung; davor SGF-5 und SGF-8: Signerstand vor Signatur und Merge erneut
 geprüft, abgewiesenes geholtes Token auch beim Signieren; davor SGF-3 und SGF-4: erster Detailabruf gegen den Listenstand,
 Beweiskraft einer 200-Antwort im fremden Netz; davor SGF-7: Import meldet nur die vom Server unter dem Lock neu
@@ -338,7 +339,13 @@ Folgen daraus:
   `jobId` verschieden) gilt nicht als Fehler, denn der Job kann angelegt sein: Der Dialog zeigt den offenen
   Anlageausgang mit lokalem Hash und Verweis auf die Jobliste, ohne „Zum Job“ und ohne „Jetzt signieren“; vermerkt wird
   die Zahlung als Job ohne ID, gemerkt wird nichts. Signaturstand und Gewicht im Dialog kommen nur aus der geprüften
-  Antwort (Review SGE-15). „Jetzt signieren“ prüft das XDR gegen den lokalen Hash; ein fremdes XDR in einer sonst
+  Antwort (Review SGE-15). Dabei zeigt der Dialog weder den Zugangshinweis („über Zum Job signieren“) noch die
+  gewöhnlichen nächsten Schritte; Fortschritt und Signerlisten sind als lokal berechnet und vom Server nicht bestätigt
+  gekennzeichnet. Der Vermerk im Formular sagt bei einem Job ohne gültige ID „möglicherweise angelegt“ (Review SGF-10).
+  Eine Job-ID gilt nur, wenn sie unverändert verwendbar ist (`parseJobId`, `utils/multisig/jobId.js`: 1 bis 64 Zeichen
+  `A-Za-z0-9_-`, kein Secret Key; Node-UUID und PHP-Hex passen); dieselbe Regel gilt für Anlage, Navigation
+  (`openMultisigJob`), Pfad (`readMenuStateFromUrl`: ungültige ID zeigt die Jobliste, kein Detailabruf) und Vermerk.
+  Eine Antwort mit nicht verwendbarer ID gilt wie eine ohne ID (Review SGF-11). „Jetzt signieren“ prüft das XDR gegen den lokalen Hash; ein fremdes XDR in einer sonst
   gültigen Antwort wird weder signiert noch gemergt, und die Tests bilden Anlage, Merge und F-3 nach der Ausgabe beider
   Server nach (Review SGE-18).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in

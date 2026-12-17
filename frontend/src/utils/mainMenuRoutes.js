@@ -13,6 +13,7 @@ import {
 import { isAssetDetailPath } from './assetDetailRoute.js';
 import { isLiquidityPoolDetailPath } from './liquidityPoolRoute.js';
 import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
+import { parseJobId } from './multisig/jobId.js';
 
 // Navigation consolidation (finding #8): settings, trading assets and
 // multisig jobs used to be reachable through two entirely separate
@@ -34,8 +35,11 @@ export const HOME_ON_ACCOUNT_CHANGE = Object.freeze([
 export function readMenuStateFromUrl() {
   if (typeof window === 'undefined') return { menuSelection: null, activeJobId: null, activeJobToken: null };
   const pathname = window.location.pathname;
-  const jobId = getMultisigJobId(pathname);
-  if (jobId) {
+  const rawJobId = getMultisigJobId(pathname);
+  if (rawJobId) {
+    // Review SGF-11: Pfad mit nicht gueltiger Job-ID (etwa kodierte Leerzeichen): Jobliste statt Detail, kein Abruf.
+    const jobId = parseJobId(rawJobId);
+    if (!jobId) return { menuSelection: 'multisigJobs', activeJobId: null, activeJobToken: null };
     return { menuSelection: 'multisigJobs', activeJobId: jobId, activeJobToken: takeMultisigJobToken(jobId) };
   }
   if (isMultisigJobsListPath(pathname)) {
