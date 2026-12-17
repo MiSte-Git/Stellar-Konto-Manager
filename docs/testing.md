@@ -210,7 +210,16 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   der Marge und Gegenprobe, Altjob vor K1 mit Sequence der Tx-Quelle und Gegenprobe, `ledgerCheckPending` je Fall,
   untergeschobene unsignierte Jobs gegen einen signierten Kandidaten und Gegenprobe, Budget mit mehr als 5 Kandidaten, gelöschter Job und Merge während der Abfrage, Anlegen einer toten Transaktion abgelehnt, Löschen vor der
   Klärung abgelehnt, nie gesendet) in `test/multisigExternalSubmit.test.js` und `.php` gegen den Horizon-Mock bzw.
-  -Stub. Anzeige in `MultisigJobDetail.test.jsx` (auch keine Signier-Aufforderung zu fremder Quelle im Endzustand),
+  -Stub. Wirkung des ersten Lesens je Route (Review SGF-15): `test/multisigFirstRead.test.js` und `.php` mit den
+  Abschnitten `firstReadCases` und `firstReadRaceCases` derselben Fixture; jeder Fall aus frischem, zeitlich stimmigem
+  Stand (Node je Fall eigener Serverstart, PHP Datei je Fall neu), einmal Detail zuerst, einmal Liste zuerst, Antwort
+  und Datei direkt nach dem ersten GET (Marker, Status, `ledgerCheckPending`, `liveCheckIncomplete` der Liste,
+  Abfragen, nie gesendet). Fälle: offen unter der Schwelle und fertig mit fremder Quelle, Ledger-Zeit 60 und 61 s nach
+  `maxTime`, Ledger-Zeit unlesbar oder 503, Konto-Sequence fehlt, Gegenproben mit verbrauchter Sequence; Wettläufe
+  während des Ledger-Abrufs (Merge speichert `expired`, Löschen über die Route) ohne Überschreiben durch die alte
+  Klärung. Der Horizon-Stub kennt dafür `delayMs` auch für GET /. Gegenprobe über gezielte Fehler im Code (Grenze `>=`,
+  ohne Statusvergleich, fehlende Ledger-Zeit als vorbei).
+  Anzeige in `MultisigJobDetail.test.jsx` (auch keine Signier-Aufforderung zu fremder Quelle im Endzustand),
   `MultisigJobList.test.jsx` und `multisigErrors.test.js`. PHP-Tests ohne Netz: `https_proxy=http://127.0.0.1:9`
   vor dem Aufruf sperrt ausgehendes HTTPS (alle grün, Stand 16.11.2026).
 - Grund beim Ablehnen (J2): gemeinsame Fixture `test/assets/decline-reason.json` (Trim, NBSP, NFC, 200/201

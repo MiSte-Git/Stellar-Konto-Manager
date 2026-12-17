@@ -1263,5 +1263,224 @@
       "txSequence": "101",
       "expected": null
     }
+  ],
+  "_firstReadComment": "Review SGF-15: firstReadCases je Fall aus frischem Stand, einmal Detail zuerst, einmal Liste zuerst; Antwort und Datei direkt nach dem ersten GET. Zeiten relativ: ledgerAt = Serverzeit beim Testbeginn - 5 s (Horizon knapp hinter der Serveruhr), maxTime = ledgerAt - maxTimeBeforeLedger (also laut Serveruhr mehr als 60 s vorbei, R-1 entscheidet), createdAt = maxTime - 3600 s. Konto: Signer owner und cosigner je Gewicht 1. threshold below: Schwellen 2, nur owner signiert (pending_signatures, gelesen ebenso). threshold reached mit foreignSource: Schwellen 1, Payment mit op.source eines fremden Kontos, gespeichert ready_to_submit (ADR 0013, kein Senden). accountSequence: Rohwert fuer das Konto (Tx-Sequence 101), null heisst Feld fehlt. ledger: ok (Ledger-Zeit ledgerAt), unreadable (Feld kein Datum) oder error (HTTP 503). horizon: Antwort auf GET /transactions/{hash}. expected gilt fuer beide Reihenfolgen: status in der Antwort, ledgerCheckedAt in Antwort und Datei, stored (Status in der Datei), ledgerCheckPending in der Antwort, lookups nach dem ersten GET, liveCheckIncompleteList nur fuer die Liste. Nie ein Submit. raceCases: Ledger-Abruf um delayMs verzoegert, waehrenddessen merge (Waechter speichert expired ohne Marker) bzw. delete (echte Route mit Challenge); die alte Klaerung darf nichts ueberschreiben.",
+  "firstReadCases": [
+    {
+      "threshold": "below",
+      "foreignSource": false,
+      "accountSequence": "100",
+      "ledger": "ok",
+      "horizon": {
+        "notFound": true
+      },
+      "storedStatus": "pending_signatures",
+      "maxTimeBeforeLedger": 61,
+      "expected": {
+        "status": "expired",
+        "ledgerChecked": true,
+        "stored": "expired",
+        "ledgerCheckPending": false,
+        "lookups": 0,
+        "liveCheckIncompleteList": false
+      },
+      "name": "pending_signatures unter der Schwelle, Sequence frei, Ledger maxTime + 61 s: expired mit Beleg"
+    },
+    {
+      "threshold": "below",
+      "foreignSource": false,
+      "accountSequence": "100",
+      "ledger": "ok",
+      "horizon": {
+        "notFound": true
+      },
+      "storedStatus": "pending_signatures",
+      "maxTimeBeforeLedger": 60,
+      "expected": {
+        "status": "expired",
+        "ledgerChecked": false,
+        "stored": "pending_signatures",
+        "ledgerCheckPending": false,
+        "lookups": 0,
+        "liveCheckIncompleteList": false
+      },
+      "name": "pending_signatures unter der Schwelle, Sequence frei, Ledger maxTime + 60 s: kein Beleg"
+    },
+    {
+      "threshold": "reached",
+      "foreignSource": true,
+      "accountSequence": "100",
+      "ledger": "ok",
+      "horizon": {
+        "notFound": true
+      },
+      "storedStatus": "ready_to_submit",
+      "maxTimeBeforeLedger": 61,
+      "expected": {
+        "status": "expired",
+        "ledgerChecked": true,
+        "stored": "expired",
+        "ledgerCheckPending": false,
+        "lookups": 0,
+        "liveCheckIncompleteList": false
+      },
+      "name": "ready_to_submit mit fremder Quelle, Sequence frei, Ledger maxTime + 61 s: expired mit Beleg"
+    },
+    {
+      "threshold": "reached",
+      "foreignSource": true,
+      "accountSequence": "100",
+      "ledger": "ok",
+      "horizon": {
+        "notFound": true
+      },
+      "storedStatus": "ready_to_submit",
+      "maxTimeBeforeLedger": 60,
+      "expected": {
+        "status": "expired",
+        "ledgerChecked": false,
+        "stored": "ready_to_submit",
+        "ledgerCheckPending": false,
+        "lookups": 0,
+        "liveCheckIncompleteList": false
+      },
+      "name": "ready_to_submit mit fremder Quelle, Sequence frei, Ledger maxTime + 60 s: kein Beleg"
+    },
+    {
+      "threshold": "below",
+      "foreignSource": false,
+      "accountSequence": "100",
+      "ledger": "unreadable",
+      "horizon": {
+        "notFound": true
+      },
+      "storedStatus": "pending_signatures",
+      "maxTimeBeforeLedger": 600,
+      "expected": {
+        "status": "expired",
+        "ledgerChecked": false,
+        "stored": "pending_signatures",
+        "ledgerCheckPending": false,
+        "lookups": 0,
+        "liveCheckIncompleteList": true
+      },
+      "name": "Ledger-Zeit unlesbar: kein Beleg, Pruefung unvollstaendig"
+    },
+    {
+      "threshold": "below",
+      "foreignSource": false,
+      "accountSequence": "100",
+      "ledger": "error",
+      "horizon": {
+        "notFound": true
+      },
+      "storedStatus": "pending_signatures",
+      "maxTimeBeforeLedger": 600,
+      "expected": {
+        "status": "expired",
+        "ledgerChecked": false,
+        "stored": "pending_signatures",
+        "ledgerCheckPending": false,
+        "lookups": 0,
+        "liveCheckIncompleteList": true
+      },
+      "name": "Ledger-Abruf scheitert (503): kein Beleg, Pruefung unvollstaendig"
+    },
+    {
+      "threshold": "below",
+      "foreignSource": false,
+      "accountSequence": null,
+      "ledger": "ok",
+      "horizon": {
+        "notFound": true
+      },
+      "storedStatus": "pending_signatures",
+      "maxTimeBeforeLedger": 600,
+      "expected": {
+        "status": "expired",
+        "ledgerChecked": false,
+        "stored": "pending_signatures",
+        "ledgerCheckPending": true,
+        "lookups": 0,
+        "liveCheckIncompleteList": true
+      },
+      "name": "Konto-Sequence fehlt: unbekannt, kein Beleg, ledgerCheckPending"
+    },
+    {
+      "threshold": "below",
+      "foreignSource": false,
+      "accountSequence": "101",
+      "ledger": "ok",
+      "horizon": {
+        "notFound": true
+      },
+      "storedStatus": "pending_signatures",
+      "maxTimeBeforeLedger": 61,
+      "expected": {
+        "status": "obsolete_seq",
+        "ledgerChecked": true,
+        "stored": "obsolete_seq",
+        "ledgerCheckPending": false,
+        "lookups": 1,
+        "liveCheckIncompleteList": false
+      },
+      "name": "Gegenprobe Sequence verbraucht, 404, Ledger maxTime + 61 s: obsolete_seq mit Beleg"
+    },
+    {
+      "threshold": "below",
+      "foreignSource": false,
+      "accountSequence": "101",
+      "ledger": "ok",
+      "horizon": {
+        "notFound": true
+      },
+      "storedStatus": "pending_signatures",
+      "maxTimeBeforeLedger": 60,
+      "expected": {
+        "status": "obsolete_seq",
+        "ledgerChecked": false,
+        "stored": "pending_signatures",
+        "ledgerCheckPending": true,
+        "lookups": 1,
+        "liveCheckIncompleteList": false
+      },
+      "name": "Gegenprobe Sequence verbraucht, 404, Ledger maxTime + 60 s: kein Beleg, ledgerCheckPending"
+    }
+  ],
+  "firstReadRaceCases": [
+    {
+      "name": "Statuswechsel waehrend des Ledger-Abrufs: Merge speichert expired ohne Marker, alte Klaerung ueberschreibt nichts, naechstes Lesen klaert",
+      "storedStatus": "pending_signatures",
+      "threshold": "below",
+      "foreignSource": false,
+      "accountSequence": "100",
+      "maxTimeBeforeLedger": 61,
+      "delayMs": 1500,
+      "during": "merge",
+      "expected": {
+        "duringStatus": 409,
+        "storedAfter": "expired",
+        "ledgerCheckedAfter": false,
+        "responseLedgerChecked": false,
+        "nextStored": "expired",
+        "nextLedgerChecked": true
+      }
+    },
+    {
+      "name": "Loeschen waehrend des Ledger-Abrufs: Job bleibt geloescht, Antwort ohne Beleg",
+      "storedStatus": "expired",
+      "threshold": "below",
+      "foreignSource": false,
+      "accountSequence": "100",
+      "maxTimeBeforeLedger": 61,
+      "delayMs": 1500,
+      "during": "delete",
+      "expected": {
+        "duringStatus": 200,
+        "storedAfter": null,
+        "ledgerCheckedAfter": false,
+        "responseLedgerChecked": false
+      }
+    }
   ]
 }
