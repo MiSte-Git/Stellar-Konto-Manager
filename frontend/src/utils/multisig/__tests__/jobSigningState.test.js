@@ -21,15 +21,34 @@ describe('computeJobSigningState', () => {
     });
   });
 
-  it('zaehlt gesammelte Signer mit dem Gewicht laut Konto (Objekte oder Strings)', () => {
+  it('zaehlt gesammelte Signer mit dem Gewicht laut Konto', () => {
     const state = computeJobSigningState({ accountSigners, requiredWeight: 3, collectedSigners: [{ publicKey: B, weight: 99 }] });
     expect(state.collected).toBe(2);
     expect(state.missingSigners).toEqual([{ publicKey: A, weight: 1 }]);
     expect(state.signedSigners).toEqual([{ publicKey: B, weight: 2 }]);
-    expect(computeJobSigningState({ accountSigners, requiredWeight: 3, collectedSigners: [A, B] }).missingSigners).toEqual([]);
+    expect(computeJobSigningState({ accountSigners, requiredWeight: 3, collectedSigners: [{ publicKey: A }, { publicKey: B }] }).missingSigners).toEqual([]);
   });
 
   it('ignoriert Signer, die nicht zum Konto gehoeren', () => {
-    expect(computeJobSigningState({ accountSigners, requiredWeight: 2, collectedSigners: [C, 'GFREMD'] }).collected).toBe(0);
+    expect(computeJobSigningState({ accountSigners, requiredWeight: 2, collectedSigners: [{ publicKey: C }, { publicKey: 'GFREMD' }] }).collected).toBe(0);
+  });
+
+  // Review SGF-12: nur publicKey belegt eine gesammelte Signatur (Vertrag beider Server), wie in mergeOutcome.js.
+  it.each([
+    ['nur key', [{ key: A, weight: 1 }]],
+    ['nur public_key', [{ public_key: A, weight: 1 }]],
+    ['blosser String', [A]],
+    ['publicKey kein Text', [{ publicKey: 5, key: A }]],
+  ])('SGF-12: Alias %s zaehlt nicht', (_n, collectedSigners) => {
+    const state = computeJobSigningState({ accountSigners, requiredWeight: 3, collectedSigners });
+    expect(state.collected).toBe(0);
+    expect(state.signedSigners).toEqual([]);
+    expect(state.missingSigners).toEqual([{ publicKey: A, weight: 1 }, { publicKey: B, weight: 2 }]);
+  });
+
+  it('SGF-12: widerspruechliche Felder: publicKey zaehlt, key wird ignoriert', () => {
+    const state = computeJobSigningState({ accountSigners, requiredWeight: 3, collectedSigners: [{ publicKey: B, key: A }] });
+    expect(state.signedSigners).toEqual([{ publicKey: B, weight: 2 }]);
+    expect(state.collected).toBe(2);
   });
 });

@@ -3,14 +3,18 @@
 // Kontos (Horizon: { key, weight, type }). Nur ed25519-Signer, denn nur sie
 // koennen einen Job interaktiv signieren (pre-auth/hash-Signer nicht). Die Regel steht in
 // utils/signers/signerRules.js.
-import { interactiveSigners, signerKeyOf } from '../signers/signerRules.js';
+import { interactiveSigners } from '../signers/signerRules.js';
+import { collectedSignerKey } from './mergeOutcome.js';
 
 /**
- * @param {{ accountSigners?: object[], requiredWeight?: number, collectedSigners?: Array<string|{publicKey:string}> }} params
+ * @param {{ accountSigners?: object[], requiredWeight?: number, collectedSigners?: Array<{publicKey:string}> }} params
  * @returns {{ required: number, collected: number, missingSigners: { publicKey: string, weight: number }[] }}
  */
 export function computeJobSigningState({ accountSigners = [], requiredWeight = 0, collectedSigners = [] } = {}) {
-  const collectedKeys = new Set((Array.isArray(collectedSigners) ? collectedSigners : []).map(signerKeyOf).filter(Boolean));
+  // Review SGF-12: gesammelte Signer eines Jobs nur ueber publicKey (Vertrag beider Server, derselbe strenge Leser wie
+  // Annahme und Klaerung in mergeOutcome.js). Aliase (key, public_key) und blosse Strings belegen keine Signatur. Die
+  // Kontodaten von Horizon (accountSigners) behalten key.
+  const collectedKeys = new Set((Array.isArray(collectedSigners) ? collectedSigners : []).map(collectedSignerKey).filter(Boolean));
   const signers = interactiveSigners(accountSigners).map(({ publicKey, weight }) => ({ publicKey, weight }));
   const collected = signers.filter((s) => collectedKeys.has(s.publicKey)).reduce((sum, s) => sum + s.weight, 0);
   const missingSigners = signers.filter((s) => !collectedKeys.has(s.publicKey));

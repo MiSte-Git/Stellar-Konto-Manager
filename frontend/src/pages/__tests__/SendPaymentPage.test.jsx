@@ -4094,6 +4094,26 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     await waitFor(() => expect(screen.getByTestId('send-sent-before')).toHaveTextContent(/schon einen Multisig-Job angelegt/));
   });
 
+  // Review SGF-12: Gesammelte Signer der Anlageantwort zaehlen nur ueber publicKey. Ein Alias fuehrt den Absender nicht
+  // unter Bereits signiert und sperrt Jetzt signieren nicht.
+  it.each([
+    ['nur key', () => [{ key: SENDER.publicKey, weight: 1 }]],
+    ['nur public_key', () => [{ public_key: SENDER.publicKey, weight: 1 }]],
+    ['widerspruechliche Felder', () => [{ publicKey: Keypair.random().publicKey(), key: SENDER.publicKey, weight: 1 }]],
+  ])('SGF-12: Anlage mit Alias (%s): nicht als signiert, Jetzt signieren bleibt', async (_n, collected) => {
+    createPatch = (b) => ({ ...b, collectedSigners: collected() });
+    await createJobResult();
+    const signed = screen.queryByTestId('multisig-result-signed');
+    if (signed) expect(signed).not.toHaveTextContent(SENDER.publicKey.slice(0, 6));
+    expect(screen.getByTestId('multisig-result-sign-now')).not.toBeDisabled();
+  });
+
+  it('SGF-12 Gegenprobe: publicKey belegt die Signatur des Absenders', async () => {
+    createPatch = (b) => ({ ...b, collectedSigners: [{ publicKey: SENDER.publicKey, weight: 1 }] });
+    await createJobResult();
+    expect(screen.getByTestId('multisig-result-signed')).toHaveTextContent(SENDER.publicKey.slice(0, 6));
+  });
+
   // Review SGE-18: Eine sonst gueltige Anlage mit fremdem XDR wird nicht signiert (Pruefung gegen den lokalen Hash).
   it('SGE-18: gueltige Anlage mit fremdem XDR: Jetzt signieren signiert nichts und merged nicht', async () => {
     createPatch = (b) => ({ ...b, txXdrCurrent: FOREIGN_XDR() });

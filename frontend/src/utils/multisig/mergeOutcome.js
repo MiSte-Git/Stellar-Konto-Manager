@@ -56,7 +56,9 @@ export function acceptMergeResponse(op, data) {
 // Review SGE-19: Nach dem Vertrag beider Server traegt ein Eintrag den Key in publicKey. Aliase (public_key, key) und
 // Eintraege ohne publicKey bleiben lesbar, belegen aber keine Uebernahme; Annahme, Klaerung, Anzeige, Ablehnen und
 // Merken werten damit gleich.
-const keyOf = (x) => (x && typeof x.publicKey === 'string' ? x.publicKey : '');
+// Review SGF-12: auch fuer den Signaturstand der Ergebnisdialoge (computeJobSigningState).
+export const collectedSignerKey = (x) => (x && typeof x === 'object' && typeof x.publicKey === 'string' ? x.publicKey : '');
+const keyOf = collectedSignerKey;
 const signerKeySet = (list) => new Set((Array.isArray(list) ? list : []).map(keyOf).filter(Boolean));
 
 /**

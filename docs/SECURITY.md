@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGF-10 und SGF-11 aus dem Review der SGE-Fixes: Anlage ohne eindeutige Job-ID ohne
+Stand: 17.12.2026 (zuletzt SGF-12 aus dem Review der SGE-Fixes: Signaturstand der Ergebnisdialoge nur über
+publicKey; davor SGF-10 und SGF-11: Anlage ohne eindeutige Job-ID ohne
 widersprüchliche Anzeigen, gemeinsame Regel für Job-IDs; davor SGF-6 und SGF-9: Sendefehler nur einmal, kein Exporthinweis
 bei ausstehender Prüfung; davor SGF-5 und SGF-8: Signerstand vor Signatur und Merge erneut
 geprüft, abgewiesenes geholtes Token auch beim Signieren; davor SGF-3 und SGF-4: erster Detailabruf gegen den Listenstand,
@@ -268,7 +269,11 @@ Folgen daraus:
   `ledgerCheckPending` oder `liveCheckIncomplete` heißt der Sequenz-Status „noch nicht geklärt“, der Hinweis nennt die
   Sequence verbraucht oder nicht abrufbar (beide Server setzen das Flag auch bei unbekannter Sequence, Review SGE-13).
   Signereinträge belegen eine Übernahme nur über `publicKey` (Vertrag beider Server); Aliase wie `key` oder
-  `public_key` bleiben lesbar, zählen aber weder für Annahme, Klärung, Anzeige noch Merken (Review SGE-19). Die
+  `public_key` bleiben lesbar, zählen aber weder für Annahme, Klärung, Anzeige noch Merken (Review SGE-19). Dasselbe
+  gilt für den Signaturstand der Ergebnisdialoge (Zahlung, Liquidity, Trading): `computeJobSigningState` liest
+  gesammelte Signer mit demselben strengen Leser (`collectedSignerKey` in `utils/multisig/mergeOutcome.js`); ein Alias
+  oder ein bloßer String führt niemanden unter „Bereits signiert“ und sperrt „Jetzt signieren“ nicht. Die Kontodaten
+  von Horizon behalten `key` (Review SGF-12). Die
   Detail-Tests zählen Challenge-Signaturen nach Zweck, Transaktionssignaturen, POSTs und echte Schreibvorgänge in
   `stm.session.secrets.*` je Rolle (Signieren, Öffnen, Ablehnen, mit und ohne Merken, Abbruch; Review SGE-16).
   Nach dem POST von Signieren und Import zählt für die Anzeige nur, ob die Ansicht noch denselben Job im selben Netz für
