@@ -2817,6 +2817,115 @@ describe('SFZ Gruppe 1: Ablaufwaechter bis zur letzten Aktion', () => {
     expect(signSpy).toHaveBeenCalledTimes(1);
   });
 
+  // Review SGF-5: Ein waehrend des Key-Lesens neu geladener Stand (gleicher Hash) stoppt die Signatur, wenn der Key dort
+  // nicht mehr signieren darf. Vorher pruefte der Signierweg die Signerliste vom Klick.
+  const TOK = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const REFRESH = () => screen.getByRole('button', { name: i18n.t('common:refresh') });
+  it.each([
+    ['A entfernt', () => makeJob({ signers: [{ publicKey: SIGNER_B.publicKey, weight: 1 }] })],
+    ['Gewicht von A null', () => makeJob({ signers: [{ publicKey: SIGNER_A.publicKey, weight: 0 }, { publicKey: SIGNER_B.publicKey, weight: 1 }] })],
+    ['Schwelle durch andere erreicht', () => signedJob([SIGNER_B], { requiredWeight: 1 })],
+  ])('SGF-5: %s waehrend des Key-Lesens: keine Signatur, kein Merge, nichts gemerkt', async (_n, changed) => {
+    render(page({ accessToken: TOK }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    const secret = hold();
+    hoisted.sessionSecretMock.mockImplementationOnce(() => secret.promise);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    await waitFor(() => expect(hoisted.sessionSecretMock).toHaveBeenCalled());
+    const gets = hoisted.getJobMock.mock.calls.length;
+    hoisted.getJobMock.mockImplementation(async () => changed());
+    fireEvent.click(REFRESH());
+    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBe(gets + 1));
+    await waitFor(() => screen.queryAllByRole('button', { name: 'Jetzt signieren' })
+      .forEach((b) => expect(b).toBeDisabled()));
+    await act(async () => { secret.release(SIGNER_A.secret); await new Promise((r) => setTimeout(r, 20)); });
+    expect(signSpy).not.toHaveBeenCalled();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it('SGF-5 Gegenprobe: unveraenderter Stand nachgeladen waehrend des Key-Lesens: eine Signatur, ein Merge', async () => {
+    render(page({ accessToken: TOK }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    const secret = hold();
+    hoisted.sessionSecretMock.mockImplementationOnce(() => secret.promise);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    await waitFor(() => expect(hoisted.sessionSecretMock).toHaveBeenCalled());
+    const gets = hoisted.getJobMock.mock.calls.length;
+    fireEvent.click(REFRESH());
+    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBe(gets + 1));
+    await act(async () => { secret.release(SIGNER_A.secret); await new Promise((r) => setTimeout(r, 20)); });
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    expect(signSpy).toHaveBeenCalledTimes(1);
+  });
+
+  // Review SGF-8: 403 des Merge fuer ein selbst geholtes Token beim lokalen Signieren: wie Laden und Import Anmeldung,
+  // Token-Cache leer, kein Neuversuch; nicht Kein Signer.
+  const openPerChallenge = async () => {
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.tokenMock.mockResolvedValue('tok-1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');
+    render(page());
+    await screen.findByTestId('job-unlock');
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /In dieser Session merken/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Job öffnen und prüfen' }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+  };
+  it('SGF-8: lokales Signieren, Merge weist das geholte Token ab: Anmeldung, Token verworfen, kein Neuversuch', async () => {
+    await openPerChallenge();
+    hoisted.sessionSecretMock.mockResolvedValue('');
+    hoisted.mergeMock.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }));
+    const signsBefore = signSpy.mock.calls.length;
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('multisig:detail.access.tokenRejected'))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('multisig:detail.notASigner'))).toBeNull();
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+    expect(signSpy.mock.calls.length - signsBefore).toBe(1);
+    // Token-Cache leer: Neu laden fragt nicht mit dem alten Token, nichts wird erneut gemergt.
+    const gets = hoisted.getJobMock.mock.calls.length;
+    const tokens = hoisted.tokenMock.mock.calls.length;
+    const refresh = screen.queryByRole('button', { name: i18n.t('common:refresh') });
+    if (refresh) fireEvent.click(refresh);
+    await settle();
+    expect(hoisted.getJobMock.mock.calls.length).toBe(gets);
+    expect(hoisted.tokenMock.mock.calls.length).toBe(tokens);
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it('SGF-8 Gegenprobe: 403 des Merge mit Token aus der Prop: weiterhin Kein Signer, keine Anmeldung', async () => {
+    render(page({ accessToken: TOK }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.sessionSecretMock.mockResolvedValueOnce(SIGNER_A.secret);
+    hoisted.mergeMock.mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    expect(await screen.findByText(i18n.t('multisig:detail.notASigner'))).toBeInTheDocument();
+    expect(screen.queryByTestId('job-unlock')).toBeNull();
+  });
+
+  it('SGF-8 Gegenprobe: 403 beim Einloesen der Challenge im Signierweg: Kein Signer, kein Merge', async () => {
+    hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
+    hoisted.tokenMock.mockResolvedValueOnce('tok-1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx')
+      .mockRejectedValueOnce(Object.assign(new Error('forbidden'), { status: 403 }));
+    render(page());
+    await screen.findByTestId('job-unlock');
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /In dieser Session merken/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Job öffnen und prüfen' }));
+    await screen.findByTestId('job-key-ready');
+    await lockSession();
+    await settle();
+    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    await screen.findByText('Secret eingeben, um zu signieren');
+    fireEvent.change(document.querySelector('input.border-amber-500[type="password"]'), { target: { value: SIGNER_A.secret } });
+    const buttons = screen.getAllByRole('button', { name: 'Jetzt signieren' });
+    fireEvent.click(buttons[buttons.length - 1]);
+    expect(await screen.findByText(i18n.t('multisig:detail.notASigner'))).toBeInTheDocument();
+    expect(hoisted.tokenMock).toHaveBeenCalledTimes(2);
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
   it('SFZ-7: nach Sperre holt der eingegebene Key des Kontos ein neues Token und signiert', async () => {
     hoisted.challengeMock.mockResolvedValue({ challenge: 'AAAA' });
     hoisted.tokenMock.mockResolvedValueOnce('tok-1_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx').mockResolvedValueOnce('tok-2_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx');

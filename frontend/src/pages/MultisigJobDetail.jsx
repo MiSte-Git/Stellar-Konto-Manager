@@ -220,6 +220,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     unlockedKeypairRef.current = null;
     setHasUnlockedKey(false);
   }, []);
+  // Review SGE-11, SGF-8: Der Server weist ein selbst geholtes Token ab (403). Gemeinsam fuer Laden, Import und
+  // Signieren: Token und nur im Speicher gehaltenen Key verwerfen, Anmeldung zeigen; kein automatischer Neuversuch.
+  const rejectFetchedToken = useCallback(() => {
+    fetchedTokenRef.current = null;
+    forgetUnlockedKey();
+    setUnlockError(t('multisig:detail.access.tokenRejected', 'Der Zugriff wurde abgelehnt. Bitte den Secret Key erneut eingeben.'));
+    setNeedsUnlock(true);
+  }, [forgetUnlockedKey, t]);
   useEffect(() => {
     scopeRef.current += 1;
     unlockedKeypairRef.current = null;
@@ -409,17 +417,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       } else if (fetchedTokenFailed && e?.status === 403) {
         // Geholtes Token abgelehnt: verwerfen und erneut anmelden lassen, statt bei jedem
         // Neuladen am selben Token zu scheitern.
-        fetchedTokenRef.current = null;
-        forgetUnlockedKey();
-        setUnlockError(t('multisig:detail.access.tokenRejected', 'Der Zugriff wurde abgelehnt. Bitte den Secret Key erneut eingeben.'));
-        setNeedsUnlock(true);
+        rejectFetchedToken();
       } else {
         setError(accessErrorText(e));
       }
     } finally {
       if (!stale()) setLoading(false);
     }
-  }, [jobId, resolveToken, t, accessErrorText, forgetUnlockedKey, applyJob]);
+  }, [jobId, resolveToken, t, accessErrorText, rejectFetchedToken, applyJob]);
 
   useEffect(() => {
     void fetchJob();
@@ -1098,10 +1103,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
         setNeedsUnlock(true);
       } else if (e?.status === 403 && token && fetchedTokenRef.current?.token === token) {
         // Review SGE-11: geholtes Token abgelehnt: verwerfen und neu anmelden lassen, nicht Kein Signer melden.
-        fetchedTokenRef.current = null;
-        forgetUnlockedKey();
-        setUnlockError(t('multisig:detail.access.tokenRejected', 'Der Zugriff wurde abgelehnt. Bitte den Secret Key erneut eingeben.'));
-        setNeedsUnlock(true);
+        rejectFetchedToken();
       } else if (e?.status === 403) {
         setError(t('multisig:detail.notASigner', 'Dieses Konto ist kein aktiver Signer dieses Auftrags.'));
       } else if (raw === 'mismatched_hash') {
@@ -1128,7 +1130,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       flow.end();
       if (mountedRef.current) setImporting(false);
     }
-  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, job?.txHash, loading, resolveToken, forgetUnlockedKey, t, signFlow, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
+  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, job?.txHash, loading, resolveToken, rejectFetchedToken, t, signFlow, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
 
   // flowStale: Waechter vom Klick (Review SFR-2, SFZ-6); ohne Angabe ab jetzt. Er umfasst Netzgeneration,
   // gespeichertes Netz, Sperre, Job mit Konto und das Aushaengen.
@@ -1147,8 +1149,18 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     // Review SGA-6: zusaetzlich eine zurueckgenommene Bestaetigung (auch wieder gesetzt) oder eine neue Sperre.
     // Review SGE-9: auch ein inzwischen geladener Endzustand oder ein anderer Hash beendet den Ablauf.
     const startHash = job?.txHash;
+    // Review SGF-5: Der verwendete Key muss im zuletzt gerenderten Stand weiter signieren duerfen (aktiver Signer mit
+    // Gewicht, Schwelle noch nicht erreicht), wie der Knopf. Geprueft nach dem Key-Lesen, vor Signatur und vor dem Merge.
+    let ownKey = '';
+    const mayStillSign = (key) => {
+      const now = jobRef.current;
+      if (!now || now.txHash !== startHash) return false;
+      const active = (now.signers || []).some((sg) => sg.publicKey === key && Number(sg.weight || 0) > 0);
+      const required = Number(now.requiredWeight || 0);
+      return active && !(required > 0 && Number(now.collectedWeight || 0) >= required);
+    };
     const offNetwork = () => flowChanged() || confirmRevRef.current !== confirmRev || signingBlockedRef.current
-      || jobHashRef.current !== startHash;
+      || jobHashRef.current !== startHash || (!!ownKey && !mayStillSign(ownKey));
     if (!job || signingBlocked || signingClosed || outcomeRef.current || offNetwork()) return;
     const lockEpoch = getLockEpoch();
     const scope = scopeRef.current;
@@ -1164,7 +1176,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       return;
     }
     let mergeStarted = false;
-    let ownKey = '';
+    let usedToken = null;
     try {
       setLoading(true);
       setSigning(true);
@@ -1177,9 +1189,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       const kp = keypairFromSecret(secret);
       ownKey = kp.publicKey();
       // Review SGC-7: nur Keys der angezeigten aktiven Signer signieren; ein fremder Key wuerde vom Server still
-      // herausgefiltert.
-      const isJobSigner = (job.signers || []).some((sg) => sg.publicKey === ownKey && Number(sg.weight || 0) > 0);
-      if (!isJobSigner) {
+      // herausgefiltert. Review SGF-5: am zuletzt gerenderten Stand, nicht am Stand vom Klick.
+      if (!mayStillSign(ownKey)) {
         setError(t('multisig:detail.signatures.keyNotSigner'));
         return;
       }
@@ -1220,7 +1231,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       // Token-Abrufs: nicht signieren (Review SFR-2, SFZ-6, SGA-6).
       if (offNetwork()) return;
       attachSignatures(tx, [toCollectedSigner(kp)]);
-      const signerMeta = (job.signers || []).map((s) => ({
+      const signerMeta = (jobRef.current?.signers || []).map((s) => ({
         publicKey: s.publicKey,
         weight: Number(s.weight || 0),
       })).filter((s) => s.publicKey && s.weight > 0);
@@ -1231,6 +1242,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       // Unmittelbar vor dem Merge noch einmal (Review SGA-6).
       if (offNetwork()) return;
       mergeStarted = true;
+      usedToken = token;
       expectHashRef.current = { scope, hash: localHash };
       setAttemptError(null);
       const merged = await mergeSignedXdr({
@@ -1312,6 +1324,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
         setError(t('multisig:detail.noAccessToken', 'Kein Zugriffstoken verfügbar. Bitte zuerst das Konto laden, das Signer dieses Auftrags ist.'));
       } else if (e?.code === 'no_local_secret') {
         setError(t('multisig:detail.noLocalSecretForToken', 'Kein Zugriffstoken verfügbar: Es bleibt nur bis zum Neuladen der Seite erhalten, und für dieses Konto ist in diesem Browser kein Secret gespeichert. Bitte den Job-Link mit Zugriffstoken erneut öffnen oder das Konto einmal mit "Secret merken" laden.'));
+      } else if (mergeStarted && e?.status === 403 && !!usedToken && fetchedTokenRef.current?.token === usedToken) {
+        // Review SGF-8: Der Merge weist das selbst geholte Token ab. Das belegt keine fehlende Signerrolle: wie bei Laden
+        // und Import Token verwerfen und neu anmelden lassen, dazu den Key dieses Versuchs verwerfen. Eine 403 beim
+        // Einloesen der Challenge (vor dem Merge) meldet weiter Kein Signer.
+        discardSignAttempt();
+        rejectFetchedToken();
       } else if (e?.status === 403) {
         setError(t('multisig:detail.notASigner', 'Dieses Konto ist kein aktiver Signer dieses Auftrags.'));
       } else if (String(e?.message || '') === 'signers_unavailable') {
@@ -1336,7 +1354,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       setLoading(false);
       setSigning(false);
     }
-  }, [job, jobId, canCurrentSign, signingBlocked, signingClosed, t, resolveToken, requestToken, tokenKey, submitFailureHint, forgetUnlockedKey, discardSignAttempt, currentPublicKey, jobNetwork, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
+  }, [job, jobId, canCurrentSign, signingBlocked, signingClosed, t, resolveToken, requestToken, tokenKey, submitFailureHint, forgetUnlockedKey, discardSignAttempt, rejectFetchedToken, currentPublicKey, jobNetwork, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
 
   const handleSignWithSession = useCallback(async () => {
     if (!job || signingBlocked || signingClosed) return;

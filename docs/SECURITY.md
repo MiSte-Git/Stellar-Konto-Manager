@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGF-3 und SGF-4 aus dem Review der SGE-Fixes: erster Detailabruf gegen den Listenstand,
+Stand: 17.12.2026 (zuletzt SGF-5 und SGF-8 aus dem Review der SGE-Fixes: Signerstand vor Signatur und Merge erneut
+geprüft, abgewiesenes geholtes Token auch beim Signieren; davor SGF-3 und SGF-4: erster Detailabruf gegen den Listenstand,
 Beweiskraft einer 200-Antwort im fremden Netz; davor SGF-7: Import meldet nur die vom Server unter dem Lock neu
 übernommenen Signer (newSigners); davor SGF-1 und SGF-2: Konto-Sequence nur als gültige Ganzzahl,
 Navigationstoken nach Sperre und Kontowechsel entzogen; davor SGE-6 aus dem Review der SGD-Fixes, Backends: abgelaufene, gespeichert offene Jobs mit freier
@@ -249,7 +250,13 @@ Folgen daraus:
   fehlt das Feld oder ist es nicht stimmig (kein Array, Doppelte, kein gültiger Key, nicht in `collectedSigners`),
   meldet es neutral den Stand ohne Aussage zur Herkunft (Review SGE-10, SGF-7). Fehlt beim Import der Zugriff (kein Token, kein gemerkter Key, etwa nach einer Sperre)
   oder lehnt der Server ein geholtes Token ab, zeigt das Detail dieselbe Anmeldung wie beim Laden; importiert wird erst
-  nach einem neuen Klick, eine Empfehlung zum Merken gibt es dort nicht (Review SGE-11). Nach einer Sperre verlangt der
+  nach einem neuen Klick, eine Empfehlung zum Merken gibt es dort nicht (Review SGE-11). Weist der Merge beim lokalen
+  Signieren ein selbst geholtes Token mit 403 ab, gilt dasselbe (gemeinsamer Helfer für Laden, Import und Signieren),
+  zusätzlich wird der Key dieses Versuchs verworfen; kein automatischer Neuversuch. Eine 403 beim Einlösen der
+  Challenge vor dem Merge bleibt „kein aktiver Signer“ (Review SGF-8). Der Signierweg prüft den verwendeten Key am
+  zuletzt angezeigten Stand: nach dem Lesen des Keys, vor der Transaktionssignatur und direkt vor dem Merge muss er
+  dort aktiver Signer mit Gewicht sein und die Schwelle noch offen; ein inzwischen neu geladener Stand mit entferntem
+  Signer, Gewicht 0 oder erreichter Schwelle stoppt ohne Signatur, Merge und Merken (Review SGF-5). Nach einer Sperre verlangt der
   Ablehnungsdialog den Key wieder im Feld; ohne Key gibt es weder Challenge noch POST (Review SGE-12). Bei
   `ledgerCheckPending` oder `liveCheckIncomplete` heißt der Sequenz-Status „noch nicht geklärt“, der Hinweis nennt die
   Sequence verbraucht oder nicht abrufbar (beide Server setzen das Flag auch bei unbekannter Sequence, Review SGE-13).
