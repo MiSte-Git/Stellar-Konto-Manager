@@ -27,8 +27,11 @@ const mergedJobFields = (url, created) => {
   return body ? { id, txHash: hashOfXdr(body.txXdr, body.network) } : { id };
 };
 // Review SGC-8, SGC-9: Beide Server antworten bei der Anlage mit dem ganzen Job (Status, Hash, gueltiges Token).
-// Serverform: Node 43 Zeichen base64url (Review SGD-19).
-const TEST_JOB_TOKEN = `${'A'.repeat(42)}_`;
+// Serverform: Node 43 Zeichen base64url (Review SGD-19). Review SGF-14: kanonische Kodierung von 32 Testbytes (Node
+// base64url ohne Padding, Buffer.alloc(32, 9)); PHP-Form 64 Hex-Zeichen (bin2hex von 32 Bytes).
+const TEST_JOB_TOKEN_NODE = 'CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk';
+const TEST_JOB_TOKEN_PHP = '0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b';
+let TEST_JOB_TOKEN = TEST_JOB_TOKEN_NODE;
 // Review SGE-18: Erfolg traegt den Hash des Jobs (beide Server melden ihn gleich). Platzhalter in Merge-Antworten.
 const JOB_TX_HASH = '__job_tx_hash__';
 const withJobHash = (body) => (body?.submittedResult?.hash === JOB_TX_HASH
@@ -81,7 +84,16 @@ const MUXED_ID = '42';
 
 // Mutable boxes so individual tests can steer the mocked lookups without re-declaring
 // the whole vi.mock factory (hoisted above this file's other declarations by Vitest).
+// Review SGF-14: Der Ergebnisdialog zeigt das XDR eines Jobs nicht an. Die Huelle merkt sich die Props (behaltenes XDR)
+// und rendert den echten Dialog unveraendert.
+vi.mock('../../components/multisig/MultisigResultDialog.jsx', async (importOriginal) => {
+  const actual = await importOriginal();
+  const { createElement } = await import('react');
+  return { ...actual, default: (props) => { hoisted.resultDialogProps = props; return createElement(actual.default, props); } };
+});
+
 const hoisted = vi.hoisted(() => ({
+  resultDialogProps: null,
   loadAccountMock: vi.fn(),
   resolveOrValidateAccountMock: vi.fn(),
   reverseFederationLookupMock: vi.fn(),
@@ -3705,7 +3717,8 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
 
   it.each([
     // Review SGC-2: nach ausdruecklichem submit_unclear nur als belastbare Klaerung mit resolvedAt.
-    ['abgelaufen und geklaert', () => ({ ...job1(), status: 'expired', resolvedAt: '2026-12-15T10:00:00.000Z' })],
+    // Review SGF-14: wie beide Server mit beiden Zeitfeldern.
+    ['abgelaufen und geklaert', () => ({ ...job1(), status: 'expired', resolvedAt: '2026-12-15T10:00:00.000Z', ledgerCheckedAt: '2026-12-15T10:00:00.000Z' })],
     ['unklar gesendet', () => ({ ...job1(), status: 'submit_unclear' })],
   ])('SGB-7: 409, nachgeladener Stand %s: geklaert, kein Jetzt signieren', async (_n, body) => {
     mergeImpl = async () => { jobGet(body()); return conflict; };
@@ -3996,6 +4009,8 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     expect(screen.getByTestId('multisig-result-outcome-open')).toHaveTextContent(i18n.t('multisig:confirm.result.job.outcomeOpenCreate'));
     expect(screen.getByText(hashOfXdr(createCalls[0].txXdr))).toBeInTheDocument();
     expect(screen.queryByText('f'.repeat(64))).toBeNull();
+    // Review SGF-14: behalten wird das lokal gebaute XDR, nicht das fremde aus der verworfenen Antwort.
+    expect(hoisted.resultDialogProps.xdr).toBe(createCalls[0].txXdr);
     await waitFor(() => expect(screen.getByTestId('send-sent-before')).toBeInTheDocument());
     expect(screen.getByTestId('send-sent-before')).not.toHaveTextContent('bereits gesendet');
   });
@@ -4029,6 +4044,21 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     expect(screen.getByTestId('send-sent-before')).not.toHaveTextContent('bereits gesendet');
     expect(createCalls).toHaveLength(1);
     expect(mergeCalls).toHaveLength(0);
+  });
+
+  // Review SGF-14: beide Tokenformen der Server fuehren zu Zum Job und Jetzt signieren, Hash und XDR lokal.
+  it.each([['Node', TEST_JOB_TOKEN_NODE], ['PHP', TEST_JOB_TOKEN_PHP]])('SGF-14: Anlage mit Token in %s-Form: Zum Job, Jetzt signieren, lokaler Hash', async (_n, token) => {
+    TEST_JOB_TOKEN = token;
+    try {
+      await createJobResult();
+      expect(screen.getByRole('button', { name: i18n.t('multisig:confirm.result.job.openJob') })).toBeInTheDocument();
+      expect(screen.getByTestId('multisig-result-sign-now')).toBeInTheDocument();
+      expect(screen.getByText(hashOfXdr(createCalls[0].txXdr))).toBeInTheDocument();
+      expect(hoisted.resultDialogProps.accessMissing).toBe(false);
+      expect(hoisted.resultDialogProps.xdr).toBe(createCalls[0].txXdr);
+    } finally {
+      TEST_JOB_TOKEN = TEST_JOB_TOKEN_NODE;
+    }
   });
 
   it('SGE-15 Gegenprobe: gueltige Anlage zeigt Zum Job und Jetzt signieren', async () => {

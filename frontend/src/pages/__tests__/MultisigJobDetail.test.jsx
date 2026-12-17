@@ -147,8 +147,16 @@ function serverMerge(req, stored = makeJob(), { submitted = { status: 'submitted
   const newSigners = have.filter((pk) => !before.includes(pk));
   const merged = { ...stored, txXdr: mergedXdr, txXdrCurrent: mergedXdr, collectedSigners, collectedWeight, newSigners };
   if (Number(stored.requiredWeight || 0) > 0 && collectedWeight >= Number(stored.requiredWeight)) {
+    // Review SGF-14: ADR 0013 wie beide Server: mit fremder op.source nie senden, der Job bleibt ready_to_submit.
+    const foreignOpSources = [...new Set(base.operations.map((op) => op.source).filter((src) => src && src !== stored.accountId))];
+    if (foreignOpSources.length > 0) return { ...merged, status: 'ready_to_submit', foreignOpSources };
     hoisted.serverSubmits += 1;
-    return { ...merged, status: 'ready_to_submit', ...submitted };
+    const out = { ...merged, status: 'ready_to_submit', ...submitted };
+    // Review SGF-14: Erfolg wie beide Server mit F-3-Ergebnis (Hash und Ledger), sofern der Test keins vorgibt.
+    if (out.status === 'submitted_success' && !Object.prototype.hasOwnProperty.call(submitted, 'submittedResult')) {
+      out.submittedResult = { hash: Buffer.from(base.hash()).toString('hex'), ledger: 1 };
+    }
+    return out;
   }
   return { ...merged, status: 'pending_signatures' };
 }
@@ -4126,6 +4134,18 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
   const badSeq = { error: 'tx_bad_seq', detail: { message: 'tx_bad_seq', extras: { result_codes: { transaction: 'tx_bad_seq' } } } };
   const unclear = () => Object.assign(new Error('submit_unclear'), { status: 409, code: 'submit_unclear' });
   const H1 = () => txHashHex(jobTx('100'));
+  // Review SGF-14: Job mit fremder op.source (ADR 0013) als feste Transaktion: XDR, Hash und die Signatur von A einmal
+  // beim Laden der Datei (vor den Spies), damit ein Sekundenwechsel weder Hash noch Signatur aendert.
+  const FOREIGN_XDR = new TransactionBuilder(new Account(SOURCE, '100'), { fee: '1000', networkPassphrase: Networks.TESTNET })
+    .addOperation(Operation.payment({ source: OTHER_SOURCE, destination: SIGNER_A.publicKey, asset: Asset.native(), amount: '1' }))
+    .setTimeout(86400)
+    .build()
+    .toXDR();
+  const foreignTx = () => TransactionBuilder.fromXDR(FOREIGN_XDR, Networks.TESTNET);
+  const FOREIGN_HASH = txHashHex(foreignTx());
+  const FOREIGN_SIGNED_A = (() => { const t = foreignTx(); t.sign(Keypair.fromSecret(SIGNER_A.secret)); return t.toXDR(); })();
+  const foreignSignedByA = () => FOREIGN_SIGNED_A;
+  const foreignJob = (overrides = {}) => makeJob({ txXdr: FOREIGN_XDR, txHash: FOREIGN_HASH, foreignOpSources: [OTHER_SOURCE], ...overrides });
   const otherTxJob = (overrides) => {
     const tx = jobTx('200');
     return makeJob({ txXdr: tx.toXDR(), txHash: txHashHex(tx), ...overrides });
@@ -4177,6 +4197,18 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
       expect(TransactionBuilder.fromXDR(broken, Networks.TESTNET).signatures).toHaveLength(1);
       const out = serverMerge({ signedXdr: broken }, makeJob());
       expect(out.collectedSigners).toEqual([]);
+      expect(hoisted.serverSubmits).toBe(0);
+    });
+    // Review SGF-14: Erfolg mit F-3-Ergebnis wie beide Server, fremde Quelle ohne Senden (ADR 0013).
+    it('Erfolg traegt submittedResult mit Hash des Jobs und Ledger', () => {
+      const out = serverMerge({ signedXdr: signedByA() }, storedB());
+      expect(out.submittedResult).toEqual({ hash: H1(), ledger: 1 });
+    });
+    it('fremde op.source mit erreichter Schwelle: ready_to_submit, nicht gesendet', () => {
+      const out = serverMerge({ signedXdr: foreignSignedByA() }, foreignJob({ collectedSigners: [], collectedWeight: 0, requiredWeight: 1 }));
+      expect(out.status).toBe('ready_to_submit');
+      expect(out.foreignOpSources).toEqual([OTHER_SOURCE]);
+      expect(out.submittedResult).toBeUndefined();
       expect(hoisted.serverSubmits).toBe(0);
     });
     it('fremder Key und doppelte Signatur zaehlen nicht zusaetzlich', () => {
@@ -4531,13 +4563,7 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
 
   // Review SGE-20: Bei offenem Ausgang keine Aufforderung zum externen Senden.
   const FOREIGN_CONFIRM = /fremden Quellkonten geprüft/;
-  const foreignJob = (overrides = {}) => {
-    const tx = new TransactionBuilder(new Account(SOURCE, '100'), { fee: '1000', networkPassphrase: Networks.TESTNET })
-      .addOperation(Operation.payment({ source: OTHER_SOURCE, destination: SIGNER_A.publicKey, asset: Asset.native(), amount: '1' }))
-      .setTimeout(86400)
-      .build();
-    return makeJob({ txXdr: tx.toXDR(), txHash: txHashHex(tx), foreignOpSources: [OTHER_SOURCE], ...overrides });
-  };
+
   it('SGE-20: Import 409, widerspruechlicher Stand ready_to_submit mit fremder Quelle: kein Exporthinweis', async () => {
     const job1 = foreignJob();
     hoisted.getJobMock.mockImplementation(async () => job1);
@@ -4545,11 +4571,19 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
     render(pageAs(SIGNER_A.publicKey));
     fireEvent.click(await screen.findByRole('checkbox', { name: FOREIGN_CONFIRM }));
     hoisted.getJobMock.mockImplementation(async () => foreignJob({ status: 'ready_to_submit', collectedWeight: 2 }));
-    await importAs('AAAA-signiert');
+    // Review SGF-14: ueber eine Sekundengrenze hinweg (feste Transaktion, der Hash bleibt) und mit dem echten signierten
+    // XDR von A statt eines Platzhalters.
+    await act(async () => { await new Promise((r) => setTimeout(r, 1100)); });
+    await importAs(FOREIGN_SIGNED_A);
     await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(1));
     await settle();
+    expect(hoisted.mergeMock.mock.calls[0][0].signedXdr).toBe(FOREIGN_SIGNED_A);
+    // Nachgeladener Stand angenommen (gleicher Hash): ready_to_submit und offener Ausgang gleichzeitig.
+    expect(screen.queryByText(i18n.t('multisig:detail.invalidResponse'))).toBeNull();
+    expect(screen.getAllByText(i18n.t('multisig:list.status.ready_to_submit')).length).toBeGreaterThan(0);
     expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
     expect(screen.queryByText(i18n.t('multisig:detail.foreignSources.exportHint'))).toBeNull();
+    expect(hoisted.serverSubmits).toBe(0);
   });
 
   // Review SGF-9: Bei ausstehender oder unvollstaendiger Pruefung keine Aufforderung zum externen Senden; Fakten und XDR

@@ -373,7 +373,7 @@ describe('MultisigJobList: Abruf und Pagination', () => {
   it('SFZ-10: Erstladen, geklaerter Stand neben unklarem in der anderen Abfrage: Klaerung gilt', async () => {
     fetchMock.mockImplementation(serve({
       account: [job('dup', { accountId: ME, status: 'submit_unclear' })],
-      signer: [job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z' })],
+      signer: [job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00.000Z' })],
     }));
     render(list());
     await findJob('dup');
@@ -1314,7 +1314,7 @@ describe('SGA Gruppe 3: Jobliste', () => {
 
   it('SGA-3: anderer Hash fuer dieselbe ID zeigt den Widerspruchshinweis', async () => {
     fetchMock.mockImplementation(async (url) => (params(url).has('signer')
-      ? json([job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', txHash: hx('h-2') })], 1)
+      ? json([job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00.000Z', txHash: hx('h-2') })], 1)
       : json([job('dup', { accountId: ME, status: 'submit_unclear', txHash: hx('h-1') })], 1)));
     render(list());
     await findJob('dup');
@@ -1332,7 +1332,7 @@ describe('SGA Gruppe 3: Jobliste', () => {
     fetchMock.mockImplementation(serve(() => rows));
     render(list());
     await findJob('b');
-    rows = rows.map((r) => (r.id === 'b' ? { ...r, status: 'expired', resolvedAt: '2026-12-14T10:00:00+00:00', ledgerCheckPending: false } : r));
+    rows = rows.map((r) => (r.id === 'b' ? { ...r, status: 'expired', resolvedAt: '2026-12-14T10:00:00+00:00', ledgerCheckedAt: '2026-12-14T10:00:00+00:00', ledgerCheckPending: false } : r));
     fireEvent.click(more());
     await findJob('c');
     await waitFor(() => expect(rowOf('b').textContent).toContain(i18n.t('multisig:list.status.expired')));
@@ -1493,7 +1493,7 @@ describe('SGB Gruppe 1: Jobliste', () => {
   });
   it('SGB-12 Gegenprobe: Node-Format mit Millisekunden klaert den unklaren Submit', async () => {
     fetchMock.mockImplementation(async (url) => (params(url).has('signer')
-      ? json([job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: false, txHash: hx('h-dup') })], 1)
+      ? json([job('dup', { accountId: ME, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: false, txHash: hx('h-dup') })], 1)
       : json([job('dup', { accountId: ME, status: 'submit_unclear', txHash: hx('h-dup') })], 1)));
     render(list());
     await findJob('dup');
@@ -1510,7 +1510,7 @@ describe('SGB Gruppe 1: Jobliste', () => {
     render(list());
     await findJob('b');
     expect(screen.getByTestId('job-list-conflict')).toBeInTheDocument();
-    accountRows = accountRows.map((r) => (r.id === 'b' ? { ...r, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: false } : r));
+    accountRows = accountRows.map((r) => (r.id === 'b' ? { ...r, status: 'expired', resolvedAt: '2026-12-14T10:00:00.000Z', ledgerCheckedAt: '2026-12-14T10:00:00.000Z', ledgerCheckPending: false } : r));
     fireEvent.click(more());
     await findJob('c');
     expect(screen.getByTestId('job-list-conflict')).toBeInTheDocument();

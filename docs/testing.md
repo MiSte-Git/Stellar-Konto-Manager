@@ -222,6 +222,13 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   Anzeige in `MultisigJobDetail.test.jsx` (auch keine Signier-Aufforderung zu fremder Quelle im Endzustand),
   `MultisigJobList.test.jsx` und `multisigErrors.test.js`. PHP-Tests ohne Netz: `https_proxy=http://127.0.0.1:9`
   vor dem Aufruf sperrt ausgehendes HTTPS (alle grün, Stand 16.11.2026).
+- Testdaten nach Serverform (Review SGF-14): Der Merge-Mock in `MultisigJobDetail.test.jsx` (`serverMerge`) meldet Erfolg
+  mit F-3-Ergebnis (`submittedResult` mit Hash und Ledger) und lässt bei fremder `op.source` den Job `ready_to_submit`
+  ohne Senden (ADR 0013), mit eigenen Kontrolltests. Jobs mit fremder Quelle sind feste Transaktionen (Hash und Signatur
+  einmal je Datei, SGE-20 läuft über eine Sekundengrenze). Positive Klärungen tragen `resolvedAt` und `ledgerCheckedAt`,
+  Zugriffstokens sind kanonische Kodierungen von 32 Testbytes (Node base64url 43 Zeichen, PHP 64 Hex). In
+  `SendPaymentPage.test.jsx` merkt sich eine durchlässige Hülle um `MultisigResultDialog` die Props, damit das
+  behaltene XDR einer verworfenen Anlage direkt verglichen werden kann.
 - Wirkungen je Rolle im Job-Detail (Review SGE-16, SGF-13): `frontend/src/pages/__tests__/MultisigJobDetail.effects.test.jsx`
   mit echtem Challenge-Helfer und kanonischer 32-Byte-Nonce, simuliert ist nur der Transport. Gezählt wird jede Signatur
   an `Keypair.prototype.sign` nach Inhalt (`skm:token:`, `skm:decline:`, Transaktionshash), dazu Einlösungen,
