@@ -222,6 +222,12 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   Anzeige in `MultisigJobDetail.test.jsx` (auch keine Signier-Aufforderung zu fremder Quelle im Endzustand),
   `MultisigJobList.test.jsx` und `multisigErrors.test.js`. PHP-Tests ohne Netz: `https_proxy=http://127.0.0.1:9`
   vor dem Aufruf sperrt ausgehendes HTTPS (alle grün, Stand 16.11.2026).
+- Wirkungen je Rolle im Job-Detail (Review SGE-16, SGF-13): `frontend/src/pages/__tests__/MultisigJobDetail.effects.test.jsx`
+  mit echtem Challenge-Helfer und kanonischer 32-Byte-Nonce, simuliert ist nur der Transport. Gezählt wird jede Signatur
+  an `Keypair.prototype.sign` nach Inhalt (`skm:token:`, `skm:decline:`, Transaktionshash), dazu Einlösungen,
+  Ablehnungs-POSTs, Merges und Schreibvorgänge in `stm.session.secrets.*`; Rollen Signieren, Öffnen, Ablehnen mit und
+  ohne Merken, Sperre während der Challenge je Rolle, Tokens in Node- und PHP-Form. Unter jsdom reicht der Spy die
+  Bytes als `Uint8Array` weiter (anderer Realm). Gegenprobe: `hoisted.doubleSign` lässt den Helfer doppelt signieren.
 - Grund beim Ablehnen (J2): gemeinsame Fixture `test/assets/decline-reason.json` (Trim, NBSP, NFC, 200/201
   Codepoints, Emoji, alle Bidi- und unsichtbaren Zeichen, Steuerzeichen, Zeilen- und Absatztrenner, Secret Key auch im
   Satz, mit Leerzeichen und NBSP, S plus 54 Zeichen, Public Key, Link, HTML, Nicht-Strings; seit Review J-1 bis J-4

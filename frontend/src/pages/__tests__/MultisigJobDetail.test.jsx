@@ -4791,70 +4791,8 @@ describe('SGE Gruppe K3: Import, Zugang und Ablehnen im Job-Detail', () => {
     },
   );
 
-  // Review SGE-16: Wirkungen je Rolle: Challenge-Zwecke, Transaktionssignaturen, POSTs und echte Schreibvorgaenge.
-  it.each([[true, 1], [false, 0]])('SGE-16: Signieren mit eingegebenem Key, Merken %s: 0 Challenges, 1 Signatur, 1 Merge, %i Schreibvorgang', async (remember, writes) => {
-    await realRemember();
-    hoisted.mergeMock.mockImplementationOnce(async (req) => serverMerge(req, makeJob()));
-    hoisted.getJobMock.mockImplementation(async () => makeJob());
-    render(page({ accessToken: TOKEN }));
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
-    await waitFor(() => expect(document.querySelector('input[type="password"]')).not.toBeNull());
-    fireEvent.change(document.querySelector('input[type="password"]'), { target: { value: SIGNER_A.secret } });
-    if (!remember) fireEvent.click(screen.getByRole('checkbox', { name: /In dieser Session merken/ }));
-    fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[1]);
-    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
-    await settle(50);
-    expect(hoisted.challengePurposes).toEqual([]);
-    expect(signSpy).toHaveBeenCalledTimes(1);
-    expect(mapWrites()).toBe(writes);
-  });
-
-  it.each([[true, 1], [false, 0]])('SGE-16: Oeffnen mit Key, Merken %s: 1 Challenge token, 0 Signaturen, %i Schreibvorgang', async (remember, writes) => {
-    await realRemember();
-    render(page());
-    await openWithKey({ remember });
-    await settle(50);
-    expect(hoisted.challengePurposes).toEqual(['token']);
-    expect(signSpy).not.toHaveBeenCalled();
-    expect(hoisted.mergeMock).not.toHaveBeenCalled();
-    expect(mapWrites()).toBe(writes);
-  });
-
-  it.each([[true, 1], [false, 0]])('SGE-16: Ablehnen mit eingegebenem Key, Merken %s: 1 Challenge decline, 1 POST, 0 Merge, %i Schreibvorgang', async (remember, writes) => {
-    await realRemember();
-    hoisted.declineMock.mockResolvedValue({ ok: true, status: 'pending_signatures', declinedSigners: [{ publicKey: SIGNER_A.publicKey }] });
-    render(page({ accessToken: TOKEN }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
-    const dialog = await screen.findByTestId('job-decline');
-    fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: 'Betrag stimmt nicht' } });
-    fireEvent.change(await screen.findByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
-    if (!remember) fireEvent.click(within(dialog).getByRole('checkbox'));
-    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
-    await waitFor(() => expect(hoisted.declineMock).toHaveBeenCalledTimes(1));
-    await settle(50);
-    expect(hoisted.challengePurposes).toEqual(['decline']);
-    expect(signSpy).not.toHaveBeenCalled();
-    expect(hoisted.mergeMock).not.toHaveBeenCalled();
-    expect(mapWrites()).toBe(writes);
-  });
-
-  it('SGE-16: Ablehnen abgebrochen waehrend der Challenge: 0 Signaturen, 0 POST, 0 Schreibvorgaenge', async () => {
-    await realRemember();
-    let release;
-    hoisted.challengeMock.mockImplementationOnce(() => new Promise((r) => { release = () => r({ challenge: 'AAAA' }); }));
-    render(page({ accessToken: TOKEN }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Ablehnen' }));
-    await screen.findByTestId('job-decline');
-    fireEvent.change(screen.getByLabelText('Grund der Ablehnung (Pflicht)'), { target: { value: 'Betrag stimmt nicht' } });
-    fireEvent.change(await screen.findByLabelText('Secret Key zum Ablehnen'), { target: { value: SIGNER_A.secret } });
-    fireEvent.click(screen.getByRole('button', { name: 'Job ablehnen' }));
-    await waitFor(() => expect(hoisted.challengeMock).toHaveBeenCalled());
-    await lock();
-    await act(async () => { release(); await new Promise((r) => setTimeout(r, 30)); });
-    expect(hoisted.challengePurposes).toEqual([]);
-    expect(hoisted.declineMock).not.toHaveBeenCalled();
-    expect(mapWrites()).toBe(0);
-  });
+  // Review SGE-16, SGF-13: Die Wirkungstests je Rolle (Challenge-Signaturen, Transaktionssignaturen, POSTs, Schreib-
+  // vorgaenge, Abbruch waehrend der Challenge) stehen mit echtem Challenge-Helfer in MultisigJobDetail.effects.test.jsx.
 });
 
 // Review SGF-2: Das Prop-Token (Navigation aus Zum Job) gilt nur in Sperr-Epoche und Konto, in denen es ankam.

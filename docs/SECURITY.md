@@ -275,7 +275,10 @@ Folgen daraus:
   oder ein bloßer String führt niemanden unter „Bereits signiert“ und sperrt „Jetzt signieren“ nicht. Die Kontodaten
   von Horizon behalten `key` (Review SGF-12). Die
   Detail-Tests zählen Challenge-Signaturen nach Zweck, Transaktionssignaturen, POSTs und echte Schreibvorgänge in
-  `stm.session.secrets.*` je Rolle (Signieren, Öffnen, Ablehnen, mit und ohne Merken, Abbruch; Review SGE-16).
+  `stm.session.secrets.*` je Rolle (Signieren, Öffnen, Ablehnen, mit und ohne Merken, Abbruch; Review SGE-16), seit
+  Review SGF-13 mit echtem Challenge-Helfer und kanonischer 32-Byte-Nonce in `MultisigJobDetail.effects.test.jsx`:
+  gezählt wird jede Signatur an `Keypair.prototype.sign` nach Inhalt (`skm:token:`, `skm:decline:`, Transaktionshash),
+  dazu Sperre während der Challenge je Rolle; ein zusätzlicher Signieraufruf im Helfer lässt die Tests scheitern.
   Nach dem POST von Signieren und Import zählt für die Anzeige nur, ob die Ansicht noch denselben Job im selben Netz für
   dasselbe Konto zeigt: Eine Sperre beendet die Key-Nutzung (kein Merken), das Ergebnis oder der offene Ausgang bleibt
   sichtbar (Review SGD-2). Fehler, Ende einer Ablehnung und Nachladen gehören zum Konto des Klicks (`fetchJob(scope)`)
