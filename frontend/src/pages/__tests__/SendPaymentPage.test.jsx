@@ -527,7 +527,8 @@ describe('federation memo mismatch confirmation before sending (M1+M2)', () => {
     await fillFormWithMismatch();
     await screen.findByText('Federation-Memo prüfen');
     const memoDialog = screen.getByTestId('send-memo-mismatch-dialog');
-    expect(memoDialog.contains(document.activeElement)).toBe(true);
+    // DialogShell setzt den Anfangsfokus im useEffect nach dem Rendern: unter Last erst nach findByText (Backlog, Regel).
+    await waitFor(() => expect(memoDialog.contains(document.activeElement)).toBe(true));
     expect(document.activeElement.textContent).toBe('Abbrechen');
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('send-memo-mismatch-dialog')).toBeNull();
