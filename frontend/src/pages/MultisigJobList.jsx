@@ -24,7 +24,9 @@ const BTN_ROW_SECONDARY = 'rounded-sm border border-gray-300 bg-white px-3 py-1 
 const DEAD_JOB_STATUSES = new Set(['obsolete_seq', 'expired']);
 // Review SGE-1, SGE-3: Stand einer Zeile fuer das Job-Detail, das ihn ohne gemerkten Key nicht selbst laden kann. Nur die
 // Felder, die das Detail fuer Status und Klaerung braucht; fehlende Felder bleiben fehlend (createdAt: Altjob).
-const DETAIL_ENTRY_FIELDS = ['status', 'ledgerCheckPending', 'liveCheckIncomplete', 'ledgerCheckedAt', 'createdAt', 'txHash'];
+// Review SGG-5: resolvedAt unveraendert dazu (belegt eine Klaerung von submit_unclear, Rang des Listenstands im Detail);
+// getrennt von ledgerCheckedAt, das ueber die Neuanlage entscheidet.
+const DETAIL_ENTRY_FIELDS = ['status', 'ledgerCheckPending', 'liveCheckIncomplete', 'ledgerCheckedAt', 'resolvedAt', 'createdAt', 'txHash'];
 function listEntryForDetail(j) {
   const entry = { id: j.id };
   for (const key of DETAIL_ENTRY_FIELDS) {

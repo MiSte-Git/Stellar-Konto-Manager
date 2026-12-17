@@ -717,6 +717,25 @@ describe('MultisigJobList: Filter', () => {
     });
   });
 
+  // Review SGG-5: resolvedAt geht unveraendert mit (beide Serverformen und ein unbrauchbarer Wert); das Detail bewertet ihn.
+  it.each([
+    ['Node', '2026-11-01T10:00:00.000Z'],
+    ['PHP', '2026-11-01T10:00:00+00:00'],
+    ['unbrauchbar', 'gestern'],
+  ])('SGG-5: gibt resolvedAt (%s) unveraendert an das Detail weiter', async (_n, resolvedAt) => {
+    const onOpenDetail = vi.fn();
+    window.fetch.mockImplementation(async () => ({ ok: true, json: async () => [job('geklaert', {
+      accountId: ME, status: 'expired', resolvedAt, ledgerCheckedAt: '2026-11-01T10:00:00.000Z',
+    })] }));
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MultisigJobList publicKey={ME} onBack={() => {}} onOpenDetail={onOpenDetail} />
+      </I18nextProvider>
+    );
+    fireEvent.click(await screen.findByRole('button', { name: i18n.t('multisig:list.detailsOnly') }));
+    expect(onOpenDetail).toHaveBeenCalledWith('geklaert', expect.objectContaining({ resolvedAt, ledgerCheckedAt: '2026-11-01T10:00:00.000Z' }));
+  });
+
   it('zeigt submit_unclear als Sendestatus unklar und bietet kein Loeschen an (F-2)', async () => {
     window.fetch.mockImplementation(async () => ({ ok: true, json: async () => [job('unklar', { accountId: ME, status: 'submit_unclear' })] }));
     renderList();

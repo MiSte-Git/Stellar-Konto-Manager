@@ -536,6 +536,7 @@
     "stalledClose": "Das dauert ungewöhnlich lange. Du kannst den Dialog schliessen, der Vorgang läuft im Hintergrund weiter. Den aktuellen Stand zeigt die Job-Liste beim nächsten Laden.",
     "outcomeOpen": "Das Ergebnis der letzten Signatur oder des Imports ist offen: Sie kann beim Server angekommen sein, und der Auftrag kann schon gesendet sein. Signieren und Import bleiben gesperrt, bis der Stand des Jobs geprüft geladen ist. Lade den Job neu, bevor du etwas neu anlegst.",
     "invalidResponse": "Die Antwort des Servers passt nicht zu diesem Job. Angezeigt bleibt der zuletzt geprüfte Stand.",
+    "listStateHint": "Stand aus der Jobliste, der Job selbst ist noch nicht geladen.",
     "listMismatch": "Der geladene Stand passt nicht zum Stand aus der Jobliste (andere Transaktion oder weniger gesichert). Angezeigt bleibt der Stand aus der Liste, Signieren ist nicht möglich. Lade den Job neu, bevor du etwas neu anlegst.",
     "liveCheckIncomplete": "Dieser Job wurde nicht vollständig live geprüft (gespeicherter Stand). Signieren und Import sind gesperrt, bis Neu laden ihn vollständig prüft."
   },

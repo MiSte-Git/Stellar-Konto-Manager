@@ -9,7 +9,7 @@ import { SESSION_LOCKED_EVENT, getLockEpoch, getSessionSecret, rememberAfterSucc
 import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
 import { startFlow, useActionFlow } from '../utils/flow/actionFlow.js';
-import { hasLedgerClarification, isTxHash, jobEvidenceRank, parseAccessToken, parseJob, readCheckFlag } from '../utils/multisig/jobResponse.js';
+import { KNOWN_JOB_STATUSES, hasLedgerClarification, isTxHash, jobEvidenceRank, parseAccessToken, parseJob, readCheckFlag } from '../utils/multisig/jobResponse.js';
 import { clarifiesOpenOutcome, classifyMergeError, isSubmitUnclearError, readNewSigners, signerOutcome } from '../utils/multisig/mergeOutcome.js';
 import { ADDRESS_COMPARE_CHARS, shortenAddress } from '../utils/stellar/walletSummary.js';
 import { describeOperations, findOperationWarnings, formatAsset } from '../utils/multisig/describeOperations.js';
@@ -127,6 +127,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   // Review SGE-4: Hash der Transaktion ab dem ersten Merge (Signieren oder Import) in diesem Kontext. Ein Abruf mit
   // anderem Hash ersetzt den Stand nicht und klaert nichts, auch ohne offenen Ausgang. { scope, hash } | null.
   const expectHashRef = useRef(null);
+  // Review SGG-6: Hash des ersten angenommenen Abrufs in diesem Kontext (Job und Konto). Jeder weitere Abruf muss ihn
+  // tragen, auch vor einem Merge; sonst ersetzt er nichts und raet nicht zur Neuanlage. { scope, hash } | null.
+  const boundHashRef = useRef(null);
+  // Review SGG-4: Der erste Abruf widersprach dem Listenstand. Gilt bis zu einem passenden Abruf in diesem Kontext;
+  // solange zeigt das Detail den Listenstand ausdruecklich als solchen und raet nicht zur Neuanlage.
+  const [listMismatch, setListMismatch] = useState(false);
   // Review SGE-8: Antwort eines Merge kam an, waehrend ein anderes Netz aktiv war. Bei Rueckkehr ins Netz des Jobs wird
   // der Stand nachgeladen. Wert: Scope des Ablaufs | null.
   const pendingReturnRef = useRef(null);
@@ -258,6 +264,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     setOutcome(null);
     // Review SGE-4, SGE-7, SGE-8: Meldungen, erwarteter Hash und Nachladen bei Netzrueckkehr gehoeren zum alten Kontext.
     expectHashRef.current = null;
+    boundHashRef.current = null;
+    setListMismatch(false);
     pendingReturnRef.current = null;
     pendingUnlockReturnRef.current = null;
     setError('');
@@ -389,7 +397,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       // Review SGD-6: Bei offenem Ausgang gehoert der Stand nur mit dem lokalen Hash zu diesem Ausgang; ein anderer Hash
       // ersetzt den bisherigen Stand nicht und klaert nichts. Review SGE-4: ebenso nach jedem Merge in diesem Kontext,
       // auch ohne offenen Ausgang (Klaerung nach tx_bad_seq, manuelles Nachladen, erneute Anmeldung).
-      const expected = open?.hash || (expectHashRef.current?.scope === scope ? expectHashRef.current.hash : null);
+      const expected = open?.hash || (expectHashRef.current?.scope === scope ? expectHashRef.current.hash : null)
+        || (boundHashRef.current?.scope === scope ? boundHashRef.current.hash : null);
       if (expected && parsed.job.txHash !== expected) {
         setError(t('multisig:detail.invalidResponse'));
         return;
@@ -400,10 +409,14 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
         const entry = listEntryFor(listJobRef.current, jobId);
         if (entry && isTxHash(entry.txHash)
           && (parsed.job.txHash !== entry.txHash || preferStrongerJob(entry, parsed.job) !== parsed.job)) {
-          setError(t('multisig:detail.listMismatch'));
+          // Review SGG-4: festgehalten bis zu einem passenden Abruf (eigener Hinweis, nicht der fluechtige Fehler).
+          setListMismatch(true);
           return;
         }
       }
+      // Review SGG-6: erster angenommener Hash bindet alle weiteren Abrufe dieses Kontexts.
+      if (!boundHashRef.current || boundHashRef.current.scope !== scope) boundHashRef.current = { scope, hash: parsed.job.txHash };
+      setListMismatch(false);
       // Review SGF-4: Eine im fremden Netz eingetroffene, gepruefte Merge-Antwort behaelt ihre Beweiskraft: angezeigt und
       // geklaert wird der staerkere Stand aus ihr und dem Abruf (ein veralteter offener Stand verdraengt keinen Erfolg).
       let shown = parsed.job;
@@ -1067,6 +1080,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     const scopeGone = () => scope !== scopeRef.current || !mountedRef.current;
     setImporting(true);
     setError('');
+    // Review SGG-8: die Meldung eines frueheren Imports gehoert nicht zu diesem Versuch (nie Fehler und alter Erfolg).
+    setInfo('');
     let mergeStarted = false;
     let token = null;
     try {
@@ -1632,7 +1647,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   // unvollstaendige Pruefung) ein Grund, den Auftrag neu anzulegen. Das gilt fuer den geladenen Job und fuer den Stand
   // aus der Liste. Vorher, etwa direkt nach einem Merge mit tx_bad_seq, und solange ein Ausgang offen ist: Hinweis
   // statt Neuanlage, Neu laden bleibt.
-  const endUnclarified = !!deadStatus && (!!outcome || !hasLedgerClarification(shownState));
+  // Review SGG-4: Bei Widerspruch zum Listenstand raet das Detail nie zur Neuanlage, auch mit Beleg in der Liste.
+  const listMismatchShown = listMismatch && !job && !!listEntry;
+  const endUnclarified = !!deadStatus && (!!outcome || listMismatchShown || !hasLedgerClarification(shownState));
+  // Review SGG-4: Ohne geladenen Job zeigt das Badge jeden bekannten Status aus der Liste, gekennzeichnet als Listenstand.
+  const listBadgeStatus = !job && listEntry && KNOWN_JOB_STATUSES.has(String(listEntry.status || '')) ? String(listEntry.status) : '';
   // Review SGF-6: Der Kasten unten zeigt den Sendefehler des Jobs samt F-3-Details. Nach belegter Klaerung eines
   // Endzustands ohne Ledger-Ergebnis heisst er Frueherer Sendeversuch statt Fehler.
   const jobShowsSubmitError = !!job && !!submitError && !isSubmitUnclear && !submittedExternally;
@@ -1652,7 +1671,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-semibold">{t('multisig:detail.title', 'Pending Multisig Job')}</h1>
-          {(job?.status || deadStatus) && <MultisigJobStatusBadge status={job?.status || deadStatus} />}
+          {(job?.status || listBadgeStatus || deadStatus) && <MultisigJobStatusBadge status={job?.status || listBadgeStatus || deadStatus} />}
+          {listBadgeStatus && (
+            <span className="text-xs text-gray-600 dark:text-gray-300" data-testid="job-list-state">{t('multisig:detail.listStateHint')}</span>
+          )}
         </div>
         <div className="flex items-center gap-2">
           {onBack && (
@@ -1680,6 +1702,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
         </div>
       </div>
 
+      {listMismatchShown && (
+        <div role="alert" className="rounded-sm border border-amber-500 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700 dark:bg-amber-900/30 dark:text-amber-100" data-testid="job-list-mismatch">
+          {t('multisig:detail.listMismatch')}
+        </div>
+      )}
       {error && <div className="text-sm text-red-600">{error}</div>}
       {attemptErrorShown && <div className="text-sm text-red-600" data-testid="job-attempt-error">{attemptError.text}</div>}
       {outcome && (

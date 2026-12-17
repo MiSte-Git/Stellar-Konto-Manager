@@ -1,6 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGG-3, SGG-7, SGG-9 und SGG-12: Token-Kopien der Ergebnisdialoge an Sperr-Epoche und Konto
+Stand: 17.12.2026 (zuletzt SGG-4, SGG-5, SGG-6 und SGG-8: Widerspruch zum Listenstand bleibt bis zu einem passenden
+Abruf, ohne Rat zur Neuanlage, Listenstand gekennzeichnet, resolvedAt aus der Liste, erster Hash bindet den Kontext,
+Importmeldung je Versuch; davor SGG-3, SGG-7, SGG-9 und SGG-12: Token-Kopien der Ergebnisdialoge an Sperr-Epoche und Konto
 gebunden, abgewiesenes geholtes Token auch im fremden Netz verworfen, Token-URL auf jedem Jobpfad bereinigt, App-Test;
 davor SGG-1 und SGG-2 aus dem Review der SGF-Fixes: unbekannte Konto-Sequence blockiert Anlegen
 und Merge, Node liest den Rohwert; davor SGF-12: Signaturstand der Ergebnisdialoge nur über
@@ -244,7 +246,13 @@ Folgen daraus:
   `submit_unclear` bleibt es unklar. Ein veralteter offener Stand verdrängt so keinen gemeldeten Erfolg und macht den
   Job nicht wieder signierbar (Review SGF-4). Der erste angenommene Detailabruf muss zum Listenstand desselben Jobs
   passen (gleicher Hash, nicht schwächer nach `jobEvidenceRank`); sonst zeigt das Detail eine Warnung, der Listenstand
-  bleibt nur Anzeige und nie signierbar, Neu laden bleibt (Review SGF-3). Grenze: Rechnet die Liste live mit Horizon
+  bleibt nur Anzeige und nie signierbar, Neu laden bleibt (Review SGF-3). Der Widerspruch bleibt bis zu einem passenden
+  Abruf stehen; der Listenstand ist dann ausdrücklich als „Stand aus der Jobliste“ gekennzeichnet (Badge für jeden
+  bekannten Status), und das Detail rät nicht zur Neuanlage, auch wenn die Liste einen Beleg hat (Review SGG-4). Die
+  Liste reicht dafür `resolvedAt` unverändert weiter (Rang der belegten Klärung, getrennt von `ledgerCheckedAt`,
+  Review SGG-5). Der erste angenommene Hash bindet alle weiteren Abrufe von Job und Konto, auch ohne Merge: ein Abruf
+  mit anderem Hash ersetzt nichts und rät nicht zur Neuanlage (Review SGG-6). Ein Import leert die Meldung des
+  vorigen Imports, Fehler und früherer Erfolg stehen nie gleichzeitig (Review SGG-8). Grenze: Rechnet die Liste live mit Horizon
   einen Endzustand und gilt beim Detailabruf wegen eines Horizon-Ausfalls der gespeicherte offene Stand, erscheint
   ebenfalls die Warnung (fail-closed, nach dem Neuladen meist aufgelöst). Laufende Abläufe
   prüfen vor Key-Lesen, Token und Merge auch einen inzwischen geladenen Endzustand (einschließlich `submit_unclear`)

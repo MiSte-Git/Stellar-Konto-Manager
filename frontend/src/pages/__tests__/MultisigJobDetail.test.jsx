@@ -1380,7 +1380,9 @@ describe('Fremdes Quellkonto einer Operation', () => {
     expect(signButton()).toBeEnabled();
   });
 
-  it('setzt die Bestaetigung bei neuem XDR im selben Job zurueck', async () => {
+  // Review SGG-6: Ein neues XDR unter derselben Job-ID ersetzt den angenommenen Stand nicht mehr (der erste Hash bindet
+  // den Kontext). Die Bestaetigung bleibt beim angezeigten, unveraenderten XDR; das neue XDR erreicht die Ansicht nicht.
+  it('neues XDR im selben Job: Stand bleibt, Bestaetigung bleibt beim angezeigten XDR (SGG-6)', async () => {
     const first = paymentTx(OTHER_SOURCE);
     const second = new TransactionBuilder(new Account(SOURCE, '200'), { fee: '1000', networkPassphrase: Networks.TESTNET })
       .addOperation(Operation.payment({ destination: SIGNER_B.publicKey, asset: Asset.native(), amount: '1', source: OTHER_SOURCE }))
@@ -1393,8 +1395,10 @@ describe('Fremdes Quellkonto einer Operation', () => {
 
     hoisted.getJobMock.mockImplementation(async (id) => ({ ...jobFor(second), id }));
     fireEvent.click(screen.getByRole('button', { name: REFRESH }));
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: FOREIGN })).not.toBeChecked());
-    expect(signButton()).toBeDisabled();
+    expect(await screen.findByText(i18n.t('multisig:detail.invalidResponse'))).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: FOREIGN })).toBeChecked();
+    expect(screen.getAllByText(txHashHex(first)).length).toBeGreaterThan(0);
+    expect(screen.queryByText(txHashHex(second))).toBeNull();
   });
 
   it('behaelt die Bestaetigung, wenn derselbe Job mit gleichem Hash neu geladen wird', async () => {
@@ -1868,14 +1872,14 @@ describe('Memo, Fee und Preconditions im Job-Detail (H1)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'Neu laden' })).toBeEnabled());
     expect(screen.getByRole('checkbox', { name: PRECOND })).toBeChecked();
 
-    // Neues XDR im selben Job
+    // Neues XDR im selben Job (Review SGG-6): ersetzt den Stand nicht, die Bestaetigung bleibt beim angezeigten XDR.
     const other = withExtraSigner({ fee: '2000' });
     hoisted.getJobMock.mockImplementation(async (id) => ({ ...jobFor(other), id }));
     fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }));
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: PRECOND })).not.toBeChecked());
+    expect(await screen.findByText(i18n.t('multisig:detail.invalidResponse'))).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: PRECOND })).toBeChecked();
 
     // Gleiches XDR in einem anderen Job
-    fireEvent.click(screen.getByRole('checkbox', { name: PRECOND }));
     view.rerender(pageFor('job-2'));
     await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalledWith('job-2', 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'));
     await waitFor(() => expect(screen.getByRole('checkbox', { name: PRECOND })).not.toBeChecked());
@@ -4578,6 +4582,111 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
     else await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalled());
     await settle();
     expect(screen.queryByText(i18n.t('multisig:detail.listMismatch'))).toBeNull();
+  });
+
+  // Review SGG-4: Widerspruch zum Listenstand bleibt bis zu einem passenden Abruf stehen (auch waehrend eines weiteren
+  // Abrufs), der Listenstand ist als solcher gekennzeichnet (Badge fuer jeden Status), und es gibt keinen Rat zur
+  // Neuanlage, auch wenn die Liste einen Beleg hat. Beide Richtungen, beide Zeitformen.
+  const LIST_HINT = () => i18n.t('multisig:detail.listStateHint');
+  it.each(['Node', 'PHP'])('SGG-4 (%s): Liste abgelaufen mit Beleg H1, GET Erfolg H2: Warnung bleibt, Listenstand gekennzeichnet, keine Neuanlage', async (form) => {
+    hoisted.getJobMock.mockImplementation(async () => otherTxJob({ status: 'submitted_success', submittedResult: { hash: 'x', ledger: 1 } }));
+    render(pageFromList({ id: 'job-1', status: 'expired', txHash: H1(), ledgerCheckedAt: CHECKED[form], createdAt: '2026-12-15T10:00:00.000Z' }));
+    expect(await screen.findByTestId('job-list-mismatch')).toHaveTextContent(i18n.t('multisig:detail.listMismatch'));
+    expect(screen.getByTestId('job-list-state')).toHaveTextContent(LIST_HINT());
+    expect(screen.getAllByText(i18n.t('multisig:list.status.expired')).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+    expect(screen.getByTestId('job-ledger-check-pending')).toHaveTextContent(i18n.t('multisig:detail.dead.expiredUnclarified'));
+    // Ein weiterer Abruf (haengt): die Warnung bleibt stehen, der Rat zur Neuanlage kommt nicht.
+    hoisted.getJobMock.mockImplementation(() => new Promise(() => {}));
+    fireEvent.click(REFRESH());
+    await settle();
+    expect(screen.getByTestId('job-list-mismatch')).toBeInTheDocument();
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+  });
+
+  it.each(['Node', 'PHP'])('SGG-4 (%s): Liste Erfolg H1, GET H1 schwaecher: Listenstand Gesendet sichtbar und gekennzeichnet', async (form) => {
+    hoisted.getJobMock.mockImplementation(async () => signedJob([SIGNER_B], { status: 'expired', ledgerCheckedAt: CHECKED[form] }));
+    render(pageFromList({ id: 'job-1', status: 'submitted_success', txHash: H1() }));
+    expect(await screen.findByTestId('job-list-mismatch')).toBeInTheDocument();
+    expect(screen.getAllByText(i18n.t('multisig:list.status.submitted_success')).length).toBeGreaterThan(0);
+    expect(screen.getByTestId('job-list-state')).toHaveTextContent(LIST_HINT());
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+    expect(screen.queryAllByRole('button', { name: 'Jetzt signieren' })).toHaveLength(0);
+  });
+
+  it('SGG-4 Gegenprobe: passender Abruf: kein Listenhinweis, keine Warnung', async () => {
+    hoisted.getJobMock.mockImplementation(async () => sentJob());
+    render(pageFromList({ id: 'job-1', status: 'submitted_success', txHash: H1() }));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalled());
+    await settle();
+    expect(screen.queryByTestId('job-list-mismatch')).toBeNull();
+    expect(screen.queryByTestId('job-list-state')).toBeNull();
+  });
+
+  // Review SGG-5: resolvedAt aus der Liste belegt den Rang 2.5 (geklaert); ein spaeterer GET mit submit_unclear ist
+  // schwaecher und verdraengt ihn nicht. Gegenprobe ohne oder mit unbrauchbarem resolvedAt: Rang 1, uebernommen.
+  it.each([
+    ['Node', CHECKED.Node, true],
+    ['PHP', CHECKED.PHP, true],
+    ['ohne', undefined, false],
+    ['unbrauchbar', 'gestern', false],
+  ])('SGG-5: Liste abgelaufen mit resolvedAt %s, GET submit_unclear gleicher Hash', async (_n, resolvedAt, mismatch) => {
+    hoisted.getJobMock.mockImplementation(async () => signedJob([SIGNER_B], { status: 'submit_unclear' }));
+    const entry = { id: 'job-1', status: 'expired', txHash: H1(), ledgerCheckedAt: CHECKED.Node, createdAt: '2026-12-15T10:00:00.000Z' };
+    if (resolvedAt !== undefined) entry.resolvedAt = resolvedAt;
+    render(pageFromList(entry));
+    await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalled());
+    await settle();
+    expect(!!screen.queryByTestId('job-list-mismatch')).toBe(mismatch);
+  });
+
+  // Review SGG-6: Der erste angenommene Hash bindet alle weiteren Abrufe dieses Kontexts, auch ohne Merge. Ein anderer
+  // Hash ersetzt nichts und raet nicht zur Neuanlage; ein echter Jobwechsel laedt normal.
+  it.each(['Node', 'PHP'])('SGG-6 (%s): erster GET H1 offen, Neu laden H2 abgelaufen mit Beleg: nichts ersetzt, keine Neuanlage', async (form) => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob());
+    render(pageFromList({ id: 'job-1', status: 'pending_signatures', txHash: H1() }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.getJobMock.mockImplementation(async () => otherTxJob({ status: 'expired', ledgerCheckedAt: CHECKED[form], createdAt: '2026-12-15T10:00:00.000Z' }));
+    fireEvent.click(REFRESH());
+    expect(await screen.findByText(i18n.t('multisig:detail.invalidResponse'))).toBeInTheDocument();
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+    expect(screen.queryByTestId('job-dead')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Jetzt signieren' }).length).toBeGreaterThan(0);
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+  });
+
+  it('SGG-6 Gegenprobe: Jobwechsel laedt einen anderen Hash normal', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob());
+    const view = render(pageAs(SIGNER_A.publicKey));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    hoisted.getJobMock.mockImplementation(async (id) => otherTxJob({ id, status: 'expired', ledgerCheckedAt: CHECKED.Node, createdAt: '2026-12-15T10:00:00.000Z' }));
+    view.rerender(
+      <I18nextProvider i18n={i18n}>
+        <MultisigJobDetail jobId="job-2" accessToken={TOKEN} currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+      </I18nextProvider>
+    );
+    expect(await screen.findByText(/Lege den Auftrag bei Bedarf neu an/)).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('multisig:detail.invalidResponse'))).toBeNull();
+  });
+
+  // Review SGG-8: Die Meldung eines frueheren Imports verschwindet mit dem naechsten Versuch; nie Fehler und alter
+  // Erfolg gleichzeitig.
+  it.each([
+    ['fremdes XDR (400)', () => Promise.reject(Object.assign(new Error('mismatched_hash'), { status: 400 })), i18n.t('multisig:errors.mismatchedHash')],
+    ['Zugriff abgelehnt (403, Prop-Token)', () => Promise.reject(Object.assign(new Error('forbidden'), { status: 403 })), i18n.t('multisig:detail.notASigner')],
+  ])('SGG-8: Import mit Erfolg, danach %s: nur der Fehler', async (_n, second, errorText) => {
+    // Unsignierter Job, Schwelle 2: die Signatur von A wird uebernommen, gesendet wird nicht, weiterer Import moeglich.
+    hoisted.getJobMock.mockImplementation(async () => makeJob());
+    hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req, makeJob()));
+    render(pageAs(SIGNER_A.publicKey));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    await importAs(signedByA());
+    const okText = await screen.findByText(/^Neu übernommen: Signatur von GATHPDLD/);
+    expect(okText).toHaveTextContent(i18n.t('multisig:list.status.pending_signatures'));
+    hoisted.mergeMock.mockImplementationOnce(second);
+    await importAs(signedByA());
+    expect(await screen.findByText(errorText)).toBeInTheDocument();
+    expect(screen.queryByText(okText.textContent)).toBeNull();
   });
 
   it('SGE-8 Gegenprobe: eindeutige Ablehnung (400) im fremden Netz: kein offener Ausgang, kein Nachladen', async () => {
