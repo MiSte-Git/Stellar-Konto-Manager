@@ -955,7 +955,8 @@ function sequenceAccountOf(job, tx) {
   return (tx && txSourceBaseAccount(tx)) || job.accountId;
 }
 
-// Sequence laut Live-Kontodaten verbraucht: true/false, null = unbekannt (Horizon-Fehler, Timeout). Kennt Horizon das
+// Sequence laut Live-Kontodaten verbraucht: true/false, null = unbekannt (Horizon-Fehler, Timeout, unlesbare
+// Konto-Sequence nach Review SGF-1, isSequenceConsumed). Kennt Horizon das
 // Konto nicht (404, z. B. nach einem accountMerge), kann die Transaktion nicht mehr ins Ledger, die Sequence gilt als
 // verbraucht (ES-4). Gleich wie skm_sequence_consumed_from_meta in api/multisig.php.
 function sequenceConsumedFromMeta(tx, meta) {

@@ -3131,7 +3131,8 @@ describe('SGB Gruppe 2: Job-Detail auf dem Ablauf-Objekt', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
     await screen.findByText('Secret eingeben, um zu signieren');
     fireEvent.change(promptInput(), { target: { value: SIGNER_A.secret } });
-    view.rerender(page({ accessToken: VALID_TOKEN, currentPublicKey: SIGNER_B.publicKey }));
+    // Review SGF-2: B kommt mit eigenem Token (main.jsx gibt das Token von A nicht an B weiter).
+    view.rerender(page({ accessToken: `tok_${'b'.repeat(39)}`, currentPublicKey: SIGNER_B.publicKey }));
     await settle();
     expect(promptInput()).toBeNull();
     view.rerender(page({ accessToken: VALID_TOKEN }));
@@ -3546,9 +3547,10 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
     fireEvent.click((await screen.findAllByRole('button', { name: 'Jetzt signieren' }))[0]);
     await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
     hoisted.getJobMock.mockImplementation(async () => makeJob({ status: 'submitted_success', collectedSigners: OWN }));
+    // Review SGF-2: B kommt mit eigenem Token (das Token von A gilt nur fuer A).
     view.rerender(
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={SIGNER_B.publicKey} onBack={() => {}} />
+        <MultisigJobDetail jobId="job-1" accessToken={`tok_${'b'.repeat(39)}`} currentPublicKey={SIGNER_B.publicKey} onBack={() => {}} />
       </I18nextProvider>,
     );
     await settle(30);
@@ -3565,9 +3567,10 @@ describe('SGC Gruppe H2b: Ausgang und Annahme im Job-Detail', () => {
     await screen.findByTestId('job-unlock');
     const bGet = hold();
     hoisted.getJobMock.mockImplementation(() => bGet.promise);
+    // Review SGF-2: je Konto ein eigenes Prop-Token (main.jsx leert es beim Kontowechsel).
     const withToken = (pk) => (
       <I18nextProvider i18n={i18n}>
-        <MultisigJobDetail jobId="job-1" accessToken="tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" currentPublicKey={pk} onBack={() => {}} />
+        <MultisigJobDetail jobId="job-1" accessToken={`tok_${(pk === SIGNER_A.publicKey ? 'a' : 'b').repeat(39)}`} currentPublicKey={pk} onBack={() => {}} />
       </I18nextProvider>
     );
     view.rerender(withToken(SIGNER_B.publicKey));
@@ -3836,13 +3839,16 @@ describe('SGD Gruppe J2: Ergebniszuordnung im Job-Detail', () => {
     expect(signSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('SGD-2: Sperre waehrend des Merge, danach 409: offener Ausgang und Nachladen', async () => {
+  it('SGD-2: Sperre waehrend des Merge, danach 409: offener Ausgang bleibt, Nachladen erst nach Anmeldung', async () => {
     const { merge } = await startHeldSign();
     const before = hoisted.getJobMock.mock.calls.length;
+    // Gesperrt: kein gemerkter Key mehr, und das Navigationstoken gilt nicht mehr (Review SGF-2).
+    hoisted.sessionSecretMock.mockResolvedValue('');
     await lock();
     await act(async () => { merge.reject(unclear()); await new Promise((r) => setTimeout(r, 20)); });
     expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
-    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(before));
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    expect(hoisted.getJobMock.mock.calls.slice(before).some(([, tok]) => tok === TOKEN)).toBe(false);
     expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
   });
 
@@ -4517,5 +4523,64 @@ describe('SGE Gruppe K3: Import, Zugang und Ablehnen im Job-Detail', () => {
     expect(hoisted.challengePurposes).toEqual([]);
     expect(hoisted.declineMock).not.toHaveBeenCalled();
     expect(mapWrites()).toBe(0);
+  });
+});
+
+// Review SGF-2: Das Prop-Token (Navigation aus Zum Job) gilt nur in Sperr-Epoche und Konto, in denen es ankam.
+describe('SGF Gruppe M1: Navigationstoken nach Sperre und Kontowechsel', () => {
+  const TOKEN = 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx';
+  const storedB = () => signedJob([SIGNER_B]);
+  beforeEach(() => {
+    hoisted.getJobMock.mockReset();
+    hoisted.getJobMock.mockImplementation(async () => storedB());
+    hoisted.mergeMock.mockReset();
+    hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req, storedB()));
+    hoisted.sessionSecretMock.mockResolvedValue('');
+  });
+  const settle = (ms = 20) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
+  const page = (pk) => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobDetail jobId="job-1" accessToken={TOKEN} currentPublicKey={pk} onBack={() => {}} />
+    </I18nextProvider>
+  );
+  const importA = () => {
+    fireEvent.change(screen.getByPlaceholderText(i18n.t('multisig:detail.signedXdr.label')), { target: { value: signedXdrOf([SIGNER_A]) } });
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') }));
+  };
+  const usedTokenAfter = (from) => hoisted.getJobMock.mock.calls.slice(from).some(([, tok]) => tok === TOKEN)
+    || hoisted.mergeMock.mock.calls.some(([req]) => req?.accessToken === TOKEN);
+
+  it('SGF-2: nach der Sperre kein Import und kein Neu laden mit dem alten Token, Anmeldung sichtbar', async () => {
+    render(page(SIGNER_A.publicKey));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    expect(hoisted.getJobMock).toHaveBeenCalledWith('job-1', TOKEN);
+    const gets = hoisted.getJobMock.mock.calls.length;
+    const { clearAllSessionSecrets } = await import('../../utils/sessionSecrets.js');
+    act(() => { clearAllSessionSecrets(); });
+    importA();
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: i18n.t('common:refresh') }));
+    await settle();
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    expect(usedTokenAfter(gets)).toBe(false);
+    expect(hoisted.challengePurposes).toEqual([]);
+  });
+
+  it('SGF-2 Gegenprobe: ohne Sperre importiert der Signer mit dem Prop-Token', async () => {
+    render(page(SIGNER_A.publicKey));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    importA();
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    expect(hoisted.mergeMock.mock.calls[0][0].accessToken).toBe(TOKEN);
+  });
+
+  it('SGF-2: anderes Konto bei gleicher Prop: kein Abruf mit dem Token des ersten Kontos', async () => {
+    const view = render(page(SIGNER_A.publicKey));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    const gets = hoisted.getJobMock.mock.calls.length;
+    view.rerender(page(SIGNER_B.publicKey));
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    await settle();
+    expect(usedTokenAfter(gets)).toBe(false);
   });
 });

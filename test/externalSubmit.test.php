@@ -11,6 +11,8 @@ require __DIR__ . '/../api/vendor/autoload.php';
 require __DIR__ . '/../api/submitResult.php';
 require __DIR__ . '/../api/submitUnclear.php';
 
+use phpseclib3\Math\BigInteger;
+
 $passed = 0;
 $failed = 0;
 
@@ -30,7 +32,7 @@ $asJson = fn($value) => json_encode($value);
 $fixtureObj = json_decode((string)file_get_contents(__DIR__ . '/assets/external-submit.json'), false);
 $expectedJson = fn($value) => str_replace('$JOB_HASH', JOB_HASH, (string)json_encode($value));
 
-foreach (['candidateCases', 'recordCases', 'outcomeCases', 'orderCases', 'routeCases', 'unconsumedCases'] as $key) {
+foreach (['candidateCases', 'recordCases', 'outcomeCases', 'orderCases', 'routeCases', 'unconsumedCases', 'sequenceCases'] as $key) {
     check("Fixture: Abschnitt {$key} vorhanden", is_array($fixture[$key] ?? null) && count($fixture[$key]) > 0);
 }
 
@@ -60,6 +62,11 @@ foreach ($fixture['unconsumedCases'] as $c) {
     check('Freie Sequence: ' . $c['name'], skm_external_unconsumed_outcome($c['storedStatus'], $c['ledgerPastMaxTime']) === $c['expected']);
 }
 check('Serveruhr: maxTime 0 nie vorbei', skm_past_max_time_by_clock(0, PHP_INT_MAX) === false);
+
+// Review SGF-1: nur eine gueltige Konto-Sequence entscheidet, sonst unbekannt (null).
+foreach ($fixture['sequenceCases'] as $c) {
+    check('Sequence: ' . $c['name'], skm_sequence_consumed(new BigInteger($c['txSequence']), $c['accountSequence']) === $c['expected']);
+}
 check('Serveruhr: maxTime plus 60 s ist noch nicht vorbei, plus 61 s schon',
     skm_past_max_time_by_clock(1000, 1060) === false && skm_past_max_time_by_clock(1000, 1061) === true);
 

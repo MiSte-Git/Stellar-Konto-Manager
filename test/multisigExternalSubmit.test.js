@@ -194,7 +194,9 @@ test.before(async () => {
       accounts[c.owner.publicKey()] = accountEntry(c.owner, c.accountIdSequenceConsumed ? '101' : '100');
       accounts[c.source.publicKey()] = accountEntry(c.source, c.sequenceConsumed ? '101' : '100');
     } else {
-      accounts[c.owner.publicKey()] = c.accountNotFound ? { notFound: true } : accountEntry(c.owner, c.sequenceConsumed ? '101' : '100');
+      // Review SGF-1: accountSequenceRaw liefert genau diesen Rohwert als Konto-Sequence.
+      const seq = Object.prototype.hasOwnProperty.call(c, 'accountSequenceRaw') ? c.accountSequenceRaw : (c.sequenceConsumed ? '101' : '100');
+      accounts[c.owner.publicKey()] = c.accountNotFound ? { notFound: true } : accountEntry(c.owner, seq);
     }
     if (c.horizon.record) txs[c.hash] = { hash: c.hash, ...withHash(c.horizon.record, c.hash) };
     if (c.horizon.status) txs[c.hash] = { status: c.horizon.status };

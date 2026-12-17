@@ -992,6 +992,98 @@
         "lookups": 0,
         "ledgerCheckPending": false
       }
+    },
+    {
+      "name": "SGF-1: gespeichert pending_signatures, Konto-Sequence bad, Ledger nach maxTime plus Marge: unbekannt, kein Marker",
+      "storedStatus": "pending_signatures",
+      "ledgerPast": true,
+      "maxTimeOffset": -3600,
+      "sequenceConsumed": false,
+      "accountSequenceRaw": "bad",
+      "horizon": {
+        "record": {
+          "successful": true,
+          "ledger": 7001,
+          "created_at": "2026-11-16T14:38:40Z"
+        }
+      },
+      "expected": {
+        "status": "expired",
+        "stored": "pending_signatures",
+        "submittedExternally": false,
+        "ledgerChecked": false,
+        "lookups": 0,
+        "ledgerCheckPending": true
+      }
+    },
+    {
+      "name": "SGF-1: gespeichert pending_signatures, Konto-Sequence 101.9, Ledger nach maxTime plus Marge: unbekannt, kein Marker",
+      "storedStatus": "pending_signatures",
+      "ledgerPast": true,
+      "maxTimeOffset": -3600,
+      "sequenceConsumed": false,
+      "accountSequenceRaw": "101.9",
+      "horizon": {
+        "record": {
+          "successful": true,
+          "ledger": 7001,
+          "created_at": "2026-11-16T14:38:40Z"
+        }
+      },
+      "expected": {
+        "status": "expired",
+        "stored": "pending_signatures",
+        "submittedExternally": false,
+        "ledgerChecked": false,
+        "lookups": 0,
+        "ledgerCheckPending": true
+      }
+    },
+    {
+      "name": "SGF-1: gespeichert pending_signatures, Konto-Sequence -1, Ledger nach maxTime plus Marge: unbekannt, kein Marker",
+      "storedStatus": "pending_signatures",
+      "ledgerPast": true,
+      "maxTimeOffset": -3600,
+      "sequenceConsumed": false,
+      "accountSequenceRaw": "-1",
+      "horizon": {
+        "record": {
+          "successful": true,
+          "ledger": 7001,
+          "created_at": "2026-11-16T14:38:40Z"
+        }
+      },
+      "expected": {
+        "status": "expired",
+        "stored": "pending_signatures",
+        "submittedExternally": false,
+        "ledgerChecked": false,
+        "lookups": 0,
+        "ledgerCheckPending": true
+      }
+    },
+    {
+      "name": "SGF-1: gespeichert pending_signatures, Konto-Sequence 0, Ledger nach maxTime plus Marge: unbekannt, kein Marker",
+      "storedStatus": "pending_signatures",
+      "ledgerPast": true,
+      "maxTimeOffset": -3600,
+      "sequenceConsumed": false,
+      "accountSequenceRaw": "0",
+      "horizon": {
+        "record": {
+          "successful": true,
+          "ledger": 7001,
+          "created_at": "2026-11-16T14:38:40Z"
+        }
+      },
+      "expected": {
+        "status": "expired",
+        "stored": "pending_signatures",
+        "submittedExternally": false,
+        "ledgerChecked": false,
+        "lookups": 0,
+        "ledgerCheckPending": true
+      }
     }
   ],
   "_routeComment": "routeCases: ledgerPast true heisst, die Ledger-Zeit von Horizon (GET /) liegt mehr als 60 s nach maxTime (R-1), false davor. sequenceConsumed: Live-Sequence des Kontos >= Sequence der Job-Transaktion (z. B. nach Widerruf per bumpSequence oder externem Senden). horizon: record (Datensatz zu $JOB_HASH, hash wird ergaenzt), notFound (404) oder status (HTTP-Fehler). expected.lookups: Abfragen GET /transactions/{hash} nach zwei Lese-Anfragen (Liste, Detail). accountNotFound: Horizon kennt das Konto nicht (404), die Sequence gilt als verbraucht (ES-4). maxTimeOffset (optional): maxTime = jetzt + Offset statt jetzt + 1000 s (ledgerPast) bzw. jetzt + 3600 s. txSourceDiffers: Altjob von vor K1, Tx-Quelle ist ein anderes Konto als accountId; sequenceConsumed gilt dann fuer die Tx-Quelle, accountIdSequenceConsumed fuer accountId (ES-11). expected.ledgerCheckPending: Feld in Liste und Detail (Kandidat mit verbrauchter oder unbekannter Sequence, in dieser Anfrage nicht geklaert, ES-8).",
@@ -1058,6 +1150,117 @@
       "name": "submit_unclear: nie",
       "storedStatus": "submit_unclear",
       "ledgerPastMaxTime": true,
+      "expected": null
+    }
+  ],
+  "_sequenceComment": "sequenceCases (Review SGF-1): Konto-Sequence aus Horizon gegen Tx-Sequence 101. Nur eine positive Ganzzahl in Dezimalform ohne Vorzeichen und ohne fuehrende Null im Bereich von int64 zaehlt; sonst null (unbekannt, wie ein Horizon-Fehler: kein Marker, ledgerCheckPending). routeCases mit accountSequenceRaw: der Horizon-Stub liefert genau diesen Rohwert als Sequence des Kontos. Dieselben Faelle prueft auch der Lebenszyklus (computeMultisigLifecycleStatus bzw. computeMultisigLifecycleStatus in PHP): obsolete_seq nur bei expected true, sonst null.",
+  "sequenceCases": [
+    {
+      "name": "Konto-Sequence \"101\"",
+      "accountSequence": "101",
+      "txSequence": "101",
+      "expected": true
+    },
+    {
+      "name": "Konto-Sequence \"200\"",
+      "accountSequence": "200",
+      "txSequence": "101",
+      "expected": true
+    },
+    {
+      "name": "Konto-Sequence \"100\"",
+      "accountSequence": "100",
+      "txSequence": "101",
+      "expected": false
+    },
+    {
+      "name": "Konto-Sequence \"1\"",
+      "accountSequence": "1",
+      "txSequence": "101",
+      "expected": false
+    },
+    {
+      "name": "Konto-Sequence \"9223372036854775807\"",
+      "accountSequence": "9223372036854775807",
+      "txSequence": "101",
+      "expected": true
+    },
+    {
+      "name": "Konto-Sequence null",
+      "accountSequence": null,
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"bad\"",
+      "accountSequence": "bad",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"101.9\"",
+      "accountSequence": "101.9",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"-1\"",
+      "accountSequence": "-1",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"0\"",
+      "accountSequence": "0",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"0101\"",
+      "accountSequence": "0101",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"+101\"",
+      "accountSequence": "+101",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \" 101\"",
+      "accountSequence": " 101",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"1e3\"",
+      "accountSequence": "1e3",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"9223372036854775808\"",
+      "accountSequence": "9223372036854775808",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"\"",
+      "accountSequence": "",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"0x65\"",
+      "accountSequence": "0x65",
+      "txSequence": "101",
+      "expected": null
+    },
+    {
+      "name": "Konto-Sequence \"101 \"",
+      "accountSequence": "101 ",
+      "txSequence": "101",
       "expected": null
     }
   ]

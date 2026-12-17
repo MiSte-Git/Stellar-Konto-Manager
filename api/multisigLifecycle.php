@@ -16,6 +16,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/vendor/autoload.php';
+require_once __DIR__ . '/accountSequence.php';
 
 use Soneso\StellarSDK\AbstractTransaction;
 use Soneso\StellarSDK\Transaction;
@@ -31,10 +32,15 @@ use phpseclib3\Math\BigInteger;
 // more specific cause (a competing transaction already consumed this job's
 // sequence slot), whereas "expired" alone would suggest nothing else
 // happened - which isn't the case once the sequence has moved on.
-function computeMultisigLifecycleStatus(AbstractTransaction $tx, ?BigInteger $accountSequence, int $nowUnixSeconds): ?string {
+//
+// Review SGF-1: $accountSequence ist der Rohwert aus den Kontodaten (String, Zahl oder BigInteger). Nur eine gueltige
+// Konto-Sequence entscheidet (skm_parse_account_sequence); eine unlesbare zaehlt als unbekannt und blockiert die
+// Pruefung des Zeitfensters darunter nicht. Gleich wie services/multisigLifecycle.js.
+function computeMultisigLifecycleStatus(AbstractTransaction $tx, mixed $accountSequence, int $nowUnixSeconds): ?string {
     if (!($tx instanceof Transaction)) return null;
 
-    if ($accountSequence !== null && $tx->getSequenceNumber()->compare($accountSequence) <= 0) {
+    $parsedSequence = skm_parse_account_sequence($accountSequence);
+    if ($parsedSequence !== null && $tx->getSequenceNumber()->compare(new BigInteger($parsedSequence)) <= 0) {
         return 'obsolete_seq';
     }
 

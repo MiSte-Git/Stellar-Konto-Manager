@@ -11,6 +11,8 @@ declare(strict_types=1);
 
 use phpseclib3\Math\BigInteger;
 
+require_once __DIR__ . '/accountSequence.php';
+
 const SUBMIT_UNCLEAR_STATUS = 'submit_unclear';
 // R-1: Ein 404 ist erst endgueltig, wenn die Ledger-Zeit aus GET / mehr als so viele Sekunden nach maxTime
 // liegt. Root und Transaktion sind zwei Anfragen und koennen hinter dem Load Balancer verschiedene Knoten
@@ -61,10 +63,16 @@ function skm_submit_response_is_unclear(?int $httpCode, $data, string $expectedH
     return $httpCode === 408 || $httpCode === 429 || $httpCode >= 500;
 }
 
-/** Konto-Sequence >= Tx-Sequence. Unbekannte oder kaputte Werte: nicht verbraucht. */
-function skm_sequence_consumed(BigInteger $txSequence, ?string $accountSequence): bool {
-    if ($accountSequence === null || !preg_match('/^-?[0-9]+$/', $accountSequence)) return false;
-    return (new BigInteger($accountSequence))->compare($txSequence) >= 0;
+/**
+ * Ist die Sequence der Job-Transaktion laut Kontodaten verbraucht (Konto-Sequence >= Tx-Sequence)? true/false, null =
+ * unbekannt (Review SGF-1: auch bei einer unlesbaren Konto-Sequence, skm_parse_account_sequence; vorher galt sie als
+ * frei, und seit SGE-6 haette das eine offene Klaerung mit Marker abgeschlossen). Gleich wie isSequenceConsumed in
+ * services/submitUnclear.js.
+ */
+function skm_sequence_consumed(BigInteger $txSequence, mixed $accountSequence): ?bool {
+    $account = skm_parse_account_sequence($accountSequence);
+    if ($account === null) return null;
+    return (new BigInteger($account))->compare($txSequence) >= 0;
 }
 
 /**

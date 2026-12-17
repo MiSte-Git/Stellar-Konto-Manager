@@ -191,5 +191,30 @@ check(
     isMultisigTimeboundWithinCap($now - 3600, $now) === true
 );
 
+// --- Review SGF-1: nur eine gueltige Konto-Sequence entscheidet (gemeinsame Faelle mit der Klaerung und Node) ---
+// Rohwerte wie aus der Horizon-Antwort; ein Typfehler (alter Stand: nur BigInteger) zaehlt als Fehlschlag.
+$lifecycleOf = function (Transaction $tx, $raw, int $now): ?string {
+    try {
+        return computeMultisigLifecycleStatus($tx, $raw, $now);
+    } catch (\Throwable $e) {
+        return 'error: ' . get_class($e);
+    }
+};
+$sgf1Fixture = json_decode((string)file_get_contents(__DIR__ . '/assets/external-submit.json'), true);
+$sgf1Tx = buildTx('100', $now + 3600);
+check('SGF-1 Lebenszyklus: Tx-Sequence der Fixture', (string)$sgf1Tx->getSequenceNumber() === '101');
+foreach ($sgf1Fixture['sequenceCases'] as $c) {
+    check('SGF-1 Lebenszyklus: ' . $c['name'], $c['txSequence'] === '101'
+        && $lifecycleOf($sgf1Tx, $c['accountSequence'], $now) === ($c['expected'] === true ? 'obsolete_seq' : null));
+}
+foreach ([' 101', '0x65', '+101', '101 ', 101.0, 101.9, -1, 0, true, [101]] as $raw) {
+    check('SGF-1 Lebenszyklus: ' . json_encode($raw) . ' ist unbekannt', $lifecycleOf($sgf1Tx, $raw, $now) === null);
+}
+// JSON-Zahl: nur im sicheren Bereich von Node (Number.isSafeInteger), sonst unbekannt.
+check('SGF-1 Lebenszyklus: Zahl 101 zaehlt', $lifecycleOf($sgf1Tx, 101, $now) === 'obsolete_seq');
+check('SGF-1 Lebenszyklus: Zahl ueber 2^53 - 1 ist unbekannt', $lifecycleOf($sgf1Tx, 9007199254740992, $now) === null);
+check('SGF-1 Lebenszyklus: unbekannte Sequence laesst das Zeitfenster entscheiden',
+    $lifecycleOf(buildTx('100', $now - 60), 'bad', $now) === 'expired');
+
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

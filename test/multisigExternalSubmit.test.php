@@ -113,6 +113,8 @@ $entry = fn(KeyPair $kp, string $seq) => [
 $items = [];
 $cache = [];
 $txs = [];
+// Review SGF-1: Konten, die der Stub selbst beantwortet (Konto-ID => Rohwert der sequence).
+$accounts = [];
 // --- Faelle aus der Fixture ---
 $cases = [];
 foreach ($fixture['routeCases'] as $i => $c) {
@@ -133,6 +135,10 @@ foreach ($fixture['routeCases'] as $i => $c) {
         // ES-11: Altjob von vor K1. sequenceConsumed gilt fuer die Tx-Quelle, accountIdSequenceConsumed fuer accountId.
         $cache['testnet:' . $owner->getAccountId()] = $entry($owner, !empty($c['accountIdSequenceConsumed']) ? '101' : '100');
         $cache['testnet:' . $source->getAccountId()] = $entry($source, $c['sequenceConsumed'] ? '101' : '100');
+    } elseif (array_key_exists('accountSequenceRaw', $c)) {
+        // Review SGF-1: kein Cache-Eintrag; der Stub liefert GET /accounts/{id} mit genau diesem Rohwert als sequence,
+        // damit er den Kontoabruf (fetchAccountSigners) als Rohtext erreicht.
+        $accounts[$owner->getAccountId()] = $c['accountSequenceRaw'];
     } elseif (empty($c['accountNotFound'])) {
         $cache['testnet:' . $owner->getAccountId()] = $entry($owner, $c['sequenceConsumed'] ? '101' : '100');
     }
@@ -256,6 +262,19 @@ if (preg_match('#^/transactions/([0-9a-f]{64})$#', (string)$path, $m)) {
     echo json_encode(['id' => $m[1]] + $rec);
     return;
 }
+$accounts = json_decode((string)file_get_contents($side . '/accounts.json'), true);
+// Konten ohne Eintrag fallen in die 404-Antwort unten (Konto unbekannt, ES-4), wie vor SGF-1.
+if (preg_match('#^/accounts/(G[A-Z2-7]{55})$#', (string)$path, $m) && array_key_exists($m[1], $accounts)) {
+    file_put_contents($side . '/accounts.log', $m[1] . "\n", FILE_APPEND);
+    // Rohwert unveraendert als sequence (auch "bad" oder "101.9" als String), Signer und Thresholds wie im Cache.
+    echo json_encode([
+        'id' => $m[1], 'account_id' => $m[1], 'sequence' => $accounts[$m[1]],
+        'thresholds' => ['low_threshold' => 1, 'med_threshold' => 1, 'high_threshold' => 1],
+        'signers' => [['key' => $m[1], 'weight' => 1, 'type' => 'ed25519_public_key']],
+        'balances' => [], 'flags' => ['auth_required' => false, 'auth_revocable' => false, 'auth_immutable' => false, 'auth_clawback_enabled' => false],
+    ]);
+    return;
+}
 if ($path === '/') {
     echo (string)file_get_contents($side . '/root.json');
     return;
@@ -264,6 +283,7 @@ http_response_code(404);
 echo '{}';
 PHP);
 file_put_contents($sideDir . '/txs.json', json_encode($txs));
+file_put_contents($sideDir . '/accounts.json', json_encode((object)$accounts));
 file_put_contents($sideDir . '/root.json', json_encode(['history_latest_ledger_closed_at' => gmdate('Y-m-d\TH:i:s\Z', $ledgerNow)]));
 $jobsFile = $apiDir . '/data/multisig_jobs.json';
 file_put_contents($jobsFile, json_encode(['items' => $items]));
@@ -329,6 +349,11 @@ try {
             ($fromList['ledgerCheckPending'] ?? null) === $e['ledgerCheckPending']
             && ($d['body']['ledgerCheckPending'] ?? null) === $e['ledgerCheckPending']
             && !array_key_exists('ledgerCheckPending', $s));
+        if (array_key_exists('accountSequenceRaw', $c)) {
+            $accountLog = $sideDir . '/accounts.log';
+            $fetched = file_exists($accountLog) ? explode("\n", (string)file_get_contents($accountLog)) : [];
+            check("{$n}: Kontodaten mit Rohwert vom Stub abgerufen", in_array($c['owner']->getAccountId(), $fetched, true));
+        }
         if (isset($e['submittedAt'])) {
             check("{$n}: submittedAt aus Horizon", ($s['submittedAt'] ?? null) === $e['submittedAt'] && ($fromList['submittedAt'] ?? null) === $e['submittedAt']);
         }

@@ -1,3 +1,5 @@
+const { parseAccountSequence } = require('./accountSequence.js');
+
 // G5 stage 1 (time-window analysis follow-up to analyse_multisig.md b5):
 // expired/obsolete_seq have existed as job-status labels since the H1/M1
 // hardening round (badge in MultisigJobStatusBadge.jsx, i18n help text) but
@@ -30,13 +32,14 @@ function computeMultisigLifecycleStatus(tx, accountSequence, nowUnixSeconds) {
   // Nur eine normale Transaktion hat Sequence und Zeitfenster; ein Fee-Bump (Altjob) bleibt unbestimmt,
   // wie in api/multisigLifecycle.php (instanceof Transaction).
   if (!tx || tx.innerTransaction) return null;
-  if (accountSequence != null) {
+  // Review SGF-1: nur eine gueltige Konto-Sequence entscheidet (parseAccountSequence); eine unlesbare zaehlt als
+  // unbekannt und blockiert die Pruefung des Zeitfensters darunter nicht. Gleich wie api/multisigLifecycle.php.
+  const accSeq = parseAccountSequence(accountSequence);
+  if (accSeq !== null) {
     try {
-      const txSeq = BigInt(tx.sequence);
-      const accSeq = BigInt(accountSequence);
-      if (txSeq <= accSeq) return 'obsolete_seq';
+      if (BigInt(tx.sequence) <= accSeq) return 'obsolete_seq';
     } catch {
-      // malformed sequence strings should never block the timebound check below
+      // malformed tx sequence: Zeitfenster entscheidet
     }
   }
 

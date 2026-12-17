@@ -7,7 +7,7 @@ const fs = require('fs');
 const path = require('path');
 const {
   isExternalCheckCandidate, transactionLookupFromRecord, externalOutcome, compareResolvePriority,
-  externalUnconsumedOutcome, isPastMaxTimeByClock,
+  externalUnconsumedOutcome, isPastMaxTimeByClock, isSequenceConsumed,
 } = require('../services/submitUnclear');
 
 const fixture = JSON.parse(fs.readFileSync(path.join(__dirname, 'assets', 'external-submit.json'), 'utf8'));
@@ -15,7 +15,7 @@ const JOB_HASH = '3d5d0f50'.padEnd(64, '0');
 const withHash = (value) => JSON.parse(JSON.stringify(value ?? null).split('$JOB_HASH').join(JOB_HASH));
 
 test('Fixture: alle Abschnitte vorhanden', () => {
-  for (const key of ['candidateCases', 'recordCases', 'outcomeCases', 'orderCases', 'routeCases', 'unconsumedCases']) {
+  for (const key of ['candidateCases', 'recordCases', 'outcomeCases', 'orderCases', 'routeCases', 'unconsumedCases', 'sequenceCases']) {
     assert.ok(Array.isArray(fixture[key]) && fixture[key].length > 0, key);
   }
 });
@@ -62,3 +62,10 @@ test('Serveruhr: maxTime 0 nie vorbei, Grenze bei maxTime plus 60 s', () => {
   assert.equal(isPastMaxTimeByClock(1000, 1060), false);
   assert.equal(isPastMaxTimeByClock(1000, 1061), true);
 });
+
+// Review SGF-1: nur eine gueltige Konto-Sequence entscheidet, sonst unbekannt (null).
+for (const c of fixture.sequenceCases) {
+  test(`Sequence: ${c.name}`, () => {
+    assert.equal(isSequenceConsumed(c.txSequence, c.accountSequence), c.expected);
+  });
+}

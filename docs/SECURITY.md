@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGE-6 aus dem Review der SGD-Fixes, Backends: abgelaufene, gespeichert offene Jobs mit freier
+Stand: 16.12.2026 (zuletzt SGF-1 und SGF-2 aus dem Review der SGE-Fixes: Konto-Sequence nur als gültige Ganzzahl,
+Navigationstoken nach Sperre und Kontowechsel entzogen; davor SGE-6 aus dem Review der SGD-Fixes, Backends: abgelaufene, gespeichert offene Jobs mit freier
 Sequence werden nach der Ledger-Zeit als expired mit ledgerCheckedAt geklärt; davor SGE-15 und
 SGE-18, Zahlung senden: Anlage ohne eindeutige
 Job-ID als offener Ausgang, Fixtures nach der Serverform; davor SGE-10 bis SGE-13, SGE-16 und SGE-19, Job-Detail: Import meldet
@@ -212,6 +213,10 @@ Folgen daraus:
   `main.jsx` hält diesen Listenstand als ein Objekt mit Job-ID; Browser-Zurück oder -Vorwärts auf eine andere ID verwirft
   ihn, und Dialog und Detail nehmen ihn nur für dieselbe ID an. Ohne passenden Stand zeigt das Detail keinen
   Endzustandstext, bis es den Job selbst geladen hat (Review SGE-3).
+  Das Zugriffstoken aus „Zum Job“ erreicht das Detail als Prop aus `main.jsx`. Sperre und Kontowechsel leeren es dort
+  wie in der Map der Navigation, und das Detail nimmt eine Prop nur in der Sperr-Epoche und für das Konto an, in denen
+  sie ankam. Danach führt jeder Abruf, Import oder Merge über eine neue Anmeldung; bereits gestartete POSTs werden
+  weiter ausgewertet (Review SGF-2).
   Ab dem ersten Merge (Signieren oder Import) gilt im selben Kontext (Job und Konto) nur ein Stand mit demselben Hash:
   Ein Abruf mit anderem Hash ersetzt nichts und klärt nichts, auch ohne offenen Ausgang, beim automatischen und beim
   manuellen Nachladen (Review SGE-4). Der Sendefehler des eigenen Versuchs ist an Hash und Status gebunden und weicht
@@ -498,7 +503,10 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (bei Altjobs von vor K1 nicht `accountId`). Ein Endzustand mit nicht verbrauchter Sequence gilt als geklärt, sobald
   Horizon einen Ledger mehr als 60 s nach `maxTime` meldet (Status bleibt); ein gespeichert offener Job mit freier
   Sequence wird dann als `expired` gespeichert, beides unter dem Job-Lock mit Statusvergleich und nur mit Ledger-Zeit
-  (Review SGE-6). Jede gespeicherte Klärung setzt
+  (Review SGE-6). Als Konto-Sequence zählt nur eine positive Ganzzahl in Dezimalform ohne Vorzeichen und führende Null
+  im Bereich von int64, geprüft am Rohwert der Horizon-Antwort; alles andere gilt wie ein Horizon-Fehler als unbekannt
+  (kein Marker, `ledgerCheckPending`, Löschen 409), damit eine defekte Antwort nie eine freie Sequence vortäuscht und
+  eine Klärung abschließt (Review SGF-1). Jede gespeicherte Klärung setzt
   `ledgerCheckedAt`, danach keine Abfrage mehr. Das Anlegen lehnt eine schon tote Transaktion ab (409 `tx_not_viable`),
   das Löschen einen ungeprüften Kandidaten mit verbrauchter Sequence (409 `ledger_check_pending`).
   Horizon-Fehler, 404 vor der Marge oder fehlendes `successful` speichern nichts. Gespeichert wird unter dem Job-Lock

@@ -160,6 +160,12 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   // Erhoeht bei Job- oder Kontowechsel: Antworten aelterer Aufrufe werden verworfen.
   const scopeRef = useRef(0);
   const tokenKey = `${jobId}:${currentPublicKey || ''}`;
+  // Review SGF-2: Sperr-Epoche und Konto beim Eintreffen des Prop-Tokens. Ein anderes Konto oder eine Sperre seitdem
+  // entwertet es (der Navigationsweg aus Zum Job), bis ein neues Token ankommt.
+  const propTokenCtxRef = useRef({ token: accessToken, epoch: getLockEpoch(), account: currentPublicKey });
+  if (propTokenCtxRef.current.token !== accessToken) {
+    propTokenCtxRef.current = { token: accessToken, epoch: getLockEpoch(), account: currentPublicKey };
+  }
   // Aktueller tokenKey fuer den geteilten Token-Abruf (Review SFZ-3): im Render gesetzt, damit ein Kontowechsel ihn
   // schon vor den Effekten verwirft.
   const tokenKeyRef = useRef(tokenKey);
@@ -282,7 +288,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   const resolveToken = useCallback(async () => {
     // Review SGB-2: Ein Token zaehlt aus jeder Quelle (Prop, Navigation, Cache) nur, wenn es gueltig geformt ist.
     const known = parseAccessToken(takeMultisigJobToken(jobId));
-    const fromProp = parseAccessToken(accessToken);
+    // Review SGF-2: das Prop-Token nur in Sperr-Epoche und Konto, in denen es ankam (main.jsx leert es ausserdem).
+    const propCtx = propTokenCtxRef.current;
+    const fromProp = propCtx.epoch === getLockEpoch() && propCtx.account === currentPublicKey ? parseAccessToken(accessToken) : null;
     if (fromProp) return fromProp;
     if (known) return known;
     if (fetchedTokenRef.current?.key === tokenKey && parseAccessToken(fetchedTokenRef.current.token)) return fetchedTokenRef.current.token;

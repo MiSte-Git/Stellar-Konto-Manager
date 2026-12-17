@@ -182,3 +182,21 @@ test('a maxTimeUnix of 0 (unbounded) is always rejected - the one case strictly 
 test("a maxTimeUnix already in the past is accepted by the cap check (that is expired/obsolete_seq's job, not the cap's)", () => {
   assert.equal(isMultisigTimeboundWithinCap(now - 3600, now), true);
 });
+
+// Review SGF-1: Der Lebenszyklus wertet nur eine gueltige Konto-Sequence (gemeinsame Faelle mit der Klaerung und PHP).
+const sgf1Fixture = JSON.parse(require('fs').readFileSync(require('path').join(__dirname, 'assets', 'external-submit.json'), 'utf8'));
+const sgf1Tx = new TransactionBuilder(new Account(Keypair.random().publicKey(), '100'), { fee: '100', networkPassphrase: Networks.TESTNET })
+  .addOperation(Operation.bumpSequence({ bumpTo: '200' }))
+  .setTimeout(0)
+  .build();
+for (const c of sgf1Fixture.sequenceCases) {
+  test(`SGF-1 Lebenszyklus: ${c.name}`, () => {
+    assert.equal(c.txSequence, sgf1Tx.sequence);
+    assert.equal(computeMultisigLifecycleStatus(sgf1Tx, c.accountSequence, Math.floor(Date.now() / 1000)), c.expected === true ? 'obsolete_seq' : null);
+  });
+}
+for (const raw of [' 101', '0x65', '+101', '101 ']) {
+  test(`SGF-1 Lebenszyklus: ${JSON.stringify(raw)} ist unbekannt (BigInt wuerde es annehmen)`, () => {
+    assert.equal(computeMultisigLifecycleStatus(sgf1Tx, raw, Math.floor(Date.now() / 1000)), null);
+  });
+}

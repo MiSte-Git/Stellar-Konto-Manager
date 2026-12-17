@@ -67,6 +67,7 @@ import { installCrossTabNetworkSync, networkFromEvent, setGlobalNetwork } from '
 import { emitAccountSelected } from './utils/accountBus.js';
 
 import { clearMultisigJobTokens } from './components/multisig/multisigNavigation.js';
+import { SESSION_LOCKED_EVENT } from './utils/sessionSecrets.js';
 import IdentityHeaderRows from './components/groupfund/IdentityHeaderRows.jsx';
 import { consumePendingMainView, consumePendingTradingAsset, consumePendingTrustlineAsset, navigateToPath, setPendingTradingAsset, publishActiveAccount, publishActiveMainView, setMainMounted } from './utils/appNavigation.js';
 import ListTrustlines from './components/ListTrustlines';
@@ -329,7 +330,15 @@ function Main() {
     if (tokenAccountRef.current === sourcePublicKey) return;
     tokenAccountRef.current = sourcePublicKey;
     clearMultisigJobTokens();
+    // Review SGF-2: auch die aktive Kopie des Navigationstokens (Prop des Job-Details) gehoert zum Konto.
+    setActiveJobToken(null);
   }, [sourcePublicKey]);
+  // Review SGF-2: Sperren entzieht den Zugriff auch ueber das aktive Navigationstoken, nicht nur ueber die Map.
+  useEffect(() => {
+    const onLocked = () => setActiveJobToken(null);
+    window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
+    return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
+  }, []);
  
    // Kürzlich verwendete Wallets aus localStorage laden
   const persistRecent = useCallback((list) => {

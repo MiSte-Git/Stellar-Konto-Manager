@@ -53,7 +53,10 @@ check(
     $conditionedFetchIdx !== false && $isFinalIdx !== false && $isFinalIdx < $conditionedFetchIdx
 );
 check('F2/F-11: there is exactly one Horizon meta fetch in summarizeJob()', substr_count($summarizeBlock, 'fetchAccountSignersCached(') === 1);
-check('summarizeJob() derives a BigInteger account sequence from the fetched meta', strpos($summarizeBlock, "new BigInteger(\$meta['sequence'])") !== false);
+// Review SGF-1: summarizeJob() reicht den Rohwert der Konto-Sequence weiter; computeMultisigLifecycleStatus() prueft ihn
+// (skm_parse_account_sequence), statt ihn vorher ungeprueft in einen BigInteger zu wandeln.
+check('summarizeJob() passes the raw account sequence from the fetched meta (live only)', strpos($summarizeBlock, "\$accountSequence = \$live ? (\$meta['sequence'] ?? null) : null;") !== false);
+check('SGF-1: summarizeJob() never builds a BigInteger from the unchecked meta sequence', strpos($summarizeBlock, "new BigInteger(\$meta['sequence'])") === false);
 $lifecycleCallIdx = strpos($summarizeBlock, 'computeMultisigLifecycleStatus($tx, $accountSequence, time())');
 // F-2: submit_unclear bleibt beim Live-Rechnen stehen, nur die Klaerung darf ihn aendern.
 $notFinalBranchIdx = strpos($summarizeBlock, "if (!\$isFinal && (\$job['status'] ?? '') !== SUBMIT_UNCLEAR_STATUS) {");

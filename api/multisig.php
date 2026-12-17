@@ -397,10 +397,29 @@ function fetchLedgerClosedAt(string $net, float $timeout = HORIZON_LOAD_TIMEOUT_
     return is_array($data) ? skm_parse_ledger_closed_at($data['history_latest_ledger_closed_at'] ?? null) : null;
 }
 
+// Review SGF-1: Die Konto-Sequence wird am Rohwert der Horizon-Antwort geprueft (skm_parse_account_sequence), bevor das
+// SDK sie umwandelt: AccountResponse::loadFromJson macht aus jedem Wert sofort einen BigInteger ("bad" wird 0 und damit
+// frei, "101.9" wird 101). Deshalb holt diese Funktion GET /accounts/{id} selbst, ueber denselben Guzzle-Client wie
+// requestAccount (horizonClient: Timeout, keine Weiterleitung, Header des SDK), und gibt Signer und Thresholds wie
+// bisher ueber AccountResponse::fromJson aus demselben JSON (ohne sequence). Unlesbare Sequence: 'sequence' => null
+// (unbekannt), Signer und Thresholds bleiben gueltig. Gleich wie server.js (sequenceNumber() liefert dort den Rohwert).
 function fetchAccountSigners(string $accountId, string $net, float $timeout = HORIZON_LOAD_TIMEOUT_SECONDS): array {
     try {
-        $sdk = horizonClient($net, $timeout);
-        $account = $sdk->requestAccount($accountId);
+        $client = horizonClient($net, $timeout)->getHttpClient();
+        try {
+            $response = $client->send(new \GuzzleHttp\Psr7\Request('GET', 'accounts/' . rawurlencode($accountId), \Soneso\StellarSDK\Requests\RequestBuilder::HEADERS));
+        } catch (\GuzzleHttp\Exception\RequestException $e) {
+            // R2: Nur ein 404 heisst "Konto unbekannt"; jeder andere Fehler ist "nicht erreichbar".
+            $notFound = $e->hasResponse() && $e->getResponse()->getStatusCode() === 404;
+            return ['ok' => false, 'signers' => [], 'thresholds' => ['low' => 0, 'med' => 0, 'high' => 0], 'sequence' => null, 'notFound' => $notFound];
+        }
+        // Ohne Weiterleitung kommt ein 3xx als Antwort an (wie im SDK: ab 300 ein Fehler, nie "Konto unbekannt").
+        if ($response->getStatusCode() !== 200) throw new \RuntimeException('account_http_' . $response->getStatusCode());
+        $json = json_decode($response->getBody()->__toString(), true);
+        if (!is_array($json)) throw new \RuntimeException('account_invalid_json');
+        $sequence = skm_parse_account_sequence($json['sequence'] ?? null);
+        unset($json['sequence']);
+        $account = \Soneso\StellarSDK\Responses\Account\AccountResponse::fromJson($json);
         $signers = [];
         foreach ($account->getSigners() as $s) {
             // Mit Signer-Typ aus Horizon, gegen den Schluessel geprueft (ADR 0012, Plan 8.2 Teilschritt 5).
@@ -422,7 +441,8 @@ function fetchAccountSigners(string $accountId, string $net, float $timeout = HO
             // G5 stage 1: the account's current live sequence number, used by
             // computeMultisigLifecycleStatus() to detect a job whose baked-in
             // sequence has already been consumed by another transaction.
-            'sequence' => (string)$account->getSequenceNumber(),
+            // Review SGF-1: gepruefter Rohwert oder null (unbekannt).
+            'sequence' => $sequence,
         ];
     } catch (\Throwable $e) {
         // 'ok' => false marks this as a failed lookup (Horizon unreachable or
@@ -527,7 +547,8 @@ function summarizeJob(array $job, ?SkmHorizonBudget $budget = null): array {
     } else {
         $requiredWeight = (int)($job['requiredWeight'] ?? ($tx ? requiredWeightForOperations($tx, $job['thresholds'] ?? []) : ($job['thresholds']['med'] ?? 0)));
     }
-    $accountSequence = ($live && ($meta['sequence'] ?? null) !== null) ? new BigInteger($meta['sequence']) : null;
+    // Review SGF-1: Rohwert der Konto-Sequence; computeMultisigLifecycleStatus wertet nur einen gueltigen.
+    $accountSequence = $live ? ($meta['sequence'] ?? null) : null;
     $job['signers'] = $signers;
     $job['requiredWeight'] = $requiredWeight;
     // ADR 0013: fremde op.source-Konten aus dem XDR (auch fuer Altjobs ohne gespeichertes Feld).
@@ -617,14 +638,16 @@ function skm_sequence_account_of(array $job, ?AbstractTransaction $tx): string {
 }
 
 /**
- * Sequence laut Live-Kontodaten verbraucht: true/false, null = unbekannt (Horizon-Fehler, Timeout). Kennt Horizon das
+ * Sequence laut Live-Kontodaten verbraucht: true/false, null = unbekannt (Horizon-Fehler, Timeout, unlesbare
+ * Konto-Sequence nach Review SGF-1, skm_sequence_consumed). Kennt Horizon das
  * Konto nicht (404, z. B. nach einem accountMerge), gilt die Sequence als verbraucht (ES-4). Gleich wie
  * sequenceConsumedFromMeta in server.js.
  */
 function skm_sequence_consumed_from_meta(\Soneso\StellarSDK\Transaction $tx, ?array $meta): ?bool {
     if ($meta === null) return null;
     if (($meta['ok'] ?? true) !== false) {
-        return skm_sequence_consumed($tx->getSequenceNumber(), isset($meta['sequence']) ? (string)$meta['sequence'] : null);
+        // Review SGF-1: Rohwert, skm_sequence_consumed prueft ihn (auch Cache-Eintraege von vor der Umstellung).
+        return skm_sequence_consumed($tx->getSequenceNumber(), $meta['sequence'] ?? null);
     }
     return ($meta['notFound'] ?? false) ? true : null;
 }
@@ -889,7 +912,8 @@ if ($method === 'POST' && $path === '/api/multisig/jobs') {
         // ADR 0014 (ES-1): Eine Transaktion mit verbrauchter Sequence oder abgelaufener maxTime kann nie mehr ins
         // Ledger. Kein Job: sonst liesse sich eine alte, schon ausgefuehrte Transaktion eines fremden Kontos als Job
         // anlegen, die Klaerung zeigte sie als "ausserhalb von SKM gesendet" und belegte das Budget. Gleich wie server.js.
-        $liveSequence = ($meta['sequence'] ?? null) !== null ? new BigInteger((string)$meta['sequence']) : null;
+        // Review SGF-1: unlesbare Sequence ist unbekannt, dann entscheidet nur das Zeitfenster (kein harter Abbruch).
+        $liveSequence = $meta['sequence'] ?? null;
         $deadStatus = computeMultisigLifecycleStatus($tx, $liveSequence, time());
         if ($deadStatus !== null) return sendJson(['ok' => false, 'error' => 'tx_not_viable', 'status' => $deadStatus], 409);
         $signerMeta = $meta['signers'];
@@ -1479,9 +1503,9 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/merge-
                 // by another transaction, or its timebound has passed. Checked
                 // before touching any signature state so a doomed merge
                 // attempt never gets recorded as if it mattered.
-                $accountSequence = (($meta['ok'] ?? true) !== false && ($meta['sequence'] ?? null) !== null)
-                    ? new BigInteger($meta['sequence'])
-                    : null;
+                // Review SGF-1: Rohwert; computeMultisigLifecycleStatus wertet nur eine gueltige Sequence (sonst
+                // entscheidet das Zeitfenster, kein obsolete_seq aus unlesbaren Daten).
+                $accountSequence = ($meta['ok'] ?? true) !== false ? ($meta['sequence'] ?? null) : null;
                 // Sequenz von accountId genuegt: K1 (oben) erzwingt, dass die Tx-Quelle (Basiskonto)
                 // gleich accountId ist.
                 $lifecycleStatus = computeMultisigLifecycleStatus($current, $accountSequence, time());

@@ -10,6 +10,7 @@
 // api/submitUnclear.php.
 
 const { submitSuccessResult } = require('./submitResult.js');
+const { parseAccountSequence } = require('./accountSequence.js');
 
 const SUBMIT_UNCLEAR_STATUS = 'submit_unclear';
 // R-1: Ein 404 ist erst endgueltig, wenn die Ledger-Zeit aus GET / mehr als so viele Sekunden nach maxTime
@@ -43,13 +44,18 @@ function isUnclearSubmitSuccess(result, expectedHash) {
   return !matchesSubmitHash(result, expectedHash);
 }
 
-/** Konto-Sequence >= Tx-Sequence. Unbekannte oder kaputte Werte: nicht verbraucht. */
+/**
+ * Ist die Sequence der Job-Transaktion laut Kontodaten verbraucht? true/false, null = unbekannt (Review SGF-1: auch bei
+ * einer unlesbaren Konto-Sequence; vorher galt sie als frei, und seit SGE-6 haette das eine offene Klaerung mit Marker
+ * abgeschlossen). Gleich wie skm_sequence_consumed in api/submitUnclear.php.
+ */
 function isSequenceConsumed(txSequence, accountSequence) {
-  if (accountSequence === null || accountSequence === undefined) return false;
+  const account = parseAccountSequence(accountSequence);
+  if (account === null) return null;
   try {
-    return BigInt(accountSequence) >= BigInt(txSequence);
+    return account >= BigInt(txSequence);
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -264,6 +270,7 @@ module.exports = {
   isUnclearSubmitError,
   isUnclearSubmitSuccess,
   isSequenceConsumed,
+  parseAccountSequence,
   isUnclearResolveDue,
   parseLedgerClosedAt,
   isLedgerPastMaxTime,
