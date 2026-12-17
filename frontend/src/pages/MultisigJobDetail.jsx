@@ -10,7 +10,8 @@ import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
 import { startFlow, useActionFlow } from '../utils/flow/actionFlow.js';
 import { hasLedgerClarification, jobEvidenceRank, parseAccessToken, parseJob, readCheckFlag } from '../utils/multisig/jobResponse.js';
-import { clarifiesOpenOutcome, classifyMergeError, isSubmitUnclearError, newSignerKeys, signerOutcome } from '../utils/multisig/mergeOutcome.js';
+import { clarifiesOpenOutcome, classifyMergeError, isSubmitUnclearError, readNewSigners, signerOutcome } from '../utils/multisig/mergeOutcome.js';
+import { ADDRESS_COMPARE_CHARS, shortenAddress } from '../utils/stellar/walletSummary.js';
 import { describeOperations, findOperationWarnings, formatAsset } from '../utils/multisig/describeOperations.js';
 import OperationBlocks from '../components/multisig/OperationBlocks.jsx';
 import TransactionFacts from '../components/multisig/TransactionFacts.jsx';
@@ -1024,15 +1025,24 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
         void fetchJob(scope);
         return;
       }
-      applyJob(parsed.job);
-      if (needsLedgerClarification(parsed.job)) void fetchJob(scope);
+      // Review SGF-7: newSigners gehoert nur zu dieser Antwort, nicht zum Stand des Jobs.
+      const { newSigners: _newSigners, ...mergedJob } = parsed.job;
+      applyJob(mergedJob);
+      if (needsLedgerClarification(mergedJob)) void fetchJob(scope);
       setImportXdr('');
-      // Review SGE-10: Erfolg nur mit mindestens einer neu uebernommenen Signatur; sonst neutral der zurueckgegebene Stand
-      // (fremde, ungueltige oder schon vorhandene Signaturen filtern beide Server still heraus).
-      const statusLabel = t(`multisig:list.status.${parsed.job.status}`, parsed.job.status);
-      setInfo(newSignerKeys(job?.collectedSigners, parsed.job.collectedSigners).length > 0
-        ? t('multisig:detail.signedXdr.success.body', { status: statusLabel })
-        : t('multisig:detail.signedXdr.noNewSignature', { status: statusLabel }));
+      // Review SGE-10, SGF-7: Erfolg nur, wenn der Server unter dem Lock neu uebernommene Signer nennt (newSigners), mit
+      // der Kurzform ihrer Keys. Leere Liste: nichts uebernommen (fremde, ungueltige oder schon vorhandene Signaturen
+      // filtern beide Server still heraus). Fehlt das Feld oder ist es nicht stimmig: neutral, ohne Aussage zur Herkunft.
+      const statusLabel = t(`multisig:list.status.${mergedJob.status}`, mergedJob.status);
+      const added = readNewSigners(parsed.job);
+      if (added === null) {
+        setInfo(t('multisig:detail.signedXdr.importNeutral', { status: statusLabel }));
+      } else if (added.length > 0) {
+        const signers = added.map((k) => shortenAddress(k, ADDRESS_COMPARE_CHARS, ADDRESS_COMPARE_CHARS)).join(', ');
+        setInfo(t('multisig:detail.signedXdr.success.bodyWithSigners', { status: statusLabel, signers }));
+      } else {
+        setInfo(t('multisig:detail.signedXdr.noNewSignature', { status: statusLabel }));
+      }
     } catch (e) {
       if (isNetworkChangedError(e)) return;
       // Review SGE-7: kein Fehler eines verlassenen Kontexts beim naechsten Konto oder Job.
@@ -1082,7 +1092,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       flow.end();
       if (mountedRef.current) setImporting(false);
     }
-  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, job?.txHash, job?.collectedSigners, loading, resolveToken, forgetUnlockedKey, t, signFlow, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
+  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, job?.txHash, loading, resolveToken, forgetUnlockedKey, t, signFlow, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
 
   // flowStale: Waechter vom Klick (Review SFR-2, SFZ-6); ohne Angabe ab jetzt. Er umfasst Netzgeneration,
   // gespeichertes Netz, Sperre, Job mit Konto und das Aushaengen.

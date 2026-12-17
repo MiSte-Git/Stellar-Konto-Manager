@@ -236,8 +236,10 @@
       "submit": "Signiertes XDR mergen",
       "success": {
         "title": "Signaturen aktualisiert",
-        "body": "Die Signaturen wurden erfolgreich mit diesem Multisig-Job gemergt. Aktueller Status: {{status}}."
+        "body": "Die Signaturen wurden erfolgreich mit diesem Multisig-Job gemergt. Aktueller Status: {{status}}.",
+        "bodyWithSigners": "Neu übernommen: Signatur von {{signers}}. Aktueller Status: {{status}}."
       },
+      "importNeutral": "Import verarbeitet. Ob dabei eine Signatur aus diesem XDR übernommen wurde, hat der Server nicht gemeldet. Prüfe die Signaturen unten. Aktueller Status: {{status}}.",
       "noNewSignature": "Keine neue Signatur übernommen: Das XDR enthält keine gültige Signatur eines Signers dieses Jobs, die noch fehlte. Aktueller Status: {{status}}.",
       "blockedIntegrityHint": "Import gesperrt, weil die Transaktion die Prüfung oben nicht bestanden hat.",
       "blockedHint": "Zuerst die Warnungen oben bestätigen (Transaktion und Operationen).",

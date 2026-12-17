@@ -1675,6 +1675,9 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
     // hier (z. B. falsche Annahme ueber die XDR-Form nach einem SDK-Update), bricht
     // der Merge ab, bevor filterValidSignatures laeuft. Sonst wuerde der Filter
     // alle gespeicherten Signaturen verwerfen und txXdrCurrent unwiderruflich leeren.
+    // Review SGF-7: Keys, deren gueltige Signatur im gespeicherten XDR schon zaehlt, mit denselben live geholten Signern
+    // unter demselben Job-Lock. Daraus newSigners fuer die 200-Antwort (nie gespeichert). Gleich wie api/multisig.php.
+    const collectedBefore = new Set(verifyCollected(current.tx, signers).map((s) => s.publicKey));
     const existingKeys = new Set(current.tx.signatures.map((s) => signatureKey(s)));
     incoming.tx.signatures.forEach((sig) => {
       let key;
@@ -1700,6 +1703,8 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
     current.tx.signatures.push(...validSignatures);
     const newXdr = current.tx.toXDR();
     const collected = verifyCollected(current.tx, signers);
+    // SGF-7: verifyCollected liefert je Key hoechstens einen Eintrag, die Liste ist also ohne Doppelte.
+    const newSigners = collected.map((s) => s.publicKey).filter((k) => !collectedBefore.has(k));
     const collectedWeight = collected.reduce((acc, s) => acc + Number(s.weight || 0), 0);
     const requiredWeight = Number(job.requiredWeight || 0);
     const weightReached = requiredWeight > 0 && collectedWeight >= requiredWeight;
@@ -1749,7 +1754,8 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
       const sent = await submitJobTx(current.tx, net, { mapLifecycleCodes: true });
       const outcome = await applySubmitOutcome(job.id, sent);
       if (outcome.error) return res.status(500).json({ ok: false, error: outcome.error });
-      return res.json(withSanitizedSubmitResult(outcome.job));
+      // SGF-7: nur in der Antwort, nach dem Senden und unabhaengig von dessen Ergebnis.
+      return res.json({ ...withSanitizedSubmitResult(outcome.job), newSigners });
     } else {
       // Fremde op.source mit erreichtem Gewicht: kein Senden, ready_to_submit (ADR 0013). Sonst
       // pending_signatures. Der Status kommt immer aus dem Gewicht, auch ohne neue Signatur: Ist das
@@ -1773,7 +1779,7 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
     if (savedUpdate.value.conflict) {
       return res.status(409).json({ ok: false, error: savedUpdate.value.conflict, status: savedUpdate.value.conflict });
     }
-    res.json(withSanitizedSubmitResult(savedUpdate.value.job));
+    res.json({ ...withSanitizedSubmitResult(savedUpdate.value.job), newSigners });
   } catch (e) {
     console.error('multisig.jobs.merge.failed', e);
     res.status(500).json({ ok: false, error: submitAttempted ? SAVE_FAILED_AFTER_SUBMIT : 'multisig.jobs.merge_failed' });

@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 16.12.2026 (zuletzt SGF-1 und SGF-2 aus dem Review der SGE-Fixes: Konto-Sequence nur als gültige Ganzzahl,
+Stand: 17.12.2026 (zuletzt SGF-7 aus dem Review der SGE-Fixes: Import meldet nur die vom Server unter dem Lock neu
+übernommenen Signer (newSigners); davor SGF-1 und SGF-2: Konto-Sequence nur als gültige Ganzzahl,
 Navigationstoken nach Sperre und Kontowechsel entzogen; davor SGE-6 aus dem Review der SGD-Fixes, Backends: abgelaufene, gespeichert offene Jobs mit freier
 Sequence werden nach der Ledger-Zeit als expired mit ledgerCheckedAt geklärt; davor SGE-15 und
 SGE-18, Zahlung senden: Anlage ohne eindeutige
@@ -229,9 +230,15 @@ Folgen daraus:
   prüfen vor Key-Lesen, Token und Merge auch einen inzwischen geladenen Endzustand (einschließlich `submit_unclear`)
   und den Hash; der Import ist bei Endzuständen ganz gesperrt (Review SGE-9). Solange ein Ausgang offen ist, zeigt das
   Detail keine Aufforderung zum externen Senden bei fremden Quellkonten (Review SGE-20).
-  Ein Import meldet Erfolg nur, wenn danach mindestens ein Signer in `collectedSigners` steht, der vorher fehlte; sonst
-  nennt das Detail neutral den zurückgegebenen Stand (beide Server filtern fremde, ungültige und doppelte Signaturen
-  still heraus, Review SGE-10). Fehlt beim Import der Zugriff (kein Token, kein gemerkter Key, etwa nach einer Sperre)
+  Ein Import meldet Erfolg nur mit den Signern, die der Server in diesem Merge neu übernommen hat: Beide Server
+  vergleichen unter dem Job-Lock mit denselben live geholten Signern, wer vor und nach dem Merge gültig signiert hat,
+  und geben die Differenz als `newSigners` nur in der 200-Antwort zurück (nie gespeichert, nicht in GET, Liste und 409;
+  PHP lässt das Feld bei unlesbarem gespeichertem XDR weg; gemeinsame Fälle `test/assets/merge-new-signers.json`). Der
+  Vergleich zweier Ansichten im Browser reicht dafür nicht: Hat ein anderer Signer inzwischen selbst signiert, sind die
+  Signaturen gleich (Ed25519 deterministisch). Das Detail nennt die Kurzform der Keys; bei leerer Liste sagt es, dass
+  keine neue Signatur übernommen wurde (beide Server filtern fremde, ungültige und doppelte Signaturen still heraus);
+  fehlt das Feld oder ist es nicht stimmig (kein Array, Doppelte, kein gültiger Key, nicht in `collectedSigners`),
+  meldet es neutral den Stand ohne Aussage zur Herkunft (Review SGE-10, SGF-7). Fehlt beim Import der Zugriff (kein Token, kein gemerkter Key, etwa nach einer Sperre)
   oder lehnt der Server ein geholtes Token ab, zeigt das Detail dieselbe Anmeldung wie beim Laden; importiert wird erst
   nach einem neuen Klick, eine Empfehlung zum Merken gibt es dort nicht (Review SGE-11). Nach einer Sperre verlangt der
   Ablehnungsdialog den Key wieder im Feld; ohne Key gibt es weder Challenge noch POST (Review SGE-12). Bei

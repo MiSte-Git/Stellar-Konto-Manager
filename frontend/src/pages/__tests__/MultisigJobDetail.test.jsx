@@ -130,6 +130,8 @@ function serverMerge(req, stored = makeJob(), { submitted = { status: 'submitted
   }
   const signers = stored.signers || [];
   const have = validSignerKeys(base, signers);
+  // Review SGF-7: wie beide Server: neu ist, was vor diesem Merge im gespeicherten XDR nicht zaehlte.
+  const before = [...have];
   for (const sig of incoming.signatures || []) {
     const one = TransactionBuilder.fromXDR(incoming.toXDR(), Networks.TESTNET);
     one.signatures.splice(0, one.signatures.length, sig);
@@ -142,7 +144,8 @@ function serverMerge(req, stored = makeJob(), { submitted = { status: 'submitted
   const collectedSigners = have.map((pk) => ({ publicKey: pk, weight: Number(signers.find((sg) => sg.publicKey === pk)?.weight || 0) }));
   const collectedWeight = collectedSigners.reduce((acc, sg) => acc + sg.weight, 0);
   const mergedXdr = base.toXDR();
-  const merged = { ...stored, txXdr: mergedXdr, txXdrCurrent: mergedXdr, collectedSigners, collectedWeight };
+  const newSigners = have.filter((pk) => !before.includes(pk));
+  const merged = { ...stored, txXdr: mergedXdr, txXdrCurrent: mergedXdr, collectedSigners, collectedWeight, newSigners };
   if (Number(stored.requiredWeight || 0) > 0 && collectedWeight >= Number(stored.requiredWeight)) {
     hoisted.serverSubmits += 1;
     return { ...merged, status: 'ready_to_submit', ...submitted };
@@ -4345,11 +4348,63 @@ describe('SGE Gruppe K3: Import, Zugang und Ablehnen im Job-Detail', () => {
   };
 
   // Review SGE-10: Import meldet Erfolg nur mit neu uebernommener Signatur. Folge 0 -> 1 -> 1 wie beide Server.
+  // Review SGF-7: Erfolg nennt die Kurzform der vom Server unter dem Lock neu uebernommenen Signer (newSigners).
+  const shortKey = (k) => `${k.slice(0, 8)}…${k.slice(-8)}`;
+  const withSigners = (st, keys) => i18n.t('multisig:detail.signedXdr.success.bodyWithSigners', { status: statusLabel(st), signers: keys.map(shortKey).join(', ') });
   it('SGE-10: Import der Signatur von A: hinzugekommen, Erfolgsmeldung', async () => {
     render(page({ accessToken: TOKEN }));
     await screen.findAllByRole('button', { name: 'Jetzt signieren' });
     importAs(signedXdrOf([SIGNER_A]));
-    expect(await screen.findByText(i18n.t('multisig:detail.signedXdr.success.body', { status: statusLabel('submitted_success') }))).toBeInTheDocument();
+    expect(await screen.findByText(withSigners('submitted_success', [SIGNER_A.publicKey]))).toBeInTheDocument();
+  });
+
+  // Review SGF-7: Die Ansicht kennt B noch nicht, B hat inzwischen selbst signiert. Der Import eines XDR mit fremdem Key
+  // bringt nichts Neues; der Server meldet newSigners []. Vorher galt B als Ergebnis des Imports (Vergleich der Ansichten).
+  it('SGF-7: zwischenzeitliche Signatur von B wird dem Import nicht zugerechnet', async () => {
+    let gets = 0;
+    hoisted.getJobMock.mockImplementation(async () => { gets += 1; return gets === 1 ? makeJob() : storedB(); });
+    render(page({ accessToken: TOKEN }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    const tx = jobTx('100');
+    tx.sign(Keypair.random());
+    importAs(tx.toXDR());
+    expect(await screen.findByText(i18n.t('multisig:detail.signedXdr.noNewSignature', { status: statusLabel('pending_signatures') }))).toBeInTheDocument();
+    expect(screen.queryByText(withSigners('pending_signatures', [SIGNER_B.publicKey]))).toBeNull();
+    expect(screen.queryByText(/erfolgreich mit diesem Multisig-Job gemergt|Neu übernommen/)).toBeNull();
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.serverSubmits).toBe(0);
+  });
+
+  // Review SGF-7: Fehlt newSigners (alter Server) oder ist es nicht stimmig, meldet das Detail neutral, auch wenn die
+  // Ansicht A vorher nicht kannte und A jetzt in collectedSigners steht.
+  it.each([
+    ['fehlt', () => undefined],
+    ['kein Array', () => SIGNER_A.publicKey],
+    ['Doppelte', () => [SIGNER_A.publicKey, SIGNER_A.publicKey]],
+    ['kein gueltiger Key', () => ['GA'.padEnd(56, 'A')]],
+    ['Key nicht in collectedSigners', () => [SIGNER_B.publicKey]],
+    ['nur ein Alias-Objekt', () => [{ publicKey: SIGNER_A.publicKey }]],
+  ])('SGF-7: newSigners %s: neutral, keine Erfolgs- oder Negativaussage', async (_n, value) => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ requiredWeight: 3 }));
+    hoisted.mergeMock.mockImplementation(async (req) => {
+      const { newSigners: _drop, ...res } = serverMerge(req, makeJob({ requiredWeight: 3 }));
+      const v = value();
+      return v === undefined ? res : { ...res, newSigners: v };
+    });
+    render(page({ accessToken: TOKEN }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    importAs(signedXdrOf([SIGNER_A]));
+    expect(await screen.findByText(i18n.t('multisig:detail.signedXdr.importNeutral', { status: statusLabel('pending_signatures') }))).toBeInTheDocument();
+    expect(screen.queryByText(/Neu übernommen|Keine neue Signatur übernommen/)).toBeNull();
+  });
+
+  it('SGF-7 Gegenprobe: gueltige leere Liste ergibt die Negativaussage, gueltiger Key den Erfolg', async () => {
+    hoisted.getJobMock.mockImplementation(async () => makeJob({ requiredWeight: 3 }));
+    hoisted.mergeMock.mockImplementation(async (req) => serverMerge(req, makeJob({ requiredWeight: 3 })));
+    render(page({ accessToken: TOKEN }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+    importAs(signedXdrOf([SIGNER_A]));
+    expect(await screen.findByText(withSigners('pending_signatures', [SIGNER_A.publicKey]))).toBeInTheDocument();
   });
 
   it.each([

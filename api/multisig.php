@@ -1440,12 +1440,18 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/merge-
         // R-3: Erreicht der Merge die Schwelle, speichert der Lock unten den Job als submit_unclear mit der
         // neuen Signatur (Write-ahead); gesendet wird erst danach, das Ergebnis schreibt applySubmitOutcome.
         $toSubmit = null;
-        withJobsLock($jobFile, function (array $items) use ($id, $net, $incoming, &$resultRow, &$signersUnavailable, &$lifecycleRejected, &$toSubmit) {
+        // Review SGF-7: Keys, deren gueltige Signatur nach diesem Merge zaehlt und im gespeicherten XDR davor nicht zaehlte,
+        // beide Male unter demselben Lock mit denselben live geholten Signern. Nur fuer die 200-Antwort, nie gespeichert.
+        // null: gespeicherter Stand unlesbar, das Feld fehlt (der Client meldet dann neutral). Gleich wie server.js.
+        $newSigners = null;
+        withJobsLock($jobFile, function (array $items) use ($id, $net, $incoming, &$resultRow, &$signersUnavailable, &$lifecycleRejected, &$toSubmit, &$newSigners) {
             foreach ($items as &$j) {
                 if (($j['id'] ?? '') !== $id) continue;
 
                 $currentErr = null;
                 $current = parseTx($j['txXdrCurrent'] ?? $j['txXdrOriginal'] ?? '', $net, $currentErr);
+                // SGF-7: Faellt der Merge auf das eingehende XDR zurueck, gibt es keinen Vorher-Stand.
+                $storedReadable = (bool)$current;
                 if (!$current) $current = $incoming;
 
                 // Backfill for jobs stored before maxTimeUnix existed (G5
@@ -1517,6 +1523,8 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/merge-
                     break;
                 }
 
+                // SGF-7: Vorher-Stand vor mergeSignatures, das $current selbst aendert (setSignatures auf $target).
+                $collectedBefore = $storedReadable ? array_column(verifyCollected($current, $net, $signerMeta), 'publicKey') : null;
                 $merged = mergeSignatures($current, $incoming);
                 $j['requiredWeight'] = requiredWeightForOperations($merged, $meta['thresholds']);
 
@@ -1532,6 +1540,10 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/merge-
                 // stored collectedSigners or (H2 fix) any client-supplied data, which
                 // was never verified against the transaction's actual signatures.
                 $collected = verifyCollected($merged, $net, $signerMeta);
+                // SGF-7: verifyCollected liefert je Key hoechstens einen Eintrag, die Differenz ist also ohne Doppelte.
+                $newSigners = $collectedBefore === null
+                    ? null
+                    : array_values(array_diff(array_column($collected, 'publicKey'), $collectedBefore));
                 $collectedWeight = array_reduce($collected, fn($c, $s) => $c + (int)($s['weight'] ?? 0), 0);
                 $required = (int)($j['requiredWeight'] ?? 0);
                 $status = ($required > 0 && $collectedWeight >= $required) ? 'ready_to_submit' : 'pending_signatures';
@@ -1587,6 +1599,8 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/merge-
             $row = applySubmitOutcome($jobFile, $id, $sent['status'], $sent['submittedResult']);
             if ($row !== null) $resultRow = summarizeJob($row);
         }
+        // SGF-7: erst hier, nach dem Lock und nach applySubmitOutcome, nur an die 200-Antwort (nie in Datei, GET oder 409).
+        if ($newSigners !== null) $resultRow['newSigners'] = $newSigners;
         return sendJson($resultRow);
     } catch (\Throwable $e) {
         error_log('[multisig] jobs.merge failed: ' . $e->getMessage());

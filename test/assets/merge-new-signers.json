@@ -1,0 +1,209 @@
+{
+  "_comment": "SGF-7: newSigners in der 200-Antwort von merge-signed-xdr. Je Fall startet der Job frisch aus storedSigners (gespeichertes XDR mit diesen Signaturen), dann folgen die Importe der Reihe nach. newSigners: Keys, deren gueltige Signatur nach dem Merge unter dem Lock zaehlt und im gespeicherten XDR davor fehlte; Vergleich als Menge. Feld nur in 200-Antworten, nie in der Datei, nie in GET oder 409. Secrets nur fuer Tests, ohne Guthaben. Tx und A, B aus duplicate-signer-signatures.json, C und F aus Seeds 0x43 bzw. 0x46. Gelesen von test/multisigNewSigners.test.js und test/multisigNewSigners.test.php. Faelle mit tx foreign nutzen txForeign (txXdr, txHashHex, signedXdr) statt der Werte oben.",
+  "network": "testnet",
+  "txXdr": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAD3ix2ps9+z+jo+VMQ+eTidLwTWvMtimE8ovW+ReYp1DQAAAAAAAAAAAJiWgAAAAAAAAAAA",
+  "txHashHex": "c6c280b15ad8b139b3d1a29c1f4fb99cd6ae0efb3c02ad0c32a0d17008d1ec8a",
+  "accountId": "GAGXKUDVJYEABJOSG7XPLATAGV3GXGZ6LIKYNCUUBKZITFMHRDR3BMEA",
+  "accountSequence": "100",
+  "keys": {
+    "A": {
+      "secret": "SBNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFUWS2LJNFU7AO",
+      "publicKey": "GAGXKUDVJYEABJOSG7XPLATAGV3GXGZ6LIKYNCUUBKZITFMHRDR3BMEA"
+    },
+    "B": {
+      "secret": "SBVWW23LNNVWW23LNNVWW23LNNVWW23LNNVWW23LNNVWW23LNNVWXU3Q",
+      "publicKey": "GCBSBJIZO7MMHDFIUSJHYZYN6WBB4REXMGKF4FPJ56ZGUFIJ2IYOVB25"
+    },
+    "C": {
+      "secret": "SBBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUGQ2DINBUHSZS",
+      "publicKey": "GARPYKLXSLYLN76AX7H5W7W3BQFKCTQCLI3F5QHDILUG4OBJZN2LNGY3"
+    },
+    "F": {
+      "secret": "SBDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDEMRSGIZDENCB2",
+      "publicKey": "GDXJHJHWN6GRNOAZXON6XH74ZX6NYFAS5B7642RSJQVJTIPA4ZYUQLEB",
+      "note": "kein Signer des Kontos"
+    }
+  },
+  "horizonSigners": [
+    {
+      "key": "A",
+      "weight": 1
+    },
+    {
+      "key": "B",
+      "weight": 1
+    },
+    {
+      "key": "C",
+      "weight": 1
+    }
+  ],
+  "thresholds": {
+    "low_threshold": 3,
+    "med_threshold": 3,
+    "high_threshold": 3
+  },
+  "signedXdr": {
+    "A": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAD3ix2ps9+z+jo+VMQ+eTidLwTWvMtimE8ovW+ReYp1DQAAAAAAAAAAAJiWgAAAAAAAAAABh4jjsAAAAEDHU4NQ55kn5ZZ0VmviY11iOPwuMXBq6MN5NMbv+FPM7HmqXyoY08CUURnrj+esSpo1Et6fsBrTK/9fwyaWtIwB",
+    "B": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAD3ix2ps9+z+jo+VMQ+eTidLwTWvMtimE8ovW+ReYp1DQAAAAAAAAAAAJiWgAAAAAAAAAABCdIw6gAAAEBTYil6i3M/S52Vvd8KYLFkvbF04JA/B5XLAE6PsY5+8zY+ox0bn4B74M1raOQ6SARy+8fEzseY7Kwh/FnPD18M",
+    "C": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAD3ix2ps9+z+jo+VMQ+eTidLwTWvMtimE8ovW+ReYp1DQAAAAAAAAAAAJiWgAAAAAAAAAABKct0tgAAAED+s7G0bvA5xSFT3K8HQ4i7IJzmkq/UAHW5Tm+skUx3mt7XTACNImgoaL9IMeBrHkcYepE90Sl6K8siusEQaEwK",
+    "F": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAD3ix2ps9+z+jo+VMQ+eTidLwTWvMtimE8ovW+ReYp1DQAAAAAAAAAAAJiWgAAAAAAAAAAB4OZxSAAAAEA7yyWLVPYWiZa9zNTmWU+1TEXBZPDwWEXA2rGtoLDooQ7EXSL7gCrS1IWPH3B9b/qos3d3HsCW8Gg0xl/tUQwI",
+    "AF": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAD3ix2ps9+z+jo+VMQ+eTidLwTWvMtimE8ovW+ReYp1DQAAAAAAAAAAAJiWgAAAAAAAAAACh4jjsAAAAEDHU4NQ55kn5ZZ0VmviY11iOPwuMXBq6MN5NMbv+FPM7HmqXyoY08CUURnrj+esSpo1Et6fsBrTK/9fwyaWtIwB4OZxSAAAAEA7yyWLVPYWiZa9zNTmWU+1TEXBZPDwWEXA2rGtoLDooQ7EXSL7gCrS1IWPH3B9b/qos3d3HsCW8Gg0xl/tUQwI",
+    "AB": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAD3ix2ps9+z+jo+VMQ+eTidLwTWvMtimE8ovW+ReYp1DQAAAAAAAAAAAJiWgAAAAAAAAAACh4jjsAAAAEDHU4NQ55kn5ZZ0VmviY11iOPwuMXBq6MN5NMbv+FPM7HmqXyoY08CUURnrj+esSpo1Et6fsBrTK/9fwyaWtIwBCdIw6gAAAEBTYil6i3M/S52Vvd8KYLFkvbF04JA/B5XLAE6PsY5+8zY+ox0bn4B74M1raOQ6SARy+8fEzseY7Kwh/FnPD18M"
+  },
+  "cases": [
+    {
+      "name": "Folge aus dem Review: B, Fremdkey, B erneut, A mit Fremdkey",
+      "storedSigners": [],
+      "steps": [
+        {
+          "import": "B",
+          "status": 200,
+          "jobStatus": "pending_signatures",
+          "newSigners": [
+            "B"
+          ],
+          "collected": [
+            "B"
+          ]
+        },
+        {
+          "import": "F",
+          "status": 200,
+          "jobStatus": "pending_signatures",
+          "newSigners": [],
+          "collected": [
+            "B"
+          ]
+        },
+        {
+          "import": "B",
+          "status": 200,
+          "jobStatus": "pending_signatures",
+          "newSigners": [],
+          "collected": [
+            "B"
+          ]
+        },
+        {
+          "import": "AF",
+          "status": 200,
+          "jobStatus": "pending_signatures",
+          "newSigners": [
+            "A"
+          ],
+          "collected": [
+            "A",
+            "B"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Zwei neue Signer in einem Import",
+      "storedSigners": [],
+      "steps": [
+        {
+          "import": "AB",
+          "status": 200,
+          "jobStatus": "pending_signatures",
+          "newSigners": [
+            "A",
+            "B"
+          ],
+          "collected": [
+            "A",
+            "B"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Gespeicherter Signer erneut, nichts neu",
+      "storedSigners": [
+        "A"
+      ],
+      "steps": [
+        {
+          "import": "A",
+          "status": 200,
+          "jobStatus": "pending_signatures",
+          "newSigners": [],
+          "collected": [
+            "A"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Schwelle erreicht, Auto-Submit (Stub meldet Erfolg): newSigners auch nach dem Senden",
+      "storedSigners": [
+        "A",
+        "B"
+      ],
+      "submit": "success",
+      "steps": [
+        {
+          "import": "C",
+          "status": 200,
+          "jobStatus": "submitted_success",
+          "newSigners": [
+            "C"
+          ],
+          "collected": [
+            "A",
+            "B",
+            "C"
+          ],
+          "submits": 1
+        }
+      ]
+    },
+    {
+      "name": "Fremde Quelle (ADR 0013): Schwelle erreicht, ready_to_submit ohne Senden, newSigners gesetzt",
+      "tx": "foreign",
+      "storedSigners": [
+        "A",
+        "B"
+      ],
+      "steps": [
+        {
+          "import": "C",
+          "status": 200,
+          "jobStatus": "ready_to_submit",
+          "newSigners": [
+            "C"
+          ],
+          "collected": [
+            "A",
+            "B",
+            "C"
+          ],
+          "submits": 0
+        }
+      ]
+    },
+    {
+      "name": "Endzustand: 409 ohne Feld",
+      "storedSigners": [
+        "A"
+      ],
+      "storedStatus": "submitted_success",
+      "steps": [
+        {
+          "import": "B",
+          "status": 409,
+          "newSigners": "absent"
+        }
+      ]
+    }
+  ],
+  "txForeign": {
+    "_comment": "ADR 0013: gleiche Quelle A und Sequence wie txXdr, eine Payment-Operation mit op.source F (fremdes Konto). Bei erreichtem Gewicht ready_to_submit ohne Senden.",
+    "txXdr": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAO6TpPZvjRa4Gbub65/8zfzcFBLof+5qMkwqmaHg5nFIAAAAAQAAAACDIKUZd9jDjKikknxnDfWCHkSXYZReFenvsmoVCdIw6gAAAAAAAAAAAJiWgAAAAAAAAAAA",
+    "txHashHex": "b75f3f4988fef6fe28880cadf457993df61a663779c62414c85327632fd3f75d",
+    "signedXdr": {
+      "C": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAABAAAAAO6TpPZvjRa4Gbub65/8zfzcFBLof+5qMkwqmaHg5nFIAAAAAQAAAACDIKUZd9jDjKikknxnDfWCHkSXYZReFenvsmoVCdIw6gAAAAAAAAAAAJiWgAAAAAAAAAABKct0tgAAAECanL8yJUz86k9gWyF+YlFbs7x+c/PqgyxaggH1+LFB0I+GSUHjPCnjKx8xehiM0VE7OlZutCnwaGyzLnomYFsO"
+    }
+  }
+}

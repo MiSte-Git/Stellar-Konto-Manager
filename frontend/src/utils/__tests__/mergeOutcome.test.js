@@ -1,4 +1,5 @@
-import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, isSubmitUnclearError, jobIsSignable, newSignerKeys, signerOutcome, startMergeOutcome } from '../multisig/mergeOutcome.js';
+import { Keypair } from '@stellar/stellar-sdk';
+import { acceptMergeResponse, clarifiesOpenOutcome, classifyMergeError, interruptMergeOutcome, isSubmitUnclearError, jobIsSignable, readNewSigners, signerOutcome, startMergeOutcome } from '../multisig/mergeOutcome.js';
 
 const job = { jobId: 'job-1', expectedJob: { txHash: 'h1' }, accessToken: 't' };
 
@@ -107,7 +108,7 @@ describe('Signer-Eintraege nach Vertrag (SGE-19)', () => {
   ])('Alias %s: keine Annahme, keine Klaerung, kein neuer Signer', (_n, entry) => {
     expect(signerOutcome([], [entry], [A]).accepted).toBe(false);
     expect(clarifiesOpenOutcome({ status: 'pending_signatures', collectedSigners: [entry] }, [A])).toBe(false);
-    expect(newSignerKeys([], [entry])).toEqual([]);
+    expect(readNewSigners({ collectedSigners: [entry], newSigners: [A] })).toBeNull();
   });
   it('Gegenprobe: publicKey belegt die Uebernahme', () => {
     const entry = { publicKey: A, weight: 1 };
@@ -121,16 +122,27 @@ describe('Signer-Eintraege nach Vertrag (SGE-19)', () => {
   });
 });
 
-// Review SGE-10: hinzugekommene Signer eines Imports.
-describe('newSignerKeys (SGE-10)', () => {
-  const A = 'GA'.padEnd(56, 'A');
-  const B = 'GB'.padEnd(56, 'B');
+// Review SGF-7: newSigners der Merge-Antwort streng lesen; null heisst neutral.
+describe('readNewSigners (SGF-7)', () => {
+  const A = Keypair.random().publicKey();
+  const B = Keypair.random().publicKey();
+  const collected = [{ publicKey: A, weight: 1 }, { publicKey: B, weight: 1 }];
   it.each([
-    ['0 -> 1', [], [{ publicKey: A }], [A]],
-    ['1 -> 1 (dieselbe)', [{ publicKey: A }], [{ publicKey: A }], []],
-    ['1 -> 2', [{ publicKey: B }], [{ publicKey: B }, { publicKey: A }], [A]],
-    ['unbekannte Listen', null, undefined, []],
-  ])('%s', (_n, before, after, expected) => {
-    expect(newSignerKeys(before, after)).toEqual(expected);
+    ['ein neuer', [A], [A]],
+    ['zwei neue', [B, A], [B, A]],
+    ['leer', [], []],
+    ['fehlt', undefined, null],
+    ['null', null, null],
+    ['kein Array', A, null],
+    ['Doppelte', [A, A], null],
+    ['kein gueltiger Key', ['GA'.padEnd(56, 'A')], null],
+    ['Key nicht gesammelt', [Keypair.random().publicKey()], null],
+    ['Objekt statt Text', [{ publicKey: A }], null],
+  ])('%s', (_n, newSigners, expected) => {
+    const job = newSigners === undefined ? { collectedSigners: collected } : { collectedSigners: collected, newSigners };
+    expect(readNewSigners(job)).toEqual(expected);
+  });
+  it('nur publicKey belegt die Sammlung (Alias key zaehlt nicht)', () => {
+    expect(readNewSigners({ collectedSigners: [{ key: A }], newSigners: [A] })).toBeNull();
   });
 });

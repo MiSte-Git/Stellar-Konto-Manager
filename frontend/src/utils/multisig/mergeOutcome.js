@@ -4,6 +4,7 @@
 // Zurueck, X, Escape, Sperre, Zeitfreigabe und Netzwechsel nie zurueck zum Stand "noch nicht gesendet", sondern zum
 // offenen Ausgang (interrupted). Ein offener Ausgang wird nur durch eine gepruefte Antwort geklaert: passende Job-ID,
 // passender lokaler Hash, bekannter Status, und ein offener Status nur, wenn die eigene Signatur darin steht.
+import { StrKey } from '@stellar/stellar-sdk';
 import { OPEN_JOB_STATUSES, SENT_JOB_STATUSES, isResolvedClarification, parseAccessToken, parseJob } from './jobResponse.js';
 
 let nextOperationId = 0;
@@ -58,10 +59,23 @@ export function acceptMergeResponse(op, data) {
 const keyOf = (x) => (x && typeof x.publicKey === 'string' ? x.publicKey : '');
 const signerKeySet = (list) => new Set((Array.isArray(list) ? list : []).map(keyOf).filter(Boolean));
 
-/** Review SGE-10: Keys, die nach dem Merge in collectedSigners stehen und vorher fehlten. */
-export function newSignerKeys(beforeSigners, afterSigners) {
-  const before = signerKeySet(beforeSigners);
-  return [...signerKeySet(afterSigners)].filter((k) => !before.has(k));
+/**
+ * Review SGF-7: Signer, die dieser Merge unter dem Lock des Servers neu uebernommen hat (Feld newSigners der 200-Antwort
+ * beider Server). Der Vergleich zweier Ansichten im Browser belegt das nicht: Hat ein anderer Signer inzwischen selbst
+ * signiert, stuende er sonst als Ergebnis des Imports da (Ed25519 ist deterministisch, die Signaturen sind gleich).
+ * Ergebnis: Liste der Keys (auch leer) oder null, wenn das Feld fehlt oder nicht stimmig ist (kein Array, Doppelte,
+ * kein gueltiger G-Key, Key nicht in collectedSigners der Antwort). null heisst: neutral melden.
+ */
+export function readNewSigners(job) {
+  const list = job?.newSigners;
+  if (!Array.isArray(list)) return null;
+  const collected = signerKeySet(job.collectedSigners);
+  const seen = new Set();
+  for (const k of list) {
+    if (typeof k !== 'string' || seen.has(k) || !StrKey.isValidEd25519PublicKey(k) || !collected.has(k)) return null;
+    seen.add(k);
+  }
+  return [...seen];
 }
 
 /**
