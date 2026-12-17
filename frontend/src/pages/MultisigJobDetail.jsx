@@ -9,7 +9,7 @@ import { SESSION_LOCKED_EVENT, getLockEpoch, getSessionSecret, rememberAfterSucc
 import { submitReasonText } from '../utils/multisig/submitReason.js';
 import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
 import { startFlow, useActionFlow } from '../utils/flow/actionFlow.js';
-import { hasLedgerClarification, jobEvidenceRank, parseAccessToken, parseJob, readCheckFlag } from '../utils/multisig/jobResponse.js';
+import { hasLedgerClarification, isTxHash, jobEvidenceRank, parseAccessToken, parseJob, readCheckFlag } from '../utils/multisig/jobResponse.js';
 import { clarifiesOpenOutcome, classifyMergeError, isSubmitUnclearError, readNewSigners, signerOutcome } from '../utils/multisig/mergeOutcome.js';
 import { ADDRESS_COMPARE_CHARS, shortenAddress } from '../utils/stellar/walletSummary.js';
 import { describeOperations, findOperationWarnings, formatAsset } from '../utils/multisig/describeOperations.js';
@@ -91,12 +91,33 @@ function listEntryFor(listJob, jobId) {
   return (listJob.id ?? listJob.jobId) === jobId ? listJob : null;
 }
 
+// Review SGC-11, SGD-6, SGF-3: Von zwei Staenden desselben Jobs mit demselben Hash gilt der mit hoeherer Beweiskraft
+// (jobEvidenceRank); bei gleichem Rang der neuere, ausser gesendet gegen fehlgeschlagen (wie in der Liste). Sonst next.
+function preferStrongerJob(prev, next) {
+  if (!prev || !next || (prev.id ?? prev.jobId) !== (next.id ?? next.jobId) || prev.txHash !== next.txHash) return next;
+  if (jobEvidenceRank(next) < jobEvidenceRank(prev)) return prev;
+  if (prev.status === 'submitted_success' && next.status === 'submitted_failed') return prev;
+  return next;
+}
+
+// Review SGF-7: newSigners gehoert nur zur Merge-Antwort, nicht zum Stand des Jobs.
+function jobStateOf(job) {
+  const { newSigners: _newSigners, ...state } = job;
+  return state;
+}
+
 function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJob = null, onBusyChange }) {
   const { t, i18n } = useTranslation(['multisig', 'common']);
   const numLocale = numberLocale(i18n);
   const [job, setJob] = useState(null);
+  // Review SGF-3: zuletzt gerenderter Job und Listenstand fuer laufende Abrufe (die Closure haelt den Stand vom Start).
+  const jobRef = useRef(null);
+  jobRef.current = job;
+  const listJobRef = useRef(listJob);
+  listJobRef.current = listJob;
   // Review SGC-5: offener Ausgang eines Merge (Signieren oder Import) bis zur Klaerung durch einen geprueften Stand.
-  // { signerKeys: string[] | null, submitUnclear: boolean }. Sperrt Signieren und Import, uebersteht Nachladen.
+  // { signerKeys: string[] | null, submitUnclear: boolean, hash, evidence? }. Sperrt Signieren und Import, uebersteht
+  // Nachladen. evidence (Review SGF-4): gepruefte Merge-Antwort, die im fremden Netz eintraf.
   const [outcome, setOutcome] = useState(null);
   const outcomeRef = useRef(null);
   const openOutcome = useCallback((next) => { outcomeRef.current = next; setOutcome(next); }, []);
@@ -111,12 +132,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   const pendingReturnRef = useRef(null);
   // Review SGD-6: Widersprechen sich bei gleichem Hash zwei Ledger-Ergebnisse, bleibt gesendet sichtbar (wie in der Liste).
   const applyJob = useCallback((next) => {
-    setJob((prev) => {
-      if (!prev || !next || (prev.id ?? prev.jobId) !== (next.id ?? next.jobId) || prev.txHash !== next.txHash) return next;
-      if (jobEvidenceRank(next) < jobEvidenceRank(prev)) return prev;
-      if (prev.status === 'submitted_success' && next.status === 'submitted_failed') return prev;
-      return next;
-    });
+    setJob((prev) => preferStrongerJob(prev, next));
   }, []);
   const [loading, setLoading] = useState(false);
   // Steht die Ansicht noch? Ausgehaengt wird nach dem Senden nichts gemerkt (AGENTS.md Regel 10, Review AB-5).
@@ -357,8 +373,25 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
         setError(t('multisig:detail.invalidResponse'));
         return;
       }
+      // Review SGF-3: Der erste angenommene Stand muss zum Listenstand dieses Jobs passen (gleicher Hash, nicht
+      // schwaecher). Sonst Warnung, der Listenstand bleibt nur Anzeige (nie signierbar), Neu laden bleibt.
+      if (!jobRef.current) {
+        const entry = listEntryFor(listJobRef.current, jobId);
+        if (entry && isTxHash(entry.txHash)
+          && (parsed.job.txHash !== entry.txHash || preferStrongerJob(entry, parsed.job) !== parsed.job)) {
+          setError(t('multisig:detail.listMismatch'));
+          return;
+        }
+      }
+      // Review SGF-4: Eine im fremden Netz eingetroffene, gepruefte Merge-Antwort behaelt ihre Beweiskraft: angezeigt und
+      // geklaert wird der staerkere Stand aus ihr und dem Abruf (ein veralteter offener Stand verdraengt keinen Erfolg).
+      let shown = parsed.job;
+      if (open?.evidence && open.evidence.txHash === parsed.job.txHash) {
+        applyJob(open.evidence);
+        shown = preferStrongerJob(open.evidence, parsed.job);
+      }
       applyJob(parsed.job);
-      if (open && clarifiesOpenOutcome(parsed.job, open.signerKeys, { submitUnclear: open.submitUnclear })) {
+      if (open && clarifiesOpenOutcome(shown, open.signerKeys, { submitUnclear: open.submitUnclear })) {
         outcomeRef.current = null;
         setOutcome(null);
       }
@@ -1015,7 +1048,11 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       // Review SGC-11, SGD-2: Antwort nur in der Ansicht des Klicks anzeigen; eine Sperre verwirft sie nicht.
       if (scopeGone()) return;
       if (!inJobNetwork()) {
-        holdForNetworkReturn({ signerKeys: null, submitUnclear: false, hash: expectedHash });
+        // Review SGF-4: Antwort schon hier gegen ID und Hash pruefen und ihre Beweiskraft festhalten (nicht anzeigen, nicht
+        // merken); ausdruecklich unklar gesendet gilt dann wie bei 409 mit der strengeren Klaerung.
+        const off = parseJob(data, { expectedId: jobId, expectedHash });
+        const evidence = off.ok ? jobStateOf(off.job) : null;
+        holdForNetworkReturn({ signerKeys: null, submitUnclear: evidence?.status === 'submit_unclear', hash: expectedHash, evidence });
         return;
       }
       // Review SGC-6: nur eine gepruefte Antwort (ID, lokaler Hash, Status) gilt als Erfolg, sonst offener Ausgang.
@@ -1025,8 +1062,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
         void fetchJob(scope);
         return;
       }
-      // Review SGF-7: newSigners gehoert nur zu dieser Antwort, nicht zum Stand des Jobs.
-      const { newSigners: _newSigners, ...mergedJob } = parsed.job;
+      const mergedJob = jobStateOf(parsed.job);
       applyJob(mergedJob);
       if (needsLedgerClarification(mergedJob)) void fetchJob(scope);
       setImportXdr('');
@@ -1210,7 +1246,10 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
         setShowSecretPrompt(false);
         setSecretInput('');
         forgetUnlockedKey();
-        holdForNetworkReturn({ signerKeys: [ownKey], submitUnclear: false, hash: localHash });
+        // Review SGF-4: wie beim Import; ein offener Stand klaert hier nur mit dem eigenen Eintrag (signerKeys).
+        const off = parseJob(merged, { expectedId: jobId, expectedHash: localHash });
+        const evidence = off.ok ? jobStateOf(off.job) : null;
+        holdForNetworkReturn({ signerKeys: [ownKey], submitUnclear: evidence?.status === 'submit_unclear', hash: localHash, evidence });
         return;
       }
       setShowSecretPrompt(false);

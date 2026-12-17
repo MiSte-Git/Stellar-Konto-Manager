@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGF-7 aus dem Review der SGE-Fixes: Import meldet nur die vom Server unter dem Lock neu
+Stand: 17.12.2026 (zuletzt SGF-3 und SGF-4 aus dem Review der SGE-Fixes: erster Detailabruf gegen den Listenstand,
+Beweiskraft einer 200-Antwort im fremden Netz; davor SGF-7: Import meldet nur die vom Server unter dem Lock neu
 übernommenen Signer (newSigners); davor SGF-1 und SGF-2: Konto-Sequence nur als gültige Ganzzahl,
 Navigationstoken nach Sperre und Kontowechsel entzogen; davor SGE-6 aus dem Review der SGD-Fixes, Backends: abgelaufene, gespeichert offene Jobs mit freier
 Sequence werden nach der Ledger-Zeit als expired mit ledgerCheckedAt geklärt; davor SGE-15 und
@@ -226,7 +227,15 @@ Folgen daraus:
   Job oder Konto, und der Wechsel leert bestehende Meldungen (Review SGE-7). Kommt die Antwort eines Merge an, während
   ein anderes Netz aktiv ist, wird sie nicht angezeigt und nichts gemerkt; ein möglicher Eingang beim Server bleibt als
   offener Ausgang (Signieren und Import gesperrt), und bei Rückkehr ins Netz des Jobs lädt das Detail den Stand nach.
-  Eine eindeutige Ablehnung vor der Annahme hinterlässt keinen offenen Ausgang (Review SGE-8). Laufende Abläufe
+  Eine eindeutige Ablehnung vor der Annahme hinterlässt keinen offenen Ausgang (Review SGE-8). Eine 200-Antwort im
+  fremden Netz wird sofort gegen ID und Hash geprüft und, wenn gültig, als Beleg im offenen Ausgang gehalten (weder
+  angezeigt noch gemerkt); bei Rückkehr gilt der stärkere Stand aus ihr und dem Abruf, nach ausdrücklich
+  `submit_unclear` bleibt es unklar. Ein veralteter offener Stand verdrängt so keinen gemeldeten Erfolg und macht den
+  Job nicht wieder signierbar (Review SGF-4). Der erste angenommene Detailabruf muss zum Listenstand desselben Jobs
+  passen (gleicher Hash, nicht schwächer nach `jobEvidenceRank`); sonst zeigt das Detail eine Warnung, der Listenstand
+  bleibt nur Anzeige und nie signierbar, Neu laden bleibt (Review SGF-3). Grenze: Rechnet die Liste live mit Horizon
+  einen Endzustand und gilt beim Detailabruf wegen eines Horizon-Ausfalls der gespeicherte offene Stand, erscheint
+  ebenfalls die Warnung (fail-closed, nach dem Neuladen meist aufgelöst). Laufende Abläufe
   prüfen vor Key-Lesen, Token und Merge auch einen inzwischen geladenen Endzustand (einschließlich `submit_unclear`)
   und den Hash; der Import ist bei Endzuständen ganz gesperrt (Review SGE-9). Solange ein Ausgang offen ist, zeigt das
   Detail keine Aufforderung zum externen Senden bei fremden Quellkonten (Review SGE-20).

@@ -4221,6 +4221,128 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
     expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
   });
 
+  // Review SGF-4: Eine 200-Antwort im fremden Netz behaelt ihre Beweiskraft bis zur Rueckkehr. Ein absichtlich
+  // veralteter GET (gleicher Hash, alter offener Stand) verdraengt sie nicht.
+  const unclearSent = { status: 'submit_unclear', submittedResult: null };
+  const offNetworkMerge = async (flow, response) => {
+    const merge = hold();
+    hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
+    if (flow === 'sign') {
+      await sessionSign();
+    } else {
+      render(pageAs(SIGNER_A.publicKey));
+      await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+      await importAs(signedByA());
+      await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    }
+    await toNetwork('PUBLIC');
+    const req = hoisted.mergeMock.mock.calls[0][0];
+    await act(async () => { merge.release(response(req)); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+    const before = hoisted.getJobMock.mock.calls.length;
+    const mergesBefore = hoisted.mergeMock.mock.calls.length;
+    const signsBefore = signSpy.mock.calls.length;
+    return { before, mergesBefore, signsBefore };
+  };
+  const returnHome = async (before) => {
+    await toNetwork('TESTNET');
+    await waitFor(() => expect(hoisted.getJobMock.mock.calls.length).toBeGreaterThan(before));
+    await settle();
+  };
+
+  it.each(['sign', 'import'])('SGF-4 (%s): 200 Erfolg im fremden Netz, veralteter offener GET: Erfolg bleibt, nichts signierbar', async (flow) => {
+    const c = await offNetworkMerge(flow, (req) => serverMerge(req, storedB()));
+    hoisted.getJobMock.mockImplementation(async () => storedB());
+    await returnHome(c.before);
+    expect(screen.queryByTestId('job-outcome-open')).toBeNull();
+    expect(screen.getAllByText(i18n.t('multisig:list.status.submitted_success')).length).toBeGreaterThan(0);
+    expect(screen.queryAllByRole('button', { name: 'Jetzt signieren' })).toHaveLength(0);
+    expect(hoisted.mergeMock.mock.calls.length).toBe(c.mergesBefore);
+    expect(signSpy.mock.calls.length).toBe(c.signsBefore);
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['sign', 'import'])('SGF-4 (%s): 200 submit_unclear im fremden Netz, veralteter offener GET: Warnung bleibt, gesperrt', async (flow) => {
+    const c = await offNetworkMerge(flow, (req) => serverMerge(req, storedB(), { submitted: unclearSent }));
+    hoisted.getJobMock.mockImplementation(async () => storedB());
+    await returnHome(c.before);
+    // Angezeigt wird der staerkere Stand aus der Antwort: submit_unclear mit Warnkasten, Signieren und Import zu
+    // (unklar gesendet klaert den offenen Ausgang wie bisher, clarifiesOpenOutcome). Vorher: offener Stand, signierbar.
+    expect(screen.getByTestId('job-submit-unclear')).toBeInTheDocument();
+    expect(screen.getAllByText(i18n.t('multisig:list.status.submit_unclear')).length).toBeGreaterThan(0);
+    screen.queryAllByRole('button', { name: 'Jetzt signieren' }).forEach((b) => expect(b).toBeDisabled());
+    expect(screen.queryByRole('button', { name: i18n.t('multisig:detail.signedXdr.submit') })).toBeNull();
+    expect(hoisted.mergeMock.mock.calls.length).toBe(c.mergesBefore);
+    expect(signSpy.mock.calls.length).toBe(c.signsBefore);
+  });
+
+  it.each(['sign', 'import'])('SGF-4 Gegenprobe (%s): 200 submit_unclear, passender gesendeter GET klaert', async (flow) => {
+    const c = await offNetworkMerge(flow, (req) => serverMerge(req, storedB(), { submitted: unclearSent }));
+    hoisted.getJobMock.mockImplementation(async () => sentJob());
+    await returnHome(c.before);
+    expect(screen.queryByTestId('job-outcome-open')).toBeNull();
+    expect(screen.getAllByText(i18n.t('multisig:list.status.submitted_success')).length).toBeGreaterThan(0);
+  });
+
+  it('SGF-4 Gegenprobe: 200 im fremden Netz, GET mit anderem Hash: Warnung, Ausgang bleibt offen', async () => {
+    const c = await offNetworkMerge('sign', (req) => serverMerge(req, storedB()));
+    hoisted.getJobMock.mockImplementation(async () => otherTxJob({ status: 'pending_signatures' }));
+    await returnHome(c.before);
+    expect(screen.getByText(i18n.t('multisig:detail.invalidResponse'))).toBeInTheDocument();
+    expect(screen.getByTestId('job-outcome-open')).toBeInTheDocument();
+  });
+
+  // Review SGF-3: Der erste Detailabruf darf einen staerkeren Listenstand nicht verdraengen.
+  const pageFromList = (entry) => (
+    <I18nextProvider i18n={i18n}>
+      <MultisigJobDetail jobId="job-1" accessToken={TOKEN} currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} listJob={entry} />
+    </I18nextProvider>
+  );
+  const CHECKED = { Node: '2026-12-16T10:00:00.000Z', PHP: '2026-12-16T10:00:00+00:00' };
+  it.each(['Node', 'PHP'])('SGF-3 (%s): Liste Erfolg H1, erster GET anderer Hash H2 mit Beleg: Warnung, keine Neuanlage', async (form) => {
+    hoisted.getJobMock.mockImplementation(async () => otherTxJob({ status: 'obsolete_seq', ledgerCheckedAt: CHECKED[form] }));
+    render(pageFromList({ id: 'job-1', status: 'submitted_success', txHash: H1() }));
+    expect(await screen.findByText(i18n.t('multisig:detail.listMismatch'))).toBeInTheDocument();
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+    expect(screen.queryAllByRole('button', { name: 'Jetzt signieren' })).toHaveLength(0);
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
+    // Neu laden mit stimmigem Stand: uebernommen, Warnung weg.
+    hoisted.getJobMock.mockImplementation(async () => sentJob());
+    fireEvent.click(REFRESH());
+    await waitFor(() => expect(screen.queryByText(i18n.t('multisig:detail.listMismatch'))).toBeNull());
+    expect(screen.getAllByText(i18n.t('multisig:list.status.submitted_success')).length).toBeGreaterThan(0);
+  });
+
+  it.each(['Node', 'PHP'])('SGF-3 (%s): Liste Erfolg H1, erster GET H1 mit schwaecherem Endstand: Warnung, keine Neuanlage', async (form) => {
+    hoisted.getJobMock.mockImplementation(async () => signedJob([SIGNER_B], { status: 'obsolete_seq', ledgerCheckedAt: CHECKED[form] }));
+    render(pageFromList({ id: 'job-1', status: 'submitted_success', txHash: H1() }));
+    expect(await screen.findByText(i18n.t('multisig:detail.listMismatch'))).toBeInTheDocument();
+    expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
+  });
+
+  it('SGF-3: Liste offen H1, erster GET H2 offen: Warnung, nichts signierbar', async () => {
+    hoisted.getJobMock.mockImplementation(async () => otherTxJob({ status: 'pending_signatures' }));
+    render(pageFromList({ id: 'job-1', status: 'pending_signatures', txHash: H1() }));
+    expect(await screen.findByText(i18n.t('multisig:detail.listMismatch'))).toBeInTheDocument();
+    expect(screen.queryAllByRole('button', { name: 'Jetzt signieren' })).toHaveLength(0);
+  });
+
+  it.each([
+    ['gleicher frisch geklaerter Endstand', { id: 'job-1', status: 'obsolete_seq', txHash: null, ledgerCheckedAt: CHECKED.Node },
+      () => signedJob([SIGNER_B], { status: 'obsolete_seq', ledgerCheckedAt: CHECKED.Node }), /Lege den Auftrag bei Bedarf neu an/],
+    ['Liste offen, GET staerker', { id: 'job-1', status: 'pending_signatures', txHash: null },
+      () => sentJob(), null],
+    ['Direktlink ohne Listenstand', null, () => otherTxJob({ status: 'pending_signatures' }), null],
+  ])('SGF-3 Gegenprobe: %s: uebernommen, keine Warnung', async (_n, entry, get, text) => {
+    const e = entry ? { ...entry, txHash: H1() } : null;
+    hoisted.getJobMock.mockImplementation(async () => get());
+    render(pageFromList(e));
+    if (text) expect(await screen.findByText(text)).toBeInTheDocument();
+    else await waitFor(() => expect(hoisted.getJobMock).toHaveBeenCalled());
+    await settle();
+    expect(screen.queryByText(i18n.t('multisig:detail.listMismatch'))).toBeNull();
+  });
+
   it('SGE-8 Gegenprobe: eindeutige Ablehnung (400) im fremden Netz: kein offener Ausgang, kein Nachladen', async () => {
     const merge = hold();
     hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
