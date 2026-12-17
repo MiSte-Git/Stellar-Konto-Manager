@@ -518,6 +518,52 @@ describe('BatchConvertDialog', () => {
     expect(screen.getByTestId('native-lookalike-notice')).toHaveTextContent('LUMEN ist hier ein Token');
   });
 
+  // Review SGG-10: Antwort ohne gueltige Job-ID: offener Ausgang statt Fehler, keine ID-Zeile, lokaler Hash, kein
+  // zweiter Job. Gegenprobe mit den ID-Formen beider Server.
+  it.each([
+    ['leeres Objekt', () => ({})],
+    ['ID kein Text', () => ({ id: 7 })],
+    ['Leerzeichen am Rand', () => ({ id: ' job-8 ' })],
+    ['widerspruechliche IDs', () => ({ id: 'job-8', jobId: 'job-9' })],
+  ])('SGG-10: Anlage mit %s: offener Ausgang, keine Job-ID, kein zweiter Job', async (_n, body) => {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => (pk === ME.publicKey ? makeAccount({ multisig: true }) : { flags: {} }));
+    const fetchMock = vi.fn(async () => ({ ok: true, json: async () => ({ ...body(), txHash: 'f'.repeat(64), status: 'submitted_success' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    try {
+      renderDialog({ multisig: true, account: makeAccount({ multisig: true }) });
+      await loadPreview();
+      fireEvent.click(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' }));
+      const dlg = await screen.findByTestId('multisig-prepare-dialog');
+      expect(within(dlg).getByTestId('multisig-prepare-outcome-open')).toBeInTheDocument();
+      expect(within(dlg).queryByText('Job-ID:')).toBeNull();
+      expect(within(dlg).queryByText('f'.repeat(64))).toBeNull();
+      expect(within(dlg).queryByTestId('multisig-result-submitted')).toBeNull();
+      expect(screen.queryByText(/create_failed|Fehler beim/)).toBeNull();
+      fireEvent.click(within(dlg).getByTestId('dialog-actions').querySelector('button'));
+      expect(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' })).toBeDisabled();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it.each([
+    ['Node UUID', '3f2b8c1e-9d4a-4b7e-8c21-5a6f0e9d1b37'],
+    ['PHP 24 Hex', '0123456789abcdef01234567'],
+  ])('SGG-10 Gegenprobe: Anlage mit ID %s: Job-ID sichtbar, kein offener Ausgang', async (_n, id) => {
+    hoisted.loadAccountMock.mockImplementation(async (pk) => (pk === ME.publicKey ? makeAccount({ multisig: true }) : { flags: {} }));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ id }) })));
+    try {
+      renderDialog({ multisig: true, account: makeAccount({ multisig: true }) });
+      await loadPreview();
+      fireEvent.click(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' }));
+      await screen.findByText(id);
+      expect(screen.queryByTestId('multisig-prepare-outcome-open')).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('legt bei Multisig keinen zweiten Job an', async () => {
     hoisted.loadAccountMock.mockImplementation(async (pk) => (pk === ME.publicKey ? makeAccount({ multisig: true }) : { flags: {} }));
     const fetchMock = vi.fn(async (_url, opts) => ({ ok: true, json: async () => ({ id: 'job-8', txHash: 'h', txXdrCurrent: JSON.parse(opts.body).txXdr }) }));

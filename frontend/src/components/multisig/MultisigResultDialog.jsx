@@ -49,7 +49,7 @@ async function copyText(text, onDone) {
  *   checkPending?: boolean,              // nur 'job': Ledger- oder Live-Pruefung offen (Review SGC-9)
  *   signatureNotAccepted?: boolean,      // nur 'job': Server hat die eigene Signatur nicht uebernommen (Review SGC-7)
  *   accessMissing?: boolean,             // nur 'job': kein gueltiges Zugriffstoken (Review SGC-8)
- *   outcomeKind?: 'sign'|'create'|'createNoId', // nur 'job': offener Ausgang einer Signatur oder der Anlage (Review SGD-9), Anlage ohne eindeutige Job-ID (Review SGE-15)
+ *   outcomeKind?: 'sign'|'create'|'createNoId'|'createNoIdTx', // nur 'job': offener Ausgang einer Signatur oder der Anlage (Review SGD-9), Anlage ohne eindeutige Job-ID (Review SGE-15; createNoIdTx: allgemeiner Text fuer Wege ausser der Zahlung, Review SGG-10)
  *   onClose: () => void, onBack?: () => void, onSignNow?: () => void, onOpenJob?: () => void,
  * }} props
  */
@@ -109,7 +109,7 @@ export default function MultisigResultDialog({
   const notSentKnown = type === 'job' && !backendSent && !jobEnded && !outcomeOpen && !checkPending;
   // Review SGF-10: Anlage ohne eindeutige Job-ID. Kein Zugangshinweis (es gibt kein Zum Job), keine gewoehnlichen
   // naechsten Schritte; Fortschritt und Signerlisten nur als lokal berechnet gekennzeichnet.
-  const noJobId = type === 'job' && outcomeOpen && outcomeKind === 'createNoId';
+  const noJobId = type === 'job' && outcomeOpen && (outcomeKind === 'createNoId' || outcomeKind === 'createNoIdTx');
   // Review SGA-2: Offener Ausgang einer gestarteten Signatur: kein "noch nicht gesendet", kein Jetzt signieren.
   const showSignNow = !!onSignNow && !backendSent && !jobEnded && !outcomeOpen && !checkPending;
 
@@ -190,7 +190,9 @@ export default function MultisigResultDialog({
         )}
         {type === 'job' && outcomeOpen && !backendSent && (
           <div role="alert" className="mb-3 text-sm text-orange-800 dark:text-orange-200" data-testid="multisig-result-outcome-open">
-            {t(outcomeKind === 'createNoId'
+            {t(outcomeKind === 'createNoIdTx'
+              ? 'multisig:confirm.result.job.outcomeOpenCreateNoIdTx'
+              : outcomeKind === 'createNoId'
               ? 'multisig:confirm.result.job.outcomeOpenCreateNoId'
               : (outcomeKind === 'create' ? 'multisig:confirm.result.job.outcomeOpenCreate' : 'multisig:confirm.result.job.outcomeOpen'))}
           </div>

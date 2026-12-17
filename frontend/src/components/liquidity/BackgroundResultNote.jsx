@@ -6,7 +6,7 @@ import { shortenKey } from '../trading/assetSearchUtils.js';
 
 /** Ergebnis eines Pool-Submits, dessen Dialog schon abgebaut war (Konto- oder Netzwechsel). */
 export default function BackgroundResultNote({ result, onDismiss }) {
-  const { t } = useTranslation(['liquidity']);
+  const { t } = useTranslation(['liquidity', 'multisig']);
   let className = NOTE_NEUTRAL;
   let content;
   if (result.type === 'ambiguous') {
@@ -20,6 +20,10 @@ export default function BackgroundResultNote({ result, onDismiss }) {
   } else if (result.type === 'error') {
     className = NOTE_ERROR;
     content = <div>{t('liquidity:background.failed')} {result.message}</div>;
+  } else if (result.type === 'jobOutcomeOpen') {
+    // Review SGG-10: Anlage ohne gueltige Job-ID nach dem Schliessen: offen, ob der Job existiert (Jobliste pruefen).
+    className = NOTE_WARN;
+    content = <div>{t('multisig:confirm.result.job.outcomeOpenCreateNoIdTx')}</div>;
   } else if (result.type === 'jobCreated') {
     content = <div className="font-semibold">{t('liquidity:background.jobCreated')}</div>;
   } else {

@@ -12,3 +12,15 @@ export function parseJobId(value) {
   if (typeof value !== 'string' || !JOB_ID_RE.test(value)) return '';
   return containsSecretKey(value) ? '' : value;
 }
+
+/**
+ * Review SGG-10: Job-ID aus der Antwort einer Jobanlage (2xx). Nur ein Objekt mit gueltiger id bzw. jobId; beide
+ * vorhanden und verschieden gilt wie fehlend. '' heisst: der Job kann trotzdem angelegt sein (offener Anlageausgang,
+ * kein Zum Job, Hash und XDR lokal). Gemeinsam fuer alle Anlagewege (Zahlung, Liquidity, Trading, Claimable Balances,
+ * Sammel-Tausch, Trustlines, Multisig-Einstellungen).
+ */
+export function readCreatedJobId(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return '';
+  if (data.id != null && data.jobId != null && data.id !== data.jobId) return '';
+  return parseJobId(data.id ?? data.jobId);
+}

@@ -3,6 +3,7 @@ import { apiUrl } from './apiBase.js';
 import { backendErrorMessage } from './multisigErrors.js';
 import { submitReasonText } from './multisig/submitReason.js';
 import { JOB_CREATE_TIMEOUT_MS } from './multisig/jobCreateTimeout.js';
+import { readCreatedJobId } from './multisig/jobId.js';
 import { keypairFromSecret, signChallengeMessage } from './signers/keyMaterial.js';
 import { INVALID_RESPONSE, parseAccessToken, readJsonResponse } from './multisig/jobResponse.js';
 
@@ -206,8 +207,16 @@ export async function createMultisigJobFromXdr({ network, accountId, txXdr }) {
     clearTimeout(timer);
   }
   if (!r.ok) throw new Error(backendErrorMessage(data?.error, 'multisig.jobs.create_failed'));
-  const id = data?.id || data?.jobId || '';
-  if (!id) throw new Error('multisig.jobs.create_failed');
+  // Review SGG-10: 2xx ohne gueltige, eindeutige Job-ID (leer, kaputt, widerspruechlich, nicht verwendbar): der Job kann
+  // angelegt sein. Kein Fehler create_failed (sonst legt man ihn erneut an), sondern offener Anlageausgang ohne ID,
+  // Token und Antwortwerte; Hash und XDR setzt der Aufrufer lokal.
+  const id = readCreatedJobId(data);
+  if (!id) {
+    return {
+      id: '', outcomeOpen: true, hash: '', xdr: txXdr, requiredWeight: null, collectedSigners: [], accessToken: '',
+      status: '', submitReason: '',
+    };
+  }
   return {
     id,
     hash: data?.txHash || data?.tx_hash || '',

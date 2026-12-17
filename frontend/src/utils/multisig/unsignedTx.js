@@ -40,9 +40,16 @@ export async function finishUnsignedTx({ mode, tx, network, accountId, items = [
     accountId,
     txXdr: xdr,
   });
+  // Review SGG-10: Hash immer lokal; ohne gueltige Job-ID offener Anlageausgang mit lokalem XDR, ohne Token.
+  if (job.outcomeOpen) {
+    return {
+      id: '', outcomeOpen: true, hash: txHashHex(tx), xdr, validUntil, requiredWeight: null, collectedSigners: [],
+      accessToken: '', status: '', submitReason: '', items,
+    };
+  }
   return {
     id: job.id,
-    hash: job.hash || txHashHex(tx),
+    hash: txHashHex(tx),
     xdr: job.xdr,
     validUntil,
     requiredWeight: job.requiredWeight,

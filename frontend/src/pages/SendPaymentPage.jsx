@@ -16,7 +16,7 @@ import MultisigResultDialog from '../components/multisig/MultisigResultDialog.js
 import { openMultisigJob } from '../components/multisig/multisigNavigation.js';
 import ClearInputButton from '../components/ClearInputButton.jsx';
 import { computeJobSigningState } from '../utils/multisig/jobSigningState.js';
-import { parseJobId } from '../utils/multisig/jobId.js';
+import { parseJobId, readCreatedJobId } from '../utils/multisig/jobId.js';
 import { bindJobToken, usableJobToken, withoutJobToken } from '../utils/multisig/jobTokenBinding.js';
 import { needsMultipleSignatures } from '../utils/stellar/isMultisigAccount.js';
 import { apiUrl } from '../utils/apiBase.js';
@@ -1837,12 +1837,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           // widersprechen. Ohne sie (204, leeres oder kaputtes JSON, widerspruechliche IDs) kann der Job trotzdem angelegt
           // sein: offener Anlageausgang mit lokalem Hash und XDR, Verweis auf die Jobliste, kein Zum Job, kein Jetzt
           // signieren, Vermerk als Job ohne ID, nichts gemerkt.
-          const isObj = !!job && typeof job === 'object' && !Array.isArray(job);
-          const idConflict = isObj && job.id != null && job.jobId != null && job.id !== job.jobId;
-          const rawJobId = isObj ? (job.id ?? job.jobId) : undefined;
-          // Review SGF-11: nur eine unveraendert verwendbare ID (gemeinsame Regel mit Navigation und Vermerk); sonst wie
-          // fehlend (offener Anlageausgang createNoId).
-          const jobId = idConflict ? '' : parseJobId(rawJobId);
+          // Review SGF-11, SGG-10: nur eine unveraendert verwendbare ID (gemeinsame Regel readCreatedJobId mit den uebrigen
+          // Anlagewegen); sonst wie fehlend (offener Anlageausgang createNoId).
+          const jobId = readCreatedJobId(job);
           const jobSummary = {
             source: publicKey,
             recipient: meta.recipient,

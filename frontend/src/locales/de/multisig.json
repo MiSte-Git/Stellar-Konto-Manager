@@ -110,7 +110,8 @@
         "accessMissing": "Für diesen Job liegt kein gültiges Zugriffstoken vor. Signiere über „Zum Job“; dort meldest du dich mit deinem Secret Key am Job an.",
         "earlierAttemptReason": "Ein früherer Sendeversuch blieb ohne eindeutige Antwort ({{reason}}). SKM hat danach geklärt, dass die Transaktion nicht im Ledger steht.",
         "outcomeOpenCreate": "Ob der Multisig-Job angelegt wurde und in welchem Stand, ist offen: Die Antwort des Servers ließ sich nicht prüfen. Prüfe den Stand über „Zum Job“ oder die Jobliste, bevor du den Auftrag neu anlegst.",
-        "outcomeOpenCreateNoId": "Ob der Multisig-Job angelegt wurde, ist offen: Die Antwort des Servers enthielt keine eindeutige Job-ID. Prüfe die Jobliste dieses Kontos, bevor du den Auftrag neu anlegst, sonst kann die Zahlung zweimal ausgeführt werden."
+        "outcomeOpenCreateNoId": "Ob der Multisig-Job angelegt wurde, ist offen: Die Antwort des Servers enthielt keine eindeutige Job-ID. Prüfe die Jobliste dieses Kontos, bevor du den Auftrag neu anlegst, sonst kann die Zahlung zweimal ausgeführt werden.",
+        "outcomeOpenCreateNoIdTx": "Ob der Multisig-Job angelegt wurde, ist offen: Die Antwort des Servers enthielt keine eindeutige Job-ID. Prüfe die Jobliste dieses Kontos, bevor du den Auftrag neu anlegst, sonst kann die Transaktion zweimal ausgeführt werden."
       },
       "sent": {
         "title": "Transaktion gesendet",

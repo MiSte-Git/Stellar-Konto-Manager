@@ -62,7 +62,8 @@ const CLOSE_ON = ['blocked', 'pinConsumed', 'badSeq', 'lockCancelled'];
  * - prepareJob legt per createMultisigJobFromXdr einen Job an. Danach sperrt
  *   jobCreated weitere Jobs in diesem Dialog. Wird der Dialog vor dem Erstellen
  *   abgebaut, wird verworfen; war der Job schon angelegt, geht
- *   { type: 'jobCreated', jobId, hash } an onBackgroundResult.
+ *   { type: 'jobCreated', jobId, hash } an onBackgroundResult (ohne gueltige Job-ID { type: 'jobOutcomeOpen', hash },
+ *   Review SGG-10).
  * - exportXdr legt keinen Job an und sendet nichts; XDR und Hash landen in
  *   exportedXdr. Keine Sperre danach, nur kein paralleler Aufbau.
  *
@@ -323,7 +324,10 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
       }
       jobCreatedRef.current = true;
       if (!mountedRef.current) {
-        onBackgroundResultRef.current?.({ type: 'jobCreated', jobId: done.id, hash: done.hash, network, publicKey });
+        // Review SGG-10: ohne gueltige Job-ID offener Ausgang (Job vielleicht angelegt), nie "Job erstellt".
+        onBackgroundResultRef.current?.(done.outcomeOpen
+          ? { type: 'jobOutcomeOpen', hash: done.hash, network, publicKey }
+          : { type: 'jobCreated', jobId: done.id, hash: done.hash, network, publicKey });
         return;
       }
       setJobCreated(true);

@@ -50,3 +50,22 @@ describe('MultisigPrepareDialog: Status aus der Backend-Antwort', () => {
     expect(screen.queryByText(NOT_SENT_HINT)).toBeNull();
   });
 });
+
+// Review SGG-10: Antwort ohne gueltige Job-ID: offener Ausgang mit Verweis auf die Jobliste, lokaler Hash, weder
+// "noch nicht gesendet" noch ein Sendestatus aus der Antwort.
+describe('MultisigPrepareDialog: Anlage ohne gueltige Job-ID (SGG-10)', () => {
+  beforeAll(async () => { await i18n.changeLanguage('de'); });
+  it('zeigt den offenen Ausgang, keinen Status und kein noch nicht gesendet', () => {
+    renderDialog({ outcomeNoId: true, jobStatus: 'submitted_success' });
+    expect(screen.getByTestId('multisig-prepare-outcome-open')).toHaveTextContent(i18n.t('multisig:confirm.result.job.outcomeOpenCreateNoIdTx'));
+    expect(screen.getByText(i18n.t('multisig:confirm.result.job.localHint'))).toBeInTheDocument();
+    expect(screen.queryByText(NOT_SENT_HINT)).toBeNull();
+    expect(screen.queryByTestId('multisig-result-submitted')).toBeNull();
+    expect(screen.queryByText(i18n.t('multisig:prepare.subtitle'))).toBeNull();
+  });
+  it('Gegenprobe: mit Job-ID wie bisher', () => {
+    renderDialog({ outcomeNoId: false });
+    expect(screen.queryByTestId('multisig-prepare-outcome-open')).toBeNull();
+    expect(screen.getByText(NOT_SENT_HINT)).toBeInTheDocument();
+  });
+});

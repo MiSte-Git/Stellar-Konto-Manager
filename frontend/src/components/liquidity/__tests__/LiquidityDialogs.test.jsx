@@ -5,6 +5,7 @@ import { Account, Asset, Keypair, Networks, TransactionBuilder } from '@stellar/
 import i18n from '../../../i18n.js';
 import DepositDialog from '../DepositDialog.jsx';
 import WithdrawDialog from '../WithdrawDialog.jsx';
+import BackgroundResultNote from '../BackgroundResultNote.jsx';
 import { poolIdFor } from '../../../utils/stellar/liquidityPools.js';
 import { txHashHex } from '../../../utils/stellar/txHash.js';
 import { consumePendingTrustlineAsset, setMainMounted } from '../../../utils/appNavigation.js';
@@ -779,6 +780,60 @@ describe('Multisig-Konten: Optionsdialog (Job, lokal, XDR)', () => {
     }
   });
 
+  // Review SGG-10: Anlage ohne gueltige Job-ID (createMultisigJobFromXdr liefert den offenen Ausgang): kein Fehler, kein
+  // Zum Job, lokaler Hash, allgemeiner Hinweis auf die Jobliste, kein zweiter Job; nach dem Schliessen des Dialogs
+  // meldet die Seite den offenen Ausgang statt "Job erstellt".
+  const OPEN_RESULT = { id: '', outcomeOpen: true, hash: '', xdr: 'AAAA', requiredWeight: null, collectedSigners: [], accessToken: '', status: '', submitReason: '' };
+  it('SGG-10: Anlage ohne gueltige Job-ID: offener Ausgang, kein Zum Job, lokaler Hash, kein zweiter Job', async () => {
+    hoisted.createJob.mockResolvedValue(OPEN_RESULT);
+    await reviewDeposit();
+    await chooseOption(JOB);
+    const result = await screen.findByTestId('multisig-result-dialog');
+    expect(within(result).getByTestId('multisig-result-outcome-open')).toHaveTextContent(i18n.t('multisig:confirm.result.job.outcomeOpenCreateNoIdTx'));
+    expect(within(result).queryByRole('button', { name: 'Zum Job' })).toBeNull();
+    expect(within(result).getByText(txHashHex(decodeJobTx()))).toBeInTheDocument();
+    expect(screen.queryByTestId('liquidity-job-error')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Signieren und senden' })).toBeDisabled();
+    expect(hoisted.createJob).toHaveBeenCalledTimes(1);
+  });
+
+  it('SGG-10: Dialog waehrend der Anlage abgebaut, Antwort ohne ID: Seite meldet offenen Ausgang, nicht Job erstellt', async () => {
+    let resolveJob;
+    hoisted.createJob.mockImplementation(() => new Promise((resolve) => { resolveJob = resolve; }));
+    const onBackgroundResult = vi.fn();
+    const view = await reviewDeposit({ onBackgroundResult });
+    await chooseOption(JOB);
+    await waitFor(() => expect(hoisted.createJob).toHaveBeenCalledTimes(1));
+    view.unmount();
+    await act(async () => { resolveJob(OPEN_RESULT); });
+    expect(onBackgroundResult).toHaveBeenCalledWith({ type: 'jobOutcomeOpen', hash: txHashHex(decodeJobTx()), network: 'PUBLIC', publicKey: owner.publicKey() });
+  });
+
+  it('SGG-10: Seitenhinweis zum offenen Ausgang warnt und nennt keine Job-ID', () => {
+    render(
+      <I18nextProvider i18n={i18n}>
+        <BackgroundResultNote result={{ type: 'jobOutcomeOpen', hash: 'a'.repeat(64), network: 'PUBLIC', publicKey: owner.publicKey() }} onDismiss={() => {}} />
+      </I18nextProvider>
+    );
+    const note = screen.getByTestId('liquidity-background-result');
+    expect(note).toHaveAttribute('role', 'alert');
+    expect(note).toHaveTextContent(i18n.t('multisig:confirm.result.job.outcomeOpenCreateNoIdTx'));
+    expect(note).not.toHaveTextContent(i18n.t('liquidity:background.jobCreated'));
+  });
+
+  it.each([
+    ['Node UUID', '3f2b8c1e-9d4a-4b7e-8c21-5a6f0e9d1b37'],
+    ['Node Rueckfall', 'lq8x2k-9f3a1b2c'],
+    ['PHP 24 Hex', '0123456789abcdef01234567'],
+  ])('SGG-10 Gegenprobe: Anlage mit ID %s: Zum Job, kein offener Ausgang', async (_n, id) => {
+    hoisted.createJob.mockResolvedValue({ id, hash: 'h', xdr: 'AAAA', requiredWeight: 2, collectedSigners: [] });
+    await reviewDeposit();
+    await chooseOption(JOB);
+    const result = await screen.findByTestId('multisig-result-dialog');
+    expect(within(result).getByRole('button', { name: 'Zum Job' })).toBeInTheDocument();
+    expect(within(result).queryByTestId('multisig-result-outcome-open')).toBeNull();
+  });
+
   it('Option Job: waehrend der Erstellung kein zweiter Start', async () => {
     let resolveJob;
     hoisted.createJob.mockImplementation(() => new Promise((resolve) => { resolveJob = resolve; }));
@@ -897,7 +952,8 @@ describe('Multisig-Konten: Optionsdialog (Job, lokal, XDR)', () => {
     await waitFor(() => expect(hoisted.createJob).toHaveBeenCalledTimes(1));
     view.unmount();
     await act(async () => { resolveJob({ id: 'job-bg', hash: 'bghash', xdr: 'x' }); });
-    expect(onBackgroundResult).toHaveBeenCalledWith({ type: 'jobCreated', jobId: 'job-bg', hash: 'bghash', network: 'PUBLIC', publicKey: owner.publicKey() });
+    // Review SGG-10: Hash lokal aus der gebauten Transaktion, nicht aus der Antwort.
+    expect(onBackgroundResult).toHaveBeenCalledWith({ type: 'jobCreated', jobId: 'job-bg', hash: txHashHex(decodeJobTx()), network: 'PUBLIC', publicKey: owner.publicKey() });
   });
 
   it('stellt als Issuer des eigenen Assets im Job kein changeTrust fuer dieses Asset voran', async () => {

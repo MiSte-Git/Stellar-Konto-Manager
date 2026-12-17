@@ -1,5 +1,5 @@
 import { Keypair } from '@stellar/stellar-sdk';
-import { parseJobId } from '../jobId.js';
+import { parseJobId, readCreatedJobId } from '../jobId.js';
 import { readMenuStateFromUrl } from '../../mainMenuRoutes.js';
 
 // Review SGF-11: gemeinsame Regel fuer Job-IDs (Anlage, Navigation, Pfad, Vermerk).
@@ -59,5 +59,31 @@ describe('openMultisigJob mit ungueltiger ID (SGF-11)', () => {
     expect(push).toHaveBeenCalledTimes(1);
     push.mockRestore();
     window.history.replaceState({}, '', '/');
+  });
+});
+
+// Review SGG-10: gemeinsame Regel fuer die Antwort einer Jobanlage in allen Anlagewegen.
+export const CREATED_ID_FORMS = [
+  ['Node UUID', '3f2b8c1e-9d4a-4b7e-8c21-5a6f0e9d1b37'],
+  ['Node Rueckfall', 'lq8x2k-9f3a1b2c'],
+  ['PHP 24 Hex', '0123456789abcdef01234567'],
+];
+describe('readCreatedJobId (SGG-10)', () => {
+  it.each(CREATED_ID_FORMS)('gilt: %s als id und als jobId', (_n, id) => {
+    expect(readCreatedJobId({ id })).toBe(id);
+    expect(readCreatedJobId({ jobId: id })).toBe(id);
+    expect(readCreatedJobId({ id, jobId: id })).toBe(id);
+  });
+  it.each([
+    ['leeres Objekt', {}],
+    ['null', null],
+    ['Array', [{ id: 'job-1' }]],
+    ['ID kein Text', { id: 7 }],
+    ['leere ID', { id: '  ' }],
+    ['Leerzeichen am Rand', { id: ' job-1 ' }],
+    ['widerspruechliche IDs', { id: 'job-1', jobId: 'job-9' }],
+    ['ungueltige id, gueltige jobId', { id: 'job 1', jobId: 'job-1' }],
+  ])('gilt nicht: %s', (_n, data) => {
+    expect(readCreatedJobId(data)).toBe('');
   });
 });

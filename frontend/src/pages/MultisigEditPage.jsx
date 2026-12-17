@@ -9,6 +9,7 @@ import SecretKeyModal from '../components/SecretKeyModal.jsx';
 import MultiSigHelpDialog from '../components/multisig/MultiSigHelpDialog.jsx';
 import MultisigPrepareDialog from '../components/MultisigPrepareDialog.jsx';
 import { submitReasonText } from '../utils/multisig/submitReason.js';
+import { readCreatedJobId } from '../utils/multisig/jobId.js';
 import MultisigConfigForm from '../components/multisig/MultisigConfigForm.jsx';
 import { getHorizonServerForNetwork } from '../utils/stellar/stellarUtils.js';
 import { getRequiredThreshold } from '../utils/getRequiredThreshold.js';
@@ -598,21 +599,21 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
         clearTimeout(timer);
       }
       if (!mountedRef.current) return;
-      const jobId = job?.id || job?.jobId || '';
-      const jobHash = job?.txHash || job?.tx_hash || hashHex;
-      const jobXdr = job?.txXdrCurrent || job?.tx_xdr_current || xdr;
-      if (!jobId) {
-        setError(formatErrorForUi(t, new Error('multisig.jobs.create_failed')));
-        return;
-      }
+      // Review SGG-10: nur eine gueltige, eindeutige Job-ID (gemeinsame Regel readCreatedJobId). Ohne sie kann der Job
+      // angelegt sein: offener Ausgang statt create_failed, Hash und XDR lokal, keine Werte aus der Antwort.
+      const jobId = readCreatedJobId(job);
+      const outcomeNoId = !jobId;
+      const jobHash = hashHex;
+      const jobXdr = (!outcomeNoId && typeof job?.txXdrCurrent === 'string' && job.txXdrCurrent) || xdr;
 
       setPreparedTx({
         id: jobId,
         hash: jobHash,
         xdr: jobXdr,
+        outcomeNoId,
         // R-2: Erreicht die Erstsignatur die Schwelle, sendet das Backend beim Anlegen.
-        status: job?.status || '',
-        submitReason: submitReasonText(job?.submittedResult),
+        status: outcomeNoId ? '' : (job?.status || ''),
+        submitReason: outcomeNoId ? '' : submitReasonText(job?.submittedResult),
         summary: {
           title: t('multisig:prepare.title'),
           subtitle: t('multisig:prepare.subtitle'),
@@ -933,6 +934,7 @@ export default function MultisigEditPage({ defaultPublicKey = '' }) {
           summary={preparedTx.summary}
           jobStatus={preparedTx.status}
           submitReason={preparedTx.submitReason}
+          outcomeNoId={!!preparedTx.outcomeNoId}
         />
       )}
       <MultiSigHelpDialog isOpen={isHelpOpen} onClose={()=>setIsHelpOpen(false)} />

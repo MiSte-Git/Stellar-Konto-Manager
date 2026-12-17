@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGG-4, SGG-5, SGG-6 und SGG-8: Widerspruch zum Listenstand bleibt bis zu einem passenden
+Stand: 17.12.2026 (zuletzt SGG-10: Anlage ohne gültige Job-ID in allen Anlagewegen als offener Ausgang statt Fehler;
+davor SGG-4, SGG-5, SGG-6 und SGG-8: Widerspruch zum Listenstand bleibt bis zu einem passenden
 Abruf, ohne Rat zur Neuanlage, Listenstand gekennzeichnet, resolvedAt aus der Liste, erster Hash bindet den Kontext,
 Importmeldung je Versuch; davor SGG-3, SGG-7, SGG-9 und SGG-12: Token-Kopien der Ergebnisdialoge an Sperr-Epoche und Konto
 gebunden, abgewiesenes geholtes Token auch im fremden Netz verworfen, Token-URL auf jedem Jobpfad bereinigt, App-Test;
@@ -370,7 +371,11 @@ Folgen daraus:
   Eine Job-ID gilt nur, wenn sie unverändert verwendbar ist (`parseJobId`, `utils/multisig/jobId.js`: 1 bis 64 Zeichen
   `A-Za-z0-9_-`, kein Secret Key; Node-UUID und PHP-Hex passen); dieselbe Regel gilt für Anlage, Navigation
   (`openMultisigJob`), Pfad (`readMenuStateFromUrl`: ungültige ID zeigt die Jobliste, kein Detailabruf) und Vermerk.
-  Eine Antwort mit nicht verwendbarer ID gilt wie eine ohne ID (Review SGF-11). „Jetzt signieren“ prüft das XDR gegen den lokalen Hash; ein fremdes XDR in einer sonst
+  Eine Antwort mit nicht verwendbarer ID gilt wie eine ohne ID (Review SGF-11). Dieselbe Regel (`readCreatedJobId`)
+  gilt in allen anderen Anlagewegen (Liquidity, Trading, Claimable Balances, Sammel-Tausch, Trustlines,
+  Multisig-Einstellungen): statt „Anlegen fehlgeschlagen“, das zum erneuten Anlegen verleiten würde, ein offener
+  Ausgang mit lokalem Hash und XDR und Verweis auf die Jobliste, kein „Zum Job“, kein Status aus der Antwort, kein
+  zweiter Job im selben Dialog (Review SGG-10). „Jetzt signieren“ prüft das XDR gegen den lokalen Hash; ein fremdes XDR in einer sonst
   gültigen Antwort wird weder signiert noch gemergt, und die Tests bilden Anlage, Merge und F-3 nach der Ausgabe beider
   Server nach (Review SGE-18).
 - Eingegebene Secrets werden in Entwürfen, Listen und der Eingabe-Historie nicht gespeichert (`containsSecretKey` in

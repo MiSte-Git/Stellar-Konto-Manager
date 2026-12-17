@@ -5,6 +5,7 @@ import MultisigResultDialog from '../multisig/MultisigResultDialog.jsx';
 import { openMultisigJob } from '../multisig/multisigNavigation.js';
 import { computeJobSigningState } from '../../utils/multisig/jobSigningState.js';
 import { usableJobToken } from '../../utils/multisig/jobTokenBinding.js';
+import { parseJobId } from '../../utils/multisig/jobId.js';
 import { getRequiredThreshold } from '../../utils/getRequiredThreshold.js';
 import { FactList, FactRow, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN } from './LiquidityDialogShell.jsx';
 import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
@@ -84,8 +85,11 @@ export function LiquidityResultDialog({ type, result, account, currentAccount = 
       signing={signing}
       jobStatus={type === 'job' ? result.status : undefined}
       submitReason={type === 'job' ? result.submitReason : undefined}
+      // Review SGG-10: Anlage ohne gueltige Job-ID: offener Ausgang mit lokalem Hash, Verweis auf die Jobliste, kein Zum Job.
+      outcomeOpen={type === 'job' && !!result.outcomeOpen}
+      outcomeKind={type === 'job' && result.outcomeOpen ? 'createNoIdTx' : 'sign'}
       onClose={onClose}
-      onOpenJob={type === 'job' && result.id ? () => {
+      onOpenJob={type === 'job' && !result.outcomeOpen && parseJobId(result.id) ? () => {
         onClose();
         // Review SGG-3: Token nur in Sperr-Epoche und fuer das Konto der Anlage (sonst Anmeldung im Detail).
         openMultisigJob(result.id, usableJobToken(result, currentAccount));

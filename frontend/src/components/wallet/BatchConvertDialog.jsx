@@ -424,8 +424,10 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
       setJobCreated(true);
       const chunkMin = chunk.reduce((acc, q) => acc + Number(q.destMin || 0), 0);
       setPreparedJob({
-        hash: job.hash || txHashHex(tx),
+        // Review SGG-10: Hash lokal; ohne gueltige Job-ID offener Ausgang (Job vielleicht angelegt), keine ID-Zeile.
+        hash: txHashHex(tx),
         xdr: job.xdr,
+        outcomeNoId: !!job.outcomeOpen,
         // Unsigniert angelegt, das Backend sendet hier nicht; Status trotzdem aus der Antwort (R-2).
         status: job.status,
         submitReason: job.submitReason,
@@ -439,9 +441,9 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
             { label: t('wallet:batchConvert.jobMinimum'), value: `${f(chunkMin)} ${targetText}` },
             { label: t('wallet:batchConvert.jobSlippage'), value: `${quotedSlippage} %` },
             { label: t('wallet:claimable.jobNetwork'), value: isTestnet ? 'Testnet' : 'Mainnet' },
-            { label: t('multisig:detail.idLabel', 'Job-ID'), value: job.id },
+            job.outcomeOpen ? null : { label: t('multisig:detail.idLabel', 'Job-ID'), value: job.id },
             { label: t('wallet:claimable.jobNoteLabel'), value: t('wallet:batchConvert.jobHint') },
-          ],
+          ].filter(Boolean),
         },
       });
     } catch (e) {
@@ -732,6 +734,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
           summary={preparedJob.summary}
           jobStatus={preparedJob.status}
           submitReason={preparedJob.submitReason}
+          outcomeNoId={!!preparedJob.outcomeNoId}
         />
       )}
     </DialogShell>

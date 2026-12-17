@@ -227,8 +227,10 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
         txXdr: tx.toXDR(),
       });
       setPreparedJob({
-        hash: job.hash || txHashHex(tx),
+        // Review SGG-10: Hash lokal; ohne gueltige Job-ID offener Ausgang (Job vielleicht angelegt), keine ID-Zeile.
+        hash: txHashHex(tx),
         xdr: job.xdr,
+        outcomeNoId: !!job.outcomeOpen,
         // Unsigniert angelegt, das Backend sendet hier nicht; Status trotzdem aus der Antwort (R-2).
         status: job.status,
         submitReason: job.submitReason,
@@ -240,7 +242,7 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
             { label: t('wallet:claimable.jobClaim'), value: `${amt(current.amount)} ${assetLabel(current.asset, shortenAddress)}` },
             needsTrustline(current) ? { label: t('wallet:claimable.jobTrustline'), value: assetLabel(current.asset, shortenAddress) } : null,
             { label: t('wallet:claimable.jobNetwork'), value: isTestnet ? 'Testnet' : 'Mainnet' },
-            { label: t('multisig:detail.idLabel', 'Job-ID'), value: job.id },
+            job.outcomeOpen ? null : { label: t('multisig:detail.idLabel', 'Job-ID'), value: job.id },
             { label: t('wallet:claimable.jobNoteLabel'), value: t('wallet:claimable.jobHint') },
           ].filter(Boolean),
         },
@@ -547,6 +549,7 @@ export default function ClaimableBalancesPanel({ publicKey, account, network, av
           summary={preparedJob.summary}
           jobStatus={preparedJob.status}
           submitReason={preparedJob.submitReason}
+          outcomeNoId={!!preparedJob.outcomeNoId}
         />
       )}
 

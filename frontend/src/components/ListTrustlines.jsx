@@ -38,6 +38,7 @@ import { consumePendingTrustlineAsset } from '../utils/appNavigation.js';
 import { TransactionBuilder, Operation, Asset } from '@stellar/stellar-sdk';
 import MultisigPrepareDialog from './MultisigPrepareDialog.jsx';
 import { submitReasonText } from '../utils/multisig/submitReason.js';
+import { readCreatedJobId } from '../utils/multisig/jobId.js';
 import { apiUrl } from '../utils/apiBase.js';
 import { backendErrorMessage } from '../utils/multisigErrors.js';
 import { resolveFeePerOp } from '../utils/stellar/fees.js';
@@ -435,21 +436,21 @@ function ListTrustlines({
       } finally {
         clearTimeout(timer);
       }
-      const jobId = job?.id || job?.jobId || '';
-      const jobHash = job?.txHash || job?.tx_hash || hashHex;
-      const jobXdr = job?.txXdrCurrent || job?.tx_xdr_current || xdr;
-      if (!jobId) {
-        setErrorMessage(formatErrorForUi(t, new Error('multisig.jobs.create_failed')));
-        return;
-      }
+      // Review SGG-10: nur eine gueltige, eindeutige Job-ID (gemeinsame Regel readCreatedJobId). Ohne sie kann der Job
+      // angelegt sein: offener Ausgang statt create_failed, Hash und XDR lokal, keine Werte aus der Antwort.
+      const jobId = readCreatedJobId(job);
+      const outcomeNoId = !jobId;
+      const jobHash = hashHex;
+      const jobXdr = (!outcomeNoId && typeof job?.txXdrCurrent === 'string' && job.txXdrCurrent) || xdr;
 
       setPreparedTx({
         id: jobId,
         hash: jobHash,
         xdr: jobXdr,
+        outcomeNoId,
         // Unsigniert angelegt, das Backend sendet hier nicht; Status trotzdem aus der Antwort (R-2).
-        status: job?.status || '',
-        submitReason: submitReasonText(job?.submittedResult),
+        status: outcomeNoId ? '' : (job?.status || ''),
+        submitReason: outcomeNoId ? '' : submitReasonText(job?.submittedResult),
         summary: {
           title: t('multisig:prepare.title'),
           subtitle: t('multisig:prepare.subtitle'),
@@ -1129,6 +1130,7 @@ function ListTrustlines({
           summary={preparedTx.summary}
           jobStatus={preparedTx.status}
           submitReason={preparedTx.submitReason}
+          outcomeNoId={!!preparedTx.outcomeNoId}
         />
       )}
   </div>

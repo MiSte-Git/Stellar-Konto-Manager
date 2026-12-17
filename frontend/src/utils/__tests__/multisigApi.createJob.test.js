@@ -42,3 +42,40 @@ describe('createMultisigJobFromXdr', () => {
     expect(body).not.toHaveProperty('createdBy');
   });
 });
+
+// Review SGG-10: 2xx ohne gueltige, eindeutige Job-ID: kein Fehler create_failed (der Job kann angelegt sein), sondern
+// offener Anlageausgang ohne ID, Token und Werte aus der Antwort; XDR das gesendete. Gegenprobe mit den ID-Formen
+// beider Server.
+describe('createMultisigJobFromXdr: Antwort ohne gueltige Job-ID (SGG-10)', () => {
+  const respond = (status, body) => vi.stubGlobal('fetch', vi.fn(async () => (status === 204
+    ? new Response(null, { status })
+    : new Response(typeof body === 'string' ? body : JSON.stringify(body), { status }))));
+  afterEach(() => vi.unstubAllGlobals());
+  it.each([
+    ['leeres Objekt', 200, {}],
+    ['204 ohne Inhalt', 204, null],
+    ['kaputtes JSON', 200, '{x'],
+    ['null', 200, 'null'],
+    ['ID kein Text', 200, { id: 7, accessToken: 'tok_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' }],
+    ['leere ID', 200, { id: '  ' }],
+    ['Leerzeichen am Rand', 200, { id: ' job-1 ', status: 'submitted_success' }],
+    ['widerspruechliche IDs', 200, { id: 'job-1', jobId: 'job-9', txHash: 'f'.repeat(64) }],
+  ])('%s: offener Ausgang', async (_n, status, body) => {
+    respond(status, body);
+    const job = await createMultisigJobFromXdr({ network: 'testnet', accountId: 'G', txXdr: 'LOKAL' });
+    expect(job).toEqual({
+      id: '', outcomeOpen: true, hash: '', xdr: 'LOKAL', requiredWeight: null, collectedSigners: [], accessToken: '',
+      status: '', submitReason: '',
+    });
+  });
+  it.each([
+    ['Node UUID', { id: '3f2b8c1e-9d4a-4b7e-8c21-5a6f0e9d1b37' }],
+    ['Node Rueckfall als jobId', { jobId: 'lq8x2k-9f3a1b2c' }],
+    ['PHP 24 Hex', { id: '0123456789abcdef01234567', jobId: '0123456789abcdef01234567' }],
+  ])('Gegenprobe %s: Job mit ID', async (_n, body) => {
+    respond(200, body);
+    const job = await createMultisigJobFromXdr({ network: 'testnet', accountId: 'G', txXdr: 'LOKAL' });
+    expect(job.id).toBe(body.id || body.jobId);
+    expect(job.outcomeOpen).toBeUndefined();
+  });
+});
