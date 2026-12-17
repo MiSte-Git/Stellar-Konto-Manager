@@ -17,7 +17,28 @@ const horizonSubmit = require('../../services/horizonSubmit.js');
 const file = process.env.SKM_TEST_HORIZON_ACCOUNTS;
 if (!file) throw new Error('horizonAccountsMock: SKM_TEST_HORIZON_ACCOUNTS fehlt');
 
-StellarSdk.Horizon.Server.prototype.loadAccount = async function loadAccount(accountId) {
+// Review SGG-2: server.js liest Kontodaten roh ueber accounts().accountId(id).call(). Der Datensatz hat die Felder
+// wie Horizon (account_id, signers, thresholds, sequence); sequence ist genau der Rohwert der Datei (auch null oder eine
+// Zahl), fehlt das Feld in der Datei, fehlt es auch hier (unbekannt). Gleiche Sonderfaelle wie loadAccount unten.
+StellarSdk.Horizon.Server.prototype.accounts = function accounts() {
+  return {
+    accountId: (accountId) => ({
+      call: async () => {
+        const acc = await mockAccount(accountId);
+        const record = {
+          id: accountId,
+          account_id: accountId,
+          signers: acc.signers || [],
+          thresholds: acc.thresholds || { low_threshold: 0, med_threshold: 0, high_threshold: 0 },
+        };
+        if (Object.prototype.hasOwnProperty.call(acc, 'sequence')) record.sequence = acc.sequence;
+        return record;
+      },
+    }),
+  };
+};
+
+async function mockAccount(accountId) {
   const accounts = JSON.parse(fs.readFileSync(file, 'utf8'));
   // Eintrag "*": jedes sonst unbekannte Konto existiert, mit sich selbst als einzigem Signer (Gewicht 1)
   // und den Schwellen/der Sequenz aus "*" (fuer Tests mit zufaelligen Konten, F-8).
@@ -36,6 +57,11 @@ StellarSdk.Horizon.Server.prototype.loadAccount = async function loadAccount(acc
   if (acc.notFound) {
     throw Object.assign(new Error('Not Found'), { name: 'NotFoundError', response: { status: 404 } });
   }
+  return acc;
+}
+
+StellarSdk.Horizon.Server.prototype.loadAccount = async function loadAccount(accountId) {
+  const acc = await mockAccount(accountId);
   return {
     id: accountId,
     signers: acc.signers || [],

@@ -219,6 +219,12 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   während des Ledger-Abrufs (Merge speichert `expired`, Löschen über die Route) ohne Überschreiben durch die alte
   Klärung. Der Horizon-Stub kennt dafür `delayMs` auch für GET /. Gegenprobe über gezielte Fehler im Code (Grenze `>=`,
   ohne Statusvergleich, fehlende Ledger-Zeit als vorbei).
+  Konto-Sequence in Schreib- und Lesewegen (Review SGG-1, SGG-2): `test/multisigAccountSequence.test.js` und `.php` mit
+  `test/assets/account-sequence-routes.json`; zehn Rohwerte (Feld fehlt, null, 101.9, 0101, 0x64, 1e2, bad, Zahl 101,
+  101, 100) je mit Anlegen, Merge mit und ohne neue Signatur, Lesen und Löschen über die echten Routen (Status, Datei,
+  Sendeversuche, Marker, `ledgerCheckPending`, Hashabrufe), danach bei unbekannten Werten mit verbrauchter Sequence
+  genau ein Hashabruf; unbekannt mit abgelaufener Zeit bleibt 409. Der Node-Mock liefert dafür auch
+  `accounts().accountId().call()` mit dem Rohwert. Gegenprobe: alter Code bzw. SDK-Normalisierung rot.
   Anzeige in `MultisigJobDetail.test.jsx` (auch keine Signier-Aufforderung zu fremder Quelle im Endzustand),
   `MultisigJobList.test.jsx` und `multisigErrors.test.js`. PHP-Tests ohne Netz: `https_proxy=http://127.0.0.1:9`
   vor dem Aufruf sperrt ausgehendes HTTPS (alle grün, Stand 16.11.2026).

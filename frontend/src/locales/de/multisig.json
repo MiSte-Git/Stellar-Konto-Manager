@@ -138,10 +138,10 @@
   "errors": {
     "accountMismatch": "Das Quellkonto der Transaktion stimmt nicht mit dem Konto des Jobs überein. Die Signatur wurde nicht übernommen.",
     "accountNotFound": "Das Konto ist im Stellar-Netz nicht bekannt (nicht aktiviert). Es wurde kein Job angelegt.",
-    "createHorizonUnavailable": "Das Stellar-Netz (Horizon) ist gerade nicht erreichbar, die Signer des Kontos lassen sich nicht prüfen. Es wurde kein Job angelegt. Bitte später erneut versuchen.",
+    "createHorizonUnavailable": "Die Kontodaten sind beim Stellar-Netz (Horizon) gerade nicht abrufbar oder nicht verwertbar, Signer und Sequenznummer des Kontos lassen sich nicht prüfen. Es wurde kein Job angelegt. Bitte später erneut versuchen.",
     "feeBump": "Fee-Bump-Transaktionen sind als Multisig-Job nicht vorgesehen und werden abgelehnt. Bitte die Transaktion ohne Fee-Bump neu erstellen.",
     "mismatchedHash": "Die signierte XDR gehört nicht zu dieser Transaktion.",
-    "signersUnavailable": "Die Signer-Liste des Kontos ist bei Horizon gerade nicht abrufbar. Die Signatur wurde nicht übernommen. Bitte in ein paar Sekunden erneut versuchen.",
+    "signersUnavailable": "Die Kontodaten (Signer und Sequenznummer) sind bei Horizon gerade nicht abrufbar oder nicht verwertbar. Die Signatur wurde nicht übernommen und nichts gesendet. Bitte in ein paar Sekunden erneut versuchen.",
     "timeboundTooLong": "Das Zeitfenster ist zu lang. Bitte die Multisig-Timeout-Einstellung auf maximal {{maxDays}} Tage reduzieren.",
     "txNotViable": "Die Transaktion kann nicht mehr ausgeführt werden: Die Sequence des Kontos ist schon verbraucht oder das Zeitfenster abgelaufen. Es wurde kein Job angelegt. Bitte die Transaktion neu erstellen.",
     "jobCreateTimeout": "Keine Antwort beim Anlegen des Jobs. Ob er angelegt wurde, ist offen. Bitte zuerst die Job-Liste prüfen, bevor du ihn erneut anlegst."

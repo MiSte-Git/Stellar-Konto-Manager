@@ -34,6 +34,7 @@ const { asciiTrim, isClassicAccount } = require('./services/addressKind.js');
 const { trimSpaceTab } = require('./services/edgeTrim.js');
 const stellarNetworks = require('./services/stellarNetworks.js');
 const { computeMultisigLifecycleStatus, extractMaxTimeUnix, mapSubmitResultCodeToLifecycleStatus, isMultisigTimeboundWithinCap, MULTISIG_JOB_MAX_TIMEBOUND_SECONDS } = require('./services/multisigLifecycle.js');
+const { parseAccountSequence } = require('./services/accountSequence.js');
 const { applyDecline, dropDeclinesOfCollected, normalizeDeclineReason, withSanitizedDeclines } = require('./services/multisigDecline.js');
 const { normalizeCreatedBy, withSanitizedCreatedBy } = require('./services/multisigCreatedBy.js');
 const { withMultisigJobLock } = require('./services/multisigJobLock.js');
@@ -656,13 +657,17 @@ const SAVE_FAILED_AFTER_SUBMIT = 'multisig.jobs.save_failed_after_submit';
 // SFR-11: timeoutMs kleiner als HORIZON_LOAD_TIMEOUT_MS nur in der Liste (Rest des Zeitbudgets).
 // SFX-12: Kontoabfragen (Liste, Detail, Token, Merge, Ablehnen, Loeschen, Anlegen) ueber horizonReadServerForNet:
 // Der Transport bricht nach timeoutMs tatsaechlich ab und folgt keiner Weiterleitung (wie PHP).
+// Review SGG-2: rohe Kontodaten (GET /accounts/{id}) ueber den CallBuilder, nicht loadAccount/AccountResponse. Das SDK
+// normalisiert die Sequence dort ueber BigNumber (0x64, 1e2 und 0100 werden 100) und wirft bei einer Zahl oder bei
+// Text schon beim Erzeugen. Gleicher Transport (Frist, keine Weiterleitung), 404 wie bisher NotFoundError. Gleich wie
+// fetchAccountSigners in api/multisig.php (Rohwert aus dem JSON).
 async function loadAccount(net, accountId, timeoutMs = HORIZON_LOAD_TIMEOUT_MS) {
   const server = horizonReadServerForNet(net, timeoutMs);
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(Object.assign(new Error('horizon_timeout'), { code: 'horizon_timeout' })), timeoutMs);
   });
-  const load = server.loadAccount(accountId);
+  const load = server.accounts().accountId(accountId).call();
   load.catch(() => {}); // kein unbehandeltes Rejection, falls der Timeout zuerst kommt
   try {
     return await Promise.race([load, timeout]);
@@ -695,7 +700,8 @@ function extractSignerMeta(account) {
     // G5 stage 1: the account's current live sequence number, used by
     // computeMultisigLifecycleStatus() to detect a job whose baked-in
     // sequence has already been consumed by another transaction.
-    sequence: typeof account?.sequenceNumber === 'function' ? account.sequenceNumber() : null,
+    // Review SGG-2: Rohwert aus dem JSON (fehlt das Feld: null); geprueft wird er erst mit parseAccountSequence.
+    sequence: account && Object.prototype.hasOwnProperty.call(account, 'sequence') ? account.sequence : null,
   };
 }
 
@@ -1144,6 +1150,9 @@ app.post('/api/multisig/jobs', async (req, res) => {
     // Klaerung zeigte sie als "ausserhalb von SKM gesendet" und belegte das Budget. Gleich wie api/multisig.php.
     const deadStatus = computeMultisigLifecycleStatus(parsed.tx, signerMeta.sequence, Math.floor(Date.now() / 1000));
     if (deadStatus) return res.status(409).json({ ok: false, error: 'tx_not_viable', status: deadStatus });
+    // Review SGG-1: Ohne verwertbare Konto-Sequence ist offen, ob die Transaktion noch ausfuehrbar ist; sicher abgelaufen
+    // entscheidet schon oben. Kein Job, kein Senden (wie bei nicht erreichbarem Horizon). Gleich wie api/multisig.php.
+    if (parseAccountSequence(signerMeta.sequence) === null) return res.status(503).json({ ok: false, error: 'horizon_unavailable' });
     const requiredWeight = requiredWeightForOperations(parsed.tx.operations, signerMeta.thresholds);
     const signers = signerMeta.signers || [];
     const collectedSigners = signers.length ? verifyCollected(parsed.tx, signers) : [];
@@ -1666,6 +1675,11 @@ app.post('/api/multisig/jobs/:id/merge-signed-xdr', (req, res) => withMultisigJo
       });
       if (!savedDead.ok) console.error('multisig.jobs.merge.dead_save_failed', job.id);
       return res.status(409).json({ ok: false, error: lifecycleStatus, job: withSanitizedSubmitResult(dead) });
+    }
+    // Review SGG-1: Ohne verwertbare Konto-Sequence keine Aenderung der Signaturen und kein Senden (sicher abgelaufen
+    // entscheidet schon oben). Wie ein Horizon-Ausfall: 502 signers_unavailable. Gleich wie api/multisig.php.
+    if (parseAccountSequence(accountSequence) === null) {
+      return res.status(502).json({ ok: false, error: 'signers_unavailable' });
     }
 
     // signatureKey arbeitet auf rohen Bytes (stellar-sdk v16 und v17). Eine

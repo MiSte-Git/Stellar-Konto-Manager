@@ -1,6 +1,7 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGF-12 aus dem Review der SGE-Fixes: Signaturstand der Ergebnisdialoge nur über
+Stand: 17.12.2026 (zuletzt SGG-1 und SGG-2 aus dem Review der SGF-Fixes: unbekannte Konto-Sequence blockiert Anlegen
+und Merge, Node liest den Rohwert; davor SGF-12: Signaturstand der Ergebnisdialoge nur über
 publicKey; davor SGF-10 und SGF-11: Anlage ohne eindeutige Job-ID ohne
 widersprüchliche Anzeigen, gemeinsame Regel für Job-IDs; davor SGF-6 und SGF-9: Sendefehler nur einmal, kein Exporthinweis
 bei ausstehender Prüfung; davor SGF-5 und SGF-8: Signerstand vor Signatur und Merge erneut
@@ -550,7 +551,11 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   (Review SGE-6). Als Konto-Sequence zählt nur eine positive Ganzzahl in Dezimalform ohne Vorzeichen und führende Null
   im Bereich von int64, geprüft am Rohwert der Horizon-Antwort; alles andere gilt wie ein Horizon-Fehler als unbekannt
   (kein Marker, `ledgerCheckPending`, Löschen 409), damit eine defekte Antwort nie eine freie Sequence vortäuscht und
-  eine Klärung abschließt (Review SGF-1). Jede gespeicherte Klärung setzt
+  eine Klärung abschließt (Review SGF-1). Node liest den Rohwert wie PHP über `GET /accounts/{id}`
+  (`accounts().accountId().call()`); `AccountResponse.sequenceNumber()` des SDK machte aus 0x64, 1e2 und 0100 die Zahl
+  100 und warf bei einer Zahl oder Text (Review SGG-2). In Schreibwegen gilt unbekannt nicht als frei: Anlegen und Merge
+  brechen nach der Prüfung auf sicher abgelaufene Zeit (409) ab, vor Jobanlage, Signaturänderung, Write-ahead und
+  Senden (Anlegen 503 `horizon_unavailable`, Merge 502 `signers_unavailable`, Job unverändert; Review SGG-1). Jede gespeicherte Klärung setzt
   `ledgerCheckedAt`, danach keine Abfrage mehr. Das Anlegen lehnt eine schon tote Transaktion ab (409 `tx_not_viable`),
   das Löschen einen ungeprüften Kandidaten mit verbrauchter Sequence (409 `ledger_check_pending`).
   Horizon-Fehler, 404 vor der Marge oder fehlendes `successful` speichern nichts. Gespeichert wird unter dem Job-Lock

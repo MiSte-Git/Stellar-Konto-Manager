@@ -402,7 +402,8 @@ function fetchLedgerClosedAt(string $net, float $timeout = HORIZON_LOAD_TIMEOUT_
 // frei, "101.9" wird 101). Deshalb holt diese Funktion GET /accounts/{id} selbst, ueber denselben Guzzle-Client wie
 // requestAccount (horizonClient: Timeout, keine Weiterleitung, Header des SDK), und gibt Signer und Thresholds wie
 // bisher ueber AccountResponse::fromJson aus demselben JSON (ohne sequence). Unlesbare Sequence: 'sequence' => null
-// (unbekannt), Signer und Thresholds bleiben gueltig. Gleich wie server.js (sequenceNumber() liefert dort den Rohwert).
+// (unbekannt), Signer und Thresholds bleiben gueltig. Gleich wie server.js (Review SGG-2: loadAccount liest dort ebenfalls
+// das rohe JSON ueber accounts().accountId().call(); AccountResponse.sequenceNumber() normalisiert und ist ungeeignet).
 function fetchAccountSigners(string $accountId, string $net, float $timeout = HORIZON_LOAD_TIMEOUT_SECONDS): array {
     try {
         $client = horizonClient($net, $timeout)->getHttpClient();
@@ -916,6 +917,10 @@ if ($method === 'POST' && $path === '/api/multisig/jobs') {
         $liveSequence = $meta['sequence'] ?? null;
         $deadStatus = computeMultisigLifecycleStatus($tx, $liveSequence, time());
         if ($deadStatus !== null) return sendJson(['ok' => false, 'error' => 'tx_not_viable', 'status' => $deadStatus], 409);
+        // Review SGG-1: Ohne verwertbare Konto-Sequence (Feld fehlt, null, unlesbar) ist offen, ob die Transaktion noch
+        // ausfuehrbar ist; sicher abgelaufen entscheidet schon oben (409). Kein Job, kein Senden, wie bei nicht
+        // erreichbarem Horizon (503 horizon_unavailable). Gleich wie server.js.
+        if (skm_parse_account_sequence($liveSequence) === null) return sendJson(['ok' => false, 'error' => 'horizon_unavailable'], 503);
         $signerMeta = $meta['signers'];
         $requiredWeight = requiredWeightForOperations($tx, $meta['thresholds']);
         $collected = verifyCollected($tx, $net, $signerMeta);
@@ -1445,6 +1450,8 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/merge-
         // null: gespeicherter Stand unlesbar, das Feld fehlt (der Client meldet dann neutral). Gleich wie server.js.
         $newSigners = null;
         withJobsLock($jobFile, function (array $items) use ($id, $net, $incoming, &$resultRow, &$signersUnavailable, &$lifecycleRejected, &$toSubmit, &$newSigners) {
+            // Review SGG-1: Kopie vor der Schleife (noch ohne Referenzen), fuer den Abbruch bei unbekannter Sequence.
+            $untouched = $items;
             foreach ($items as &$j) {
                 if (($j['id'] ?? '') !== $id) continue;
 
@@ -1521,6 +1528,16 @@ if ($method === 'POST' && ($m = matchRoute($path, '/api/multisig/jobs/:id/merge-
                     $lifecycleRejected = $lifecycleStatus;
                     $resultRow = summarizeJob($j);
                     break;
+                }
+                // Review SGG-1: Ohne verwertbare Konto-Sequence keine Aenderung der Signaturen, kein Write-ahead und kein
+                // Senden (auch nicht beim Merge ohne neue Signatur oder im ADR-0013-Zweig, die alle erst unten folgen);
+                // sicher abgelaufen entscheidet schon oben (409). Wie ein Horizon-Ausfall: 502 signers_unavailable. Der
+                // Mutator gibt den Stand von vor diesem Merge zurueck, damit auch die oben aufgefrischten Signer und
+                // Schwellen nicht gespeichert werden. Gleich wie server.js.
+                if (skm_parse_account_sequence($accountSequence) === null) {
+                    $signersUnavailable = true;
+                    unset($j);
+                    return $untouched;
                 }
 
                 // SGF-7: Vorher-Stand vor mergeSignatures, das $current selbst aendert (setSignatures auf $target).
