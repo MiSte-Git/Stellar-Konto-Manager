@@ -873,7 +873,14 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Liefert nur A oder nur AAAA Adressen, geht es mit diesen weiter, geprüft werden alle. `/etc/hosts`, `search` und
   `ndots` gelten nicht. Gefragt wird der Name ohne genau einen abschließenden Punkt, nur Labels aus
   `[A-Za-z0-9_-]`; sonst nicht auflösbar ohne Abfrage. IDN-Hosts (Review DF-6):
-  Node bekommt von der WHATWG-URL Punycode. PHP wandelt einen Host mit Nicht-ASCII-Bytes oder einem `xn--`-Label
+  Node bekommt von der WHATWG-URL Punycode und prüft jedes `xn--`-Label selbst (`queryNameFor`: Punycode nach
+  RFC 3492 dekodierbar, mindestens ein Zeichen außerhalb ASCII, Kodierung ergibt genau das Label; sonst nicht
+  auflösbar ohne Abfrage). Grund: Der URL-Parser von Node 24 (ada 4) lässt ungültiges Punycode wie `xn--zz` durch,
+  Node 22 (ada 2) nicht. Zusätzlich prüft Node den dekodierten Inhalt nach einer Näherung an UTS 46 (Entscheidung
+  Michael 17.12.2026): keine nicht zugeordneten, Steuer-, Format- (außer ZWNJ und ZWJ), Surrogat-, privaten und
+  Leerzeichen, kein Kombinationszeichen am Anfang, Inhalt stabil unter NFC sowie NFKC mit Kleinschreibung, ASCII nur
+  `a-z`, `0-9`, `_` und `-`. Abgleich mit ICU (Node 22): kein von ICU erzeugtes Label wird abgelehnt (24'051 geprüft);
+  von 50'000 zufälligen Labels, die ICU ablehnt, kommen 278 durch (siehe Akzeptierte Restrisiken). PHP wandelt einen Host mit Nicht-ASCII-Bytes oder einem `xn--`-Label
   mit `idn_to_ascii` um bzw. prüft ihn (UTS 46 nicht-transitional, CheckBidi, CheckJoiners, ohne STD3, Fehler der
   Bindestrich-Regeln zählen wie bei WHATWG nicht, jeder andere Fehler aus `idna_info` schon); andere ASCII-Hosts
   bleiben unverändert. Nach der Umwandlung sind nur `a-z`, `0-9`, `.`, `_` und `-` erlaubt (sonst würden
@@ -890,7 +897,8 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   kommt die nächste URL aus `CURLINFO_REDIRECT_URL`; je nach libcurl dekodiert curl dabei `%` im Host (wie Node),
   das Ergebnis läuft durch dieselbe Prüfung. Fail-closed abweichend von Node (PHP nicht auflösbar, Node löst auf
   oder sperrt): `%` im Host einer Eingabe, Bidi-Regeln 1, 5 und 6 (ICU strenger, z. B. Ziffer vor RTL oder
-  arabisch-indische Ziffer in einem LTR-Label), Hosts, die mit einer Zahl enden. Fälle: Teil `names` in
+  arabisch-indische Ziffer in einem LTR-Label; Node 24 lehnt diese schon im URL-Parser ab, `nodeAlternatives` in der
+  Fixture), Hosts, die mit einer Zahl enden. Fälle: Teil `names` in
   `test/assets/dns-responses.json`. Der
   Nameserver wird bewusst nicht gegen die Sperrliste geprüft: er kommt aus der Serverkonfiguration, nicht aus einer
   Eingabe, und ist bei cyon privat (10.91.0.4). Fallback ohne Frist (`gethostbynamel`, `dns_get_record`) nur, wenn
@@ -1146,6 +1154,7 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 | Admin-Login: Prüfen und Zählen sind zwei Schritte; parallele Anfragen vor der ersten Zählung bekommen mehr als 5 Versuche | Gewinn ist nur ein Burst je Sperrfenster; Schutz bleibt das Secret (`hash_equals`). |
 | Node schickt zusätzlich `RateLimit`-Header (auch bei 200), PHP nur `Retry-After` bei 429 | Status, Code, Body und `Retry-After` sind gleich; das Frontend nutzt die Zusatz-Header nicht. |
 | Außerhalb von SKM gesendeter Job (ADR 0014, auch fremde `op.source`, ADR 0013): Bis die Klärung ihn findet, zeigt das Lesen `obsolete_seq` (Sequence verbraucht). Ein 404 ist erst nach `maxTime` plus 60 s laut Ledger endgültig; ein widerrufener Job kostet bis dahin je Lesen eine Abfrage im Budget von 5. Jobs ohne Zeitgrenze (nur Altjobs) werden nie sicher nicht gefunden, Fee-Bump-Altjobs nicht geprüft. Kandidaten laden bei jedem Lesen Live-Kontodaten (gecacht 30 s), Endzustände mit freier Sequence nur bis `maxTime` plus 60 s, ohne Zeitgrenze (Altjobs) dauerhaft. Ein Dritter kann für ein fremdes Konto unsignierte Jobs mit der nächsten Sequence anlegen; verbraucht das Konto sie, belegen diese bis `maxTime` plus 60 s das Budget der Liste, aber nur vor Kandidaten ohne gültige Signatur. Ein Kandidat ohne Zeitgrenze (Altjob) lässt sich bei verbrauchter Sequence nicht löschen; liest das Löschen einen nachhinkenden Horizon-Knoten, ist es vor der Klärung möglich. | Gefunden wird ein Job beim nächsten Lesen mit freiem Budget (`submit_unclear` zuerst, dann signierte); das Detail mit Token klärt ihn mit eigenem Budget sofort. Bis dahin zeigen Liste und Detail `ledgerCheckPending` mit dem Hinweis, nicht neu anzulegen. Tote Transaktionen nimmt das Anlegen nicht an. Gesendet wird nie. |
+| Node-Backend unter Node 24 (ada 4): Ein `xn--`-Label mit gültigem Punycode, das die Näherung an UTS 46 besteht, aber gegen Bidi-Regeln, Kontextregeln (ZWNJ, ZWJ, Kombinationszeichen) oder die Liste einzeln unzulässiger Zeichen (z. B. Hangul-Jamo, einzelne historische Schriften) verstößt, wird per DNS abgefragt; PHP lehnt es über ICU ab (DF-6) | Entscheidung Michael 17.12.2026. Volles UTS 46 ist in Node ohne ICU-Zugriff nicht machbar; der Guard prüft dafür Punycode und eine Näherung (`isValidPunycodeLabel` in `services/ssrfGuard.js`). Die Prüfung der aufgelösten Adressen (privat, Loopback, Pin) gilt unverändert, ein Abruf an eine interne Adresse ist nicht möglich. Node ist nur Dev-Backend, Produktion ist PHP. Im Abgleich mit ICU kamen 278 von 50'000 zufälligen, von ICU abgelehnten Labels durch. |
 | Alte Job-Links mit `?token=` bleiben im globalen Browserverlauf (V3) | SKM entfernt das Token sofort aus Adresszeile und Tab-Verlauf (`replaceState`, geprüft im Browser 30.11.2026), übernimmt es nicht und erzeugt seit #10 keine Links mit Token mehr; die Referrer-Policy `strict-origin-when-cross-origin` gibt keinen Pfad an andere Seiten weiter. Den globalen Verlauf schreibt der Browser beim Aufruf, bevor SKM laden kann; das lässt sich nicht verhindern. Betrifft nur alte Links. Offene Jobs enden mit ihrer Zeitgrenze (höchstens 7 Tage), abgeschlossene löscht PHP 90 Tage nach dem Anlegen, gesendete 90 Tage nach dem Senden (ohne lesbaren Zeitpunkt gar nicht); deren Transaktion ist dann ohnehin im Netz öffentlich (Review J-7). |
 
 ## Hinweise für Reviewer (häufige Fehlannahmen)

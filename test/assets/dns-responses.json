@@ -1,5 +1,5 @@
 {
-  "_comment": "HD-11: DNS mit Frist im SSRF-Schutz. timeoutMs: Frist je Host (A und AAAA zusammen), gleich in api/dnsResolve.php und services/ssrfGuard.js. packets: Antwortpakete (hex) fuer den PHP-Parser skm_dns_parse_response (Frage qname/qtype, ID id), nur PHP, weil Node nicht selbst parst. flows: Ergebnis je Abfrage (ok mit addresses, nxdomain, error, timeout) und erwartetes Gesamtergebnis (Adresse mit family, unresolved, timeout, blocked_ip), geprueft von test/dnsResolve.test.php und test/ssrfGuard.test.js. names: Namensregel vor der Abfrage (Host wie vom URL-Parser, query = gefragter Name), beide Backends. IDN kommt in Node als Punycode an (WHATWG-URL), in PHP von parse_url als UTF-8 und ist dort nicht aufloesbar.",
+  "_comment": "HD-11: DNS mit Frist im SSRF-Schutz. timeoutMs: Frist je Host (A und AAAA zusammen), gleich in api/dnsResolve.php und services/ssrfGuard.js. packets: Antwortpakete (hex) fuer den PHP-Parser skm_dns_parse_response (Frage qname/qtype, ID id), nur PHP, weil Node nicht selbst parst. flows: Ergebnis je Abfrage (ok mit addresses, nxdomain, error, timeout) und erwartetes Gesamtergebnis (Adresse mit family, unresolved, timeout, blocked_ip), geprueft von test/dnsResolve.test.php und test/ssrfGuard.test.js. names: Namensregel vor der Abfrage (Host wie vom URL-Parser, query = gefragter Name), beide Backends. IDN kommt in Node als Punycode an (WHATWG-URL), in PHP von parse_url als UTF-8 und ist dort nicht aufloesbar. nodeAlternatives (optional): weitere erlaubte Ergebnisse in Node je nach Version des URL-Parsers; nur fail-closed (unresolved) zulaessig.",
   "timeoutMs": 2000,
   "packets": [
     {
@@ -940,8 +940,11 @@
       "node": {
         "query": "xn--1-0hc.example"
       },
-      "comment": "Bidi-Regel 1 (Ziffer vor RTL): ICU lehnt ab, Node nicht; PHP fail-closed",
-      "idn": true
+      "comment": "Bidi-Regel 1 (Ziffer vor RTL): ICU lehnt ab, Node nicht; PHP fail-closed. Node ab 24 (ada 4) lehnt schon im URL-Parser ab: nodeAlternatives",
+      "idn": true,
+      "nodeAlternatives": [
+        "unresolved"
+      ]
     },
     {
       "host": "a‍b.example",
@@ -979,8 +982,11 @@
       "node": {
         "query": "xn--a-fqc.example"
       },
-      "comment": "Bidi-Regel 5/6 (arabisch-indische Ziffer in LTR-Label): ICU lehnt ab, Node nicht; PHP fail-closed",
-      "idn": true
+      "comment": "Bidi-Regel 5/6 (arabisch-indische Ziffer in LTR-Label): ICU lehnt ab, Node nicht; PHP fail-closed. Node ab 24 (ada 4) lehnt schon im URL-Parser ab: nodeAlternatives",
+      "idn": true,
+      "nodeAlternatives": [
+        "unresolved"
+      ]
     },
     {
       "host": "٣١.example",
@@ -988,8 +994,11 @@
       "node": {
         "query": "xn--9hbd.example"
       },
-      "comment": "Bidi-Regel 1 (Label beginnt mit arabischer Ziffer): ICU lehnt ab, Node nicht; PHP fail-closed",
-      "idn": true
+      "comment": "Bidi-Regel 1 (Label beginnt mit arabischer Ziffer): ICU lehnt ab, Node nicht; PHP fail-closed. Node ab 24 (ada 4) lehnt schon im URL-Parser ab: nodeAlternatives",
+      "idn": true,
+      "nodeAlternatives": [
+        "unresolved"
+      ]
     },
     {
       "host": "xn--zz.example",

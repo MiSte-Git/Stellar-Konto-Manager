@@ -200,7 +200,8 @@ for (const c of dnsFixture.names) {
         assert.match(host, /^[\x21-\x7e]+$/, 'Node gibt dem Lookup nur ASCII');
       } catch (error) {
         if (error.code !== 'ERR_INVALID_URL') throw error;
-        assert.equal(expected, 'unresolved', 'URL ungueltig: kein Abruf');
+        // Review Node 24: Der URL-Parser von Node 24 (ada 4) lehnt die Bidi-Faelle schon selbst ab (nodeAlternatives).
+        assert.ok(expected === 'unresolved' || (c.nodeAlternatives || []).includes('unresolved'), 'URL ungueltig: kein Abruf');
         return;
       }
     }
@@ -223,6 +224,61 @@ test('DF-6: Abweichungen Node gegen PHP nur fail-closed in PHP und mit Kommentar
   for (const c of dnsFixture.names.filter((n) => n.node)) {
     assert.equal(c.expected, 'unresolved', c.host);
     assert.ok(c.comment, c.host);
+  }
+});
+
+test('Node 24: nodeAlternatives nur fail-closed und nur zusammen mit einer bekannten Node-Abweichung', () => {
+  for (const c of dnsFixture.names.filter((n) => n.nodeAlternatives)) {
+    assert.deepEqual(c.nodeAlternatives, ['unresolved'], c.host);
+    assert.ok(c.node && c.comment, c.host);
+  }
+});
+
+// Review Node 24 (17.12.2026): queryNameFor prueft xn--Labels selbst (Punycode nach RFC 3492), unabhaengig davon,
+// was der URL-Parser der jeweiligen Node-Version durchlaesst. Direkt aufgerufen wie unter Node 24, wo new URL
+// xn--zz.example annimmt.
+test('Node 24: ungueltiges Punycode wird nicht gefragt, auch wenn der URL-Parser es durchlaesst', async (t) => {
+  for (const host of ['xn--zz.example', 'xn--.example', 'xn---.example', 'xn--99999999999.example', 'xn--bcher-kv.example', 'a.xn--zz.example', 'XN--ZZ.Example']) {
+    assert.equal(guard.queryNameFor(host), null, host);
+  }
+  const calls = mockResolver(t, { a: ['203.0.113.7'], aaaa: 'ENODATA' });
+  await assert.rejects(() => lookupAsync('xn--zz.example'), /ssrf\.blocked:dnsLookupFailed/);
+  assert.equal(calls.length, 0, 'keine DNS-Abfrage');
+});
+
+// Entscheidung Michael 17.12.2026 (B): Naeherung an UTS 46 fuer den Inhalt von xn--Labels. Jedes Label ist gueltiges
+// Punycode und verletzt genau eine Regel; ICU (Node 22) lehnt alle ab.
+for (const [rule, label] of [
+  ['Leerzeichen (NBSP)', 'xn--ab-1ca'],
+  ['privater Bereich', 'xn--a-so7g'],
+  ['nicht zugeordnet', 'xn--a-qib'],
+  ['Formatzeichen (LRM)', 'xn--ab-p1t'],
+  ['Kombinationszeichen am Anfang', 'xn--a-wbb'],
+  ['nicht NFC', 'xn--ex-8tb'],
+  ['NFKC-Ligatur', 'xn--x-sy8h'],
+  ['Grossbuchstabe im Inhalt', 'xn--x-jfa'],
+  ['Vollbreite', 'xn--tda0031k'],
+]) {
+  test(`Node 24 Naeherung UTS 46: ${rule} wird nicht gefragt`, () => {
+    assert.equal(guard.isValidPunycodeLabel(label), false, label);
+    assert.equal(guard.queryNameFor(`${label}.example`), null, label);
+  });
+}
+
+test('Node 24 Naeherung UTS 46 Gegenprobe: Unterstrich ohne STD3 bleibt erlaubt (wie PHP)', () => {
+  assert.equal(guard.isValidPunycodeLabel('xn--_x-wka'), true);
+});
+
+test('Node 24 Gegenprobe: gueltiges Punycode aus der Fixture wird unveraendert gefragt', () => {
+  const labels = new Set();
+  for (const c of dnsFixture.names) {
+    const q = (c.node ?? c.expected)?.query;
+    if (q) q.split('.').filter((l) => l.startsWith('xn--')).forEach((l) => labels.add(l));
+  }
+  assert.ok(labels.size >= 10, `${labels.size} Labels`);
+  for (const l of labels) {
+    assert.equal(guard.isValidPunycodeLabel(l), true, l);
+    assert.equal(guard.queryNameFor(`${l}.example`), `${l}.example`, l);
   }
 });
 

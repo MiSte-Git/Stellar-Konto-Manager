@@ -138,9 +138,127 @@ function assertSafeScheme(url) {
 const DNS_TIMEOUT_MS = 2000;
 const DNS_LABEL = /^[A-Za-z0-9_-]{1,63}$/;
 
+// Punycode nach RFC 3492 (nur fuer die Pruefung von xn--Labels, keine Abhaengigkeit). Review Node 24 (17.12.2026):
+// Der URL-Parser von Node 24 (ada 4) laesst ungueltiges Punycode wie xn--zz durch, Node 22 (ada 2) nicht. PHP prueft
+// xn--Labels selbst ueber ICU (Review IDN-4); Node prueft sie deshalb hier selbst, unabhaengig von der Node-Version.
+const PUNY = { base: 36, tMin: 1, tMax: 26, skew: 38, damp: 700, bias: 72, n: 128, maxInt: 0x7fffffff };
+function punyAdapt(delta, numPoints, first) {
+  let d = first ? Math.floor(delta / PUNY.damp) : Math.floor(delta / 2);
+  d += Math.floor(d / numPoints);
+  let k = 0;
+  while (d > Math.floor(((PUNY.base - PUNY.tMin) * PUNY.tMax) / 2)) {
+    d = Math.floor(d / (PUNY.base - PUNY.tMin));
+    k += PUNY.base;
+  }
+  return k + Math.floor(((PUNY.base - PUNY.tMin + 1) * d) / (d + PUNY.skew));
+}
+const punyThreshold = (k, bias) => (k <= bias ? PUNY.tMin : (k >= bias + PUNY.tMax ? PUNY.tMax : k - bias));
+function punyDigit(code) {
+  if (code >= 48 && code <= 57) return code - 22;
+  if (code >= 97 && code <= 122) return code - 97;
+  return -1;
+}
+const punyChar = (d) => String.fromCharCode(d < 26 ? 97 + d : 22 + d);
+// Codepoints des Labels ohne xn-- (Kleinbuchstaben) oder null bei ungueltigem Punycode.
+function punyDecode(input) {
+  const out = [];
+  const basic = Math.max(input.lastIndexOf('-'), 0);
+  for (let j = 0; j < basic; j += 1) {
+    const cp = input.charCodeAt(j);
+    if (cp >= 0x80) return null;
+    out.push(cp);
+  }
+  let n = PUNY.n;
+  let i = 0;
+  let bias = PUNY.bias;
+  for (let idx = basic > 0 ? basic + 1 : 0; idx < input.length;) {
+    const oldI = i;
+    let w = 1;
+    for (let k = PUNY.base; ; k += PUNY.base) {
+      if (idx >= input.length) return null;
+      const digit = punyDigit(input.charCodeAt(idx));
+      idx += 1;
+      if (digit < 0 || digit > Math.floor((PUNY.maxInt - i) / w)) return null;
+      i += digit * w;
+      const t = punyThreshold(k, bias);
+      if (digit < t) break;
+      if (w > Math.floor(PUNY.maxInt / (PUNY.base - t))) return null;
+      w *= PUNY.base - t;
+    }
+    const len = out.length + 1;
+    bias = punyAdapt(i - oldI, len, oldI === 0);
+    if (Math.floor(i / len) > PUNY.maxInt - n) return null;
+    n += Math.floor(i / len);
+    i %= len;
+    if (n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff)) return null;
+    out.splice(i, 0, n);
+    i += 1;
+  }
+  return out;
+}
+function punyEncode(cps) {
+  let n = PUNY.n;
+  let delta = 0;
+  let bias = PUNY.bias;
+  let out = cps.filter((c) => c < 0x80).map((c) => String.fromCharCode(c)).join('');
+  const b = out.length;
+  let h = b;
+  if (b > 0) out += '-';
+  while (h < cps.length) {
+    let m = 0x110000;
+    for (const c of cps) if (c >= n && c < m) m = c;
+    delta += (m - n) * (h + 1);
+    n = m;
+    for (const c of cps) {
+      if (c < n) delta += 1;
+      if (c === n) {
+        let q = delta;
+        for (let k = PUNY.base; ; k += PUNY.base) {
+          const t = punyThreshold(k, bias);
+          if (q < t) break;
+          out += punyChar(t + ((q - t) % (PUNY.base - t)));
+          q = Math.floor((q - t) / (PUNY.base - t));
+        }
+        out += punyChar(q);
+        bias = punyAdapt(delta, h + 1, h === b);
+        delta = 0;
+        h += 1;
+      }
+    }
+    delta += 1;
+    n += 1;
+  }
+  return out;
+}
+// Naeherung an UTS 46 fuer den dekodierten Inhalt (Michael 17.12.2026, Entscheidung B): Node 24 prueft ihn nicht
+// mehr, und ohne ICU-Zugriff ist volles UTS 46 nicht moeglich. Abgelehnt wird, was UTS 46 sicher nicht als gueltiges
+// Label zulaesst: nicht zugeordnete, Steuer-, Format- (ausser ZWNJ, ZWJ), Surrogat-, private und Leerzeichen; ein Kombinationszeichen am
+// Anfang; Inhalt, den die UTS-46-Abbildung veraendern wuerde (nicht NFC, nicht stabil unter NFKC und Kleinschreibung);
+// ASCII ausser a-z, 0-9, _ und - (ohne STD3 wie PHP). Bidi- und Joiner-Regeln (CheckBidi, CheckJoiners) prueft Node nicht. Rest siehe
+// docs/SECURITY.md (DF-6).
+// eslint-disable-next-line no-misleading-character-class
+const UTS46_DISALLOWED = /[\p{Cn}\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Z}]/u;
+function isPlausibleIdnaLabel(text) {
+  // ZWNJ und ZWJ (U+200C, U+200D) sind Formatzeichen, nach CheckJoiners aber im Kontext erlaubt (z. B. nach Virama).
+  if (!text || UTS46_DISALLOWED.test(text.replace(/[\u200c\u200d]/g, '')) || /^\p{M}/u.test(text)) return false;
+  if (/[\x00-\x7f]/.test(text.replace(/[a-z0-9_-]/g, ''))) return false;
+  return text.normalize('NFC') === text && text.normalize('NFKC').toLowerCase() === text;
+}
+
+// Gueltiges xn--Label: dekodierbar, mindestens ein Zeichen ausserhalb ASCII, die Kodierung ergibt genau das Label, und
+// der Inhalt besteht die Naeherung an UTS 46.
+function isValidPunycodeLabel(label) {
+  const body = label.slice(4);
+  if (!body) return false;
+  const cps = punyDecode(body);
+  if (!cps || !cps.some((c) => c >= 0x80) || punyEncode(cps) !== body) return false;
+  return isPlausibleIdnaLabel(String.fromCodePoint(...cps));
+}
+
 // Name, der gefragt wird, gleiche Regel wie skm_dns_query_name: Kleinbuchstaben, genau ein abschliessender Punkt
 // entfernt, Labels aus [A-Za-z0-9_-] mit 1 bis 63 Zeichen, Name hoechstens 253; sonst null (nicht aufloesbar).
-// Faelle names in test/assets/dns-responses.json.
+// Ein xn--Label muss gueltiges Punycode sein (wie skm_ascii_host in PHP ueber ICU). Faelle names in
+// test/assets/dns-responses.json.
 function queryNameFor(host) {
   const name = String(host).replace(/\.$/, '').toLowerCase();
   if (!name.length || name.length > 253) return null;
@@ -148,7 +266,8 @@ function queryNameFor(host) {
   // Endet mit einer Zahl (dezimal oder 0x-hex): WHATWG wertet das als IPv4, kommt also nie als Name an; gleiche
   // Regel wie resolve_safe_host (Review IDN-2), hier nur zur Absicherung.
   if (/^([0-9]+|0x[0-9a-f]*)$/.test(labels[labels.length - 1])) return null;
-  return labels.every((label) => DNS_LABEL.test(label)) ? name : null;
+  if (!labels.every((label) => DNS_LABEL.test(label))) return null;
+  return labels.every((label) => !label.startsWith('xn--') || isValidPunycodeLabel(label)) ? name : null;
 }
 
 function dnsResultFromError(error) {
@@ -321,6 +440,7 @@ module.exports = {
   DNS_TIMEOUT_MS,
   dnsOutcome,
   queryNameFor,
+  isValidPunycodeLabel,
   resolveFamilies,
   ipToBytes,
   isBlockedAddress,
