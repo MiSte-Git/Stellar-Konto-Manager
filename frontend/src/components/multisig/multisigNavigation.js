@@ -19,6 +19,20 @@ if (typeof window !== 'undefined') {
   window.addEventListener(SESSION_LOCKED_EVENT, clearMultisigJobTokens);
 }
 
+/**
+ * Review SGG-9: Entfernt einen alten Parameter token aus der Adresszeile (replaceState), ohne seinen Wert zu lesen;
+ * uebrige Query, Pfad und Anker bleiben. Aufgerufen fuer jeden erkannten Jobpfad, vor der Pruefung der Job-ID, damit
+ * auch ein Pfad mit ungueltiger ID (Jobliste) die Adresse bereinigt.
+ */
+export function stripMultisigJobTokenFromUrl() {
+  try {
+    if (!new URLSearchParams(window.location.search).has('token')) return;
+  } catch {
+    return;
+  }
+  removeTokenFromUrl();
+}
+
 function removeTokenFromUrl() {
   try {
     const params = new URLSearchParams(window.location.search);

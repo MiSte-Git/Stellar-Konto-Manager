@@ -17,6 +17,7 @@ import { openMultisigJob } from '../components/multisig/multisigNavigation.js';
 import ClearInputButton from '../components/ClearInputButton.jsx';
 import { computeJobSigningState } from '../utils/multisig/jobSigningState.js';
 import { parseJobId } from '../utils/multisig/jobId.js';
+import { bindJobToken, usableJobToken, withoutJobToken } from '../utils/multisig/jobTokenBinding.js';
 import { needsMultipleSignatures } from '../utils/stellar/isMultisigAccount.js';
 import { apiUrl } from '../utils/apiBase.js';
 import { backendErrorMessage } from '../utils/multisigErrors.js';
@@ -940,9 +941,13 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
   const showJobOutcome = useCallback(async (op, { submitUnclear = false } = {}) => {
     showOpenOutcome(op);
     if (op.dismissed) return;
+    // Review SGG-3: nachladen nur mit einem noch gueltigen Token (keine Sperre, kein Kontowechsel), sonst bleibt der
+    // Ausgang offen und der Stand wird im Detail nach der Anmeldung sichtbar.
+    const token = usableJobToken(op.job, publicKeyRef.current);
+    if (!token) return;
     let data;
     try {
-      data = await getPendingMultisigJob(op.jobId, op.job.accessToken);
+      data = await getPendingMultisigJob(op.jobId, token);
     } catch {
       return;
     }
@@ -1024,10 +1029,21 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
       // Review SGB-9: Laeuft der Merge schon, bleibt seine Antwort auswertbar (offener Ausgang), gemerkt wird nichts.
       if (!interruptRunningMerge()) cancelSecretFlow();
       closeSecretModal();
+      // Review SGG-3: Kopien des Zugriffstokens in Ergebnisdialog und gemerktem Dialog verwerfen, Fakten bleiben.
+      setResultDialog(withoutJobToken);
+      setLastResultDialog(withoutJobToken);
     };
     window.addEventListener(SESSION_LOCKED_EVENT, onLocked);
     return () => window.removeEventListener(SESSION_LOCKED_EVENT, onLocked);
   }, [cancelReview, cancelSecretFlow, cancelUnsignedFlow, closeConfirmDialogs, closeSecretModal, interruptRunningMerge]);
+  // Review SGG-3: Kontowechsel entwertet die Token-Kopien der Ergebnisdialoge wie eine Sperre (erster Render zaehlt nicht).
+  const tokenAccountRef = useRef(publicKey);
+  useEffect(() => {
+    if (tokenAccountRef.current === publicKey) return;
+    tokenAccountRef.current = publicKey;
+    setResultDialog(withoutJobToken);
+    setLastResultDialog(withoutJobToken);
+  }, [publicKey]);
 
   const txExplorers = useMemo(() => {
     const list = explorers || [];
@@ -1879,7 +1895,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
             // Review SGE-15: Signaturstand und Gewicht nur aus der geprueften Antwort, sonst lokal bekannt.
             requiredWeight: Number(createdJob?.requiredWeight || 0) || null,
             collectedSigners: createdJob && Array.isArray(createdJob.collectedSigners) ? createdJob.collectedSigners : collectedForJob,
-            accessToken: jobToken,
+            // Review SGG-3: Token nur fuer Sperr-Epoche und Konto beim Start der Anlage (auch bei spaeter Antwort).
+            ...bindJobToken(jobToken, { lockEpoch, account: publicKey, currentAccount: publicKeyRef.current }),
             // R-2: Erreicht schon die Signatur beim Anlegen die Schwelle, sendet das Backend sofort.
             status: createdJob ? createdJob.status : '',
             ledgerCheckPending: createdJob ? createdJob.ledgerCheckPending : false,
@@ -3454,15 +3471,16 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
           submitAttempted={resultDialog.type === 'job' && !!resultDialog.submitAttempted}
           checkPending={resultDialog.type === 'job' && (resultDialog.ledgerCheckPending === true || resultDialog.liveCheckIncomplete === true)}
           signatureNotAccepted={resultDialog.type === 'job' && !!resultDialog.signatureNotAccepted}
-          accessMissing={resultDialog.type === 'job' && !parseAccessToken(resultDialog.accessToken)}
-          onSignNow={resultDialog.type === 'job' && resultDialog.jobId && jobIsSignable(resultDialog) && jobMatchesCurrentNetwork(resultDialog) ? () => {
+          accessMissing={resultDialog.type === 'job' && !usableJobToken(resultDialog, publicKey)}
+          onSignNow={resultDialog.type === 'job' && resultDialog.jobId && jobIsSignable({ ...resultDialog, accessToken: usableJobToken(resultDialog, publicKey) }) && jobMatchesCurrentNetwork(resultDialog) ? () => {
             setLastResultDialog(resultDialog);
             setResultDialog(null);
             openSecretModal(false, 'job', 1, 'result', resultDialog.jobId);
           } : undefined}
           onOpenJob={resultDialog.type === 'job' && resultDialog.jobId ? () => {
             closeResultDialog();
-            openMultisigJob(resultDialog.jobId, resultDialog.accessToken);
+            // Review SGG-3: nur ein noch gueltiges Token, sonst Anmeldung im Detail.
+            openMultisigJob(resultDialog.jobId, usableJobToken(resultDialog, publicKeyRef.current));
           } : undefined}
         />
       )}
@@ -3564,6 +3582,12 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   showErrorMessage(t('common:payment.send.networkChanged.jobOtherNetwork'));
                   return;
                 }
+                // Review SGG-3: Token seit der Anlage durch Sperre oder Kontowechsel entwertet: kein Merge, Anmeldung im Detail.
+                if (!usableJobToken(jobToSign, publicKeyRef.current)) {
+                  closeSecretModal();
+                  showErrorMessage(t('multisig:confirm.result.job.accessMissing'));
+                  return;
+                }
                 // Review SGC-21: gemeinsamer Ablauf vom Bestaetigen bis zum Schreibvorgang (gemeinsame Netzepoche,
                 // gespeichertes Netz, Sperre, Konto). Der lokale Zaehler bleibt fuer die Reaktionen der Seite.
                 const jobFlow = startFlow({ sources: { account: () => publicKeyRef.current } });
@@ -3620,6 +3644,9 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                       requiredWeight: Number(accepted.requiredWeight || jobToSign.requiredWeight || 0) || null,
                       collectedSigners: afterSigners,
                       accessToken: jobToSign.accessToken || '',
+                      // Review SGG-3: Bindung des Tokens bleibt die der Anlage.
+                      tokenLockEpoch: jobToSign.tokenLockEpoch,
+                      tokenAccount: jobToSign.tokenAccount,
                       expectedJob: jobToSign.expectedJob,
                       noNewSignature: signed.accepted && !signed.newSignature,
                       signatureNotAccepted: !signed.accepted,

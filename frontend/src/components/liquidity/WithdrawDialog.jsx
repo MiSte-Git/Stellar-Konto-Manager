@@ -315,7 +315,7 @@ export default function WithdrawDialog({ poolId, publicKey, network, onClose, on
         rows={signingSummaryRows}
       />
       {action.showSecretModal && <SecretKeyModal {...action.modalProps} />}
-      <LiquidityResultDialog type="job" result={action.preparedJob} account={data.account} operationType="liquidityPoolWithdraw" onClose={onClose} />
+      <LiquidityResultDialog type="job" result={action.preparedJob} account={data.account} currentAccount={publicKey} operationType="liquidityPoolWithdraw" onClose={onClose} />
       <LiquidityResultDialog type="xdr" result={action.exportedXdr} account={data.account} operationType="liquidityPoolWithdraw" onClose={action.clearExportedXdr} />
     </LiquidityDialogShell>
   );

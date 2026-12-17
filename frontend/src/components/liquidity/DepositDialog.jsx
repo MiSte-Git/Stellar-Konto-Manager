@@ -360,7 +360,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
         rows={signingSummaryRows}
       />
       {action.showSecretModal && <SecretKeyModal {...action.modalProps} />}
-      <LiquidityResultDialog type="job" result={action.preparedJob} account={data.account} operationType="liquidityPoolDeposit" onClose={onClose} />
+      <LiquidityResultDialog type="job" result={action.preparedJob} account={data.account} currentAccount={publicKey} operationType="liquidityPoolDeposit" onClose={onClose} />
       <LiquidityResultDialog type="xdr" result={action.exportedXdr} account={data.account} operationType="liquidityPoolDeposit" onClose={action.clearExportedXdr} />
     </LiquidityDialogShell>
   );

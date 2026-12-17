@@ -4,6 +4,8 @@ import { getNetworkConfig, passphraseFor } from '../../config/networks.js';
 import { assertFlowNetwork } from '../globalNetwork.js';
 import { createMultisigJobFromXdr } from '../multisigApi.js';
 import { txHashHex } from '../stellar/txHash.js';
+import { getLockEpoch } from '../sessionSecrets.js';
+import { bindJobToken } from './jobTokenBinding.js';
 
 /**
  * Passt eine gebaute Transaktion zum Ablauf (Konto und Netz der Bestaetigung), und gilt das
@@ -31,6 +33,8 @@ export async function finishUnsignedTx({ mode, tx, network, accountId, items = [
   if (mode === 'xdr') {
     return { hash: txHashHex(tx), xdr, validUntil, items };
   }
+  // Review SGG-3: Sperr-Epoche beim Start der Anlage; das Token der Antwort gilt nur in ihr und fuer accountId.
+  const lockEpoch = getLockEpoch();
   const job = await createMultisigJobFromXdr({
     network: getNetworkConfig(network).backendId,
     accountId,
@@ -43,7 +47,7 @@ export async function finishUnsignedTx({ mode, tx, network, accountId, items = [
     validUntil,
     requiredWeight: job.requiredWeight,
     collectedSigners: job.collectedSigners || [],
-    accessToken: job.accessToken || '',
+    ...bindJobToken(job.accessToken || '', { lockEpoch, account: accountId }),
     status: job.status || '',
     submitReason: job.submitReason || '',
     items,

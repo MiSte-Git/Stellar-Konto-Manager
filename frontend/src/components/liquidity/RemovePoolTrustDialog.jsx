@@ -212,7 +212,7 @@ export default function RemovePoolTrustDialog({ poolId, publicKey, network, onCl
         rows={signingSummaryRows}
       />
       {action.showSecretModal && <SecretKeyModal {...action.modalProps} />}
-      <LiquidityResultDialog type="job" result={action.preparedJob} account={data.account} operationType={OPERATION_TYPE} onClose={onClose} />
+      <LiquidityResultDialog type="job" result={action.preparedJob} account={data.account} currentAccount={publicKey} operationType={OPERATION_TYPE} onClose={onClose} />
       <LiquidityResultDialog type="xdr" result={action.exportedXdr} account={data.account} operationType={OPERATION_TYPE} onClose={action.clearExportedXdr} />
     </LiquidityDialogShell>
   );

@@ -1,6 +1,8 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGG-1 und SGG-2 aus dem Review der SGF-Fixes: unbekannte Konto-Sequence blockiert Anlegen
+Stand: 17.12.2026 (zuletzt SGG-3, SGG-7, SGG-9 und SGG-12: Token-Kopien der Ergebnisdialoge an Sperr-Epoche und Konto
+gebunden, abgewiesenes geholtes Token auch im fremden Netz verworfen, Token-URL auf jedem Jobpfad bereinigt, App-Test;
+davor SGG-1 und SGG-2 aus dem Review der SGF-Fixes: unbekannte Konto-Sequence blockiert Anlegen
 und Merge, Node liest den Rohwert; davor SGF-12: Signaturstand der Ergebnisdialoge nur über
 publicKey; davor SGF-10 und SGF-11: Anlage ohne eindeutige Job-ID ohne
 widersprüchliche Anzeigen, gemeinsame Regel für Job-IDs; davor SGF-6 und SGF-9: Sendefehler nur einmal, kein Exporthinweis
@@ -223,7 +225,11 @@ Folgen daraus:
   Das Zugriffstoken aus „Zum Job“ erreicht das Detail als Prop aus `main.jsx`. Sperre und Kontowechsel leeren es dort
   wie in der Map der Navigation, und das Detail nimmt eine Prop nur in der Sperr-Epoche und für das Konto an, in denen
   sie ankam. Danach führt jeder Abruf, Import oder Merge über eine neue Anmeldung; bereits gestartete POSTs werden
-  weiter ausgewertet (Review SGF-2).
+  weiter ausgewertet (Review SGF-2). Die Ergebnisdialoge nach einer Anlage (Zahlung senden, Liquidity, Trading) binden
+  ihre Token-Kopie an Sperr-Epoche und Konto beim Start der Anlage: nach Sperre oder Kontowechsel, auch wenn die Antwort
+  erst danach kommt, gibt „Zum Job“ kein Token weiter, „Jetzt signieren“ entfällt und ein offener Ausgang wird nicht mit
+  dem alten Token nachgeladen (Review SGG-3). Ein App-Test mit echtem Detail prüft Sperre, Nachladen, Import und
+  A -> B -> A (Review SGG-12).
   Ab dem ersten Merge (Signieren oder Import) gilt im selben Kontext (Job und Konto) nur ein Stand mit demselben Hash:
   Ein Abruf mit anderem Hash ersetzt nichts und klärt nichts, auch ohne offenen Ausgang, beim automatischen und beim
   manuellen Nachladen (Review SGE-4). Der Sendefehler des eigenen Versuchs ist an Hash und Status gebunden und weicht
@@ -262,7 +268,9 @@ Folgen daraus:
   nach einem neuen Klick, eine Empfehlung zum Merken gibt es dort nicht (Review SGE-11). Weist der Merge beim lokalen
   Signieren ein selbst geholtes Token mit 403 ab, gilt dasselbe (gemeinsamer Helfer für Laden, Import und Signieren),
   zusätzlich wird der Key dieses Versuchs verworfen; kein automatischer Neuversuch. Eine 403 beim Einlösen der
-  Challenge vor dem Merge bleibt „kein aktiver Signer“ (Review SGF-8). Der Signierweg prüft den verwendeten Key am
+  Challenge vor dem Merge bleibt „kein aktiver Signer“ (Review SGF-8). Kommt diese 403 erst in einem anderen Netz an,
+  wird genau das verwendete geholte Token trotzdem sofort verworfen (ein inzwischen neu geholtes bleibt), im Signierweg
+  auch der Key des Versuchs; die Anmeldung erscheint bei Rückkehr ins Netz des Jobs, kein Neuversuch (Review SGG-7). Der Signierweg prüft den verwendeten Key am
   zuletzt angezeigten Stand: nach dem Lesen des Keys, vor der Transaktionssignatur und direkt vor dem Merge muss er
   dort aktiver Signer mit Gewicht sein und die Schwelle noch offen; ein inzwischen neu geladener Stand mit entferntem
   Signer, Gewicht 0 oder erreichter Schwelle stoppt ohne Signatur, Merge und Merken (Review SGF-5). Nach einer Sperre verlangt der

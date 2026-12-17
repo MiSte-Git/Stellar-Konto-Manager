@@ -28,6 +28,40 @@ describe('mainMenuRoutes', () => {
     expect(pathForMenuState('liquidityPools', null)).toBe('/trading/pools');
   });
 
+  // Review SGG-9: Auf jedem erkannten Jobpfad faellt ein alter Parameter token weg, bevor ueber die ID entschieden wird,
+  // auch bei ungueltiger ID (Jobliste). Uebrige Query und Anker bleiben, der Verlaufseintrag wird ersetzt: Zurueck fuehrt
+  // nicht mehr zur Adresse mit Token.
+  it.each([
+    ['ungueltige ID', '/multisig/jobs/%20job-1%20', null],
+    ['gueltige ID', '/multisig/jobs/job-1', 'job-1'],
+  ])('SGG-9: %s mit ?token=: Token aus der Adresse, Rest bleibt, auch nach Zurueck', async (_n, path, id) => {
+    at('/start');
+    window.history.pushState({}, '', `${path}?token=TEST&x=1#anker`);
+    const lengthBefore = window.history.length;
+    const state = readMenuStateFromUrl();
+    expect(state.menuSelection).toBe('multisigJobs');
+    expect(state.activeJobId).toBe(id);
+    expect(state.activeJobToken).toBeNull();
+    expect(window.location.pathname).toBe(path);
+    expect(window.location.search).toBe('?x=1');
+    expect(window.location.hash).toBe('#anker');
+    expect(window.history.length).toBe(lengthBefore);
+    window.history.pushState({}, '', '/multisig/jobs');
+    await new Promise((resolve) => {
+      window.addEventListener('popstate', resolve, { once: true });
+      window.history.back();
+    });
+    expect(window.location.pathname).toBe(path);
+    expect(window.location.search).toBe('?x=1');
+    expect(window.location.href).not.toContain('TEST');
+  });
+
+  it('SGG-9 Gegenprobe: andere Seiten behalten ?token=', () => {
+    at('/settings?token=TEST');
+    readMenuStateFromUrl();
+    expect(window.location.search).toBe('?token=TEST');
+  });
+
   it('fuehrt die Pool-Ansicht als URL-Ansicht und verlaesst sie bei Konto- oder Netzwechsel', () => {
     expect(MANAGED_MENU_SELECTIONS).toContain('liquidityPool');
     expect(HOME_ON_ACCOUNT_CHANGE).toContain('liquidityPool');

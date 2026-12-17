@@ -3610,7 +3610,9 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
   let mergeImpl;
   let jobGetImpl;
   let createPatch;
+  let createGate;
   beforeEach(() => {
+    createGate = null;
     createCalls = [];
     mergeCalls = [];
     mergeImpl = null;
@@ -3628,6 +3630,7 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
         createCalls.push(body);
+        if (createGate) await createGate;
         return { ok: true, json: async () => {
           const out = createPatch({ id: `job-${createCalls.length}`, txXdrCurrent: body.txXdr, ...createdJobFields(init), collectedSigners: [] });
           if (out === BAD_JSON) throw new SyntaxError('Unexpected end of JSON input');
@@ -3661,9 +3664,9 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
   const settle = (ms = 30) => act(async () => { await new Promise((r) => setTimeout(r, ms)); });
   const job1 = () => ({ id: 'job-1', txHash: hashOfXdr(createCalls[0].txXdr) });
   const jobGet = (body) => { jobGetImpl = async () => ({ ok: true, status: 200, json: async () => body }); };
-  const createJobResult = async () => {
+  const createJobResult = async ({ waitForDialog = true } = {}) => {
     hoisted.getSessionSecretMock.mockResolvedValue('');
-    renderPage();
+    const view = renderPage();
     await waitFor(() => expect(hoisted.loadAccountMock).toHaveBeenCalledWith(SENDER.publicKey));
     fireEvent.change(destInput(), { target: { value: DEST_PK } });
     fireEvent.change(amountInput(), { target: { value: '3' } });
@@ -3671,8 +3674,9 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
     fireEvent.click(await screen.findByRole('radio', { name: /Multisig-Job erstellen/ }));
     await waitFor(() => expect(screen.getByRole('button', { name: 'Weiter' })).not.toBeDisabled());
     fireEvent.click(within(screen.getByTestId('multisig-signing-options')).getByRole('button', { name: 'Weiter' }));
-    await screen.findByTestId('multisig-result-dialog');
+    if (waitForDialog) await screen.findByTestId('multisig-result-dialog');
     await waitFor(() => expect(createCalls).toHaveLength(1));
+    return view;
   };
   const startSignNowMerge = async () => {
     hoisted.getSessionSecretMock.mockResolvedValue('');
@@ -4056,6 +4060,62 @@ describe('SGB Gruppe 3: Merge-Ausgang in Zahlung senden', () => {
       expect(screen.getByText(hashOfXdr(createCalls[0].txXdr))).toBeInTheDocument();
       expect(hoisted.resultDialogProps.accessMissing).toBe(false);
       expect(hoisted.resultDialogProps.xdr).toBe(createCalls[0].txXdr);
+    } finally {
+      TEST_JOB_TOKEN = TEST_JOB_TOKEN_NODE;
+    }
+  });
+
+  // Review SGG-3: Das Token im Ergebnisdialog gilt nur in Sperr-Epoche und Konto der Anlage. Nach Sperre, Kontowechsel
+  // oder verspaeteter Antwort bleibt der Dialog (Job-ID, Hash), Zum Job uebergibt aber kein Token und Jetzt signieren
+  // entfaellt (Anmeldung im Detail). Beide Tokenformen; Gegenprobe ohne Wechsel uebergibt das Token.
+  const openJobButton = () => screen.queryByRole('button', { name: i18n.t('multisig:confirm.result.job.openJob') });
+  const clickOpenJob = async () => {
+    const { takeMultisigJobToken } = await import('../../components/multisig/multisigNavigation.js');
+    fireEvent.click(openJobButton());
+    return takeMultisigJobToken('job-1');
+  };
+  it.each([
+    ['Node', 'Sperre', TEST_JOB_TOKEN_NODE],
+    ['PHP', 'Sperre', TEST_JOB_TOKEN_PHP],
+    ['Node', 'Kontowechsel', TEST_JOB_TOKEN_NODE],
+    ['PHP', 'Kontowechsel', TEST_JOB_TOKEN_PHP],
+    ['Node', 'ohne Wechsel', TEST_JOB_TOKEN_NODE],
+    ['PHP', 'ohne Wechsel', TEST_JOB_TOKEN_PHP],
+  ])('SGG-3: Anlage mit Token in %s-Form, danach %s: Token in Zum Job nur ohne Wechsel', async (_n, change, token) => {
+    TEST_JOB_TOKEN = token;
+    try {
+      const view = await createJobResult();
+      expect(hoisted.resultDialogProps.accessMissing).toBe(false);
+      if (change === 'Sperre') act(() => { clearAllSessionSecrets(); });
+      if (change === 'Kontowechsel') {
+        view.rerender(<I18nextProvider i18n={i18n}><SendPaymentPage publicKey={DEST_PK} /></I18nextProvider>);
+      }
+      await settle();
+      const expectToken = change === 'ohne Wechsel';
+      expect(screen.getByTestId('multisig-result-dialog')).toBeInTheDocument();
+      expect(screen.getByText(hashOfXdr(createCalls[0].txXdr))).toBeInTheDocument();
+      expect(hoisted.resultDialogProps.accessMissing).toBe(!expectToken);
+      expect(!!screen.queryByTestId('multisig-result-sign-now')).toBe(expectToken);
+      expect(await clickOpenJob()).toBe(expectToken ? token : null);
+      expect(mergeCalls).toHaveLength(0);
+    } finally {
+      TEST_JOB_TOKEN = TEST_JOB_TOKEN_NODE;
+    }
+  });
+
+  it.each([['Node', TEST_JOB_TOKEN_NODE], ['PHP', TEST_JOB_TOKEN_PHP]])('SGG-3: Antwort der Anlage nach einer Sperre (%s): Dialog ohne Token', async (_n, token) => {
+    TEST_JOB_TOKEN = token;
+    const gate = hold();
+    createGate = gate.promise;
+    try {
+      await createJobResult({ waitForDialog: false });
+      act(() => { clearAllSessionSecrets(); });
+      await act(async () => { gate.release(); await new Promise((r) => setTimeout(r, 30)); });
+      await screen.findByTestId('multisig-result-dialog');
+      expect(hoisted.resultDialogProps.accessMissing).toBe(true);
+      expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+      expect(await clickOpenJob()).toBeNull();
+      expect(mergeCalls).toHaveLength(0);
     } finally {
       TEST_JOB_TOKEN = TEST_JOB_TOKEN_NODE;
     }

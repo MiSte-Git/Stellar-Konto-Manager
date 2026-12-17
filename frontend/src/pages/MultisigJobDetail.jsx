@@ -130,6 +130,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   // Review SGE-8: Antwort eines Merge kam an, waehrend ein anderes Netz aktiv war. Bei Rueckkehr ins Netz des Jobs wird
   // der Stand nachgeladen. Wert: Scope des Ablaufs | null.
   const pendingReturnRef = useRef(null);
+  // Review SGG-7: Scope, in dem ein Merge im fremden Netz das selbst geholte Token abwies (403). Die Anmeldung erscheint
+  // erst bei Rueckkehr ins Netz des Jobs (Effekt unten); Token und Key sind schon verworfen.
+  const pendingUnlockReturnRef = useRef(null);
   // Review SGD-6: Widersprechen sich bei gleichem Hash zwei Ledger-Ergebnisse, bleibt gesendet sichtbar (wie in der Liste).
   const applyJob = useCallback((next) => {
     setJob((prev) => preferStrongerJob(prev, next));
@@ -228,6 +231,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     setUnlockError(t('multisig:detail.access.tokenRejected', 'Der Zugriff wurde abgelehnt. Bitte den Secret Key erneut eingeben.'));
     setNeedsUnlock(true);
   }, [forgetUnlockedKey, t]);
+  // Review SGG-7: dieselbe Ablehnung, aber die Antwort kam in einem anderen Netz an. Verworfen wird nur genau das
+  // verwendete Token (ein inzwischen neu geholtes bleibt), die Anmeldung folgt bei Rueckkehr ins Jobnetz. Kein Neuversuch.
+  const rejectFetchedTokenOffNetwork = useCallback((usedToken) => {
+    if (!usedToken || fetchedTokenRef.current?.token !== usedToken) return false;
+    fetchedTokenRef.current = null;
+    forgetUnlockedKey();
+    pendingUnlockReturnRef.current = scopeRef.current;
+    return true;
+  }, [forgetUnlockedKey]);
   useEffect(() => {
     scopeRef.current += 1;
     unlockedKeypairRef.current = null;
@@ -247,6 +259,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     // Review SGE-4, SGE-7, SGE-8: Meldungen, erwarteter Hash und Nachladen bei Netzrueckkehr gehoeren zum alten Kontext.
     expectHashRef.current = null;
     pendingReturnRef.current = null;
+    pendingUnlockReturnRef.current = null;
     setError('');
     setInfo('');
     setAttemptError(null);
@@ -770,6 +783,15 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     pendingReturnRef.current = null;
     void fetchJob(scopeRef.current);
   }, [activeNetwork, jobNetwork, fetchJob]);
+  // Review SGG-7: zurueck im Netz des Jobs nach einer dort abgewiesenen Anmeldung: Anmeldung zeigen, nichts nachladen
+  // mit dem verworfenen Token.
+  useEffect(() => {
+    if (pendingUnlockReturnRef.current === null || pendingUnlockReturnRef.current !== scopeRef.current) return;
+    if (!jobNetwork || normalizeNetworkId(jobNetwork) !== activeNetwork) return;
+    pendingUnlockReturnRef.current = null;
+    setUnlockError(t('multisig:detail.access.tokenRejected', 'Der Zugriff wurde abgelehnt. Bitte den Secret Key erneut eingeben.'));
+    setNeedsUnlock(true);
+  }, [activeNetwork, jobNetwork, t]);
 
   // Pool-Daten nur neu laden, wenn sich die Transaktion selbst aendert: der Hash
   // haengt nicht an den Signaturen, ein Signatur-Update laedt Horizon also nicht neu.
@@ -1094,6 +1116,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       if (!inJobNetwork()) {
         if (mergeStarted && mergeOutcomeUnknown(e)) {
           holdForNetworkReturn({ signerKeys: null, submitUnclear: isSubmitUnclearError(e), hash: expectedHash });
+        } else if (e?.status === 403) {
+          // Review SGG-7: abgewiesenes selbst geholtes Token auch hier verwerfen (wie im Jobnetz, Anmeldung bei Rueckkehr).
+          rejectFetchedTokenOffNetwork(token);
         }
         return;
       }
@@ -1133,7 +1158,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       flow.end();
       if (mountedRef.current) setImporting(false);
     }
-  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, job?.txHash, loading, resolveToken, rejectFetchedToken, t, signFlow, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
+  }, [importXdr, importBlocked, jobNetwork, jobNetworkMismatch, jobId, job?.txHash, loading, resolveToken, rejectFetchedToken, rejectFetchedTokenOffNetwork, t, signFlow, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
 
   // flowStale: Waechter vom Klick (Review SFR-2, SFZ-6); ohne Angabe ab jetzt. Er umfasst Netzgeneration,
   // gespeichertes Netz, Sperre, Job mit Konto und das Aushaengen.
@@ -1320,6 +1345,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       if (offJobNetwork()) {
         if (mergeStarted && mergeOutcomeUnknown(e)) {
           holdForNetworkReturn({ signerKeys: ownKey ? [ownKey] : null, submitUnclear: isSubmitUnclearError(e), hash: localHash });
+        } else if (mergeStarted && e?.status === 403 && rejectFetchedTokenOffNetwork(usedToken)) {
+          // Review SGG-7: wie SGF-8 im Jobnetz: Versuch verwerfen, Anmeldung erst bei Rueckkehr.
+          discardSignAttempt();
         }
         return;
       }
@@ -1357,7 +1385,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       setLoading(false);
       setSigning(false);
     }
-  }, [job, jobId, canCurrentSign, signingBlocked, signingClosed, t, resolveToken, requestToken, tokenKey, submitFailureHint, forgetUnlockedKey, discardSignAttempt, rejectFetchedToken, currentPublicKey, jobNetwork, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
+  }, [job, jobId, canCurrentSign, signingBlocked, signingClosed, t, resolveToken, requestToken, tokenKey, submitFailureHint, forgetUnlockedKey, discardSignAttempt, rejectFetchedToken, rejectFetchedTokenOffNetwork, currentPublicKey, jobNetwork, fetchJob, applyJob, openOutcome, holdForNetworkReturn]);
 
   const handleSignWithSession = useCallback(async () => {
     if (!job || signingBlocked || signingClosed) return;

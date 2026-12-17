@@ -4395,6 +4395,69 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
     expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
   });
 
+  // Review SGG-7: Der Merge weist das selbst geholte Token ab (403), die Antwort kommt aber erst im anderen Netz an. Das
+  // Token wird sofort verworfen (kein Lesen mehr damit), die Anmeldung erscheint erst bei Rueckkehr ins Jobnetz, kein
+  // Neuversuch. Beide Rollen (Signieren mit nur im Speicher gehaltenem Key, Import) und beide Tokenformen.
+  const FETCHED_NODE = 'CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk';
+  const FETCHED_PHP = '0b'.repeat(32);
+  const openWithFetchedToken = async (fetched) => {
+    hoisted.tokenMock.mockReset();
+    hoisted.tokenMock.mockResolvedValue(fetched);
+    hoisted.sessionSecretMock.mockResolvedValue('');
+    render(
+      <I18nextProvider i18n={i18n}>
+        <MultisigJobDetail jobId="job-1" accessToken="" currentPublicKey={SIGNER_A.publicKey} onBack={() => {}} />
+      </I18nextProvider>
+    );
+    await screen.findByTestId('job-unlock');
+    fireEvent.change(screen.getByLabelText('Secret Key'), { target: { value: SIGNER_A.secret } });
+    fireEvent.click(screen.getByRole('checkbox', { name: /In dieser Session merken/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Job öffnen und prüfen' }));
+    await screen.findAllByRole('button', { name: 'Jetzt signieren' });
+  };
+  const usesOf = (token) => hoisted.getJobMock.mock.calls.filter((c) => c[1] === token).length;
+  it.each([
+    ['Signieren', 'Node', FETCHED_NODE],
+    ['Signieren', 'PHP', FETCHED_PHP],
+    ['Import', 'Node', FETCHED_NODE],
+    ['Import', 'PHP', FETCHED_PHP],
+  ])('SGG-7: %s, geholtes Token (%s) im fremden Netz abgewiesen: verworfen, Anmeldung erst bei Rueckkehr', async (role, _form, fetched) => {
+    await openWithFetchedToken(fetched);
+    const merge = hold();
+    hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
+    if (role === 'Signieren') fireEvent.click(screen.getAllByRole('button', { name: 'Jetzt signieren' })[0]);
+    else await importAs(signedByA());
+    await waitFor(() => expect(hoisted.mergeMock).toHaveBeenCalledTimes(1));
+    expect(hoisted.mergeMock.mock.calls[0][0].accessToken).toBe(fetched);
+    await toNetwork('PUBLIC');
+    await act(async () => { merge.reject(Object.assign(new Error('forbidden'), { status: 403 })); await new Promise((r) => setTimeout(r, 20)); });
+    expect(screen.queryByTestId('job-unlock')).toBeNull();
+    expect(screen.queryByTestId('job-outcome-open')).toBeNull();
+    const usesAtReject = usesOf(fetched);
+    await toNetwork('TESTNET');
+    expect(await screen.findByTestId('job-unlock')).toBeInTheDocument();
+    expect(screen.getByText(i18n.t('multisig:detail.access.tokenRejected'))).toBeInTheDocument();
+    expect(screen.queryByText(i18n.t('multisig:detail.notASigner'))).toBeNull();
+    const refresh = REFRESH();
+    if (refresh) fireEvent.click(refresh);
+    await settle(40);
+    expect(usesOf(fetched)).toBe(usesAtReject);
+    expect(hoisted.mergeMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.tokenMock).toHaveBeenCalledTimes(1);
+    expect(hoisted.rememberMock).not.toHaveBeenCalled();
+  });
+
+  it('SGG-7 Gegenprobe: 403 im fremden Netz mit Token aus der Prop: keine Anmeldung bei Rueckkehr', async () => {
+    const merge = hold();
+    hoisted.mergeMock.mockImplementationOnce(() => merge.promise);
+    await sessionSign();
+    await toNetwork('PUBLIC');
+    await act(async () => { merge.reject(Object.assign(new Error('forbidden'), { status: 403 })); await new Promise((r) => setTimeout(r, 20)); });
+    await toNetwork('TESTNET');
+    await settle(40);
+    expect(screen.queryByTestId('job-unlock')).toBeNull();
+  });
+
   // Review SGF-4: Eine 200-Antwort im fremden Netz behaelt ihre Beweiskraft bis zur Rueckkehr. Ein absichtlich
   // veralteter GET (gleicher Hash, alter offener Stand) verdraengt sie nicht.
   const unclearSent = { status: 'submit_unclear', submittedResult: null };

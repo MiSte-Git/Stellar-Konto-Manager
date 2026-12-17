@@ -1912,6 +1912,7 @@ export default function AssetSearch({ account, accountLoading = false } = {}) {
         type="job"
         result={multisig.preparedJob}
         account={accountInfo}
+        currentAccount={accountId}
         operationType="changeTrust"
         onClose={multisig.clearPreparedJob}
       />

@@ -9,6 +9,7 @@ import { poolIdFor } from '../../../utils/stellar/liquidityPools.js';
 import { txHashHex } from '../../../utils/stellar/txHash.js';
 import { consumePendingTrustlineAsset, setMainMounted } from '../../../utils/appNavigation.js';
 import { takeMultisigJobToken } from '../../multisig/multisigNavigation.js';
+import { clearAllSessionSecrets } from '../../../utils/sessionSecrets.js';
 import { readAccountEntry, resetAccountSendGuardMemory, writeAccountEntry } from '../../../utils/submitGuard/accountSendGuard.js';
 import { AmbiguousSubmitResultError } from '../../../utils/stellar/submitTransactionSafely.js';
 import { withSendLock } from '../../../utils/submitGuard/sendLock.js';
@@ -743,6 +744,37 @@ describe('Multisig-Konten: Optionsdialog (Job, lokal, XDR)', () => {
       expect(popstate).toHaveBeenCalled();
     } finally {
       window.removeEventListener('popstate', popstate);
+      window.history.replaceState({}, '', '/');
+    }
+  });
+
+  // Review SGG-3: Das Token des Ergebnisses gilt nur in der Sperr-Epoche der Anlage. Sperre nach dem Ergebnis oder
+  // Antwort erst nach einer Sperre: Zum Job oeffnet das Detail ohne Token (Anmeldung dort). Node- und PHP-Form.
+  it.each([
+    ['Node', 'nach dem Ergebnis', 'CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk'],
+    ['PHP', 'nach dem Ergebnis', '0b'.repeat(32)],
+    ['Node', 'waehrend der Anlage', 'CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk'],
+    ['PHP', 'waehrend der Anlage', '0b'.repeat(32)],
+  ])('SGG-3: Token in %s-Form, Sperre %s: Zum Job ohne Token', async (_n, when, token) => {
+    let release;
+    hoisted.createJob.mockImplementation(() => new Promise((resolve) => {
+      release = () => resolve({ id: 'job-78', hash: 'h78', xdr: 'AAAA', requiredWeight: 2, collectedSigners: [], accessToken: token });
+      if (when === 'nach dem Ergebnis') release();
+    }));
+    try {
+      await reviewDeposit();
+      await chooseOption(JOB);
+      if (when === 'waehrend der Anlage') {
+        await waitFor(() => expect(hoisted.createJob).toHaveBeenCalledTimes(1));
+        act(() => { clearAllSessionSecrets(); });
+        await act(async () => { release(); await new Promise((r) => setTimeout(r, 20)); });
+      }
+      const result = await screen.findByTestId('multisig-result-dialog');
+      if (when === 'nach dem Ergebnis') act(() => { clearAllSessionSecrets(); });
+      fireEvent.click(within(result).getByRole('button', { name: 'Zum Job' }));
+      expect(window.location.pathname).toMatch(/\/multisig\/jobs\/job-78$/);
+      expect(takeMultisigJobToken('job-78')).toBeNull();
+    } finally {
       window.history.replaceState({}, '', '/');
     }
   });

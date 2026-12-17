@@ -4,6 +4,7 @@ import MultisigSigningOptions from '../multisig/MultisigSigningOptions.jsx';
 import MultisigResultDialog from '../multisig/MultisigResultDialog.jsx';
 import { openMultisigJob } from '../multisig/multisigNavigation.js';
 import { computeJobSigningState } from '../../utils/multisig/jobSigningState.js';
+import { usableJobToken } from '../../utils/multisig/jobTokenBinding.js';
 import { getRequiredThreshold } from '../../utils/getRequiredThreshold.js';
 import { FactList, FactRow, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN } from './LiquidityDialogShell.jsx';
 import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
@@ -57,7 +58,8 @@ export function LiquiditySigningOptions({ open, choice, onChoiceChange, onProcee
  * "Zum Job" dazu. result.operationTypes (optional): Operationen der Transaktion fuer die
  * Schwelle, wenn das Backend kein requiredWeight liefert; sonst gilt operationType.
  */
-export function LiquidityResultDialog({ type, result, account, operationType, onClose }) {
+// currentAccount: aktuell geladenes Konto (Review SGG-3: das Token des Ergebnisses gilt nur fuer das Konto der Anlage).
+export function LiquidityResultDialog({ type, result, account, currentAccount = '', operationType, onClose }) {
   if (!result) return null;
   const rows = result.items.filter((item) => !item.note);
   const notes = result.items.filter((item) => item.note);
@@ -85,7 +87,8 @@ export function LiquidityResultDialog({ type, result, account, operationType, on
       onClose={onClose}
       onOpenJob={type === 'job' && result.id ? () => {
         onClose();
-        openMultisigJob(result.id, result.accessToken);
+        // Review SGG-3: Token nur in Sperr-Epoche und fuer das Konto der Anlage (sonst Anmeldung im Detail).
+        openMultisigJob(result.id, usableJobToken(result, currentAccount));
       } : undefined}
     >
       <div className="space-y-2" data-testid="liquidity-job-summary">

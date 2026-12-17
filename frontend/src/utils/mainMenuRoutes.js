@@ -12,7 +12,7 @@ import {
 } from './basePath.js';
 import { isAssetDetailPath } from './assetDetailRoute.js';
 import { isLiquidityPoolDetailPath } from './liquidityPoolRoute.js';
-import { takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
+import { stripMultisigJobTokenFromUrl, takeMultisigJobToken } from '../components/multisig/multisigNavigation.js';
 import { parseJobId } from './multisig/jobId.js';
 
 // Navigation consolidation (finding #8): settings, trading assets and
@@ -37,6 +37,8 @@ export function readMenuStateFromUrl() {
   const pathname = window.location.pathname;
   const rawJobId = getMultisigJobId(pathname);
   if (rawJobId) {
+    // Review SGG-9: alten Parameter token vor der ID-Entscheidung entfernen, auch bei ungueltiger ID.
+    stripMultisigJobTokenFromUrl();
     // Review SGF-11: Pfad mit nicht gueltiger Job-ID (etwa kodierte Leerzeichen): Jobliste statt Detail, kein Abruf.
     const jobId = parseJobId(rawJobId);
     if (!jobId) return { menuSelection: 'multisigJobs', activeJobId: null, activeJobToken: null };
