@@ -396,7 +396,8 @@ describe('Zahlung senden: Pruefdialog auf DialogShell (B2a)', () => {
     fireEvent.click(sendButton());
     await screen.findByText('Transaktion bestätigen');
     const dialog = screen.getByTestId('send-review-dialog');
-    expect(document.activeElement.textContent).toBe('Abbrechen');
+    // DialogShell setzt den Anfangsfokus im Effekt nach dem Rendern; unter Last kann findBy vorher zurueckkehren.
+    await waitFor(() => expect(document.activeElement.textContent).toBe('Abbrechen'));
     expect(dialog.contains(document.activeElement)).toBe(true);
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(screen.queryByTestId('send-review-dialog')).toBeNull();
