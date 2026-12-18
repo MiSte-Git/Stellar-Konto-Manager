@@ -133,6 +133,8 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
   // Review SGG-4: Der erste Abruf widersprach dem Listenstand. Gilt bis zu einem passenden Abruf in diesem Kontext;
   // solange zeigt das Detail den Listenstand ausdruecklich als solchen und raet nicht zur Neuanlage.
   const [listMismatch, setListMismatch] = useState(false);
+  // Review SGH-8: abgewiesener Hashwechsel im Kontext; sperrt Signieren und Import bis zu einem passenden Abruf.
+  const [hashConflict, setHashConflict] = useState(false);
   // Review SGE-8: Antwort eines Merge kam an, waehrend ein anderes Netz aktiv war. Bei Rueckkehr ins Netz des Jobs wird
   // der Stand nachgeladen. Wert: Scope des Ablaufs | null.
   const pendingReturnRef = useRef(null);
@@ -266,6 +268,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     expectHashRef.current = null;
     boundHashRef.current = null;
     setListMismatch(false);
+    setHashConflict(false);
     pendingReturnRef.current = null;
     pendingUnlockReturnRef.current = null;
     setError('');
@@ -401,6 +404,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
         || (boundHashRef.current?.scope === scope ? boundHashRef.current.hash : null);
       if (expected && parsed.job.txHash !== expected) {
         setError(t('multisig:detail.invalidResponse'));
+        setHashConflict(true);
         return;
       }
       // Review SGF-3: Der erste angenommene Stand muss zum Listenstand dieses Jobs passen (gleicher Hash, nicht
@@ -417,6 +421,7 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
       // Review SGG-6: erster angenommener Hash bindet alle weiteren Abrufe dieses Kontexts.
       if (!boundHashRef.current || boundHashRef.current.scope !== scope) boundHashRef.current = { scope, hash: parsed.job.txHash };
       setListMismatch(false);
+      setHashConflict(false);
       // Review SGF-4: Eine im fremden Netz eingetroffene, gepruefte Merge-Antwort behaelt ihre Beweiskraft: angezeigt und
       // geklaert wird der staerkere Stand aus ihr und dem Abruf (ein veralteter offener Stand verdraengt keinen Erfolg).
       let shown = parsed.job;
@@ -737,7 +742,9 @@ function MultisigJobDetail({ jobId, accessToken, onBack, currentPublicKey, listJ
     // Review SGC-5: offener Ausgang eines Merge, bis ein gepruefter Stand ihn klaert.
     || !!outcome
     // Review SGD-7: ausstehende Ledger-Pruefung oder unvollstaendige Live-Pruefung (wie im Zahlungsdialog).
-    || job?.ledgerCheckPending === true || job?.liveCheckIncomplete === true;
+    || job?.ledgerCheckPending === true || job?.liveCheckIncomplete === true
+    // Review SGH-8: der Server meldet fuer diesen Job einen anderen Hash; der angezeigte Stand ist nicht mehr belegt.
+    || hashConflict;
   // Review SGA-6: aktueller Stand fuer laufende Ablaeufe (die Closure haelt den Stand vom Klick).
   // Review SGE-9: Laufende Ablaeufe pruefen zusaetzlich den Endzustand (auch submit_unclear) eines inzwischen geladenen
   // Stands und den Hash; ein neuer Endstatus stoppt Signieren und Import vor Key-Lesen, Token und Merge.

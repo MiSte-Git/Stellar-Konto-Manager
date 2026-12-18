@@ -1408,6 +1408,15 @@ describe('Fremdes Quellkonto einer Operation', () => {
     expect(screen.getByRole('checkbox', { name: FOREIGN })).toBeChecked();
     expect(screen.getAllByText(txHashHex(first)).length).toBeGreaterThan(0);
     expect(screen.queryByText(txHashHex(second))).toBeNull();
+    // Review SGH-8: der angezeigte Stand ist nicht mehr belegt: Signieren und Import gesperrt, bis ein Abruf wieder H1
+    // liefert.
+    expect(signButton()).toBeDisabled();
+    fireEvent.change(screen.getByPlaceholderText('Signiertes XDR'), { target: { value: 'AAAA-signiert' } });
+    expect(screen.getByRole('button', { name: 'Signiertes XDR mergen' })).toBeDisabled();
+    hoisted.getJobMock.mockImplementation(async (id) => ({ ...jobFor(first), id }));
+    fireEvent.click(screen.getByRole('button', { name: REFRESH }));
+    await waitFor(() => expect(signButton()).toBeEnabled());
+    expect(hoisted.mergeMock).not.toHaveBeenCalled();
   });
 
   it('behaelt die Bestaetigung, wenn derselbe Job mit gleichem Hash neu geladen wird', async () => {
@@ -4706,7 +4715,10 @@ describe('SGE Gruppe K2: Ergebniszuordnung im Job-Detail', () => {
     expect(await screen.findByText(i18n.t('multisig:detail.invalidResponse'))).toBeInTheDocument();
     expect(screen.queryByText(/Lege den Auftrag bei Bedarf neu an/)).toBeNull();
     expect(screen.queryByTestId('job-dead')).toBeNull();
-    expect(screen.getAllByRole('button', { name: 'Jetzt signieren' }).length).toBeGreaterThan(0);
+    // Review SGH-8: H1 bleibt angezeigt, ist aber nicht mehr signierbar.
+    const buttons = screen.getAllByRole('button', { name: 'Jetzt signieren' });
+    expect(buttons.length).toBeGreaterThan(0);
+    buttons.forEach((b) => expect(b).toBeDisabled());
     expect(hoisted.mergeMock).not.toHaveBeenCalled();
   });
 
