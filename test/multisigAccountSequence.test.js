@@ -38,7 +38,9 @@ function storedJob(id, owner, tx, maxTime) {
 }
 function accountRecord(owner, value) {
   const acc = {
-    signers: [{ key: owner.publicKey(), weight: 1 }],
+    // Review SGH-7: Gewicht bei Horizon (2) anders als im gespeicherten Job (1); uebernaehme ein abgewiesener Merge die
+    // geladenen Signer, faende der Vergleich mit dem Vorher-Abbild das.
+    signers: [{ key: owner.publicKey(), weight: 2 }],
     thresholds: { low_threshold: 1, med_threshold: 1, high_threshold: 1 },
   };
   if (!value.missing) acc.sequence = value.raw;
@@ -149,11 +151,14 @@ for (const value of fixture.values) {
         const st = allJobs(s.files).find((j) => j.id === id);
         assert.equal(st.status, exp.stored, `${key}: Status in der Datei`);
         if (exp.xdrUnchanged) assert.equal(st.txXdrCurrent, s.jobs[key].txXdrCurrent, `${key}: Signaturen unveraendert`);
+        // Review SGH-7: abgewiesener Merge (unbekannte Sequence) laesst den ganzen Job unveraendert, wie PHP.
+        if (value.class === 'unknown') assert.deepEqual(st, s.jobs[key], `${key}: Job in der Datei unveraendert`);
       }
 
       // Lesen und Loeschen durch die echten Lesewege
       const read = await detail('read');
       assert.equal(read.status, 200);
+      assert.equal(read.body.id, 'read', 'Lesen: Job');
       assert.equal(read.body.status, e.read.status, 'Lesen: Status');
       assert.equal(Boolean(read.body.ledgerCheckedAt), e.read.ledgerChecked, 'Lesen: Marker ledgerCheckedAt');
       assert.equal(read.body.ledgerCheckPending === true, e.read.ledgerCheckPending, 'Lesen: ledgerCheckPending');
@@ -173,6 +178,8 @@ for (const value of fixture.values) {
         fs.writeFileSync(s.files.accounts, JSON.stringify(accs));
         server = await start(s.files);
         const again = await detail('read');
+        assert.equal(again.status, 200, 'erneut lesen: 200');
+        assert.equal(again.body.id, 'read', 'erneut lesen: Job');
         assert.equal(again.body.status, fixture.afterConsumed.status, 'erneut lesen: Status');
         assert.equal(lookupsOf(s.files, s.txs.read), fixture.afterConsumed.lookups, 'erneut lesen: genau ein Hashabruf');
       }

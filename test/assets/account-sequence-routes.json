@@ -1,5 +1,5 @@
 {
-  "_comment": "Review SGG-1 und SGG-2: Rohwert der Konto-Sequence (GET /accounts/{id}, Feld sequence) in Schreib- und Lesewegen, Node und PHP. Tx-Sequence 101 (Konto-Sequence beim Bau 100), Zeitgrenze jetzt + 3600 s. Konto: nur owner, Gewicht 1, Schwellen 1. missing: Feld fehlt; raw: Rohwert im JSON (auch null oder eine Zahl). class: unknown (parseAccountSequence bzw. skm_parse_account_sequence null), consumed (>= 101), free (100). expectedByClass gilt je Klasse: create (POST /jobs mit von owner signiertem XDR), merge (Job pending_signatures ohne Signatur, Merge mit Signatur von owner), mergeNoNew (Job pending_signatures, XDR schon von owner signiert, Merge desselben XDR), read (Detail eines offenen Jobs ohne Signatur: Status, ledgerCheckedAt, ledgerCheckPending, Abrufe GET /transactions/{hash}), delete (Loeschen per Challenge nach dem Lesen; offener Job 409 not_final, verbraucht ohne Beleg 409 ledger_check_pending nach ADR 0014 ES-8). submits: Sendeversuche; stored: Status in der Datei danach (null: kein Job). afterConsumed: danach Konto-Sequence 101 (gueltig, verbraucht), Server neu gestartet, erneut lesen: genau ein Hashabruf. expiredUnknown: Zeitgrenze laut Serveruhr mehr als 60 s vorbei und Sequence unbekannt: expired entscheidet wie bisher (409).",
+  "_comment": "Review SGG-1 und SGG-2: Rohwert der Konto-Sequence (GET /accounts/{id}, Feld sequence) in Schreib- und Lesewegen, Node und PHP. Tx-Sequence 101 (Konto-Sequence beim Bau 100), Zeitgrenze jetzt + 3600 s. Konto: nur owner, Gewicht 1, Schwellen 1. missing: Feld fehlt; raw: Rohwert im JSON (auch null oder eine Zahl). class: unknown (parseAccountSequence bzw. skm_parse_account_sequence null), consumed (>= 101), free (100). expectedByClass gilt je Klasse: create (POST /jobs mit von owner signiertem XDR), merge (Job pending_signatures ohne Signatur, Merge mit Signatur von owner), mergeNoNew (Job pending_signatures, XDR schon von owner signiert, Merge desselben XDR), read (Detail eines offenen Jobs ohne Signatur: Status, ledgerCheckedAt, ledgerCheckPending, Abrufe GET /transactions/{hash}), delete (Loeschen per Challenge nach dem Lesen; offener Job 409 not_final, verbraucht ohne Beleg 409 ledger_check_pending nach ADR 0014 ES-8). submits: Sendeversuche; stored: Status in der Datei danach (null: kein Job). afterConsumed: danach Konto-Sequence 101 (gueltig, verbraucht), Server neu gestartet, erneut lesen: genau ein Hashabruf. expiredUnknown: Zeitgrenze laut Serveruhr mehr als 60 s vorbei und Sequence unbekannt: expired entscheidet wie bisher (409). Review SGH-5: eine unquotierte JSON-Zahl ist immer unknown (Zahl 101). parse: Faelle fuer parseAccountSequence bzw. skm_parse_account_sequence direkt; json ist der JSON-Text des Rohwerts (beide Seiten dekodieren ihn zuerst), expected der gepruefte Dezimaltext oder null.",
   "txSequence": "101",
   "values": [
     {
@@ -39,7 +39,7 @@
     },
     {
       "name": "Zahl 101",
-      "class": "consumed",
+      "class": "unknown",
       "raw": 101
     },
     {
@@ -167,5 +167,71 @@
       "stored": "expired"
     },
     "submits": 0
-  }
+  },
+  "parse": [
+    {
+      "json": "\"100\"",
+      "expected": "100"
+    },
+    {
+      "json": "\"9223372036854775807\"",
+      "expected": "9223372036854775807"
+    },
+    {
+      "json": "\"9223372036854775808\"",
+      "expected": null
+    },
+    {
+      "json": "\"0\"",
+      "expected": null
+    },
+    {
+      "json": "\"0100\"",
+      "expected": null
+    },
+    {
+      "json": "\" 100\"",
+      "expected": null
+    },
+    {
+      "json": "\"100.0\"",
+      "expected": null
+    },
+    {
+      "json": "\"1e2\"",
+      "expected": null
+    },
+    {
+      "json": "\"-1\"",
+      "expected": null
+    },
+    {
+      "json": "100",
+      "expected": null
+    },
+    {
+      "json": "100.0",
+      "expected": null
+    },
+    {
+      "json": "1e2",
+      "expected": null
+    },
+    {
+      "json": "101",
+      "expected": null
+    },
+    {
+      "json": "null",
+      "expected": null
+    },
+    {
+      "json": "true",
+      "expected": null
+    },
+    {
+      "json": "[\"100\"]",
+      "expected": null
+    }
+  ]
 }

@@ -17,4 +17,12 @@ function boundedHorizonServer(horizonUrl, timeoutMs, options = {}) {
   return boundHorizonServer(new StellarSdk.Horizon.Server(horizonUrl, options), timeoutMs);
 }
 
-module.exports = { boundHorizonServer, boundedHorizonServer };
+// Review SGH-4: Horizon antwortet 404. Erkennung ueber die Klasse des SDK (wie isNotFoundError im Frontend,
+// utils/stellar/memoRequired.js): Bei NotFoundError ist response der Antwortkoerper, und der traegt status nur bei
+// Horizon selbst (ein Proxy oder {} nicht); name ist dort 'Error'. response.status 404 und name NotFoundError zaehlen
+// weiter (andere Fehlerformen). Gleiche Wirkung wie der HTTP-Status in api/multisig.php.
+function isHorizonNotFound(err) {
+  return err instanceof StellarSdk.NotFoundError || err?.response?.status === 404 || err?.name === 'NotFoundError';
+}
+
+module.exports = { boundHorizonServer, boundedHorizonServer, isHorizonNotFound };

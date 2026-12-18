@@ -210,8 +210,8 @@ foreach ($sgf1Fixture['sequenceCases'] as $c) {
 foreach ([' 101', '0x65', '+101', '101 ', 101.0, 101.9, -1, 0, true, [101]] as $raw) {
     check('SGF-1 Lebenszyklus: ' . json_encode($raw) . ' ist unbekannt', $lifecycleOf($sgf1Tx, $raw, $now) === null);
 }
-// JSON-Zahl: nur im sicheren Bereich von Node (Number.isSafeInteger), sonst unbekannt.
-check('SGF-1 Lebenszyklus: Zahl 101 zaehlt', $lifecycleOf($sgf1Tx, 101, $now) === 'obsolete_seq');
+// Review SGH-5: eine JSON-Zahl ist immer unbekannt (vorher zaehlte eine Ganzzahl im sicheren Bereich von Node).
+check('SGH-5 Lebenszyklus: Zahl 101 ist unbekannt', $lifecycleOf($sgf1Tx, 101, $now) === null);
 check('SGF-1 Lebenszyklus: Zahl ueber 2^53 - 1 ist unbekannt', $lifecycleOf($sgf1Tx, 9007199254740992, $now) === null);
 check('SGF-1 Lebenszyklus: unbekannte Sequence laesst das Zeitfenster entscheiden',
     $lifecycleOf(buildTx('100', $now - 60), 'bad', $now) === 'expired');

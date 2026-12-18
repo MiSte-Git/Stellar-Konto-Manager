@@ -98,10 +98,12 @@ function storedJob(string $id, KeyPair $owner, Transaction $tx, int $maxTime, in
         'requiredWeight' => 1, 'collectedSigners' => [], 'collectedWeight' => 0,
     ];
 }
-// Kontodaten fuer den Stub: nur owner, Gewicht 1, Schwellen 1; sequence roh oder ohne Feld.
+// Kontodaten fuer den Stub: nur owner, Schwellen 1; sequence roh oder ohne Feld. Review SGH-7: Gewicht bei Horizon (2)
+// anders als im gespeicherten Job (1); uebernaehme ein abgewiesener Merge die geladenen Signer, faende der Vergleich
+// des ganzen Jobs mit dem Vorher-Abbild das. Wie Node.
 function accountRecord(KeyPair $owner, array $value): array {
     $acc = [
-        'signers' => [['key' => $owner->getAccountId(), 'weight' => 1]],
+        'signers' => [['key' => $owner->getAccountId(), 'weight' => 2]],
         'thresholds' => ['low_threshold' => 1, 'med_threshold' => 1, 'high_threshold' => 1],
     ];
     if (empty($value['missing'])) $acc['sequence'] = $value['raw'];
@@ -226,10 +228,10 @@ $signedBy = function (Transaction $tx, KeyPair $kp): string {
 
 try {
     check('sanity: Horizon-Stub und PHP-Server laufen', waitFor(STUB_PORT) && waitFor(TEST_PORT));
-    check('sanity: Fixture mit zehn Rohwerten, Klassen unknown 7, consumed 2, free 1',
+    check('sanity: Fixture mit zehn Rohwerten, Klassen unknown 8, consumed 1, free 1 (SGH-5: Zahl 101 unbekannt)',
         count($fixture['values']) === 10
-        && count(array_filter($fixture['values'], fn($v) => $v['class'] === 'unknown')) === 7
-        && count(array_filter($fixture['values'], fn($v) => $v['class'] === 'consumed')) === 2);
+        && count(array_filter($fixture['values'], fn($v) => $v['class'] === 'unknown')) === 8
+        && count(array_filter($fixture['values'], fn($v) => $v['class'] === 'consumed')) === 1);
     // Der Stub liefert den Rohwert unveraendert (Typ bleibt: null, Zahl, Text; Feld fehlt bleibt weg).
     $probeOwner = KeyPair::random();
     foreach ([['missing' => true], ['raw' => null], ['raw' => 101], ['raw' => '0x64']] as $probe) {
@@ -281,6 +283,7 @@ try {
         // Lesen und Loeschen durch die echten Lesewege
         $read = $detail('read');
         check("{$n}: Lesen 200 und Status {$e['read']['status']}", $read['status'] === 200 && ($read['body']['status'] ?? null) === $e['read']['status']);
+        check("{$n}: Lesen id read", ($read['body']['id'] ?? null) === 'read');
         check("{$n}: Lesen Marker ledgerCheckedAt in der Antwort", !empty($read['body']['ledgerCheckedAt']) === $e['read']['ledgerChecked']);
         check("{$n}: Lesen ledgerCheckPending", (($read['body']['ledgerCheckPending'] ?? null) === true) === $e['read']['ledgerCheckPending']);
         check("{$n}: Lesen Abrufe der Transaktion ({$e['read']['lookups']})", $lookupsOf($s['txs']['read']) === $e['read']['lookups']);
@@ -300,7 +303,10 @@ try {
             file_put_contents($sideDir . '/accounts.json', json_encode($accs));
             @unlink($cacheFile);
             $again = $detail('read');
-            check("{$n}: erneut lesen Status {$fixture['afterConsumed']['status']}", $again['status'] === 200 && ($again['body']['status'] ?? null) === $fixture['afterConsumed']['status']);
+            // Review SGH-7: Status 200 und Identitaet getrennt, wie Node.
+            check("{$n}: erneut lesen 200", $again['status'] === 200);
+            check("{$n}: erneut lesen id read", ($again['body']['id'] ?? null) === 'read');
+            check("{$n}: erneut lesen Status {$fixture['afterConsumed']['status']}", ($again['body']['status'] ?? null) === $fixture['afterConsumed']['status']);
             check("{$n}: erneut lesen genau ein Hashabruf", $lookupsOf($s['txs']['read']) === $fixture['afterConsumed']['lookups']);
         }
         check("{$n}: Sendeversuche gesamt", $submits() === $e['create']['submits'] + $e['merge']['submits'] + $e['mergeNoNew']['submits']);

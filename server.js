@@ -17,7 +17,7 @@ const { updateJsonFileLocked } = require('./services/jsonFileStore.js');
 const { createSignerCache } = require('./services/signerCache.js');
 const { createHorizonBudget, resolveListBudgetMs } = require('./services/horizonBudget.js');
 const { networkParamFromQuery, parseJobListQuery } = require('./services/jobListQuery.js');
-const { boundedHorizonServer } = require('./services/horizonTransport.js');
+const { boundedHorizonServer, isHorizonNotFound } = require('./services/horizonTransport.js');
 const { createAccountMetaFetch } = require('./services/accountMetaFetch.js');
 const { createMultisigJobStore, replaceJobIfUnchanged } = require('./services/multisigJobStore.js');
 // Als Modul, nicht destrukturiert: Tests ersetzen postTransaction (test/helpers/horizonAccountsMock.js).
@@ -679,7 +679,8 @@ async function loadAccount(net, accountId, timeoutMs = HORIZON_LOAD_TIMEOUT_MS) 
 // R2: Horizon antwortet 404 = das Konto gibt es nicht, also ist niemand dessen Signer (403).
 // Jeder andere Fehler (Netz, Timeout, 5xx) sagt nichts ueber die Signer: 503 horizon_unavailable.
 function isAccountNotFound(err) {
-  return err?.response?.status === 404 || err?.name === 'NotFoundError';
+  // Review SGH-4: auch NotFoundError des SDK mit beliebigem Antwortkoerper (services/horizonTransport.js).
+  return isHorizonNotFound(err);
 }
 function sendSignerLookupFailed(res, err) {
   if (isAccountNotFound(err)) return res.status(403).json({ ok: false, error: 'forbidden' });

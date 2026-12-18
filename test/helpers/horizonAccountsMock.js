@@ -8,7 +8,7 @@
 // Die Datei wird bei jedem Aufruf neu gelesen, ein Test kann Signer also waehrend des Laufs
 // entfernen. Fehlt das Konto, wirft loadAccount wie Horizon bei einem Fehler (ohne HTTP-Status,
 // also "Horizon nicht erreichbar"). Ein Eintrag { "notFound": true } wirft wie Horizon bei einem
-// unbekannten Konto (NotFoundError, Status 404), { "hang": true } antwortet nie (Timeout-Test), "delayMs" verzoegert, "blockMs" blockiert synchron (SFY-13).
+// unbekannten Konto (NotFoundError des SDK wie bei 404 mit leerem Koerper, Review SGH-4), { "hang": true } antwortet nie (Timeout-Test), "delayMs" verzoegert, "blockMs" blockiert synchron (SFY-13).
 const fs = require('fs');
 const StellarSdk = require('@stellar/stellar-sdk');
 // Das Senden macht services/horizonSubmit.js (eigenes POST, Buendel 2); die Mocks unten ersetzen postTransaction.
@@ -55,7 +55,7 @@ async function mockAccount(accountId) {
     while (Date.now() < until) { /* blockieren */ }
   }
   if (acc.notFound) {
-    throw Object.assign(new Error('Not Found'), { name: 'NotFoundError', response: { status: 404 } });
+    throw new StellarSdk.NotFoundError('Not Found', {});
   }
   return acc;
 }
@@ -143,7 +143,7 @@ if (process.env.SKM_TEST_HORIZON_TXS) {
           const txs = JSON.parse(fs.readFileSync(process.env.SKM_TEST_HORIZON_TXS, 'utf8'));
           const rec = txs[hash];
           if (rec?.delayMs) await new Promise((r) => setTimeout(r, rec.delayMs));
-          if (!rec || rec.notFound) throw Object.assign(new Error('Not Found'), { name: 'NotFoundError', response: { status: 404 } });
+          if (!rec || rec.notFound) throw new StellarSdk.NotFoundError('Not Found', {});
           if (rec.status) throw Object.assign(new Error(`Request failed with status code ${rec.status}`), { response: { status: rec.status } });
           const { ledger, delayMs, ...rest } = rec;
           return { id: hash, hash, ...rest, ledger_attr: ledger };

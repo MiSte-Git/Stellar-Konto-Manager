@@ -10,7 +10,7 @@ const fs = require('fs');
 const http = require('http');
 const path = require('path');
 const StellarSdk = require('@stellar/stellar-sdk');
-const { boundedHorizonServer } = require('../services/horizonTransport.js');
+const { boundedHorizonServer, isHorizonNotFound } = require('../services/horizonTransport.js');
 const { LIST_BUDGET_MS, createHorizonBudget, resolveListBudgetMs } = require('../services/horizonBudget.js');
 
 const TIMEOUT_MS = 400;
@@ -39,6 +39,10 @@ function startServer(mode) {
       res.statusCode = 302;
       res.setHeader('location', '/target');
       res.end();
+    } else if (mode === 'notFoundEmpty' || mode === 'notFoundStatus' || mode === 'unavailable' || mode === 'unavailableStatus') {
+      // Review SGH-4: 404 mit leerem Koerper (Proxy) und mit Horizon-Koerper, 503 mit und ohne Statusfeld.
+      res.writeHead(mode.startsWith('notFound') ? 404 : 503, { 'content-type': 'application/json' });
+      res.end(mode.endsWith('Status') ? JSON.stringify({ status: mode.startsWith('notFound') ? 404 : 503 }) : '{}');
     } else if (mode === 'slowBody') {
       res.writeHead(200, { 'content-type': 'application/json' });
       res.write('{"id":');
@@ -61,7 +65,8 @@ async function load(mode) {
   let guardTimer;
   const guard = new Promise((resolve) => { guardTimer = setTimeout(() => resolve(NO_ABORT), TIMEOUT_MS * 5); });
   try {
-    const call = boundedHorizonServer(url, TIMEOUT_MS, { allowHttp: true }).loadAccount(kp.publicKey());
+    // Review SGH-4: derselbe Kontoabruf wie server.js (roh, SGG-2), nicht loadAccount.
+    const call = boundedHorizonServer(url, TIMEOUT_MS, { allowHttp: true }).accounts().accountId(kp.publicKey()).call();
     call.catch(() => {});
     result = await Promise.race([call, guard]);
   } catch (e) {
@@ -91,7 +96,7 @@ test('SFX-12 Interceptor setzt timeout und maxRedirects 0 fuer den Adapter', asy
 test('SFX-12 normales Konto laedt weiter', async () => {
   const { result, error } = await load('ok');
   assert.equal(error, undefined);
-  assert.equal(result.sequenceNumber(), '100');
+  assert.equal(result.sequence, '100');
 });
 
 test('SFX-12 haengende Antwort: Verbindung wird nach der Frist geschlossen', async () => {
@@ -115,7 +120,19 @@ test('SFX-12 Weiterleitung wird nicht verfolgt und ist kein "Konto unbekannt"', 
   assert.equal(state.hits['/target'], undefined, 'Ziel der Weiterleitung wurde aufgerufen');
   assert.notEqual(error?.response?.status, 404);
   assert.notEqual(error?.name, 'NotFoundError');
+  assert.equal(isHorizonNotFound(error), false);
 });
+
+// Review SGH-4: 404 ist Konto unbekannt, unabhaengig vom Koerper; 503 nie, auch mit Statusfeld. Gleiche Faelle in
+// api/multisig.php ueber den HTTP-Status (test/horizonNotFound.test.php).
+for (const [mode, notFound] of [['notFoundEmpty', true], ['notFoundStatus', true], ['unavailable', false], ['unavailableStatus', false]]) {
+  test(`SGH-4 Kontoabruf ${mode}: Konto unbekannt ${notFound}`, async () => {
+    const { result, error } = await load(mode);
+    assert.equal(result, undefined);
+    assert.ok(error, 'Fehler erwartet');
+    assert.equal(isHorizonNotFound(error), notFound);
+  });
+}
 
 test('SFX-12 MULTISIG_LIST_BUDGET_MS darf das Budget nur verkleinern', () => {
   assert.equal(resolveListBudgetMs(undefined), LIST_BUDGET_MS);
