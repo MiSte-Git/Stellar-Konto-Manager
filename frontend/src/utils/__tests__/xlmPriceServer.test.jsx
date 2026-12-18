@@ -133,6 +133,7 @@ describe('Stand im geteilten Speicher (Review XP-2)', () => {
   it('eben gefragt, aber Stand des Servers aelter als 20 Minuten: kein Kurs, kein neuer Abruf', async () => {
     const now = Date.now();
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: now - 25 * MIN, fetchedAt: now - 10000, data: serverBody({ xlmAt: now - 25 * MIN }), failCount: 0, retryAt: 0,
     }));
     const fn = stub(() => serverBody({ xlmAt: Date.now() }));
@@ -146,6 +147,7 @@ describe('Stand im geteilten Speicher (Review XP-2)', () => {
   it('Gegenprobe: eben gefragt, Stand 5 Minuten alt: Kurs mit Uhrzeit', async () => {
     const now = Date.now();
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: now - 5 * MIN, fetchedAt: now - 10000, data: serverBody({ xlmAt: now - 5 * MIN }), failCount: 0, retryAt: 0,
     }));
     stub(() => serverBody({ xlmAt: Date.now() }));
@@ -194,6 +196,7 @@ describe('Daten im Speicher', () => {
   it('Gegenprobe: frischer Eintrag im neuen Format wird ohne Abruf genutzt', async () => {
     const now = Date.now();
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: now, fetchedAt: now, data: serverBody({ xlmAt: now, eur: 0.3 }), failCount: 0, retryAt: 0,
     }));
     const fn = stub(() => serverBody({ xlmAt: Date.now() }));

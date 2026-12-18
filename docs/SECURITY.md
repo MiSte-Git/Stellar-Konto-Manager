@@ -1014,7 +1014,8 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Fehlern kann das Budget der Veränderung vor Monatsende enden (Simulation XC-17: jeder 20. Abruf scheitert, letzte
   Veränderung am 31. um 15:48 UTC), danach fehlt sie bis Monatsbeginn, der Kurs bleibt. Ein vorhandener, aber
   unlesbarer Budgetzustand wird als erschöpfter laufender Monat festgehalten und pausiert CoinGecko bis Monatsende,
-  statt den Zähler neu zu beginnen (Review XC-13, XC2-7). Lässt er sich nicht speichern (PHP), bleibt die Pause, bis die
+  statt den Zähler neu zu beginnen (Review XC-13, XC2-7). Festgehalten wird bei der ersten gültigen Anfrage, vor Cache
+  und Backoff, damit eine Antwort aus dem Cache den Monat nicht verschiebt (Review XC3-8). Lässt er sich nicht speichern (PHP), bleibt die Pause, bis die
   Datei `api/data/xlm_price_budget.json` repariert ist (gelöscht zählt der Monat ab 0 neu, das ist dann eine bewusste
   Entscheidung des Betreibers); das Log meldet `xlmPrice.budget.unclear`. Der Kurs ist reine Anzeige (Gegenwerte mit Alter, ab 20 Minuten keiner) und geht nie in Beträge,
   Prüfdialoge oder Signaturen ein.
@@ -1207,6 +1208,7 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 
 | Risiko | Warum akzeptiert |
 |---|---|
+| XLM-Kurs, PHP (Review XC3-7): Läuft die Frist einer Anfrage nach der Budgetbuchung, aber vor dem ersten Abruf ab, wird die eigene Buchung mit einem einzigen Versuch am Budgetlock zurückgenommen; ist der Lock in diesem Moment belegt, bleibt sie stehen | Entscheidung Michael 18.12.2026. Fail-closed: Das Budget zählt dann eine Abfrage zu viel, nie zu wenig; CoinGecko wird nie öfter gefragt, als das Monatsbudget erlaubt, höchstens endet es etwas früher. Ein Warten am Lock nach Fristablauf würde die Antwort an den Browser verzögern. |
 | Grund einer Ablehnung ist nicht signiert (J2): ein kompromittiertes Backend kann ihn ändern oder erfinden | Entscheidung Michael 06.12.2026. Die Signatur deckt weiter nur `skm:decline:` plus Nonce (ADR 0004 unverändert). Ein kompromittiertes Backend kann schon heute Ablehnungen erfinden oder entfernen; der Grund ist nur eine Auskunft und bewegt kein Geld. Das Frontend kennzeichnet ihn als „von SKM nicht geprüft“ und zeigt ihn nur als Text. |
 | Sammelzahlung und „Zahlung senden“: Sperre gegen doppeltes Senden in zwei Tabs ist ohne Web Locks API nur probabilistisch (`localStorage`) | Moderne Browser haben Web Locks; Rest betrifft nur Altbrowser. |
 | Ohne Web Locks (Sende-Lock im `localStorage`): nach Absturz des sendenden Tabs warten alle Sendewege mit Sende-Lock im selben Netz bis zu 3 Minuten (`LOCK_TTL_MS`), bis der Lock als verwaist gilt | Schutz vor Doppelzahlung geht vor. Mit Web Locks gibt der Browser den Lock beim Absturz sofort frei. |

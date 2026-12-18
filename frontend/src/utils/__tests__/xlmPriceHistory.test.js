@@ -63,6 +63,11 @@ describe('parseMarketChart', () => {
     expect(() => parseMarketChart({ prices: [[true, 0.12], [NOW, true], [NOW, '0.25']] }, NOW, DAY)).toThrow('xlmHistory.empty');
   });
 
+  it('XC3-13: Zeitpunkt als Text allein ergibt keinen Verlauf, gemischt nur der gueltige Punkt', () => {
+    expect(() => parseMarketChart({ prices: [[String(NOW), 0.5]] }, NOW, DAY)).toThrow('xlmHistory.empty');
+    expect(parseMarketChart({ prices: [[String(NOW - 3600000), 0.5], [NOW, 0.26]] }, NOW, DAY)).toEqual([{ t: NOW, price: 0.26, xlm: 0 }]);
+  });
+
   it('XD-5: Fenster am neuesten Punkt der Antwort, nicht an der Uhr des Geraets', () => {
     const json = { prices: [[NOW - 23 * 3600000, 0.2], [NOW - 3600000, 0.21], [NOW, 0.22]] };
     // Geraeteuhr 2 Tage vor: frueher fiel im 24-h-Verlauf alles aus dem Fenster

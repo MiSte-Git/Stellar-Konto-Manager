@@ -90,6 +90,7 @@ describe('XlmPriceTicker', () => {
 
   it('nutzt einen frischen Cache aus einem anderen Tab ohne Abruf', async () => {
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: Date.now(),
       data: toServer({ stellar: { eur: 0.3, eur_24h_change: 2 }, ripple: { eur: 0.6, eur_24h_change: -1 } }),
       failCount: 0,
@@ -106,6 +107,7 @@ describe('XlmPriceTicker', () => {
 
   it('ruft bei veraltetem Cache neu ab und schreibt den Cache', async () => {
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: Date.now() - REFRESH_MS * 2,
       data: toServer({ stellar: { eur: 0.3 } }),
     }));

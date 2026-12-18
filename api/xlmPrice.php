@@ -400,12 +400,12 @@ function skm_price_curl_fetch(string $url, array $headers, int $timeoutMs = SKM_
 
 /**
  * Zeitlimit des naechsten Abrufs: min(10 s, Rest der Frist in $ctx['deadline']); ohne Frist 10 s. 0 heisst: die Frist
- * ist um, nicht mehr abrufen.
+ * ist um, nicht mehr abrufen. $now: schon gemessene Zeit (Review XC3-7), sonst liest die Funktion die Uhr selbst.
  */
-function skm_price_fetch_timeout_ms(array $ctx): int {
+function skm_price_fetch_timeout_ms(array $ctx, ?int $now = null): int {
     $deadline = $ctx['deadline'] ?? null;
     if (!is_int($deadline)) return SKM_PRICE_FETCH_TIMEOUT_MS;
-    return max(0, min(SKM_PRICE_FETCH_TIMEOUT_MS, $deadline - skm_price_now($ctx)));
+    return max(0, min(SKM_PRICE_FETCH_TIMEOUT_MS, $deadline - ($now ?? skm_price_now($ctx))));
 }
 
 // Grund, wenn die Frist der Anfrage vor dem Netzversuch um ist: kein Anbieterfehler, kein Backoff (Review XC2-6)
@@ -565,9 +565,26 @@ function skm_price_update_file(array $ctx, string $path, callable $fn, bool $ass
     }
 }
 
+/**
+ * Gelesener Zeitpunkt (at) einer Zustandsdatei: ganze Zahl von 1 bis 2^53-1, als int oder ganzzahliger float
+ * (1797602400000.0), sonst null; wie Number.isSafeInteger in Node (Review XC3-9). json_encode schreibt einen
+ * ganzzahligen float ohne .0 zurueck; gilt er schon beim Lesen, macht das Umschreiben der Datei durch einen anderen
+ * Eintrag nichts nachtraeglich gueltig.
+ */
+function skm_price_stored_at(mixed $v): ?int {
+    if (is_float($v)) {
+        if (!is_finite($v) || floor($v) !== $v || $v > SKM_PRICE_MAX_SAFE_INT) return null;
+        $v = (int)$v;
+    }
+    return is_int($v) && $v > 0 && $v <= SKM_PRICE_MAX_SAFE_INT ? $v : null;
+}
+
 /** Ein Stand { at, values } (Kurs, Veraenderung) mit ganzzahligem at > 0, sonst null; Verlauf siehe skm_price_stored_history. */
 function skm_price_entry(mixed $entry, string $field): ?array {
-    if (!is_array($entry) || !is_int($entry['at'] ?? null) || $entry['at'] <= 0 || !is_array($entry[$field] ?? null)) return null;
+    if (!is_array($entry) || !is_array($entry[$field] ?? null)) return null;
+    $at = skm_price_stored_at($entry['at'] ?? null);
+    if ($at === null) return null;
+    $entry['at'] = $at;
     return $entry;
 }
 
@@ -609,9 +626,11 @@ function skm_price_stored_change(mixed $entry): ?array {
  */
 function skm_price_stored_history(mixed $entry, int $now, int $spanMs): ?array {
     if (!($entry instanceof stdClass)) return null;
-    $at = skm_price_prop($entry, 'at');
+    // at als int oder ganzzahliger float (Review XC3-9); die Zeitpunkte der Punkte nimmt skm_price_parse_market_chart
+    // ohnehin in beiden Darstellungen an
+    $at = skm_price_stored_at(skm_price_prop($entry, 'at'));
     $prices = skm_price_prop($entry, 'prices');
-    if (!is_int($at) || $at <= 0 || !is_array($prices) || !array_is_list($prices)) return null;
+    if ($at === null || !is_array($prices) || !array_is_list($prices)) return null;
     if (count($prices) > SKM_PRICE_MAX_POINTS) return null;
     try {
         $prices = skm_price_parse_market_chart((object)['prices' => $prices], $now, $spanMs);
@@ -696,28 +715,51 @@ function skm_price_note_success(array $ctx, string $source, int $seqAtStart): vo
 }
 
 /**
- * Zaehlt einen CoinGecko-Abruf unter Lock, bevor abgerufen wird. Rueckgabe: der Fehlerstand (seq) von CoinGecko fuer
- * skm_price_note_success, oder null, dann wird nicht abgerufen. null, wenn
- * - die Frist der Anfrage nach dem Warten am Lock um ist (Review XC2-6: kein Buchen; ein lokaler Fristablauf ist kein
- *   Anbieterfehler, also auch kein Backoff),
+ * Zaehlt einen CoinGecko-Abruf unter Lock, bevor abgerufen wird. Rueckgabe: ['seq' => Fehlerstand von CoinGecko fuer
+ * skm_price_note_success, 'month' => Monat der Buchung fuer skm_price_budget_refund], oder null, dann wird nicht
+ * abgerufen. Unter dem Budgetlock zuerst die Backoff-Datei lesen, dann einmal die Uhr: diese eine Zeit gilt fuer Frist,
+ * Sperre und Monat (Review XC3-6, XC3-7). So ist jeder gelesene Fehler eines anderen Prozesses aelter als die Zeit der
+ * Pruefung, und eine gerade vermerkte 15-Minuten-Sperre erscheint nicht als zu lang. null, wenn
+ * - die Frist der Anfrage um ist (Review XC2-6: kein Buchen; ein lokaler Fristablauf ist kein Anbieterfehler, also
+ *   auch kein Backoff),
  * - CoinGecko im Backoff ist (Review XC2-5: Sperre und seq aus demselben Stand der Backoff-Datei, gelesen nach dem
  *   Warten am Budgetlock; ein Fehler eines anderen Prozesses waehrend des Wartens zaehlt so mit),
  * - das Budget fuer diese Art erschoepft oder unklar ist,
  * - der Zaehler nicht geschrieben werden kann, auch nach Ablauf der Frist am Lock.
  */
-function skm_price_budget_try_spend(array $ctx, string $kind): ?int {
-    $seq = null;
-    $written = skm_price_update_file($ctx, $ctx['paths']['budget'], function (mixed $state) use ($ctx, $kind, &$seq): ?array {
-        $seq = null;
-        if (skm_price_fetch_timeout_ms($ctx) <= 0) return null;
-        $now = skm_price_now($ctx);
+function skm_price_budget_try_spend(array $ctx, string $kind): ?array {
+    $out = null;
+    $written = skm_price_update_file($ctx, $ctx['paths']['budget'], function (mixed $state) use ($ctx, $kind, &$out): ?array {
+        $out = null;
         $backoff = skm_price_read_backoff($ctx, 'coingecko');
+        $now = skm_price_now($ctx);
+        if (skm_price_fetch_timeout_ms($ctx, $now) <= 0) return null;
         if (skm_price_active_retry_at($backoff, $now) > 0) return null;
         if (!skm_price_budget_allows($state, $kind, $now)) return null;
-        $seq = $backoff['seq'];
+        $out = ['seq' => $backoff['seq'], 'month' => skm_price_month_key($now)];
         return skm_price_budget_spend($state, $kind, $now);
     });
-    return $written !== null ? $seq : null;
+    return $written !== null ? $out : null;
+}
+
+/**
+ * Nimmt die eigene, noch ungenutzte Buchung unter Lock zurueck (Review XC3-7): die Frist lief nach der Buchung, aber
+ * vor dem ersten Netzversuch ab. Nur dieselbe Art im selben Monat, Zaehler um 1 und nur, wenn er > 0 ist; parallele
+ * Buchungen anderer Prozesse bleiben so stehen, ein anderer Monat oder ein unklarer Zustand bleibt unberuehrt. Die
+ * Frist ist zu diesem Zeitpunkt schon um, also gibt es einen Versuch am Lock (skm_price_lock_until); ist er belegt oder
+ * scheitert das Schreiben, bleibt die Buchung stehen (zaehlt zu viel, nie zu wenig).
+ */
+function skm_price_budget_refund(array $ctx, string $kind, string $month): void {
+    skm_price_update_file($ctx, $ctx['paths']['budget'], function (mixed $state) use ($kind, $month): ?array {
+        if (!is_array($state) || ($state['month'] ?? null) !== $month) return null;
+        $count = skm_price_budget_counter($state[$kind] ?? null);
+        if ($count === null || $count <= 0) return null;
+        foreach (SKM_PRICE_BUDGET_KINDS as $k) {
+            if (skm_price_budget_counter($state[$k] ?? null) === null) return null;
+        }
+        $state[$kind] = $count - 1;
+        return $state;
+    });
 }
 
 /** Budgetstand wie skm_price_read_state: null (Erststart), Array oder SKM_PRICE_STATE_UNREADABLE. */
@@ -727,7 +769,7 @@ function skm_price_budget_state(array $ctx): mixed {
 
 /**
  * Haelt einen unklaren Budgetzustand unter Lock als erschoepften laufenden Monat fest (Review XC2-7), damit die Pause
- * zum Monatswechsel endet. Die Logzeile (Review XC-13, ohne Angaben zur Anfrage) steht nur beim Festhalten. Laesst
+ * zum Monatswechsel endet. Aufruf ueber skm_price_budget_settle am Anfang jeder gueltigen Anfrage (Review XC3-8). Die Logzeile (Review XC-13, ohne Angaben zur Anfrage) steht nur beim Festhalten. Laesst
  * sich der Zustand nicht schreiben, bleibt die Pause und die Logzeile steht wie bisher bei jeder Anfrage. Rueckgabe:
  * der Zustand fuer die Budgetpruefung.
  */
@@ -749,11 +791,22 @@ function skm_price_budget_hold_unclear(array $ctx, string $kind): mixed {
     return $state;
 }
 
-/** Darf CoinGecko fuer diese Art noch gefragt werden (Datei gelesen, unklarer Zustand vorher festgehalten)? */
+/**
+ * Stellt bei jeder gueltigen Anfrage zuerst fest, ob der Budgetzustand unklar ist, und haelt ihn dann fest, vor den
+ * Kurzschluessen fuer Cachetreffer und Backoff (Review XC3-8, wie normalizeBudget am Anfang von getPrice und getHistory
+ * in Node). Sonst wuerde eine Anfrage aus dem Cache den Zustand erst nach einem Monatswechsel festhalten und damit den
+ * falschen Monat sperren. Lesen ohne Lock; nur bei unklarem Zustand unter Lock erneut lesen und festhalten.
+ */
+function skm_price_budget_settle(array $ctx, string $kind): void {
+    if (skm_price_budget_unclear(skm_price_budget_state($ctx), skm_price_now($ctx))) skm_price_budget_hold_unclear($ctx, $kind);
+}
+
+/**
+ * Darf CoinGecko fuer diese Art noch gefragt werden? Ein unklarer Zustand ist schon am Anfang der Anfrage festgehalten
+ * (skm_price_budget_settle); laesst er sich nicht schreiben, gilt er hier als erschoepft.
+ */
 function skm_price_budget_ok(array $ctx, string $kind): bool {
-    $state = skm_price_budget_state($ctx);
-    if (skm_price_budget_unclear($state, skm_price_now($ctx))) $state = skm_price_budget_hold_unclear($ctx, $kind);
-    return skm_price_budget_allows($state, $kind, skm_price_now($ctx));
+    return skm_price_budget_allows(skm_price_budget_state($ctx), $kind, skm_price_now($ctx));
 }
 
 function skm_price_reason(Throwable $e): string {
@@ -834,27 +887,35 @@ function skm_price_refresh_rates(array $ctx): void {
     elseif (!$xlmDeadline) skm_price_note_failure($ctx, 'coinbase');
 }
 
+/**
+ * Nach einem gescheiterten CoinGecko-Abruf: War die Frist vor dem Netzversuch um, ist das kein Anbieterfehler, also
+ * kein Backoff (Review XC2-6), und die ungenutzte Buchung wird zurueckgenommen (Review XC3-7). Sonst Backoff.
+ */
+function skm_price_gecko_failed(array $ctx, Throwable $e, string $kind, array $booking): void {
+    if (skm_price_is_local_deadline($e)) skm_price_budget_refund($ctx, $kind, $booking['month']);
+    else skm_price_note_failure($ctx, 'coingecko');
+}
+
 function skm_price_refresh_change(array $ctx): void {
-    $seq = skm_price_budget_try_spend($ctx, 'change');
-    if ($seq === null) return;
+    $booking = skm_price_budget_try_spend($ctx, 'change');
+    if ($booking === null) return;
     try {
         $values = skm_price_parse_coingecko_change(skm_price_fetch_json($ctx, skm_price_coingecko_change_url()));
         if ($values === null) throw new RuntimeException('invalid');
     } catch (Throwable $e) {
         ($ctx['log'])('xlmPrice.fetch.failed', 'coingecko', 'change', skm_price_reason($e));
-        // Frist vor dem Netzversuch um: kein Anbieterfehler, kein Backoff (Review XC2-6)
-        if (!skm_price_is_local_deadline($e)) skm_price_note_failure($ctx, 'coingecko');
+        skm_price_gecko_failed($ctx, $e, 'change', $booking);
         return;
     }
     $at = skm_price_now($ctx);
     $stored = skm_price_update_file($ctx, $ctx['paths']['change'], fn(mixed $old): array => ['at' => $at, 'values' => $values]);
     if ($stored === null) skm_price_note_store_failed($ctx, 'coingecko', 'change');
-    else skm_price_note_success($ctx, 'coingecko', $seq);
+    else skm_price_note_success($ctx, 'coingecko', $booking['seq']);
 }
 
 function skm_price_refresh_history(array $ctx, string $currency, string $source): void {
-    $seq = skm_price_budget_try_spend($ctx, 'history');
-    if ($seq === null) return;
+    $booking = skm_price_budget_try_spend($ctx, 'history');
+    if ($booking === null) return;
     try {
         $json = skm_price_fetch_json($ctx, skm_price_coingecko_history_url($currency, $source));
         $prices = skm_price_parse_market_chart($json, skm_price_now($ctx), SKM_PRICE_HISTORY_SOURCES[$source]['spanMs']);
@@ -862,8 +923,7 @@ function skm_price_refresh_history(array $ctx, string $currency, string $source)
         // Eine unlesbare oder leere Antwort zaehlt auch in den Backoff, damit eine kaputte Quelle nicht jede Minute das
         // Budget verbraucht.
         ($ctx['log'])('xlmPrice.fetch.failed', 'coingecko', "history {$currency} {$source}", skm_price_reason($e));
-        // Frist vor dem Netzversuch um: kein Anbieterfehler, kein Backoff (Review XC2-6)
-        if (!skm_price_is_local_deadline($e)) skm_price_note_failure($ctx, 'coingecko');
+        skm_price_gecko_failed($ctx, $e, 'history', $booking);
         return;
     }
     $at = skm_price_now($ctx);
@@ -875,7 +935,7 @@ function skm_price_refresh_history(array $ctx, string $currency, string $source)
         return $data;
     }, false);
     if ($stored === null) skm_price_note_store_failed($ctx, 'coingecko', 'history');
-    else skm_price_note_success($ctx, 'coingecko', $seq);
+    else skm_price_note_success($ctx, 'coingecko', $booking['seq']);
 }
 
 function skm_price_retry_after_seconds(array $ctx, string $source): int {
@@ -903,6 +963,7 @@ function skm_price_with_deadline(array $ctx, int $start): array {
 function skm_price_get(array $ctx): array {
     $start = skm_price_now($ctx);
     $ctx = skm_price_with_deadline($ctx, $start);
+    skm_price_budget_settle($ctx, 'change');
     $paths = $ctx['paths'];
     $ratesDue = function () use ($ctx): bool {
         return skm_price_stale(skm_price_read_rates($ctx)['xlm'], SKM_PRICE_RATES_TTL_MS, skm_price_now($ctx))
@@ -948,6 +1009,7 @@ function skm_price_get_history(array $ctx, mixed $query): array {
     $ctx = skm_price_with_deadline($ctx, skm_price_now($ctx));
     $req = skm_price_parse_history_query($query);
     if ($req === null) return ['status' => 400, 'body' => ['ok' => false, 'error' => 'invalid_request']];
+    skm_price_budget_settle($ctx, 'history');
     [$currency, $source] = [$req['currency'], $req['source']];
     $due = function () use ($ctx, $currency, $source): bool {
         $now = skm_price_now($ctx);

@@ -10,6 +10,7 @@ const d = require('../scripts/deploy-cyon.js');
 
 function harness(configResult, {
   apiChanges = ['>f+++++++++ price.php'], frontendChanges = ['>f+++++++++ assets/x.js'], answers = {}, apiHealthy = true,
+  realHealth = false,
 } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skm-deploy-flow-'));
   const events = [];
@@ -30,6 +31,8 @@ function harness(configResult, {
     async healthCheckApi() { events.push('health'); return apiHealthy; },
     writeLog(_root, entry) { events.push(`log:${entry.config}`); },
   };
+  // Echte Pruefung der api (Review XC3-11): Stub entfernen, createDeploy nimmt dann healthCheckApi aus dem Skript
+  if (realHealth) delete ops.healthCheckApi;
   const vendorOps = {
     composerInstall() { events.push('composer'); },
     localHash() { return 'a'.repeat(64); },
@@ -159,3 +162,35 @@ test('XC2-13: vendor-Tausch prueft ohne Proben fuer neue Routen, nach dem PHP-Up
     console.log = log;
   }
 });
+
+// Review XC3-11: Ablauf mit der echten Pruefung und nachgebildetem HTTP: fehlt die Kursroute (404), geht in keiner
+// Variante ein Frontend hoch, und die Kursroute wurde gefragt.
+for (const [name, opts] of [
+  ['api hochgeladen', {}],
+  ['api abgelehnt', { answers: { 'api jetzt hochladen?': false } }],
+  ['api unveraendert', { apiChanges: [] }],
+]) {
+  test(`XC3-11: Kursroute fehlt (404), ${name}: kein Frontend-Upload`, async (t) => {
+    const seen = [];
+    t.mock.method(globalThis, 'fetch', async (url) => {
+      const u = String(url);
+      seen.push(u);
+      const json = (status, body) => ({ ok: status < 300, status, text: async () => JSON.stringify(body) });
+      if (u.endsWith('/api/health.php')) return json(200, { ok: true });
+      if (u.includes('/api/federation')) return json(400, { error: 'federation.invalidInput' });
+      if (u.includes('/api/multisig/jobs')) return json(200, []);
+      return { ok: false, status: 404, text: async () => 'Not Found' };
+    });
+    const log = console.log;
+    console.log = () => {};
+    const h = harness({ status: 'ok', missingRequired: [], missingOptional: [] }, { ...opts, realHealth: true });
+    try {
+      await assert.rejects(h.deploy.afterBuild(), /fehlgeschlagen/);
+    } finally {
+      console.log = log;
+      h.cleanup();
+    }
+    assert.ok(!uploads(h.events).includes('upload:frontend/dist/'));
+    assert.ok(seen.some((u) => u.includes('/api/price/xlm/history')), 'Kursroute gefragt');
+  });
+}

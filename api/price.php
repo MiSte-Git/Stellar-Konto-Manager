@@ -3,7 +3,8 @@
 // XLM-Kurs ueber den SKM-Server (Pendant zu services/xlmPrice.js mit createPriceRouter, Logik in api/xlmPrice.php).
 // - GET /api/price/xlm: Kurs von XLM und XRP (Coinbase) und 24h-Veraenderung (CoinGecko), ohne Parameter (sonst 400)
 // - GET /api/price/xlm/history?currency=<usd|eur|chf|gbp|rub>&source=<24h|7d|daily>: Verlauf (CoinGecko), genau diese
-//   zwei Parameter je einmal (sonst 400). Geprueft wird die rohe Query, auch Paare ohne Namen (Review XC2-11).
+//   zwei Parameter je einmal (sonst 400). Geprueft wird die rohe Query, auch Paare ohne Namen (Review XC2-11); die Werte
+//   kommen aus denselben Paaren von QUERY_STRING, nie aus $_GET (Review XC3-10, wie fromRaw im Node-Router).
 // Nur GET und HEAD, sonst 404. Erfolg mit Cache-Control public (30 s, Verlauf 300 s) und ETag, If-None-Match ergibt
 // 304; Fehler mit no-store, 503 mit Retry-After. Bewusst kein Rate-Limit je IP (docs/SECURITY.md, Bewusste
 // Entscheidungen): Cache-Zeiten, Backoff und Budget begrenzen die Abrufe nach aussen.
@@ -75,16 +76,20 @@ $invalid = ['status' => 400, 'body' => ['ok' => false, 'error' => 'invalid_reque
 
 // Gross-/Kleinschreibung und Schraegstrich am Ende wie im Express-Router
 if (preg_match('#^/api/price/xlm/?$#i', $path)) {
-    // Der Kurs hat keine Parameter; ein Parameter ergibt 400 wie beim Verlauf (Review XC-16). Zuerst die rohe Query,
-    // weil $_GET Paare ohne Namen wie =1 oder []=1 still verwirft (Review XC2-11).
-    if (!skm_price_raw_query_valid($rawQuery, 'price') || !skm_price_query_valid($_GET)) price_send($invalid, 30, $head);
+    // Der Kurs hat keine Parameter; ein Parameter ergibt 400 wie beim Verlauf (Review XC-16). Geprueft wird nur die rohe
+    // Query, weil $_GET Paare ohne Namen wie =1 oder []=1 still verwirft (Review XC2-11); die Paare fuer die Pruefung
+    // ohne Parameter kommen aus derselben Query (Review XC3-10).
+    if (!skm_price_raw_query_valid($rawQuery, 'price') || !skm_price_query_valid(skm_price_query_from_string($rawQuery))) {
+        price_send($invalid, 30, $head);
+    }
     price_send(skm_price_get($ctx), 30, $head);
 }
 if (preg_match('#^/api/price/xlm/history/?$#i', $path)) {
     // Rohe Query zuerst: Paar ohne Namen, fremder oder doppelter Name ergibt 400 (Review XC2-11)
     if (!skm_price_raw_query_valid($rawQuery, 'history')) price_send($invalid, 300, $head);
-    // Aus dem rohen Query-String: mehrfach angegebene Parameter sind ungueltig (in $_GET gewaenne der letzte)
-    $query = skm_price_query_from_string((string)($_SERVER['QUERY_STRING'] ?? ''));
+    // Werte aus denselben gepruefte Paaren der rohen Query, nicht aus $_GET (Review XC3-10; in $_GET gewaenne bei
+    // doppelten Namen der letzte, und es haengt von max_input_vars ab)
+    $query = skm_price_query_from_string($rawQuery);
     price_send(skm_price_get_history($ctx, $query), 300, $head);
 }
 price_not_found();

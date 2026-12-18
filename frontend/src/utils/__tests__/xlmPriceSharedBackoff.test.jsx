@@ -69,6 +69,7 @@ describe('gemeinsamer Backoff', () => {
   it('XD-27: ein Kurs von gestern erscheint im Backoff nicht als aktuell', async () => {
     const now = Date.now();
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: now - 24 * 3600000, data: toServer({ stellar: { eur: 0.11 } }, now - 24 * 3600000), failCount: 1, retryAt: now + 60000,
     }));
     const tickerFetch = vi.fn();
@@ -82,6 +83,7 @@ describe('gemeinsamer Backoff', () => {
   it('XD-27 Gegenprobe: ein Kurs von vor 3 Minuten bleibt im Backoff stehen, mit Uhrzeit', async () => {
     const now = Date.now();
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: now - 3 * 60000, data: toServer({ stellar: { eur: 0.11 } }, now - 3 * 60000), failCount: 1, retryAt: now + 60000,
     }));
     vi.stubGlobal('fetch', vi.fn());
@@ -96,6 +98,7 @@ describe('gemeinsamer Backoff', () => {
       const now = new Date(2026, 11, 4, 0, 5).getTime();
       vi.setSystemTime(now);
       window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
         at: now - 10 * 60000, data: toServer({ stellar: { eur: 0.11 } }, now - 10 * 60000), failCount: 1, retryAt: now + 60000,
       }));
       vi.stubGlobal('fetch', vi.fn());
@@ -173,6 +176,7 @@ describe('gemeinsamer Backoff', () => {
   it('XD-35 Gegenprobe: ein frischer Eintrag eines anderen Tabs fuehrt zu keinem Abruf', async () => {
     const now = Date.now();
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: now - 18000, fetchedAt: now - 20000, data: toServer({ stellar: { eur: 0.3 } }, now - 18000),
     }));
     const tickerFetch = vi.fn();

@@ -45,7 +45,13 @@ test('XC-19: 150 Anfragen an die Kursroute im echten server.js, keine 429', asyn
 // Review XC2-15: Der Lasttest oben belegt nur die Grenze des Limiters. Die Kursrouten stehen auch vor der Session;
 // geprueft an der Reihenfolge in server.js, mit einer Admin-Route als Gegenprobe (die braucht die Session).
 test('XC2-15: Kursrouten vor Session und globalem Limiter, Admin-Routen dahinter', () => {
-  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  // Ohne Kommentare: eine auskommentierte alte Zeile zaehlt nicht als Registrierung (Review XC3-12). Grob, aber fuer
+  // server.js ausreichend: Blockkommentare und Zeilen, die mit // beginnen.
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .split('\n').filter((l) => !/^\s*\/\//.test(l)).join('\n');
+  // Genau eine ausfuehrbare Registrierung der Kursroute
+  assert.equal(src.split("app.use('/api/price', createPriceRouter(").length - 1, 1, 'eine Registrierung');
   const price = src.indexOf("app.use('/api/price', createPriceRouter(");
   const session = src.indexOf('app.use(session(');
   const limiter = src.indexOf('app.use(limiter);');

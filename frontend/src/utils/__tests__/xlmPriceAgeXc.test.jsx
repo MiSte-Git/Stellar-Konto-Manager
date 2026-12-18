@@ -5,7 +5,7 @@ import React from 'react';
 import { act, render, renderHook, screen } from '@testing-library/react';
 import { I18nextProvider } from 'react-i18next';
 import i18n from '../../i18n.js';
-import { localizePriceTimes, mergePriceData, notePriceSuccess, PRICE_CACHE_KEY, PRICE_STALE_MS, readPriceCache, serverStand, useXlmPrice } from '../useXlmPrice.js';
+import { mergePriceData, nextStoredOffset, notePriceSuccess, PRICE_CACHE_KEY, PRICE_STALE_MS, readPriceCache, serverStand, useXlmPrice } from '../useXlmPrice.js';
 import XlmPriceTicker from '../../components/layout/XlmPriceTicker.jsx';
 
 const wrapper = ({ children }) => <I18nextProvider i18n={i18n}>{children}</I18nextProvider>;
@@ -182,6 +182,7 @@ describe('XC-6: eine spaete Antwort mit aelterem Stand setzt den Kurs nicht zuru
 
   it('Tab zeigt den neueren Stand aus dem Speicher, nicht die eigene aeltere Antwort', async () => {
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: NOON - 10000, fetchedAt: NOON - 2 * MIN, data: body({ xlmAt: NOON - 10000, xlmValues: { eur: 0.3 } }), failCount: 0, retryAt: 0,
     }));
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => body({ xlmAt: NOON - 3 * MIN, xlmValues: { eur: 0.2 } }) })));
@@ -193,6 +194,7 @@ describe('XC-6: eine spaete Antwort mit aelterem Stand setzt den Kurs nicht zuru
 
   it('Gegenprobe: eine neuere Antwort ersetzt den Speicher', async () => {
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      v: 2,
       at: NOON - 3 * MIN, fetchedAt: NOON - 2 * MIN, data: body({ xlmAt: NOON - 3 * MIN, xlmValues: { eur: 0.2 } }), failCount: 0, retryAt: 0,
     }));
     vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => body({ xlmAt: NOON - 10000, xlmValues: { eur: 0.3 } }) })));
@@ -258,10 +260,9 @@ describe('XC2-1: Reihenfolge nach der Uhr des Servers, auch nach einer Uhrkorrek
     expect(readPriceCache().data.rates.xlm.values.eur).toBe(0.3);
   });
 
-  it('Gegenprobe Reihenfolge: spaet empfangener aelterer Stand verdraengt den neueren nicht', () => {
-    notePriceSuccess(NOON, { fetchedAt: NOON, data: localizePriceTimes(body({ xlmAt: NOON + 3000, xlmValues: { eur: 0.3 } }), 0) });
-    // Gleicher Server, aber mit Versatz empfangen (Uhr dazwischen verstellt): at waere groesser, srvAt ist aelter
-    notePriceSuccess(NOON + 2000, { fetchedAt: NOON + 2000, data: localizePriceTimes(body({ xlmAt: NOON, xlmValues: { eur: 0.2 } }), 5000) });
+  it('Gegenprobe Reihenfolge: spaet empfangener aelterer Stand verdraengt den neueren nicht (Zeitpunkte des Servers)', () => {
+    notePriceSuccess(NOON, { fetchedAt: NOON, data: body({ xlmAt: NOON + 3000, xlmValues: { eur: 0.3 } }), offsetMeasured: 0 });
+    notePriceSuccess(NOON + 2000, { fetchedAt: NOON + 2000, data: body({ xlmAt: NOON, xlmValues: { eur: 0.2 } }), offsetMeasured: 5000 });
     expect(readPriceCache().data.rates.xlm.values.eur).toBe(0.3);
   });
 
@@ -313,5 +314,140 @@ describe('XC2-4: zweiter Tab uebernimmt gueltige Teildaten aus dem Speicher', ()
     expect(fn).toHaveBeenCalledTimes(1);
     expect(second.result.current.xrp.value).toBe(2);
     expect(second.result.current.value).toBeNull();
+  });
+});
+
+// --- ChatGPT-Review Runde 3 (XC3) ---
+// Uhr des Servers im Tab ueber performance.now(): hier mit nachgebildetem performance, Systemzeit separat verstellbar
+const fakeAll = () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance'] });
+};
+const dated = (serverAt, b) => ({ ok: true, status: 200, headers: new Headers({ date: new Date(serverAt).toUTCString() }), json: async () => b });
+
+describe('XC3-1: Daten im frueheren Format zaehlen nicht', () => {
+  it('Eintrag ohne Version mit 0,20: der erste Abruf zeigt 0,30 vom Server, Uhr 1 h vor', async () => {
+    fakeAll();
+    vi.setSystemTime(NOON + 3600000);
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      at: Date.now() - MIN, fetchedAt: Date.now() - 2 * MIN, data: body({ xlmAt: Date.now() - MIN, xlmValues: { eur: 0.2 } }), failCount: 0, retryAt: 0,
+    }));
+    vi.stubGlobal('fetch', vi.fn(async () => dated(Date.now() - 3600000, body({ xlmAt: Date.now() - 3600000, xlmValues: { eur: 0.3 } }))));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await advance(0);
+    expect(result.current.value).toBe(0.3);
+    expect(result.current.stale).toBe(false);
+    expect(readPriceCache().v).toBe(2);
+  });
+});
+
+describe('XC3-2: nach einer Uhrkorrektur lebt ein abgelaufener Kurs nicht wieder auf', () => {
+  it('Uhr 1 h vor, Kurs geladen, Uhr zurueck, alle Abrufe scheitern: nach 58 und 62 Minuten kein Kurs', async () => {
+    fakeAll();
+    vi.setSystemTime(NOON + 3600000);
+    let fail = false;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      if (fail) throw new TypeError('Failed to fetch');
+      return dated(NOON, body({ xlmAt: NOON, xlmValues: { eur: 0.2 } }));
+    }));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await advance(0);
+    expect(result.current.value).toBe(0.2);
+    fail = true;
+    vi.setSystemTime(Date.now() - 3600000); // Uhr korrigiert
+    await advance(58 * MIN);
+    expect(result.current.value).toBeNull();
+    expect(result.current.xrp.value).toBeNull();
+    await advance(4 * MIN);
+    expect(result.current.value).toBeNull();
+  });
+
+  it('Gegenprobe: ohne Uhrkorrektur steht der Kurs nach 10 Minuten noch, mit Uhrzeit', async () => {
+    fakeAll();
+    vi.setSystemTime(NOON);
+    let fail = false;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      if (fail) throw new TypeError('Failed to fetch');
+      return dated(NOON, body({ xlmAt: NOON }));
+    }));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await advance(0);
+    fail = true;
+    await advance(10 * MIN);
+    expect(result.current.value).toBe(0.25);
+    expect(result.current.stale).toBe(true);
+  });
+});
+
+describe('XC3-3: ein unplausibler Stand verdraengt keine gueltigen Folgeantworten', () => {
+  it('Stand 1 h nach dem Date der Antwort wird verworfen, die folgenden Antworten gelten', async () => {
+    fakeAll();
+    vi.setSystemTime(NOON);
+    let n = 0;
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      n += 1;
+      const t = Date.now();
+      if (n === 2) return dated(t, body({ xlmAt: t + 3600000, xlmValues: { eur: 9 } }));
+      return dated(t, body({ xlmAt: t, xlmValues: { eur: 0.3 + n / 100 } }));
+    }));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await advance(0);
+    await advance(MIN);
+    // Ohne brauchbares XLM zaehlt die zweite Antwort als Fehler (Backoff 2 Minuten), danach gilt die dritte
+    await advance(2 * MIN);
+    expect(n).toBe(3);
+    expect(result.current.value).toBeCloseTo(0.33);
+    expect(readPriceCache().data.rates.xlm.values.eur).toBeCloseTo(0.33);
+  });
+});
+
+describe('XC3-4: eine verspaetete Antwort verjuengt denselben Stand nicht', () => {
+  it('1135 s alter Stand, eine Minute spaeter dieselbe Angabe 9 s verzoegert: bleibt weg', async () => {
+    fakeAll();
+    vi.setSystemTime(NOON);
+    const xlmAt = NOON - 1135000;
+    let n = 0;
+    vi.stubGlobal('fetch', vi.fn(() => {
+      n += 1;
+      const created = Date.now();
+      const res = dated(created, body({ xlmAt }));
+      if (n === 1) return Promise.resolve(res);
+      return new Promise((resolve) => setTimeout(() => resolve(res), 9000));
+    }));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await advance(0);
+    expect(result.current.value).toBe(0.25);
+    await advance(MIN + 9000);
+    expect(n).toBe(2);
+    expect(result.current.value).toBeNull();
+  });
+
+  it('nextStoredOffset: Laufzeit macht den Versatz nicht groesser, eine verstellte Uhr ersetzt ihn', () => {
+    expect(nextStoredOffset(0, 9000)).toBe(0);
+    expect(nextStoredOffset(9000, 1000)).toBe(1000);
+    expect(nextStoredOffset(0, 3600000)).toBe(3600000);
+    expect(nextStoredOffset(undefined, 500)).toBe(500);
+  });
+});
+
+describe('XC3-5: waehrend XLM neu laedt, bleibt gueltiges XRP mit Uhrzeit, der XLM-Platzhalter ohne Trend', () => {
+  it('XLM 21 Minuten alt, XRP 5 Minuten, zweiter Abruf offen', async () => {
+    let n = 0;
+    vi.stubGlobal('fetch', vi.fn(() => {
+      n += 1;
+      if (n === 1) return Promise.resolve({ ok: true, json: async () => body({ xlmAt: NOON - 21 * MIN, xrpAt: NOON - 5 * MIN }) });
+      return new Promise(() => {});
+    }));
+    function Harness() { return <XlmPriceTicker price={useXlmPrice()} />; }
+    render(<Harness />, { wrapper });
+    await advance(0);
+    await advance(MIN);
+    expect(n).toBe(2);
+    const xrpBox = screen.getByTestId('xrp-price-ticker');
+    expect(xrpBox.textContent).toMatch(/2,0000/);
+    expect(xrpBox.textContent).toMatch(/▼/);
+    expect(screen.getByTestId('xrp-price-stale')).toHaveTextContent(/Kurs von 11:5\d/);
+    const xlmText = screen.getByTestId('xlm-price-ticker').firstChild.textContent;
+    expect(xlmText).toContain('…');
+    expect(xlmText).not.toMatch(/▲|▼|%/);
   });
 });

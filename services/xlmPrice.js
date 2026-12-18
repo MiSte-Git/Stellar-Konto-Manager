@@ -491,11 +491,20 @@ function createPriceRouter(express, service) {
     return i === -1 ? '' : url.slice(i + 1);
   };
   const invalid = { status: 400, body: { ok: false, error: 'invalid_request' } };
+  // Werte aus denselben gepruefte Paaren wie die Rohpruefung, nicht aus dem Parser von Express: der nimmt nur die
+  // ersten 1000 Segmente, auch leere (Review XC3-10). Namen sind nach rawQueryValid eindeutig.
+  const fromRaw = (raw) => {
+    const out = {};
+    for (const [k, v] of new URLSearchParams(raw)) out[k] = v;
+    return out;
+  };
   router.get('/xlm', async (req, res) => {
-    send(res, rawQueryValid(rawQuery(req), 'price') ? await service.getPrice(req.query) : invalid, 30);
+    const raw = rawQuery(req);
+    send(res, rawQueryValid(raw, 'price') ? await service.getPrice(fromRaw(raw)) : invalid, 30);
   });
   router.get('/xlm/history', async (req, res) => {
-    send(res, rawQueryValid(rawQuery(req), 'history') ? await service.getHistory(req.query) : invalid, 300);
+    const raw = rawQuery(req);
+    send(res, rawQueryValid(raw, 'history') ? await service.getHistory(fromRaw(raw)) : invalid, 300);
   });
   return router;
 }

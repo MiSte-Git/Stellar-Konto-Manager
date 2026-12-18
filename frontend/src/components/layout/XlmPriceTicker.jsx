@@ -20,15 +20,18 @@ function arrowOf(trend) {
 
 /** Ein Kurs (Label, Preis, 24h-Veraenderung). */
 function Quote({ label, loading, quote, compact }) {
+  // Laden betrifft nur einen Kurs ohne Wert: ein gueltiger Kurs bleibt mit Trend stehen, ein Platzhalter steht ohne
+  // Trend (Review XC3-5)
+  const placeholder = loading && quote.value == null;
   return (
     <>
       <span className="text-[11px] font-semibold uppercase tracking-wide text-gray-500 dark:text-gray-400">{label}</span>
       {/* Ohne aria-live: Jede Kursaenderung wuerde sonst auf jeder Seite angesagt, mitten in Eingaben (Review XD-42).
           Der Kurs ist lesbar, wenn man hinnavigiert; ruhig steht er auf der XLM-Seite unter Aktuell. */}
       <span className="whitespace-nowrap font-semibold tabular-nums text-gray-900 dark:text-white">
-        {loading ? '…' : quote.priceDisplay}
+        {placeholder ? '…' : quote.priceDisplay}
       </span>
-      {quote.changeDisplay && (
+      {!placeholder && quote.changeDisplay && (
         <span
           className={`whitespace-nowrap text-xs tabular-nums ${trendClassOf(quote.trend)}`}
           title={quote.changeDisplay}
@@ -51,7 +54,7 @@ function Quote({ label, loading, quote, compact }) {
 export default function XlmPriceTicker({ price, className = '', compact = false }) {
   const { t } = useTranslation(['common']);
   if (!price) return null;
-  const { loading, error, priceDisplay, changeDisplay, trend, updatedLabel, xrp, staleNote } = price;
+  const { loading, error, value, priceDisplay, changeDisplay, trend, updatedLabel, xrp, staleNote } = price;
 
   const source = t('common:xlmPrice.sourceServer', 'Kurs: Coinbase, Änderung 24 h: CoinGecko');
   const updated = (time) => t('common:xlmPrice.updated', { time, defaultValue: 'aktualisiert {{time}}' });
@@ -79,7 +82,8 @@ export default function XlmPriceTicker({ price, className = '', compact = false 
   ));
   const xlmStaleShown = !loading && !error && !!staleNote;
   // Uhrzeit von XRP nur, wenn sie nicht schon bei XLM steht
-  const xrpStaleShown = !loading && !!xrp?.staleNote && (xrpOwnTime || !xlmStaleShown);
+  // XRP behaelt Uhrzeit auch, waehrend XLM neu laedt (Review XC3-5)
+  const xrpStaleShown = !!xrp?.staleNote && (xrpOwnTime || !xlmStaleShown);
 
   const box = compact ? COMPACT_CLASS : BOX_CLASS;
   return (
@@ -89,7 +93,7 @@ export default function XlmPriceTicker({ price, className = '', compact = false 
       className={`inline-flex items-center ${compact ? 'flex-wrap gap-x-3 gap-y-0.5' : 'gap-2'} ${className}`}
     >
       <div className={box}>
-        <Quote label="XLM" loading={loading} quote={{ priceDisplay, changeDisplay, trend }} compact={compact} />
+        <Quote label="XLM" loading={loading} quote={{ value, priceDisplay, changeDisplay, trend }} compact={compact} />
         {xlmStaleShown && xrpOwnTime && staleMark(staleNote, updatedLabel, 'xlm-price-stale')}
       </div>
       {xrp && (

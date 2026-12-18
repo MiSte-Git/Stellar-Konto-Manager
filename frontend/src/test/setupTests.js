@@ -1,5 +1,5 @@
 import '@testing-library/jest-dom'
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
 import { Buffer } from 'buffer'
 import { Buffer as NodeBuffer } from 'node:buffer'
 
@@ -43,3 +43,8 @@ if (typeof window !== 'undefined') {
     })),
   });
 }
+
+// Uhr des Servers im Tab (useXlmPrice.js, Review XC3) ist Modulzustand: je Test neu, sonst wirkt der Anker eines
+// frueheren Tests mit anderer Systemzeit nach
+import { resetServerClockForTests } from '../utils/useXlmPrice.js'
+beforeEach(() => { resetServerClockForTests() })

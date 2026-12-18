@@ -450,3 +450,21 @@ test('XC2-11: Router verwirft Paare ohne Namen und doppelte Namen', async () => 
     server.close();
   }
 });
+
+// --- ChatGPT-Review Runde 3 (XC3) ---
+
+test('XC3-10: 999 leere Segmente vor gueltigen Parametern: Werte aus der rohen Query, wie PHP', async () => {
+  const t = setup();
+  const app = express();
+  app.use('/api/price', xp.createPriceRouter(express, t.service));
+  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${server.address().port}/api/price`;
+  try {
+    const r = await fetch(`${base}/xlm/history?${'&'.repeat(999)}currency=eur&source=24h`);
+    assert.equal(r.status, 200);
+    assert.ok(t.calls.some((c) => c.url.includes('vs_currency=eur&days=1')));
+    assert.equal((await fetch(`${base}/xlm/history?${'&'.repeat(999)}currency=eur&source=bad`)).status, 400);
+  } finally {
+    server.close();
+  }
+});
