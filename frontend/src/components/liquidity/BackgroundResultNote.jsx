@@ -34,9 +34,13 @@ export default function BackgroundResultNote({ result, onDismiss }) {
       {content}
       {result.hash && <div className="mt-1 break-all font-mono">{result.hash}</div>}
       <div className="mt-1">
-        {result.type === 'jobCreated'
-          ? t('liquidity:background.jobContext', { network: NETWORKS[result.network]?.label || result.network, account: shortenKey(result.publicKey), jobId: result.jobId })
-          : t('liquidity:background.context', { network: NETWORKS[result.network]?.label || result.network, account: shortenKey(result.publicKey) })}
+        {(() => {
+          const ctx = { network: NETWORKS[result.network]?.label || result.network, account: shortenKey(result.publicKey) };
+          if (result.type === 'jobCreated') return t('liquidity:background.jobContext', { ...ctx, jobId: result.jobId });
+          // Review SGH-1: offener Anlageausgang ist nicht gesendet; neutrale Zeile ohne Versandaussage.
+          if (result.type === 'jobOutcomeOpen') return t('liquidity:background.jobOpenContext', ctx);
+          return t('liquidity:background.context', ctx);
+        })()}
       </div>
       <button type="button" className="mt-2 text-xs underline" onClick={onDismiss}>{t('liquidity:background.dismiss')}</button>
     </div>

@@ -325,7 +325,7 @@ export default function DepositDialog({ poolId, firstAsset, publicKey, network, 
         {check && <CheckInfos infos={check.infos} pool={pool} />}
         {check && <CheckProblems problems={check.problems} pool={pool} onAddTrustline={action.processing ? undefined : handleAddTrustline} />}
         {reviewError && <div className={NOTE_ERROR}>{reviewError}</div>}
-        <JobNotes jobError={action.jobError} jobCreated={action.jobCreated} />
+        <JobNotes jobError={action.jobError} jobCreated={action.jobConfirmed} />
         {confirmed ? (
           <>
             <OperationsPreview blocks={confirmed.blocks} legend={t('liquidity:dialog.legend', { a: labelOf(pool.assetA), b: labelOf(pool.assetB) })} />

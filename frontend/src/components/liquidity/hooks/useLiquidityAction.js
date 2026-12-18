@@ -117,6 +117,8 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
   const [jobError, setJobError] = useState('');
   const [preparedJob, setPreparedJob] = useState(null);
   const [jobCreated, setJobCreated] = useState(false);
+  // Review SGH-2: Anlage ohne gueltige Job-ID; jobCreated sperrt weiter eine zweite Anlage, bestaetigt aber nichts.
+  const [jobOutcomeOpen, setJobOutcomeOpen] = useState(false);
   const jobCreatedRef = useRef(false);
   const [exportedXdr, setExportedXdr] = useState(null);
   // Warten am Sende-Lock: Anzeige und Abbruch (ein Controller je Ablauf).
@@ -331,6 +333,7 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
         return;
       }
       setJobCreated(true);
+      setJobOutcomeOpen(!!done.outcomeOpen);
       setPreparedJob(done);
     } catch (err) {
       if (err instanceof SendBlockedError) {
@@ -385,6 +388,6 @@ export default function useLiquidityAction({ publicKey, network, poolId, operati
 
   return {
     data, reload, begin, guard, blocked: !!guard.block, lockWaiting, cancelWaiting, showSecretModal, modalProps, result, notice, setNotice, processing,
-    prepareJob, jobError, preparedJob, jobCreated, exportXdr, exportedXdr, clearExportedXdr,
+    prepareJob, jobError, preparedJob, jobCreated, jobConfirmed: jobCreated && !jobOutcomeOpen, exportXdr, exportedXdr, clearExportedXdr,
   };
 }

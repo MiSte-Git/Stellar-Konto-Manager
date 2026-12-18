@@ -2082,7 +2082,7 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
       if (u.includes('/merge-signed-xdr')) {
         mergeCalls.push(u);
         if (mergeGate) await mergeGate;
-        return { ok: mergeReply.ok, status: mergeReply.ok ? 200 : 409, json: async () => (mergeReply.ok ? withJobHash({ ...mergedJobFields(u, createCalls), ...mergeReply.body }) : mergeReply.body) };
+        return { ok: mergeReply.ok, status: mergeReply.ok ? 200 : (mergeReply.status || 409), json: async () => (mergeReply.ok ? withJobHash({ ...mergedJobFields(u, createCalls), ...mergeReply.body }) : mergeReply.body) };
       }
       if (u.includes('multisig/jobs') && init.method === 'POST') {
         const body = JSON.parse(init.body);
@@ -2216,6 +2216,26 @@ describe('Multisig-Job: Jetzt signieren und Netzwechsel (N1)', () => {
     await waitFor(() => expect(mergeCalls).toHaveLength(1));
     expect(await screen.findByText(i18n.t('multisig:detail.access.submitUnclear'))).toBeInTheDocument();
     expect(screen.queryByText('submit_unclear')).toBeNull();
+  });
+
+  // Review SGH-6: 502 signers_unavailable (Kontodaten nicht verwertbar, auch unbekannte Sequence, SGG-1): Alert und
+  // Seite mit dem uebersetzten Text statt des Codes, Ausgang bleibt offen (Stand des Jobs nachgeladen, kein Jetzt signieren).
+  it('SGH-6: Merge 502 signers_unavailable ergibt den uebersetzten Text, Ausgang offen', async () => {
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    try {
+      mergeReply = { ok: false, status: 502, body: { ok: false, error: 'signers_unavailable' } };
+      await createFirstJobAndOpenSignNow();
+      await enterSecretAndSubmit();
+      await waitFor(() => expect(mergeCalls).toHaveLength(1));
+      const text = i18n.t('multisig:errors.signersUnavailable');
+      await waitFor(() => expect(alertSpy).toHaveBeenCalledWith(text));
+      expect(alertSpy.mock.calls.some((c) => String(c[0]).includes('signers_unavailable'))).toBe(false);
+      expect(screen.queryByText('signers_unavailable')).toBeNull();
+      expect(screen.queryByText(NOT_SENT)).toBeNull();
+      expect(screen.queryByTestId('multisig-result-sign-now')).toBeNull();
+    } finally {
+      alertSpy.mockRestore();
+    }
   });
 
   it('R-2: Anlegen, bei dem das Backend sofort sendet (submit_unclear), zeigt den Hinweis', async () => {

@@ -10,7 +10,8 @@ import { getRequiredThreshold } from '../../utils/getRequiredThreshold.js';
 import { FactList, FactRow, NOTE_ERROR, NOTE_NEUTRAL, NOTE_WARN } from './LiquidityDialogShell.jsx';
 import { NativeLookalikeNotice } from '../ui/AssetName.jsx';
 
-/** Hinweise zum Multisig-Job-Weg vor dem Erstellen sowie Fehler und Status danach. */
+/** Hinweise zum Multisig-Job-Weg vor dem Erstellen sowie Fehler und Status danach. jobCreated: nur bei Anlage mit
+ * gueltiger Job-ID (jobConfirmed des Hooks, Review SGH-2); ein offener Ausgang steht im Ergebnisdialog. */
 export function JobNotes({ hints = [], jobError, jobCreated }) {
   const { t } = useTranslation(['liquidity']);
   return (

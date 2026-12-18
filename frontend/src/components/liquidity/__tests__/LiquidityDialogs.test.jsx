@@ -5,6 +5,7 @@ import { Account, Asset, Keypair, Networks, TransactionBuilder } from '@stellar/
 import i18n from '../../../i18n.js';
 import DepositDialog from '../DepositDialog.jsx';
 import WithdrawDialog from '../WithdrawDialog.jsx';
+import { shortenKey } from '../../trading/assetSearchUtils.js';
 import BackgroundResultNote from '../BackgroundResultNote.jsx';
 import { poolIdFor } from '../../../utils/stellar/liquidityPools.js';
 import { txHashHex } from '../../../utils/stellar/txHash.js';
@@ -795,6 +796,29 @@ describe('Multisig-Konten: Optionsdialog (Job, lokal, XDR)', () => {
     expect(screen.queryByTestId('liquidity-job-error')).toBeNull();
     expect(screen.getByRole('button', { name: 'Signieren und senden' })).toBeDisabled();
     expect(hoisted.createJob).toHaveBeenCalledTimes(1);
+    // Review SGH-2: der Dialog darunter bestaetigt keinen Job, die Sperre gegen eine zweite Anlage bleibt.
+    expect(screen.queryByText(i18n.t('liquidity:job.created'))).toBeNull();
+  });
+
+  it('SGH-2 Gegenprobe: Anlage mit gueltiger ID bestaetigt den Job im Dialog', async () => {
+    hoisted.createJob.mockResolvedValue({ id: '0123456789abcdef01234567', hash: 'h', xdr: 'AAAA', requiredWeight: 2, collectedSigners: [] });
+    await reviewDeposit();
+    await chooseOption(JOB);
+    await screen.findByTestId('multisig-result-dialog');
+    expect(screen.getByText(i18n.t('liquidity:job.created'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Signieren und senden' })).toBeDisabled();
+  });
+
+  it('SGH-2: alle drei Liquidity-Dialoge geben JobNotes nur die bestaetigte Anlage', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+    for (const f of ['DepositDialog.jsx', 'WithdrawDialog.jsx', 'RemovePoolTrustDialog.jsx']) {
+      const src = fs.readFileSync(path.join(dir, f), 'utf8');
+      expect(src, f).toContain('<JobNotes jobError={action.jobError} jobCreated={action.jobConfirmed} />');
+      expect(src, f).not.toMatch(/<JobNotes[^>]*jobCreated=\{action\.jobCreated\}/);
+    }
   });
 
   it('SGG-10: Dialog waehrend der Anlage abgebaut, Antwort ohne ID: Seite meldet offenen Ausgang, nicht Job erstellt', async () => {
@@ -819,6 +843,11 @@ describe('Multisig-Konten: Optionsdialog (Job, lokal, XDR)', () => {
     expect(note).toHaveAttribute('role', 'alert');
     expect(note).toHaveTextContent(i18n.t('multisig:confirm.result.job.outcomeOpenCreateNoIdTx'));
     expect(note).not.toHaveTextContent(i18n.t('liquidity:background.jobCreated'));
+    // Review SGH-1: keine Versandaussage, neutrale Zeile mit Netz und Konto, Hash bleibt.
+    expect(note).not.toHaveTextContent('Gesendet');
+    expect(note).toHaveTextContent(i18n.t('liquidity:background.jobOpenContext', { network: 'Mainnet', account: shortenKey(owner.publicKey()) }));
+    expect(note).toHaveTextContent('a'.repeat(64));
+    expect(note).not.toHaveTextContent(/Erstellt im Netz/);
   });
 
   it.each([

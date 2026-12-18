@@ -92,6 +92,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
   const [showSecretModal, setShowSecretModal] = React.useState(false);
   const [preparedJob, setPreparedJob] = React.useState(null);
   const [jobCreated, setJobCreated] = React.useState(false);
+  const [jobOutcomeOpen, setJobOutcomeOpen] = React.useState(false);
   const [quotedAt, setQuotedAt] = React.useState(0);
   const [quotedSlippage, setQuotedSlippage] = React.useState('');
   const inFlightRef = React.useRef(false);
@@ -422,6 +423,7 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
       if (unmountedRef.current) return;
       const job = await createMultisigJobFromXdr({ network: getNetworkConfig(network).backendId, accountId: publicKey, txXdr: tx.toXDR() });
       setJobCreated(true);
+      setJobOutcomeOpen(!!job.outcomeOpen);
       const chunkMin = chunk.reduce((acc, q) => acc + Number(q.destMin || 0), 0);
       setPreparedJob({
         // Review SGG-10: Hash lokal; ohne gueltige Job-ID offener Ausgang (Job vielleicht angelegt), keine ID-Zeile.
@@ -638,7 +640,8 @@ export default function BatchConvertDialog({ publicKey, account, network, availa
             {!targetLimitOk && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{t('wallet:batchConvert.targetLimit', { code: targetText })}</p>}
             {Number(quotedSlippage) >= SLIPPAGE_WARN_PERCENT && <p className="text-xs text-amber-800 dark:text-amber-200">{t('wallet:batchConvert.slippageHigh', { value: quotedSlippage })}</p>}
             {!reserveOk && <p role="alert" className="text-xs text-red-700 dark:text-red-300">{t('wallet:batchConvert.insufficientReserve', { needed: f(reserveNeeded), available: f(available) })}</p>}
-            {jobCreated && <p role="status" className="text-xs text-green-700 dark:text-green-400">{t('wallet:batchConvert.jobCreated')}</p>}
+            {/* Review SGH-3: gruen nur bei Anlage mit gueltiger Job-ID; jobCreated sperrt weiter eine zweite Anlage. */}
+            {jobCreated && !jobOutcomeOpen && <p role="status" className="text-xs text-green-700 dark:text-green-400">{t('wallet:batchConvert.jobCreated')}</p>}
             {multisig && chunks.length > 1 && <p className="text-xs text-amber-800 dark:text-amber-200">{t('wallet:batchConvert.jobFirstChunkOnly', { count: chunks[0].length })}</p>}
             <p className="text-xs text-gray-500 dark:text-gray-400">{t('wallet:home.tokenNote')}</p>
             <div className="flex flex-wrap justify-end gap-2">

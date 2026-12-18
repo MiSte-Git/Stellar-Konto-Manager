@@ -110,7 +110,8 @@
     "dismiss": "Hinweis schließen",
     "context": "Gesendet im Netz {{network}} vom Konto {{account}}.",
     "jobCreated": "Ein Multisig-Job wurde nach dem Schließen des Dialogs erstellt.",
-    "jobContext": "Erstellt im Netz {{network}} für das Konto {{account}}, Job-ID {{jobId}}."
+    "jobContext": "Erstellt im Netz {{network}} für das Konto {{account}}, Job-ID {{jobId}}.",
+    "jobOpenContext": "Im Netz {{network}} für das Konto {{account}}."
   },
   "job": {
     "created": "Multisig-Job erstellt. Die Transaktion wird gesendet, sobald genug Signaturen gesammelt sind.",

@@ -178,7 +178,7 @@ export default function RemovePoolTrustDialog({ poolId, publicKey, network, onCl
         ))}
         <CheckProblems problems={feeProblems} pool={pool} />
         {reviewError && <div className={NOTE_ERROR}>{reviewError}</div>}
-        <JobNotes jobError={action.jobError} jobCreated={action.jobCreated} />
+        <JobNotes jobError={action.jobError} jobCreated={action.jobConfirmed} />
         {confirmed ? (
           <>
             <OperationsPreview blocks={confirmed.blocks} legend={t('liquidity:dialog.legend', { a: labelA, b: labelB })} />

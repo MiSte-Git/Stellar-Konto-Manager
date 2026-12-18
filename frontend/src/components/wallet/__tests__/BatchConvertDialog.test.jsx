@@ -542,6 +542,8 @@ describe('BatchConvertDialog', () => {
       fireEvent.click(within(dlg).getByTestId('dialog-actions').querySelector('button'));
       expect(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' })).toBeDisabled();
       expect(fetchMock).toHaveBeenCalledTimes(1);
+      // Review SGH-3: kein gruener Anlagestatus im Ausgangsdialog bei offenem Ausgang.
+      expect(screen.queryByText(i18n.t('wallet:batchConvert.jobCreated'))).toBeNull();
     } finally {
       vi.unstubAllGlobals();
     }
@@ -559,6 +561,9 @@ describe('BatchConvertDialog', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Als Multisig-Job vorbereiten' }));
       await screen.findByText(id);
       expect(screen.queryByTestId('multisig-prepare-outcome-open')).toBeNull();
+      // Review SGH-3 Gegenprobe: mit gueltiger ID gruener Anlagestatus im Ausgangsdialog.
+      fireEvent.click(within(screen.getByTestId('multisig-prepare-dialog')).getByTestId('dialog-actions').querySelector('button'));
+      expect(screen.getByText(i18n.t('wallet:batchConvert.jobCreated'))).toBeInTheDocument();
     } finally {
       vi.unstubAllGlobals();
     }

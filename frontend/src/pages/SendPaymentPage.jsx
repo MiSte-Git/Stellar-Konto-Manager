@@ -3681,6 +3681,8 @@ export default function SendPaymentPage({ publicKey, onBack: _onBack, initial })
                   else if (detail === 'account_mismatch') detail = t('multisig:errors.accountMismatch');
                   // R-2: Job mit unklarem Sendeergebnis nimmt keine Signatur an (409), Hinweis statt Code.
                   else if (detail === 'submit_unclear') detail = t('multisig:detail.access.submitUnclear');
+                  // Review SGH-6: Kontodaten bei Horizon gerade nicht verwertbar (502, auch unbekannte Sequence); Ausgang bleibt offen.
+                  else if (detail === 'signers_unavailable') detail = t('multisig:errors.signersUnavailable');
                   // Eindeutige Ablehnung vor der Annahme: nichts gesendet. Ohne Unterbrechung bleibt die Key-Abfrage mit
                   // Fehler; nach einer Unterbrechung zeigt der offene Dialog wieder den bekannten Stand des Jobs.
                   // Review SGD-10: Meldungen gehoeren zu diesem Vorgang. Hat der Nutzer ihn verlassen (Zurueck, Schliessen) oder
