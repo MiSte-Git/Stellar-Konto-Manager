@@ -62,8 +62,10 @@ export default function XlmPriceTicker({ price, className = '', compact = false 
     updatedLabel ? (xrpOwnTime ? `XLM ${updated(updatedLabel)}` : updated(updatedLabel)) : '',
     xrpOwnTime ? `XRP ${updated(xrp.updatedLabel)}` : '',
   ].filter(Boolean).join(' · ');
+  // Ein Fehler betrifft XLM; ein verfuegbarer XRP-Kurs behaelt seine Uhrzeit (Review XC2-3)
+  const unavailable = t('common:xlmPrice.unavailable', 'Kurs nicht verfügbar');
   const tooltip = error
-    ? `${t('common:xlmPrice.unavailable', 'Kurs nicht verfügbar')} · ${source}`
+    ? [xrpOwnTime ? `XLM ${unavailable}` : unavailable, source, xrpOwnTime ? `XRP ${updated(xrp.updatedLabel)}` : ''].filter(Boolean).join(' · ')
     : times
       ? `${source} · ${times}`
       : source;
@@ -77,7 +79,7 @@ export default function XlmPriceTicker({ price, className = '', compact = false 
   ));
   const xlmStaleShown = !loading && !error && !!staleNote;
   // Uhrzeit von XRP nur, wenn sie nicht schon bei XLM steht
-  const xrpStaleShown = !loading && !error && !!xrp?.staleNote && (xrpOwnTime || !staleNote);
+  const xrpStaleShown = !loading && !!xrp?.staleNote && (xrpOwnTime || !xlmStaleShown);
 
   const box = compact ? COMPACT_CLASS : BOX_CLASS;
   return (

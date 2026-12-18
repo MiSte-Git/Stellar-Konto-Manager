@@ -41,3 +41,17 @@ test('XC-19: 150 Anfragen an die Kursroute im echten server.js, keine 429', asyn
   }
   assert.deepEqual([...statuses], [400]);
 });
+
+// Review XC2-15: Der Lasttest oben belegt nur die Grenze des Limiters. Die Kursrouten stehen auch vor der Session;
+// geprueft an der Reihenfolge in server.js, mit einer Admin-Route als Gegenprobe (die braucht die Session).
+test('XC2-15: Kursrouten vor Session und globalem Limiter, Admin-Routen dahinter', () => {
+  const src = fs.readFileSync(path.join(__dirname, '..', 'server.js'), 'utf8');
+  const price = src.indexOf("app.use('/api/price', createPriceRouter(");
+  const session = src.indexOf('app.use(session(');
+  const limiter = src.indexOf('app.use(limiter);');
+  const admin = src.indexOf("'/api/admin/check'");
+  for (const [name, i] of Object.entries({ price, session, limiter, admin })) assert.ok(i > -1, name);
+  assert.ok(price < session, 'Kurs vor Session');
+  assert.ok(price < limiter, 'Kurs vor Limiter');
+  assert.ok(admin > session, 'Gegenprobe: Admin hinter der Session');
+});

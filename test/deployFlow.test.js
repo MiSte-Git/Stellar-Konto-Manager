@@ -8,7 +8,9 @@ const os = require('os');
 const path = require('path');
 const d = require('../scripts/deploy-cyon.js');
 
-function harness(configResult, { apiChanges = ['>f+++++++++ price.php'], frontendChanges = ['>f+++++++++ assets/x.js'] } = {}) {
+function harness(configResult, {
+  apiChanges = ['>f+++++++++ price.php'], frontendChanges = ['>f+++++++++ assets/x.js'], answers = {}, apiHealthy = true,
+} = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'skm-deploy-flow-'));
   const events = [];
   const ops = {
@@ -23,9 +25,9 @@ function harness(configResult, { apiChanges = ['>f+++++++++ price.php'], fronten
     checkApiUpload() {},
     requireTestnetE2e() { return 'ok'; },
     verifyDistHashes() {},
-    async ask(q) { events.push(`ask:${q}`); return true; },
+    async ask(q) { events.push(`ask:${q}`); return Object.hasOwn(answers, q) ? answers[q] : true; },
     async smokeTestFrontend() { events.push('smoke'); return true; },
-    async healthCheckApi() { events.push('health'); return true; },
+    async healthCheckApi() { events.push('health'); return apiHealthy; },
     writeLog(_root, entry) { events.push(`log:${entry.config}`); },
   };
   const vendorOps = {
@@ -89,8 +91,12 @@ test('XC-23: api vor dem Frontend, Health-Check der api vor dem Frontend-Upload'
   const iFront = h.events.indexOf('upload:frontend/dist/');
   assert.ok(iHealth > -1 && iHealth < iFront);
   assert.ok(h.events.indexOf('smoke') > iFront);
-  // Master-Verbindung vor dem ersten rsync
-  assert.ok(h.events.indexOf('ssh') < h.events.findIndex((e) => e.startsWith('dry:')));
+  // Master-Verbindung vor dem ersten rsync; beide muessen vorkommen (Review XC2-14)
+  const iSsh = h.events.indexOf('ssh');
+  const iDry = h.events.findIndex((e) => e.startsWith('dry:'));
+  assert.ok(iSsh > -1, 'SSH-Master gestartet');
+  assert.ok(iDry > -1, 'Dry-Run gelaufen');
+  assert.ok(iSsh < iDry);
 });
 
 test('XC-23: Funktionsprobe der Kursroute ohne Abruf beim Anbieter', () => {
@@ -100,4 +106,56 @@ test('XC-23: Funktionsprobe der Kursroute ohne Abruf beim Anbieter', () => {
   assert.match(probe.path, /^\/api\/price\/xlm\/history\?currency=eur&source=x$/);
   assert.equal(probe.check({ ok: false, error: 'invalid_request' }), true);
   assert.equal(probe.check({ ok: true }), false);
+});
+
+test('XC2-12: api-Pruefung nach dem Upload scheitert: kein Frontend-Upload, keine Frage, Log und Abbruch', async () => {
+  const h = harness({ status: 'ok', missingRequired: [], missingOptional: [] }, { apiHealthy: false });
+  try {
+    await assert.rejects(h.deploy.afterBuild(), /Pruefung der api fehlgeschlagen/);
+  } finally { h.cleanup(); }
+  assert.deepEqual(uploads(h.events), ['upload:api/:phase1', 'upload:api/']);
+  assert.ok(!h.events.includes('ask:Frontend jetzt hochladen?'));
+  assert.ok(h.events.some((e) => e.startsWith('log:')));
+});
+
+test('XC2-12: api abgelehnt: laufende api wird vor dem Frontend geprueft; scheitert sie, kein Frontend', async () => {
+  const h = harness({ status: 'ok', missingRequired: [], missingOptional: [] }, { apiHealthy: false, answers: { 'api jetzt hochladen?': false } });
+  try {
+    await assert.rejects(h.deploy.afterBuild(), /Pruefung der api fehlgeschlagen/);
+  } finally { h.cleanup(); }
+  assert.deepEqual(uploads(h.events), []);
+  assert.ok(h.events.includes('health'));
+});
+
+test('XC2-12 Gegenprobe: api unveraendert und gesund: Pruefung, dann Frontend', async () => {
+  const h = harness({ status: 'ok', missingRequired: [], missingOptional: [] }, { apiChanges: [] });
+  try {
+    await h.deploy.afterBuild();
+  } finally { h.cleanup(); }
+  assert.deepEqual(uploads(h.events), ['upload:frontend/dist/']);
+  const iHealth = h.events.indexOf('health');
+  assert.ok(iHealth > -1, 'api geprueft');
+  assert.ok(iHealth < h.events.indexOf('upload:frontend/dist/'));
+});
+
+test('XC2-13: vendor-Tausch prueft ohne Proben fuer neue Routen, nach dem PHP-Upload mit', async (t) => {
+  // Alte api: Health und bisherige Routen ok, Kursroute fehlt (404 ohne JSON)
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const u = String(url);
+    const json = (status, body) => ({ ok: status < 300, status, text: async () => JSON.stringify(body) });
+    if (u.endsWith('/api/health.php')) return json(200, { ok: true });
+    if (u.includes('/api/federation')) return json(400, { error: 'federation.invalidInput' });
+    if (u.includes('/api/multisig/jobs')) return json(200, []);
+    return { ok: false, status: 404, text: async () => 'Not Found' };
+  });
+  const log = console.log;
+  console.log = () => {};
+  try {
+    assert.equal(await d.healthCheckApi({ withRouteProbes: false }), true);
+    assert.equal(await d.healthCheckApi(), false);
+    // Der vendor-Tausch nutzt die Pruefung ohne neue Routen
+    assert.equal(await d.realVendorOps(process.cwd()).healthCheck(), true);
+  } finally {
+    console.log = log;
+  }
 });

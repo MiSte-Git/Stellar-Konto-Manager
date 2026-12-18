@@ -90,10 +90,16 @@ export function clockOffsetFrom(res, now = Date.now()) {
   return now - (server + ageS * 1000);
 }
 
-/** Antwort von /api/price/xlm mit allen Zeitpunkten auf der Uhr des Geraets (at + offset). */
+/**
+ * Antwort von /api/price/xlm mit allen Zeitpunkten auf der Uhr des Geraets (at + offset). srvAt behaelt den Zeitpunkt
+ * des Servers unveraendert: nach ihm richtet sich die Reihenfolge zweier Antworten, auch wenn die Uhr des Geraets
+ * dazwischen verstellt wurde (Review XC2-1). at dient nur dem Alter.
+ */
 export function localizePriceTimes(data, offset) {
-  if (!data || typeof data !== 'object' || !offset) return data;
-  const shift = (entry) => (entry && typeof entry === 'object' && Number.isFinite(entry.at) ? { ...entry, at: entry.at + offset } : entry);
+  if (!data || typeof data !== 'object') return data;
+  const shift = (entry) => (entry && typeof entry === 'object' && Number.isFinite(entry.at)
+    ? { ...entry, at: entry.at + (offset || 0), srvAt: entry.at }
+    : entry);
   const rates = data.rates && typeof data.rates === 'object'
     ? Object.fromEntries(Object.entries(data.rates).map(([k, v]) => [k, shift(v)]))
     : data.rates;
@@ -159,14 +165,20 @@ export function priceDataUsable(data) {
   });
 }
 
+// Wie weit ein Stand nach der Uhr des Geraets in der Zukunft liegen darf und dann als jetzt gilt (Rundung des
+// Date-Headers, Antwort ohne Date bei leicht nachgehender Uhr). Weiter in der Zukunft: die Uhr wurde seit dem Empfang
+// zurueckgestellt, der Stand ist nicht einzuordnen und gilt nicht (Review XC2-1).
+export const PRICE_FUTURE_TOLERANCE_MS = 2 * 60000;
+
 /**
  * Stand einer Server-Angabe auf der Uhr des Geraets. Die Zeitpunkte sind vorher mit clockOffsetFrom auf die Uhr des
- * Geraets umgerechnet (Review XP-3); was danach noch in der Zukunft liegt (Rundung des Date-Headers auf Sekunden), gilt
- * als jetzt.
+ * Geraets umgerechnet (Review XP-3); was danach bis PRICE_FUTURE_TOLERANCE_MS in der Zukunft liegt, gilt als jetzt,
+ * was weiter in der Zukunft liegt, als fehlend (0).
  */
 export function serverStand(at, now) {
   const t = Number(at);
   if (!Number.isFinite(t) || t <= 0) return 0;
+  if (t > now + PRICE_FUTURE_TOLERANCE_MS) return 0;
   return Math.min(t, now);
 }
 
@@ -234,12 +246,16 @@ export function notePriceFailure(now = Date.now()) {
 export function mergePriceData(prev, next) {
   if (!priceDataUsable(prev)) return next;
   if (!priceDataUsable(next)) return prev;
+  // Reihenfolge nach dem Zeitpunkt des Servers (srvAt), nicht nach dem auf die Uhr des Geraets umgerechneten at: der
+  // haengt vom Versatz beim Empfang ab (Review XC2-1). Eintraege im frueheren Format ohne srvAt: at.
+  const order = (e) => (Number.isFinite(e.srvAt) ? e.srvAt : e.at);
   const pick = (a, b) => {
     const okA = a && typeof a === 'object' && Number.isFinite(a.at);
     const okB = b && typeof b === 'object' && Number.isFinite(b.at);
     if (!okB) return okA ? a : undefined;
     if (!okA) return b;
-    return b.at >= a.at ? b : a;
+    const bothSrv = Number.isFinite(a.srvAt) && Number.isFinite(b.srvAt);
+    return (bothSrv ? b.srvAt >= a.srvAt : order(b) >= order(a)) ? b : a;
   };
   const rates = {};
   COINS.forEach((coin) => {
@@ -423,7 +439,9 @@ export function useXlmPrice() {
         return;
       }
       if (decision === 'wait') {
-        // Ob der gezeigte Stand noch gilt, entscheidet sein Alter (Ableitung unten), nicht der Fehler
+        // Ob der gezeigte Stand noch gilt, entscheidet sein Alter (Ableitung unten), nicht der Fehler. Gespeicherte
+        // Teildaten (etwa noch gueltiges XRP neben zu altem XLM) uebernehmen, ohne neu zu fragen (Review XC2-4).
+        if (cache.data) show(cache.data);
         setFetchError('price.fetchFailed');
         setClockNow(now);
         setLoading(false);
@@ -488,12 +506,13 @@ export function useXlmPrice() {
     };
   }, []);
 
-  // Anzeige an der naechsten Altersgrenze neu berechnen, unabhaengig vom Abruf (Review XC-1)
+  // Anzeige an der naechsten Altersgrenze neu berechnen, unabhaengig vom Abruf (Review XC-1). Die Grenze zaehlt ab dem
+  // gezeigten clockNow, nicht ab jetzt: Ist sie zwischen Rendern und Effekt schon verstrichen, wird sofort nachgezogen
+  // (Review XC2-2).
   useEffect(() => {
-    const now = Date.now();
-    const next = nextAgeChangeAt(shown, now);
+    const next = nextAgeChangeAt(shown, clockNow);
     if (!next) return undefined;
-    const id = setTimeout(() => setClockNow(Date.now()), next - now + 1);
+    const id = setTimeout(() => setClockNow(Date.now()), Math.max(0, next - Date.now() + 1));
     return () => clearTimeout(id);
   }, [shown, clockNow]);
 

@@ -47,16 +47,20 @@ describe('xlmMarketChartUrl', () => {
 });
 
 describe('parseMarketChart', () => {
-  it('sortiert, je Zeitpunkt ein Wert, nur endliche Preise > 0', () => {
+  it('sortiert, je Zeitpunkt ein Wert, nur endliche Preise > 0, nur JSON-Zahlen (Review XC2-10)', () => {
     const json = { prices: [
       [NOW - DAY, 0.3], [NOW - 2 * DAY, 0.2], [NOW - DAY, 0.31], ['x', 1], [NOW - 3 * DAY, 0], [NOW - 3 * DAY, -1],
-      [NOW - 3 * DAY, Infinity], null, [NOW, '0.25'],
+      [NOW - 3 * DAY, Infinity], null, [NOW, '0.25'], [true, 0.12], [NOW - 4 * DAY, true], [String(NOW), 0.5], [NOW, 0.26],
     ] };
     expect(parseMarketChart(json, NOW, 7 * DAY)).toEqual([
       { t: NOW - 2 * DAY, price: 0.2, xlm: 0 },
       { t: NOW - DAY, price: 0.31, xlm: 0 },
-      { t: NOW, price: 0.25, xlm: 0 },
+      { t: NOW, price: 0.26, xlm: 0 },
     ]);
+  });
+
+  it('XC2-10: nur boolesche oder Text-Werte ergeben keinen Verlauf', () => {
+    expect(() => parseMarketChart({ prices: [[true, 0.12], [NOW, true], [NOW, '0.25']] }, NOW, DAY)).toThrow('xlmHistory.empty');
   });
 
   it('XD-5: Fenster am neuesten Punkt der Antwort, nicht an der Uhr des Geraets', () => {

@@ -1,5 +1,5 @@
 {
-  "comment": "Gemeinsame Faelle fuer services/xlmPrice.js und api/price.php (XLM-Kurs ueber den SKM-Server, Plan lokal/plan-xlm-kurs-server.md). now in ms seit 1970. Budget (Review XP-1): getrennte Zaehler je Art { month, change, history }, change bis 4600 (31 x 144 plus Puffer), history bis 4400, zusammen 9000. Budget ohne Zustand (null) ist der Erststart; ein vorhandener, unklarer Zustand im laufenden Monat (auch das fruehere Format) gilt als erschoepft bis Monatsende (Review XC-13). Kurs ohne Parameter, Verlauf nur mit currency und source (Review XC-16).",
+  "comment": "Gemeinsame Faelle fuer services/xlmPrice.js und api/price.php (XLM-Kurs ueber den SKM-Server, Plan lokal/plan-xlm-kurs-server.md). now in ms seit 1970. Budget (Review XP-1): getrennte Zaehler je Art { month, change, history }, change bis 4600 (31 x 144 plus Puffer), history bis 4400, zusammen 9000. Budget ohne Zustand (null) ist der Erststart; ein vorhandener, unklarer Zustand im laufenden Monat (auch das fruehere Format) gilt als erschoepft bis Monatsende (Review XC-13). Kurs ohne Parameter, Verlauf nur mit currency und source (Review XC-16). Unklarer Budgetzustand wird als erschoepfter laufender Monat festgehalten (budgetNormalize, Review XC2-7); Zaehler nur sichere ganze Zahlen bis 2^53-1 (XC2-8). Rohe Query: jedes nichtleere Paar braucht einen erlaubten Namen, jeder hoechstens einmal (rawQueries, XC2-11).",
   "constants": {
     "currencies": [
       "usd",
@@ -450,6 +450,50 @@
       "now": 1797600000000,
       "kind": "change",
       "expect": true
+    },
+    {
+      "name": "Zaehler 1e20 ungueltig, pausiert auch den Verlauf (Review XC2-8)",
+      "state": {
+        "month": "2026-12",
+        "change": 1e+20,
+        "history": 0
+      },
+      "now": 1797600000000,
+      "kind": "history",
+      "expect": false
+    },
+    {
+      "name": "Zaehler 5.0 gilt als 5 (Review XC2-8)",
+      "state": {
+        "month": "2026-12",
+        "change": 5.0,
+        "history": 0
+      },
+      "now": 1797600000000,
+      "kind": "history",
+      "expect": true
+    },
+    {
+      "name": "Zaehler 5.5 ungueltig (Review XC2-8)",
+      "state": {
+        "month": "2026-12",
+        "change": 5.5,
+        "history": 0
+      },
+      "now": 1797600000000,
+      "kind": "history",
+      "expect": false
+    },
+    {
+      "name": "Zaehler 2^53 ungueltig, 2^53-1 Grenze (Review XC2-8)",
+      "state": {
+        "month": "2026-12",
+        "change": 9007199254740992,
+        "history": 0
+      },
+      "now": 1797600000000,
+      "kind": "history",
+      "expect": false
     }
   ],
   "backoff": [
@@ -594,6 +638,167 @@
       "query": {
         "currency": "eur"
       },
+      "expect": false
+    }
+  ],
+  "budgetNormalize": [
+    {
+      "name": "Erststart bleibt null",
+      "state": null,
+      "now": 1797600000000,
+      "expect": null
+    },
+    {
+      "name": "gueltiger Zustand bleibt",
+      "state": {
+        "month": "2026-12",
+        "change": 3,
+        "history": 4
+      },
+      "now": 1797600000000,
+      "expect": {
+        "month": "2026-12",
+        "change": 3,
+        "history": 4
+      }
+    },
+    {
+      "name": "gueltiger Vormonat bleibt (neuer Monat zaehlt ab 0)",
+      "state": {
+        "month": "2026-11",
+        "change": "x",
+        "history": 0
+      },
+      "now": 1797600000000,
+      "expect": {
+        "month": "2026-11",
+        "change": "x",
+        "history": 0
+      }
+    },
+    {
+      "name": "unlesbar wird erschoepfter laufender Monat (Review XC2-7)",
+      "state": "corrupt",
+      "now": 1797600000000,
+      "expect": {
+        "month": "2026-12",
+        "change": 4600,
+        "history": 4400
+      }
+    },
+    {
+      "name": "frueheres Format wird erschoepfter laufender Monat",
+      "state": {
+        "month": "2026-12",
+        "count": 9000
+      },
+      "now": 1797600000000,
+      "expect": {
+        "month": "2026-12",
+        "change": 4600,
+        "history": 4400
+      }
+    },
+    {
+      "name": "Monat unlesbar wird erschoepfter laufender Monat",
+      "state": {
+        "month": "x",
+        "change": 0,
+        "history": 0
+      },
+      "now": 1797600000000,
+      "expect": {
+        "month": "2026-12",
+        "change": 4600,
+        "history": 4400
+      }
+    },
+    {
+      "name": "festgehaltene Pause endet im Folgemonat",
+      "state": {
+        "month": "2026-12",
+        "change": 4600,
+        "history": 4400
+      },
+      "now": 1798761600000,
+      "expect": {
+        "month": "2026-12",
+        "change": 4600,
+        "history": 4400
+      }
+    }
+  ],
+  "rawQueries": [
+    {
+      "name": "Kurs ohne Query",
+      "raw": "",
+      "kind": "price",
+      "expect": true
+    },
+    {
+      "name": "Kurs mit Paar ohne Namen (=1)",
+      "raw": "=1",
+      "kind": "price",
+      "expect": false
+    },
+    {
+      "name": "Kurs mit []=1",
+      "raw": "[]=1",
+      "kind": "price",
+      "expect": false
+    },
+    {
+      "name": "Kurs mit Parameter",
+      "raw": "x=1",
+      "kind": "price",
+      "expect": false
+    },
+    {
+      "name": "Kurs nur mit &",
+      "raw": "&",
+      "kind": "price",
+      "expect": true
+    },
+    {
+      "name": "Verlauf gueltig",
+      "raw": "currency=eur&source=7d",
+      "kind": "history",
+      "expect": true
+    },
+    {
+      "name": "Verlauf mit Paar ohne Namen",
+      "raw": "currency=eur&source=7d&=1",
+      "kind": "history",
+      "expect": false
+    },
+    {
+      "name": "Verlauf mit doppeltem Namen",
+      "raw": "currency=eur&currency=usd&source=7d",
+      "kind": "history",
+      "expect": false
+    },
+    {
+      "name": "Verlauf mit & am Ende",
+      "raw": "currency=eur&source=7d&",
+      "kind": "history",
+      "expect": true
+    },
+    {
+      "name": "Verlauf mit kodiertem Namen",
+      "raw": "%63urrency=eur&source=7d",
+      "kind": "history",
+      "expect": true
+    },
+    {
+      "name": "Verlauf mit Klammern im Namen",
+      "raw": "currency[]=eur&source=7d",
+      "kind": "history",
+      "expect": false
+    },
+    {
+      "name": "Verlauf mit Zusatz",
+      "raw": "currency=eur&source=7d&extra=1",
+      "kind": "history",
       "expect": false
     }
   ]

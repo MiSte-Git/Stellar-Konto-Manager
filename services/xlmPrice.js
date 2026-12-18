@@ -124,10 +124,29 @@ function budgetCount(state, kind, now) {
   if (state === null || state === undefined) return 0;
   if (!isPlainObject(state) || typeof state.month !== 'string' || !MONTH_RE.test(state.month)) return budgetLimit(kind);
   if (state.month !== monthKey(now)) return 0;
+  // Nur sichere ganze Zahlen (Review XC2-8: 1e20 ist in Node eine ganze Zahl, in PHP ein float; gleiche Schranke)
   for (const k of BUDGET_KINDS) {
-    if (!Number.isInteger(state[k]) || state[k] < 0) return budgetLimit(kind);
+    if (!Number.isSafeInteger(state[k]) || state[k] < 0) return budgetLimit(kind);
   }
   return state[kind];
+}
+
+/** Ist ein vorhandener Budgetzustand unklar (nicht Erststart, nicht gueltig)? */
+function budgetUnclear(state, now) {
+  if (state === null || state === undefined) return false;
+  if (!isPlainObject(state) || typeof state.month !== 'string' || !MONTH_RE.test(state.month)) return true;
+  // Ein anderer Monat mit gueltigem Namen ist ein Monatswechsel, kein unklarer Zustand
+  if (state.month !== monthKey(now)) return false;
+  return !BUDGET_KINDS.every((k) => Number.isSafeInteger(state[k]) && state[k] >= 0);
+}
+
+/**
+ * Zustand fuer die weitere Arbeit: Ein unklarer Zustand wird als erschoepfter laufender Monat festgehalten, damit die
+ * Pause zum Monatswechsel endet (Review XC2-7). Erststart (null) und gueltige Zustaende bleiben, wie sie sind.
+ */
+function budgetNormalize(state, now) {
+  if (!budgetUnclear(state, now)) return state ?? null;
+  return { month: monthKey(now), change: FIXTURE_CONSTANTS.budgetChangeLimit, history: FIXTURE_CONSTANTS.budgetHistoryLimit };
 }
 
 /** Darf CoinGecko fuer diese Art noch gefragt werden? change bis 4'600, history bis 4'400 im Monat (Review XP-1). */
@@ -167,6 +186,27 @@ function parseHistoryQuery(query) {
   if (typeof currency !== 'string' || typeof source !== 'string') return null;
   if (!CURRENCIES.includes(currency) || !Object.hasOwn(HISTORY_SOURCES, source)) return null;
   return { currency, source };
+}
+
+/**
+ * Rohe Query der Anfrage (ohne ?): jedes nichtleere Paar braucht einen erlaubten Namen, jeder Name hoechstens einmal
+ * (Review XC2-11: Express und PHP verwerfen Paare ohne Namen wie =1 still). kind: price (keine Namen) oder history
+ * (currency, source). Leere Segmente (a&&b, & am Ende) zaehlen nicht.
+ */
+function rawQueryValid(raw, kind) {
+  if (typeof raw !== 'string') return false;
+  const allowed = kind === 'history' ? ['currency', 'source'] : [];
+  const seen = new Set();
+  for (const seg of raw.split('&')) {
+    if (seg === '') continue;
+    const eq = seg.indexOf('=');
+    const rawName = eq === -1 ? seg : seg.slice(0, eq);
+    let name;
+    try { name = decodeURIComponent(rawName.replace(/\+/g, ' ')); } catch { return false; }
+    if (name === '' || !allowed.includes(name) || seen.has(name)) return false;
+    seen.add(name);
+  }
+  return true;
 }
 
 /** Abfrage des Kurses: keine Parameter (Review XC-16). */
@@ -328,6 +368,14 @@ function createXlmPriceService(options = {}) {
   });
 
   const spend = (kind) => { state.budget = budgetSpend(state.budget, kind, clock()); };
+  // Unklaren Budgetzustand einmal als erschoepften Monat festhalten (Review XC2-7)
+  const normalizeBudget = () => {
+    const next = budgetNormalize(state.budget, clock());
+    if (next !== state.budget) {
+      log('xlmPrice.budget.unclear', 'coingecko', 'pausiert bis Monatsende');
+      state.budget = next;
+    }
+  };
 
   const refreshChange = () => once('change', async () => {
     spend('change');
@@ -373,6 +421,7 @@ function createXlmPriceService(options = {}) {
   /** Antwort fuer GET /api/price/xlm: { status, body, retryAfter? }; mit Parametern 400 (Review XC-16). */
   async function getPrice(query) {
     if (!priceQueryValid(query)) return { status: 400, body: { ok: false, error: 'invalid_request' } };
+    normalizeBudget();
     const waits = [];
     if (stale(state.rates.xlm, FIXTURE_CONSTANTS.ratesTtlMs) && !inBackoff('coinbase')) {
       const p = refreshRates();
@@ -403,6 +452,7 @@ function createXlmPriceService(options = {}) {
     const req = parseHistoryQuery(query);
     if (!req) return { status: 400, body: { ok: false, error: 'invalid_request' } };
     const key = `${req.currency}|${req.source}`;
+    normalizeBudget();
     const entry = state.history.get(key);
     if (stale(entry, FIXTURE_CONSTANTS.historyTtlMs[req.source]) && !inBackoff('coingecko')
       && budgetAllows(state.budget, 'history', clock())) {
@@ -434,11 +484,18 @@ function createPriceRouter(express, service) {
     }
     res.status(result.status).json(result.body);
   };
+  // Rohe Query vor dem Parser pruefen (Review XC2-11)
+  const rawQuery = (req) => {
+    const url = String(req.originalUrl || '');
+    const i = url.indexOf('?');
+    return i === -1 ? '' : url.slice(i + 1);
+  };
+  const invalid = { status: 400, body: { ok: false, error: 'invalid_request' } };
   router.get('/xlm', async (req, res) => {
-    send(res, await service.getPrice(req.query), 30);
+    send(res, rawQueryValid(rawQuery(req), 'price') ? await service.getPrice(req.query) : invalid, 30);
   });
   router.get('/xlm/history', async (req, res) => {
-    send(res, await service.getHistory(req.query), 300);
+    send(res, rawQueryValid(rawQuery(req), 'history') ? await service.getHistory(req.query) : invalid, 300);
   });
   return router;
 }
@@ -451,7 +508,9 @@ module.exports = {
   parseMarketChart,
   parseHistoryQuery,
   priceQueryValid,
+  rawQueryValid,
   budgetAllows,
+  budgetNormalize,
   budgetSpend,
   backoffMs,
   activeRetryAt,

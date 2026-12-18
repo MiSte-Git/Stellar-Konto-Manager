@@ -36,6 +36,12 @@ for (const c of cases.backoff) {
 for (const c of cases.requests) {
   test(`Abfrage: ${c.name}`, () => assert.deepEqual(xp.parseHistoryQuery(c.query), c.expect));
 }
+for (const c of cases.budgetNormalize) {
+  test(`Budget festhalten: ${c.name}`, () => assert.deepEqual(xp.budgetNormalize(c.state, c.now), c.expect));
+}
+for (const c of cases.rawQueries) {
+  test(`Rohe Query: ${c.name}`, () => assert.equal(xp.rawQueryValid(c.raw, c.kind), c.expect));
+}
 for (const c of cases.priceRequests) {
   test(`Abfrage: ${c.name}`, () => assert.equal(xp.priceQueryValid(c.query), c.expect));
 }
@@ -410,6 +416,36 @@ test('XC-19: Router setzt bei 503 Retry-After und no-store, bei 400 no-store; Ku
     assert.equal(q.headers.get('cache-control'), 'no-store');
     const extra = await fetch(`${base}/xlm/history?currency=eur&source=24h&other=1`);
     assert.equal(extra.status, 400);
+  } finally {
+    server.close();
+  }
+});
+
+// --- ChatGPT-Review Runde 2 (XC2) ---
+
+test('XC2-7: unklarer Budgetzustand pausiert bis Monatsende und endet im Folgemonat', async () => {
+  const t = setup();
+  t.service._state.budget = 'corrupt';
+  assert.equal((await t.service.getHistory({ currency: 'eur', source: '24h' })).status, 503);
+  assert.deepEqual(t.service._state.budget, { month: '2026-12', change: 4600, history: 4400 });
+  assert.equal(t.logs.filter((l) => l[0] === 'xlmPrice.budget.unclear').length, 1);
+  t.advance(Date.UTC(2027, 0, 1, 0, 1) - t.now());
+  assert.equal((await t.service.getHistory({ currency: 'eur', source: '24h' })).status, 200);
+  assert.deepEqual(t.service._state.budget, { month: '2027-01', change: 0, history: 1 });
+});
+
+test('XC2-11: Router verwirft Paare ohne Namen und doppelte Namen', async () => {
+  const t = setup();
+  const app = express();
+  app.use('/api/price', xp.createPriceRouter(express, t.service));
+  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${server.address().port}/api/price`;
+  try {
+    for (const q of ['/xlm?=1', '/xlm?[]=1', '/xlm/history?currency=eur&source=7d&=1', '/xlm/history?currency=eur&currency=usd&source=7d']) {
+      assert.equal((await fetch(base + q)).status, 400, q);
+    }
+    assert.equal(t.calls.length, 0);
+    assert.equal((await fetch(`${base}/xlm/history?currency=eur&source=7d`)).status, 200);
   } finally {
     server.close();
   }

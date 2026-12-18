@@ -4,7 +4,9 @@
 // Cache-Zeiten, Backoff je Quelle, XRP-Fehler sperrt XLM nicht, Monatsbudget je Art inkl. neuer Monat und
 // Monatssimulation (Review XP-1), Frist 12 s je Anfrage (Review XP-4), Hoechstalter, Key nur an CoinGecko, gesperrter Lock liefert den letzten Stand ohne Abruf, 400 ohne Abruf, Log),
 // die Faelle der Fix-Runde XC (Stand je Coin XC-9, Backoff ueber zwei Kontexte XC-10, Speicherfehler XC-11, Frist am
-// Dateilock XC-12, unklarer Budgetzustand XC-13, Verlaufscache XC-14, UTF-8 XC-15, Parameter XC-16) und ein Routentest
+// Dateilock XC-12, unklarer Budgetzustand XC-13, Verlaufscache XC-14, UTF-8 XC-15, Parameter XC-16), die Faelle der
+// Fix-Runde XC2 (Sperre waehrend der Budgetbuchung XC2-5, Frist XC2-6, Budget festhalten XC2-7, Zaehlerschranke XC2-8,
+// Verlaufsdatei als Liste XC2-9, rohe Query XC2-11) und ein Routentest
 // ueber den eingebauten PHP-Server (400, 503, Cache-Control, ETag/304, 150 Anfragen ohne 429). Der Routentest ruft nie
 // nach aussen: alle Staende liegen vorab in den Dateien, beide Quellen stehen im Backoff.
 //
@@ -88,6 +90,17 @@ foreach ($fxa['requests'] as $c) {
 foreach ($fxa['priceRequests'] as $c) {
     check("Abfrage: {$c['name']}", skm_price_query_valid($c['query']) === $c['expect']);
 }
+// Review XC2-7: unklarer Zustand wird als erschoepfter laufender Monat festgehalten (Node: budgetNormalize)
+foreach ($fxa['budgetNormalize'] as $c) {
+    check("Budget festhalten: {$c['name']}", skm_price_budget_normalize($c['state'], $c['now']) === $c['expect']);
+}
+// Review XC2-11: rohe Query (Node: rawQueryValid)
+foreach ($fxa['rawQueries'] as $c) {
+    check("Rohe Abfrage: {$c['name']}", skm_price_raw_query_valid($c['raw'], $c['kind']) === $c['expect']);
+}
+check('Rohe Abfrage (XC2-11): + im Namen wird Leerzeichen, kaputte %-Folge ist kein erlaubter Name',
+    !skm_price_raw_query_valid('currency+=eur&source=7d', 'history') && !skm_price_raw_query_valid('%zz=1', 'history')
+    && !skm_price_raw_query_valid('source', 'price') && skm_price_raw_query_valid('source&currency=eur', 'history'));
 check('Fixture: null und "corrupt" kommen als null und String an (Budget XC-13)',
     in_array(null, array_column($fxa['budget'], 'state'), true) && in_array('corrupt', array_column($fxa['budget'], 'state'), true));
 
@@ -186,6 +199,8 @@ final class Env {
     public array $ctx;
     /** @var ?Closure */
     public $handler;
+    /** Wird bei jedem Lesen der Kontextuhr aufgerufen (Fix-Runde XC2: Eingriff mitten in einer Buchung). */
+    public ?Closure $onNow = null;
 
     public function __construct(string $apiKey = 'CG-test', ?Closure $handler = null) {
         $this->dir = sys_get_temp_dir() . '/skm-xlm-price-' . bin2hex(random_bytes(5));
@@ -212,7 +227,10 @@ final class Env {
         $this->ctx = skm_price_context([
             'paths' => $this->paths,
             'apiKey' => $apiKey,
-            'now' => fn(): int => $this->now,
+            'now' => function (): int {
+                if ($this->onNow) ($this->onNow)($this);
+                return $this->now;
+            },
             'log' => function (string ...$parts): void { $this->logs[] = $parts; },
             'fetch' => function (string $url, array $headers, int $timeoutMs): array {
                 $this->calls[] = ['url' => $url, 'headers' => $headers, 'timeoutMs' => $timeoutMs];
@@ -259,6 +277,11 @@ function releaseLock(array $holder): void {
     proc_terminate($proc);
     fclose($pipes[1]);
     proc_close($proc);
+}
+
+/** Laeuft der Aufruf gerade innerhalb der Funktion $fn (fuer den Uhr-Hook der Fix-Runde XC2)? */
+function inCall(string $fn): bool {
+    return in_array($fn, array_column(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), 'function'), true);
 }
 
 /** Echte Dauer eines Aufrufs in ms (fuer die Frist am Dateilock, Review XC-12). */
@@ -435,16 +458,17 @@ try {
     $t = env();
     $t->writeJson('budget', ['month' => '2026-12', 'count' => 9000]);
     skm_price_get($t->ctx);
-    check('Budget: frueheres Format mit einem Zaehler pausiert CoinGecko, Datei unveraendert (XC-13)', $t->count('simple/price') === 0
-        && $t->readJson('budget') === ['month' => '2026-12', 'count' => 9000]);
+    check('Budget: frueheres Format mit einem Zaehler pausiert CoinGecko, festgehalten als erschoepfter Monat (XC-13, XC2-7)',
+        $t->count('simple/price') === 0 && $t->readJson('budget') === ['month' => '2026-12', 'change' => 4600, 'history' => 4400]);
     check('Budget: Pause wegen unklarem Zustand steht im Log (XC-13)',
         in_array(['xlmPrice.budget.unclear', 'coingecko', 'change', 'paused'], $t->logs, true));
     foreach (['leer' => '', 'kein JSON' => '{kaputt', 'JSON, aber kein Array' => '"x"'] as $label => $raw) {
         $t = env();
         file_put_contents($t->paths['budget'], $raw);
         $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
-        check("Budget: vorhandene Datei {$label} pausiert den Verlauf (503, kein Abruf, XC-13)",
-            $h['status'] === 503 && $t->count('market_chart') === 0 && file_get_contents($t->paths['budget']) === $raw);
+        check("Budget: vorhandene Datei {$label} pausiert den Verlauf (503, kein Abruf, XC-13), festgehalten (XC2-7)",
+            $h['status'] === 503 && $t->count('market_chart') === 0
+            && $t->readJson('budget') === ['month' => '2026-12', 'change' => 4600, 'history' => 4400]);
     }
     $t = env();
     $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
@@ -715,6 +739,131 @@ try {
     $r = skm_price_get($t->ctx);
     check('XC-15 (Gegenprobe): dieselbe Antwort mit gueltigem Text ergibt den neuen Stand',
         $r['body']['rates']['xlm']['at'] === START_MS && $r['body']['rates']['xlm']['values']['eur'] === 0.106891);
+
+    // --- Fix-Runde XC2 ---
+
+    // XC2-5: zwei Kontexte mit gemeinsamen Dateien. USD/24h hat gebucht und laeuft, der Budgetlock ist gehalten, EUR/7d
+    // wartet am Budgetlock. Waehrenddessen meldet USD 429 (Backoff), dann wird der Lock frei: EUR fragt nicht.
+    $xc25 = function (bool $with429): array {
+        $a = env();
+        $b = env();
+        $b->shareFilesWith($a);
+        skm_price_budget_try_spend($a->ctx, 'history'); // USD/24h hat gebucht und ruft ab
+        $lock = fopen($a->paths['budget'] . '.lock', 'c');
+        flock($lock, LOCK_EX);
+        $b->onNow = function (Env $e) use ($a, $lock, $with429): void {
+            if (!inCall('skm_price_lock_until')) return; // EUR/7d wartet am Budgetlock
+            $e->onNow = null;
+            if ($with429) skm_price_note_failure($a->ctx, 'coingecko'); // USD meldet 429
+            flock($lock, LOCK_UN);
+            fclose($lock);
+        };
+        $h = skm_price_get_history($b->ctx, ['currency' => 'eur', 'source' => '7d']);
+        return [$h, $b, skm_price_read_backoff($a->ctx, 'coingecko'), $a->readJson('budget')];
+    };
+    [$h, $b, $bo, $bud] = $xc25(true);
+    check('XC2-5: Sperre waehrend des Wartens am Budgetlock: EUR/7d fragt nicht, bucht nicht (503)',
+        $h['status'] === 503 && $b->count('market_chart') === 0 && ($bud['history'] ?? null) === 1);
+    check('XC2-5: der Backoff bleibt (failCount 1, retryAt gesetzt, seq 1)',
+        $bo === ['failCount' => 1, 'retryAt' => START_MS + 120000, 'seq' => 1]);
+    [$h, $b, $bo, $bud] = $xc25(false);
+    check('XC2-5 (Gegenprobe): ohne Fehler waehrend des Wartens fragt EUR/7d und bucht',
+        $h['status'] === 200 && $b->count('market_chart') === 1 && ($bud['history'] ?? null) === 2 && $bo['failCount'] === 0);
+
+    // XC2-6: die Frist laeuft waehrend der Buchung ab (Kontextuhr unter dem Budgetlock 12'001 ms weiter): kein Budget,
+    // kein Backoff, kein Abruf, 503 bzw. letzter Stand.
+    $t = env();
+    $t->onNow = function (Env $e): void {
+        if (!inCall('skm_price_budget_try_spend')) return;
+        $e->onNow = null;
+        $e->advance(SKM_PRICE_REQUEST_DEADLINE_MS + 1);
+    };
+    $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    $bo = skm_price_read_backoff($t->ctx, 'coingecko');
+    check('XC2-6: Frist waehrend der Buchung abgelaufen: 503, kein Abruf, history-Zaehler 0, failCount 0',
+        $h['status'] === 503 && $t->count('market_chart') === 0 && (($t->readJson('budget') ?? [])['history'] ?? 0) === 0
+        && $bo['failCount'] === 0 && $bo['retryAt'] === 0);
+    $t = env();
+    $t->onNow = function (Env $e): void {
+        if (!inCall('skm_price_budget_try_spend')) return;
+        $e->onNow = null;
+        $e->advance(SKM_PRICE_REQUEST_DEADLINE_MS - 1);
+    };
+    $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    check('XC2-6 (Gegenprobe): 1 ms vor der Frist wird gebucht und abgerufen',
+        $h['status'] === 200 && $t->count('market_chart') === 1 && ($t->readJson('budget')['history'] ?? null) === 1);
+    // Frist laeuft nach der Buchung, aber vor dem ersten Netzversuch ab: gebucht, aber kein Anbieterfehler
+    $t = env();
+    $t->onNow = function (Env $e): void {
+        if (!inCall('skm_price_fetch_json')) return;
+        $e->onNow = null;
+        $e->advance(SKM_PRICE_REQUEST_DEADLINE_MS + 1);
+    };
+    $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    $bo = skm_price_read_backoff($t->ctx, 'coingecko');
+    check('XC2-6: Frist vor dem ersten Netzversuch des Verlaufs: kein Abruf, kein Backoff (503)',
+        $h['status'] === 503 && $t->count('market_chart') === 0 && $bo['failCount'] === 0 && $bo['retryAt'] === 0);
+    $t = env();
+    $t->writeJson('rates', ['xlm' => ['at' => START_MS - 61000, 'values' => ['usd' => 0.1]]]);
+    $ctx = $t->ctx;
+    $ctx['deadline'] = START_MS;
+    $r = skm_price_get($ctx);
+    $bo = skm_price_read_backoff($t->ctx, 'coinbase');
+    check('XC2-6: Frist schon vor dem Kursabruf um: kein Abruf, kein Backoff bei Coinbase, letzter Stand',
+        $r['status'] === 200 && $t->count('coinbase') === 0 && $bo['failCount'] === 0 && $bo['retryAt'] === 0);
+    $t = env('CG-test', fn(string $url) => str_contains($url, 'currency=XLM') ? ['status' => 500, 'body' => ''] : defaultResponse($url, START_MS));
+    skm_price_get($t->ctx);
+    check('XC2-6 (Gegenprobe): echter Fehler bei XLM setzt den Backoff', skm_price_read_backoff($t->ctx, 'coinbase')['failCount'] === 1);
+
+    // XC2-7: unlesbare Budgetdatei am 18.12.: 503 ohne Abruf, Zustand festgehalten, Log nur einmal; am 01.01. UTC Abruf
+    $t = env();
+    file_put_contents($t->paths['budget'], '{');
+    $h1 = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    $h2 = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    $unclearLogs = count(array_filter($t->logs, fn($l) => $l[0] === 'xlmPrice.budget.unclear'));
+    check('XC2-7: Datei { am 18.12.: 503 ohne Abruf, festgehalten als erschoepfter Dezember',
+        $h1['status'] === 503 && $h2['status'] === 503 && $t->count('market_chart') === 0
+        && $t->readJson('budget') === ['month' => '2026-12', 'change' => 4600, 'history' => 4400]);
+    check("XC2-7: Logzeile nur beim Festhalten, nicht bei jeder Anfrage ({$unclearLogs})", $unclearLogs === 1);
+    $t->now = gmmktime(0, 0, 0, 1, 1, 2027) * 1000;
+    $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    check('XC2-7: am 01.01. UTC wieder Abruf, Zaehler ab 1',
+        $h['status'] === 200 && $t->count('market_chart') === 1 && $t->readJson('budget') === ['month' => '2027-01', 'change' => 0, 'history' => 1]);
+    // Laesst sich nicht schreiben (Lock-Datei ist ein Ordner): Pause bleibt, Log wie bisher bei jeder Anfrage
+    $t = env();
+    file_put_contents($t->paths['budget'], '{');
+    mkdir($t->paths['budget'] . '.lock');
+    skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    $unclearLogs = count(array_filter($t->logs, fn($l) => $l === ['xlmPrice.budget.unclear', 'coingecko', 'history', 'paused']));
+    check("XC2-7: nicht schreibbar: Pause bleibt, Datei unveraendert, Log je Anfrage ({$unclearLogs})",
+        $t->count('market_chart') === 0 && file_get_contents($t->paths['budget']) === '{' && $unclearLogs === 2);
+
+    // XC2-9: Verlaufsdatei mit Objekten statt Listen gilt als fehlend (Backoff aktiv, damit 503 ohne Abruf)
+    $t9 = ['{"prices":{"point":{"0":%d,"1":0.5}}}' => 'prices als Objekt', '{"prices":[{"0":%d,"1":0.5}]}' => 'Zeile als Objekt',
+        '{"prices":{"0":[%d,0.5]}}' => 'prices als Objekt mit Schluessel 0'];
+    foreach ($t9 as $tpl => $label) {
+        $t = env();
+        $t->writeJson('backoff', ['coingecko' => ['failCount' => 1, 'retryAt' => START_MS + 60000]]);
+        $entry = sprintf($tpl, START_MS - 60000);
+        file_put_contents($t->paths['history'], '{"eur|24h":' . substr_replace($entry, '"at":' . START_MS . ',', 1, 0) . '}');
+        $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+        check("XC2-9: Verlaufsdatei mit {$label} gilt als fehlend (503)", $h['status'] === 503 && $t->count('market_chart') === 0);
+    }
+    $t = env();
+    $t->writeJson('backoff', ['coingecko' => ['failCount' => 1, 'retryAt' => START_MS + 60000]]);
+    file_put_contents($t->paths['history'], '{"eur|24h":{"at":' . START_MS . ',"prices":[[' . (START_MS - 60000) . ',0.5]]}}');
+    $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    check('XC2-9 (Gegenprobe): dieselbe Zeile als Liste wird ausgeliefert',
+        $h['status'] === 200 && $h['body']['prices'] === [[START_MS - 60000, 0.5]]);
+    // Ein Abruf einer anderen Quelle schreibt die Datei neu: ein Objekt in einem fremden Eintrag wird dabei keine Liste
+    $t = env();
+    file_put_contents($t->paths['history'], '{"usd|24h":{"at":' . START_MS . ',"prices":{"0":[' . (START_MS - 60000) . ',0.5]}}}');
+    skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    $t->writeJson('backoff', ['coingecko' => ['failCount' => 1, 'retryAt' => START_MS + 60000]]);
+    $h = skm_price_get_history($t->ctx, ['currency' => 'usd', 'source' => '24h']);
+    check('XC2-9: Neuschreiben der Datei macht aus einem Objekt keine Liste (usd|24h bleibt fehlend)',
+        $t->count('market_chart') === 1 && $h['status'] === 503);
 } finally {
     foreach ($envs as $e) $e->cleanup();
 }
@@ -822,6 +971,14 @@ try {
     check('Route: Kurs mit Parameter 400 invalid_request, no-store (XC-16)', $extra['status'] === 400
         && $extra['body'] === ['ok' => false, 'error' => 'invalid_request'] && ($extra['headers']['cache-control'] ?? '') === 'no-store');
     check('Route: Verlauf mit zusaetzlichem Parameter 400 (XC-16)', send('GET', BASE . '/xlm/history?currency=eur&source=7d&other=1')['status'] === 400);
+    foreach (['/xlm?=1', '/xlm?[]=1', '/xlm?%5B%5D=1', '/xlm/history?currency=eur&source=7d&=1'] as $q) {
+        $r = send('GET', BASE . $q);
+        check("Route: {$q} 400 invalid_request, no-store (XC2-11)", $r['status'] === 400
+            && $r['body'] === ['ok' => false, 'error' => 'invalid_request'] && ($r['headers']['cache-control'] ?? '') === 'no-store');
+    }
+    check('Route (Gegenprobe XC2-11): /xlm? und /xlm?& 200, Verlauf mit & am Ende 200',
+        send('GET', BASE . '/xlm?')['status'] === 200 && send('GET', BASE . '/xlm?&')['status'] === 200
+        && send('GET', BASE . '/xlm/history?currency=eur&source=7d&')['status'] === 200);
     check('Route: Deploy-Probe currency=eur&source=x weiterhin 400 invalid_request',
         send('GET', BASE . '/xlm/history?currency=eur&source=x')['body'] === ['ok' => false, 'error' => 'invalid_request']);
     $hist = send('GET', BASE . '/xlm/history?currency=eur&source=7d');

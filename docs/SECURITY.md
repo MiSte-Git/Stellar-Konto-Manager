@@ -1013,7 +1013,10 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   störungsfreien 10-Minuten-Takt für einen ganzen Monat (Review XP-1). Gescheiterte Abrufe zählen mit; bei wiederholten
   Fehlern kann das Budget der Veränderung vor Monatsende enden (Simulation XC-17: jeder 20. Abruf scheitert, letzte
   Veränderung am 31. um 15:48 UTC), danach fehlt sie bis Monatsbeginn, der Kurs bleibt. Ein vorhandener, aber
-  unlesbarer Budgetzustand pausiert CoinGecko bis Monatsende, statt den Zähler neu zu beginnen (Review XC-13). Der Kurs ist reine Anzeige (Gegenwerte mit Alter, ab 20 Minuten keiner) und geht nie in Beträge,
+  unlesbarer Budgetzustand wird als erschöpfter laufender Monat festgehalten und pausiert CoinGecko bis Monatsende,
+  statt den Zähler neu zu beginnen (Review XC-13, XC2-7). Lässt er sich nicht speichern (PHP), bleibt die Pause, bis die
+  Datei `api/data/xlm_price_budget.json` repariert ist (gelöscht zählt der Monat ab 0 neu, das ist dann eine bewusste
+  Entscheidung des Betreibers); das Log meldet `xlmPrice.budget.unclear`. Der Kurs ist reine Anzeige (Gegenwerte mit Alter, ab 20 Minuten keiner) und geht nie in Beträge,
   Prüfdialoge oder Signaturen ein.
 - Logo-Proxy (`GET /api/trade/assets/logo`, `services/assetLogo.js`, `api/assetLogo.php`): Das Bild nennt der Issuer
   in seiner stellar.toml, das Ziel bestimmt also ein Dritter. Abruf nur über den SSRF-Schutz oben, nur https (auch

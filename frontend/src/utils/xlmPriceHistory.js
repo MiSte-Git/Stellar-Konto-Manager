@@ -73,9 +73,9 @@ export function parseMarketChart(json, now, spanMs) {
   // Die neuesten Zeilen behalten (CoinGecko liefert aufsteigend, Review XD-9)
   for (const row of prices.slice(-MAX_POINTS * 2)) {
     if (!Array.isArray(row)) continue;
-    const t = Number(row[0]);
-    const price = Number(row[1]);
-    // Nur positive Zeitpunkte (Review XC-14): 0 waere 1970, kein Kurs dieses Verlaufs
+    const [t, price] = row;
+    // Nur JSON-Zahlen, keine Umwandlung (Review XC2-10: true wuerde sonst 1); nur positive Zeitpunkte (Review XC-14)
+    if (typeof t !== 'number' || typeof price !== 'number') continue;
     if (!Number.isFinite(t) || t <= 0 || !Number.isFinite(price) || price <= 0) continue;
     if (t > now + DAY_MS) continue;
     byTime.set(t, price);

@@ -120,12 +120,12 @@ describe('Uhr des Geraets weicht ab (Review XP-3): Alter nach der Uhr des Server
     expect(result.current.stale).toBe(false);
   });
 
-  it('Gegenprobe: ohne Date-Header gilt die Uhr des Geraets wie bisher', async () => {
+  it('ohne Date-Header gilt die Uhr des Geraets: ein Stand weit in der Zukunft ist nicht einzuordnen (Review XC2-1)', async () => {
     const serverNow = Date.now() + 3600000;
     stub(() => serverBody({ xlmAt: serverNow - 5 * MIN }));
     const { result } = renderHook(() => useXlmPrice(), { wrapper });
-    await waitFor(() => expect(result.current.value).toBe(0.25));
-    expect(result.current.stale).toBe(false);
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.value).toBeNull();
   });
 });
 

@@ -360,7 +360,11 @@ async function smokeTestFrontend(commit) {
   return ok;
 }
 
-async function healthCheckApi() {
+/**
+ * Health-Check der api und Funktionsproben. withRouteProbes: auch Proben fuer Routen, die erst mit dem neuen api-Stand
+ * kommen (routeProbe). Beim vendor-Tausch laeuft noch die alte api, dort nur die uebrigen Proben (Review XC2-13).
+ */
+async function healthCheckApi({ withRouteProbes = true } = {}) {
   const health = await fetchOk(`${SITE_URL}/api/health.php`);
   let ok = false;
   try {
@@ -371,7 +375,8 @@ async function healthCheckApi() {
   console.log(`[deploy] Health-Check api: HTTP ${health.status} ${ok ? "ok" : `FEHLER ${health.body.slice(0, 200)}`}`);
   // Review SGH-12: Funktionsproben fuer zwei Routen mit neuen Helfern (Federation, gefilterte Jobliste); ohne
   // Netzabruf beim Hoster (ungueltige Eingabe bzw. Konto ohne Jobs).
-  const probes = await Promise.all(API_FUNCTION_PROBES.map(async (probe) => {
+  const selected = API_FUNCTION_PROBES.filter((probe) => withRouteProbes || !probe.routeProbe);
+  const probes = await Promise.all(selected.map(async (probe) => {
     const r = await fetchOk(`${SITE_URL}${probe.path}`);
     let pass = false;
     try {
@@ -391,7 +396,8 @@ const API_FUNCTION_PROBES = [
   { name: "federation", path: "/api/federation?q=x&type=name", status: 400, check: (b) => b && b.error === "federation.invalidInput" },
   { name: "jobliste", path: `/api/multisig/jobs?network=testnet&accountId=${PROBE_ACCOUNT}`, status: 200, check: (b) => Array.isArray(b) },
   // Review XC-23: Kursroute erreichbar, ohne Abruf beim Kursanbieter (ungueltige Quelle ergibt 400 vor jedem Abruf)
-  { name: "kurs", path: "/api/price/xlm/history?currency=eur&source=x", status: 400, check: (b) => b && b.error === "invalid_request" },
+  // routeProbe: braucht den neuen api-Stand, nicht beim vendor-Tausch (Review XC2-13)
+  { name: "kurs", path: "/api/price/xlm/history?currency=eur&source=x", status: 400, check: (b) => b && b.error === "invalid_request", routeProbe: true },
 ];
 
 // Review SGH-12: Einstiege der api; beim Upload kommen zuerst alle uebrigen Dateien (Helfer), dann diese. Ein neuer
@@ -630,7 +636,8 @@ function realVendorOps(root) {
       console.log(`[deploy] PHP-CLI-Pruefung vendor: ${ok ? "ok" : `FEHLER ${String(result.stdout + result.stderr).trim().slice(0, 300)}`}`);
       return ok;
     },
-    healthCheck: healthCheckApi,
+    // Nach dem vendor-Tausch laeuft noch die alte api: ohne Proben fuer neue Routen (Review XC2-13)
+    healthCheck: () => healthCheckApi({ withRouteProbes: false }),
     rollback() {
       ssh(remoteCommands.rollback());
     },
@@ -780,6 +787,8 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
 
     // vendor vor den api-PHP-Dateien: neue PHP-Dateien koennen neue Pakete brauchen.
     const vendorChanged = vendorPlan.action === "swap";
+    // Ergebnis der api-Pruefung in diesem Lauf: null (noch nicht geprueft), true oder false
+    let apiCheck = null;
     if ((apiChanges.length > 0 || vendorChanged) && (await o.ask(vendorChanged ? "api jetzt hochladen (mit vendor-Tausch)?" : "api jetzt hochladen?"))) {
       if (vendorChanged) {
         try {
@@ -795,12 +804,20 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
         o.rsync(root, { source: "api/", target: `${REMOTE_DIR}api/`, filter: API_FILTER, del: false, excludes: API_PHASE1_EXCLUDES });
         o.rsync(root, { source: "api/", target: `${REMOTE_DIR}api/`, filter: API_FILTER, del: false });
         entry.api = "uploaded";
-        results.push(await o.healthCheckApi());
+        apiCheck = await o.healthCheckApi();
+        results.push(apiCheck);
       }
     }
 
     // Frontend nach der api (Review XC-23): Ein neues Frontend trifft so nie auf eine api ohne die Routen, die es
-    // braucht. Aenderungen an der api bleiben dafuer abwaertskompatibel zum laufenden Frontend.
+    // braucht. Aenderungen an der api bleiben dafuer abwaertskompatibel zum laufenden Frontend. Ohne erfolgreiche
+    // Pruefung der api in diesem Lauf (unveraendert oder abgelehnt: Pruefung des laufenden Stands) kein Frontend
+    // (Review XC2-12).
+    if (frontendChanges.length > 0 && apiCheck === null) apiCheck = await o.healthCheckApi();
+    if (frontendChanges.length > 0 && apiCheck === false) {
+      o.writeLog(root, entry);
+      fail("Pruefung der api fehlgeschlagen, Frontend nicht hochgeladen.");
+    }
     if (frontendChanges.length > 0 && (await o.ask("Frontend jetzt hochladen?"))) {
       o.rsync(root, { source: "frontend/dist/", target: REMOTE_DIR, filter: FRONTEND_FILTER, del: true });
       entry.frontend = "uploaded";
@@ -834,6 +851,8 @@ module.exports = {
   remoteCommands,
   vendorLogValue,
   configCheckPhp,
+  healthCheckApi,
+  realVendorOps,
   parseConfigCheck,
   configCheckFromSsh,
   decideConfigCheck,
