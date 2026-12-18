@@ -156,8 +156,9 @@ export default function SettingsPage({ publicKey, onBack: _onBack }) {
   const explorerList = useMemo(() => explorers || [], [explorers]);
   React.useEffect(() => {
     if (!explorerList.length) return;
-    if (!defaultExplorer || explorerList.every((e) => e.id !== defaultExplorer)) {
-      setDefaultExplorer(explorerList[0].id);
+    // Explorer haben nach sanitizeExplorer nur key; id nur bei Altdaten.
+    if (!defaultExplorer || explorerList.every((e) => (e.key || e.id) !== defaultExplorer)) {
+      setDefaultExplorer(explorerList[0].key || explorerList[0].id);
     }
   }, [explorerList, defaultExplorer, setDefaultExplorer]);
 
@@ -490,7 +491,7 @@ export default function SettingsPage({ publicKey, onBack: _onBack }) {
                     <div className="text-sm text-gray-600">{t('settings:explorer.noEntries')}</div>
                   )}
                   {explorerList.map((exp) => (
-                    <div key={exp.id} className="flex flex-wrap items-center gap-3 rounded-sm border border-gray-200 dark:border-gray-700 px-3 py-2">
+                    <div key={exp.key || exp.id} className="flex flex-wrap items-center gap-3 rounded-sm border border-gray-200 dark:border-gray-700 px-3 py-2">
                       <input
                         type="radio"
                         name="default-explorer"

@@ -25,6 +25,7 @@ import { FakeNativeBadge } from '../components/wallet/ActivityWarnings.jsx';
 import { poolAssetLabels } from '../components/liquidity/poolAssetLabels.js';
 import { hasNativeLookalike, nativeXlmText } from '../utils/stellar/nativeLookalike.js';
 import { readStoredNetworkId } from '../config/networks.js';
+import { readFavorites, toggleFavorite } from '../utils/wallet/favoriteAssets.js';
 
 // Paar eines Pools mit eindeutigen Namen wie in der Pool-Ansicht (Review NL-6)
 function poolPairNames(a, b, t) {
@@ -197,6 +198,25 @@ function DiscoverTeaser({ onOpenRoute }) {
  * Wallet-Startseite: Guthaben, Aktionen und Asset-Liste des geladenen Kontos.
  * @param {{ publicKey?: string, muxedAddress?: string, onAction: (id: string) => void, onOpenRoute?: (path: string) => void }} props
  */
+// Stern-Knopf je Zeile: Favorit an oder aus. Neutrale Farbe, keine Aussage ueber das Token (AGENTS.md Regel 4).
+function FavoriteToggle({ asset, active, name, onToggle }) {
+  const { t } = useTranslation(['wallet']);
+  const label = active ? t('wallet:home.favorite.remove', { name }) : t('wallet:home.favorite.add', { name });
+  return (
+    <button
+      type="button"
+      onClick={() => onToggle(asset)}
+      aria-pressed={active}
+      aria-label={label}
+      title={label}
+      data-testid="wallet-home-favorite-toggle"
+      className={`shrink-0 rounded-md border-0 bg-transparent px-1.5 py-1 text-base leading-none hover:bg-gray-100 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:bg-gray-700 ${active ? 'text-blue-600 dark:text-blue-300' : 'text-gray-400 dark:text-gray-500'}`}
+    >
+      <span aria-hidden="true">{active ? '★' : '☆'}</span>
+    </button>
+  );
+}
+
 export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRoute }) {
   const { t, i18n } = useTranslation(['wallet', 'menu', 'network', 'common', 'groupfund']);
   const { decimalsMode } = useSettings();
@@ -231,6 +251,12 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
   // Pool-Anteile stehen in einer eigenen, immer sichtbaren Karte (Entscheidung 13.11.): immer laden
   const poolValues = useWalletPoolValues(account, network, !muxedAddress);
   const poolAssets = React.useMemo(() => (summary?.assets || []).filter((a) => a.isPool), [summary]);
+  // Favoriten je Konto und Netz (utils/wallet/favoriteAssets.js), bei Konto- oder Netzwechsel neu gelesen.
+  const [favorites, setFavorites] = React.useState(() => new Set());
+  React.useEffect(() => { setFavorites(readFavorites(network, publicKey)); }, [network, publicKey]);
+  const onToggleFavorite = React.useCallback((asset) => {
+    setFavorites(toggleFavorite(network, publicKey, asset.key));
+  }, [network, publicKey]);
   const [assetQuery, setAssetQuery] = React.useState('');
   // Filter auch nach Home-Domain des Issuers (Entscheidung Michael 29.11.: bei jedem Text ausser CODE:ISSUER)
   const tokenIssuers = React.useMemo(() => (summary?.assets || []).filter((a) => !a.isPool).map((a) => a.issuer), [summary]);
@@ -248,6 +274,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
       : [],
   })), [summary, poolValues, homeDomains]);
   const shownAssets = React.useMemo(() => filterAssets.filter((asset) => matchesAssetQuery(asset, assetQuery)), [filterAssets, assetQuery]);
+  const favoriteAssets = React.useMemo(() => filterAssets.filter((asset) => favorites.has(asset.key)), [filterAssets, favorites]);
   const anyByDomain = shownAssets.some((asset) => matchesOnlyByHomeDomain(asset, assetQuery));
   const showXlmRow = matchesAssetQuery({ code: 'XLM', issuer: '', isNative: true }, assetQuery);
 
@@ -270,6 +297,99 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
       return null;
     }
   }, [locale, price]);
+
+  // Name einer Zeile fuer den Favoriten-Knopf: Token mit gekuerztem Issuer (gleiche Codes unterscheidbar), Pool mit
+  // Paar oder gekuerzter ID.
+  const assetRowName = (asset) => (asset.isPool
+    ? (poolValues[asset.issuer]?.status === 'loaded'
+      ? poolPairNames(poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB, t)
+      : shortenAddress(asset.issuer, 6, 6))
+    : `${asset.code} (${shortenAddress(asset.issuer, ADDRESS_COMPARE_CHARS, ADDRESS_COMPARE_CHARS)})`);
+
+  // Eine Zeile der Assets-Karte (volle Liste und Favoriten bei eingeklappter Karte).
+  const renderAssetRow = (asset, query) => (
+    <li key={asset.key} className="flex items-center gap-3 px-5 py-3">
+      <AssetAvatar label={asset.isPool ? 'LP' : asset.code} />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-gray-900 dark:text-white">
+          <span className="truncate">
+            {asset.isPool
+              ? (poolValues[asset.issuer]?.status === 'loaded'
+                ? t('wallet:home.poolPair', {
+                  pair: poolPairNames(poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB, t),
+                  defaultValue: 'Pool {{pair}}',
+                })
+                : t('wallet:home.poolShares', 'Liquiditätspool-Anteile'))
+              : asset.code}
+          </span>
+          {(asset.isPool
+            ? poolValues[asset.issuer]?.status === 'loaded' && [poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB]
+              .some((a) => looksLikeNativeCode({ code: getAssetCode(a), isNative: a.isNative() }))
+            : looksLikeNativeCode({ code: asset.code, isNative: false })) && (
+            <FakeNativeBadge />
+          )}
+        </div>
+        <div className="truncate font-mono text-xs text-gray-500 dark:text-gray-400" title={asset.issuer}>
+          {asset.isPool
+            ? `${t('wallet:home.pool', 'Pool')} ${shortenAddress(asset.issuer, 6, 6)}`
+            : `${t('wallet:home.issuer', 'Herausgeber')} ${shortenAddress(asset.issuer)}`}
+        </div>
+        {matchesOnlyByHomeDomain(asset, query) && (
+          <div className="truncate font-mono text-xs text-gray-600 dark:text-gray-300" data-testid="wallet-home-asset-domain">
+            {t('common:homeDomainFilter.rowLabel', 'Home-Domain laut Issuer-Konto')}: {asset.homeDomain}
+          </div>
+        )}
+        {asset.isPool && poolValues[asset.issuer] && (
+          <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300" data-testid="wallet-home-pool-value">
+            {poolValues[asset.issuer].status === 'loaded'
+              ? poolValueText(t, fmt, poolValues[asset.issuer])
+              : poolValues[asset.issuer].status === 'loading'
+                ? t('wallet:home.poolValueLoading', 'Gegenwert wird geladen …')
+                : t('wallet:home.poolValueUnavailable', 'Gegenwert nicht verfügbar')}
+          </div>
+        )}
+      </div>
+      <div className="text-right text-sm font-semibold tabular-nums text-gray-900 dark:text-white">
+        {fmt(asset.balanceText ?? asset.balance, { min: 0, max: 7 })}
+        {asset.isPool && (
+          <div className="text-xs font-medium text-gray-500 dark:text-gray-400">{t('wallet:home.poolSharesUnit', 'Shares')}</div>
+        )}
+      </div>
+      <FavoriteToggle asset={asset} active={favorites.has(asset.key)} name={assetRowName(asset)} onToggle={onToggleFavorite} />
+    {asset.isPool && onOpenRoute && (
+        <button
+          type="button"
+          onClick={() => onOpenRoute(liquidityPoolDetailSubpath(asset.issuer))}
+          // Eigener Name je Pool wie bei Token und XLM, sonst hoeren Screenreader mehrmals nur Details (Review
+          // XD-49). Paar mit eindeutigen Namen wie sichtbar (Review NL-9), sonst die gekuerzte Pool-ID.
+          aria-label={t('wallet:home.poolDetailsAria', {
+            pool: poolValues[asset.issuer]?.status === 'loaded'
+              ? poolPairNames(poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB, t)
+              : shortenAddress(asset.issuer, 6, 6),
+            defaultValue: 'Details zu Pool {{pool}}',
+          })}
+          data-testid="wallet-home-pool-details"
+          className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
+        >
+          {t('wallet:home.assetDetails', 'Details')}
+        </button>
+      )}
+      {!asset.isPool && onOpenRoute && (
+        <button
+          type="button"
+          onClick={() => onOpenRoute(assetDetailSubpath(asset.code, asset.issuer))}
+          data-testid="wallet-home-asset-details"
+          // Token mit einem Code wie XLM: Issuer im Namen (Begriff wie ueberall in der UI, XD-16), damit er nicht wie das native XLM heisst (Review XD-7)
+          aria-label={looksLikeNativeCode({ code: asset.code, isNative: false })
+            ? t('wallet:home.assetDetailsAriaToken', { code: asset.code, issuer: shortenAddress(asset.issuer, ADDRESS_COMPARE_CHARS, ADDRESS_COMPARE_CHARS), defaultValue: 'Details zu {{code}} (Token, Issuer {{issuer}})' })
+            : t('wallet:home.assetDetailsAria', { code: asset.code, defaultValue: 'Details zu {{code}}' })}
+          className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
+        >
+          {t('wallet:home.assetDetails', 'Details')}
+        </button>
+      )}
+    </li>
+  );
 
   // Details fuehren immer zur Muxed-ID dieser Adresse, auch wenn zuletzt ein Memo gewaehlt war.
   const openGroupfund = () => {
@@ -529,9 +649,22 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
               {t('wallet:home.manageTrustlines', 'Trustlines verwalten')}
             </button>
           </div>
+          {!assetsOpen && favoriteAssets.length > 0 && (
+            // Favoriten bleiben bei eingeklappter Karte sichtbar (Michael 18.12.2026).
+            <ul className="divide-y divide-gray-100 border-b border-gray-100 dark:divide-gray-700/70 dark:border-gray-700/70" data-testid="wallet-home-favorites" aria-label={t('wallet:home.favorite.listLabel')}>
+              {favoriteAssets.map((asset) => renderAssetRow(asset, ''))}
+            </ul>
+          )}
           {!assetsOpen && (
             <p className="px-5 py-3 text-xs text-gray-600 dark:text-gray-300" data-testid="wallet-home-assets-collapsed">
-              {t('wallet:home.assetsCollapsed', { count: summary.assets.length, defaultValue: 'XLM und {{count}} Token. Zum Anzeigen aufklappen.' })}
+              {favoriteAssets.length > 0
+                ? t('wallet:home.favorite.collapsedRest', { count: summary.assets.length - favoriteAssets.length })
+                : t('wallet:home.assetsCollapsed', { count: summary.assets.length, defaultValue: 'XLM und {{count}} Token. Zum Anzeigen aufklappen.' })}
+            </p>
+          )}
+          {!assetsOpen && favoriteAssets.length > 0 && (
+            <p className="border-t border-gray-100 bg-gray-50 px-5 py-2.5 text-xs text-gray-500 dark:border-gray-700/70 dark:bg-gray-900/40 dark:text-gray-400">
+              {t('wallet:home.tokenNote', 'Ein Gegenwert wird nur für XLM angezeigt. SKM bewertet keine Token und trifft keine Aussage darüber, ob ein Token echt ist.')}
             </p>
           )}
           {assetsOpen && (
@@ -591,88 +724,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
               )}
             </li>
             )}
-            {shownAssets.map((asset) => (
-              <li key={asset.key} className="flex items-center gap-3 px-5 py-3">
-                <AssetAvatar label={asset.isPool ? 'LP' : asset.code} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-gray-900 dark:text-white">
-                    <span className="truncate">
-                      {asset.isPool
-                        ? (poolValues[asset.issuer]?.status === 'loaded'
-                          ? t('wallet:home.poolPair', {
-                            pair: poolPairNames(poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB, t),
-                            defaultValue: 'Pool {{pair}}',
-                          })
-                          : t('wallet:home.poolShares', 'Liquiditätspool-Anteile'))
-                        : asset.code}
-                    </span>
-                    {(asset.isPool
-                      ? poolValues[asset.issuer]?.status === 'loaded' && [poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB]
-                        .some((a) => looksLikeNativeCode({ code: getAssetCode(a), isNative: a.isNative() }))
-                      : looksLikeNativeCode({ code: asset.code, isNative: false })) && (
-                      <FakeNativeBadge />
-                    )}
-                  </div>
-                  <div className="truncate font-mono text-xs text-gray-500 dark:text-gray-400" title={asset.issuer}>
-                    {asset.isPool
-                      ? `${t('wallet:home.pool', 'Pool')} ${shortenAddress(asset.issuer, 6, 6)}`
-                      : `${t('wallet:home.issuer', 'Herausgeber')} ${shortenAddress(asset.issuer)}`}
-                  </div>
-                  {matchesOnlyByHomeDomain(asset, assetQuery) && (
-                    <div className="truncate font-mono text-xs text-gray-600 dark:text-gray-300" data-testid="wallet-home-asset-domain">
-                      {t('common:homeDomainFilter.rowLabel', 'Home-Domain laut Issuer-Konto')}: {asset.homeDomain}
-                    </div>
-                  )}
-                  {asset.isPool && poolValues[asset.issuer] && (
-                    <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300" data-testid="wallet-home-pool-value">
-                      {poolValues[asset.issuer].status === 'loaded'
-                        ? poolValueText(t, fmt, poolValues[asset.issuer])
-                        : poolValues[asset.issuer].status === 'loading'
-                          ? t('wallet:home.poolValueLoading', 'Gegenwert wird geladen …')
-                          : t('wallet:home.poolValueUnavailable', 'Gegenwert nicht verfügbar')}
-                    </div>
-                  )}
-                </div>
-                <div className="text-right text-sm font-semibold tabular-nums text-gray-900 dark:text-white">
-                  {fmt(asset.balanceText ?? asset.balance, { min: 0, max: 7 })}
-                  {asset.isPool && (
-                    <div className="text-xs font-medium text-gray-500 dark:text-gray-400">{t('wallet:home.poolSharesUnit', 'Shares')}</div>
-                  )}
-                </div>
-                {asset.isPool && onOpenRoute && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenRoute(liquidityPoolDetailSubpath(asset.issuer))}
-                    // Eigener Name je Pool wie bei Token und XLM, sonst hoeren Screenreader mehrmals nur Details (Review
-                    // XD-49). Paar mit eindeutigen Namen wie sichtbar (Review NL-9), sonst die gekuerzte Pool-ID.
-                    aria-label={t('wallet:home.poolDetailsAria', {
-                      pool: poolValues[asset.issuer]?.status === 'loaded'
-                        ? poolPairNames(poolValues[asset.issuer].pool.assetA, poolValues[asset.issuer].pool.assetB, t)
-                        : shortenAddress(asset.issuer, 6, 6),
-                      defaultValue: 'Details zu Pool {{pool}}',
-                    })}
-                    data-testid="wallet-home-pool-details"
-                    className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
-                  >
-                    {t('wallet:home.assetDetails', 'Details')}
-                  </button>
-                )}
-                {!asset.isPool && onOpenRoute && (
-                  <button
-                    type="button"
-                    onClick={() => onOpenRoute(assetDetailSubpath(asset.code, asset.issuer))}
-                    data-testid="wallet-home-asset-details"
-                    // Token mit einem Code wie XLM: Issuer im Namen (Begriff wie ueberall in der UI, XD-16), damit er nicht wie das native XLM heisst (Review XD-7)
-                    aria-label={looksLikeNativeCode({ code: asset.code, isNative: false })
-                      ? t('wallet:home.assetDetailsAriaToken', { code: asset.code, issuer: shortenAddress(asset.issuer, ADDRESS_COMPARE_CHARS, ADDRESS_COMPARE_CHARS), defaultValue: 'Details zu {{code}} (Token, Issuer {{issuer}})' })
-                      : t('wallet:home.assetDetailsAria', { code: asset.code, defaultValue: 'Details zu {{code}}' })}
-                    className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
-                  >
-                    {t('wallet:home.assetDetails', 'Details')}
-                  </button>
-                )}
-              </li>
-            ))}
+            {shownAssets.map((asset) => renderAssetRow(asset, assetQuery))}
           </ul>
           {assetQuery.trim() && shownAssets.length === 0 && !showXlmRow && (
             <p className="px-5 py-3 text-xs text-gray-500 dark:text-gray-400" data-testid="wallet-home-asset-search-empty">

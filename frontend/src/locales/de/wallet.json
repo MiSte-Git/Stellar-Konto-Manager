@@ -37,6 +37,12 @@
     "issuer": "Herausgeber",
     "noTrustlines": "Noch keine Trustlines. Um andere Token zu halten, brauchst du zuerst eine Trustline dafür.",
     "assetsCollapsed": "XLM und {{count}} Token. Zum Anzeigen aufklappen.",
+    "favorite": {
+      "add": "{{name}} als Favorit markieren",
+      "remove": "{{name}} nicht mehr als Favorit markieren",
+      "listLabel": "Favoriten",
+      "collapsedRest": "XLM und {{count}} weitere Token. Zum Anzeigen aufklappen."
+    },
     "tokenNote": "Ein Gegenwert wird nur für XLM angezeigt. SKM bewertet keine Token und trifft keine Aussage darüber, ob ein Token echt ist.",
     "notFound": {
       "title": "Konto noch nicht aktiviert",

@@ -87,3 +87,24 @@ describe('SettingsPage: Bereiche', () => {
     expect(ACCOUNT_FREE_PAGES).toContain('settings');
   });
 });
+
+// Fund Michael 18.12.2026 (Konsole): Explorer haben nach sanitizeExplorer nur key; die Liste nutzte exp.id als
+// React-Key (undefined fuer alle) und der Standard-Abgleich lief ins Leere. Jetzt key, Standard einmal gewaehlt.
+describe('SettingsPage: Explorer-Liste', () => {
+  it('ohne Key-Warnung, genau ein Standard-Explorer ausgewaehlt', async () => {
+    const { vi } = await import('vitest');
+    window.history.replaceState(null, '', '/settings?tab=networkExplorer');
+    window.localStorage.removeItem('stm.explorers');
+    window.localStorage.removeItem('stm.defaultExplorer');
+    const err = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      renderPage();
+      const radios = screen.getAllByRole('radio', { name: i18n.t('settings:explorer.setDefault') });
+      expect(radios.length).toBeGreaterThan(1);
+      expect(radios.filter((r) => r.checked)).toHaveLength(1);
+      expect(err.mock.calls.some((c) => String(c[0]).includes('unique "key"'))).toBe(false);
+    } finally {
+      err.mockRestore();
+    }
+  });
+});
