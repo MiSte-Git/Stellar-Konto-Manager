@@ -1,8 +1,8 @@
 <?php
 // XLM-Kurs ueber den SKM-Server (api/xlmPrice.php, api/price.php): gemeinsame Faelle test/assets/xlm-price.json (Pendant
 // test/xlmPrice.test.js) inklusive Konstanten, Verhalten des Dienstes mit nachgebildetem Abruf (lazy Abruf,
-// Cache-Zeiten, Backoff je Quelle, XRP-Fehler sperrt XLM nicht, Monatsbudget inkl. neuer Monat, Hoechstalter, Key nur an
-// CoinGecko, gesperrter Lock liefert den letzten Stand ohne Abruf, 400 ohne Abruf, Log) und ein Routentest ueber den
+// Cache-Zeiten, Backoff je Quelle, XRP-Fehler sperrt XLM nicht, Monatsbudget je Art inkl. neuer Monat und
+// Monatssimulation (Review XP-1), Frist 12 s je Anfrage (Review XP-4), Hoechstalter, Key nur an CoinGecko, gesperrter Lock liefert den letzten Stand ohne Abruf, 400 ohne Abruf, Log) und ein Routentest ueber den
 // eingebauten PHP-Server (400, 503, Cache-Control, ETag/304, 150 Anfragen ohne 429). Der Routentest ruft nie nach
 // aussen: alle Staende liegen vorab in den Dateien, beide Quellen stehen im Backoff.
 //
@@ -70,6 +70,9 @@ foreach ($fx->marketChart as $c) {
 foreach ($fxa['budget'] as $c) {
     check("Budget: {$c['name']}", skm_price_budget_allows($c['state'], $c['kind'], $c['now']) === $c['expect']);
 }
+foreach ($fxa['budgetSpend'] as $c) {
+    check("Budget zaehlen: {$c['name']}", skm_price_budget_spend($c['state'], $c['kind'], $c['now']) === $c['expect']);
+}
 foreach ($fxa['backoff'] as $c) {
     check("Backoff nach {$c['failCount']} Fehlern", skm_price_backoff_ms($c['failCount']) === $c['expectMs']);
 }
@@ -119,6 +122,11 @@ $okSize = $writer(null, str_repeat('a', SKM_PRICE_MAX_RESPONSE_BYTES - 1)) === S
 check('curl-Abruf: genau 512 KB werden angenommen', $okSize && !$wLarge && strlen($wBody) === SKM_PRICE_MAX_RESPONSE_BYTES);
 check('curl-Abruf: ein Byte mehr bricht ab (Rueckgabe 0, too_large)', $writer(null, 'c') === 0 && $wLarge && strlen($wBody) === SKM_PRICE_MAX_RESPONSE_BYTES);
 $opts = skm_price_curl_options('https://api.coinbase.com/x', ['Accept: application/json'], $writer);
+$optsShort = skm_price_curl_options('https://api.coinbase.com/x', [], $writer, 2500);
+$optsLong = skm_price_curl_options('https://api.coinbase.com/x', [], $writer, 60000);
+check('curl-Abruf: Zeitlimit aus der Frist (Review XP-4), auch fuer den Verbindungsaufbau, nie ueber 10 s',
+    $optsShort[CURLOPT_TIMEOUT_MS] === 2500 && $optsShort[CURLOPT_CONNECTTIMEOUT_MS] === 2500
+    && $optsLong[CURLOPT_TIMEOUT_MS] === 10000 && $optsLong[CURLOPT_CONNECTTIMEOUT_MS] === 10000);
 check('curl-Abruf: keine Weiterleitung, nur https, Zeitlimit 10 s, Schreib-Begrenzer gesetzt',
     $opts[CURLOPT_FOLLOWLOCATION] === false && $opts[CURLOPT_PROTOCOLS] === CURLPROTO_HTTPS
     && $opts[CURLOPT_REDIR_PROTOCOLS] === CURLPROTO_HTTPS && $opts[CURLOPT_TIMEOUT_MS] === 10000
@@ -181,9 +189,9 @@ final class Env {
             'apiKey' => $apiKey,
             'now' => fn(): int => $this->now,
             'log' => function (string ...$parts): void { $this->logs[] = $parts; },
-            'fetch' => function (string $url, array $headers): array {
-                $this->calls[] = ['url' => $url, 'headers' => $headers];
-                if ($this->handler) return ($this->handler)($url, $headers, $this);
+            'fetch' => function (string $url, array $headers, int $timeoutMs): array {
+                $this->calls[] = ['url' => $url, 'headers' => $headers, 'timeoutMs' => $timeoutMs];
+                if ($this->handler) return ($this->handler)($url, $headers, $this, $timeoutMs);
                 return defaultResponse($url, $this->now);
             },
         ]);
@@ -223,7 +231,8 @@ try {
     check('Kurs: Veraenderung ohne fremde Felder', same($r['body']['change']['values'], ['xlm' => ['eur' => -3.5, 'usd' => -3.1], 'xrp' => ['eur' => 1]]));
     check('Kurs: genau 3 Abrufe (Coinbase XLM, XRP, CoinGecko)', count($t->calls) === 3);
     check('Kurs: Antwort genau ok, rates, change', array_keys($r['body']) === ['ok', 'rates', 'change'] && $r['body']['ok'] === true);
-    check('Kurs: Budget zaehlt den Abruf der Veraenderung', $t->readJson('budget') === ['month' => '2026-12', 'count' => 1]);
+    check('Kurs: Budget zaehlt den Abruf der Veraenderung', $t->readJson('budget') === ['month' => '2026-12', 'change' => 1, 'history' => 0]);
+    check('Kurs: jeder Abruf mit Zeitlimit 10 s, wenn nichts haengt', array_column($t->calls, 'timeoutMs') === [10000, 10000, 10000]);
     check('Kurs: erfolgreiche Abrufe stehen nicht im Log', $t->logs === []);
 
     // Key nur an CoinGecko
@@ -347,33 +356,105 @@ try {
     flock($lock, LOCK_UN);
     fclose($lock);
 
-    // Budget
+    // Budget je Art (Review XP-1)
     $t = env();
-    $t->writeJson('budget', ['month' => '2026-12', 'count' => 7200]);
+    $t->writeJson('budget', ['month' => '2026-12', 'change' => 0, 'history' => 4400]);
     $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
-    check('Budget: Verlauf ab 7200 gesperrt (503, kein Abruf)', $h['status'] === 503 && $h['body']['error'] === 'history_unavailable' && $t->count('market_chart') === 0);
+    check('Budget: Verlauf bei 4400 gesperrt (503, kein Abruf)', $h['status'] === 503 && $h['body']['error'] === 'history_unavailable' && $t->count('market_chart') === 0);
     skm_price_get($t->ctx);
-    check('Budget: Veraenderung bei 7200 noch abgerufen', $t->count('simple/price') === 1);
-    check('Budget: Zaehler 7201', ($t->readJson('budget')['count'] ?? null) === 7201);
-    $t->writeJson('budget', ['month' => '2026-12', 'count' => 9000]);
+    check('Budget: erschoepfter Verlauf sperrt die Veraenderung nicht', $t->count('simple/price') === 1);
+    check('Budget: gezaehlt nur die Veraenderung', $t->readJson('budget') === ['month' => '2026-12', 'change' => 1, 'history' => 4400]);
+    $t->writeJson('budget', ['month' => '2026-12', 'change' => 4600, 'history' => 0]);
     $t->advance(11 * 60 * 1000);
     $r = skm_price_get($t->ctx);
-    check('Budget: bei 9000 keine Veraenderung mehr', $t->count('simple/price') === 1);
+    check('Budget: bei 4600 keine Veraenderung mehr', $t->count('simple/price') === 1);
     check('Budget: letzter Stand der Veraenderung mit seiner Zeit', ($r['body']['change']['at'] ?? null) === START_MS);
+    $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    check('Budget: erschoepfte Veraenderung sperrt den Verlauf nicht (Gegenprobe)', $h['status'] === 200 && $t->count('market_chart') === 1);
+    check('Budget: gezaehlt nur der Verlauf', $t->readJson('budget') === ['month' => '2026-12', 'change' => 4600, 'history' => 1]);
     $t->advance(14 * 24 * 60 * 60 * 1000); // 1.1.2027
     skm_price_get($t->ctx);
     check('Budget: neuer Monat ruft wieder ab', $t->count('simple/price') === 2);
-    check('Budget: neuer Monat zaehlt ab 1', $t->readJson('budget') === ['month' => '2027-01', 'count' => 1]);
+    check('Budget: neuer Monat zaehlt ab 1', $t->readJson('budget') === ['month' => '2027-01', 'change' => 1, 'history' => 0]);
+    $t = env();
+    $t->writeJson('budget', ['month' => '2026-12', 'count' => 9000]);
+    skm_price_get($t->ctx);
+    check('Budget: frueheres Format mit einem Zaehler gilt als leer', $t->count('simple/price') === 1
+        && $t->readJson('budget') === ['month' => '2026-12', 'change' => 1, 'history' => 0]);
     $seen = null;
     $t = env('CG-test', function (string $url, array $h, Env $e) use (&$seen): array {
         if (str_contains($url, 'simple/price')) $seen = $e->readJson('budget');
         return defaultResponse($url, $e->now);
     });
     skm_price_get($t->ctx);
-    check('Budget: Zaehler steht vor dem Abruf schon in der Datei', $seen === ['month' => '2026-12', 'count' => 1]);
+    check('Budget: Zaehler steht vor dem Abruf schon in der Datei', $seen === ['month' => '2026-12', 'change' => 1, 'history' => 0]);
     $t = env('CG-test', fn(string $url) => str_contains($url, 'simple/price') ? ['status' => 500, 'body' => ''] : defaultResponse($url, START_MS));
     skm_price_get($t->ctx);
-    check('Budget: gescheiterter Abruf zaehlt auch', ($t->readJson('budget')['count'] ?? null) === 1);
+    check('Budget: gescheiterter Abruf zaehlt auch', ($t->readJson('budget')['change'] ?? null) === 1);
+
+    // Monatssimulation aus Review XP-1: Januar 2027, Kurs jede Minute, alle 15 Verlaufsquellen alle 30 min
+    $t = env();
+    $t->now = gmmktime(0, 0, 0, 1, 1, 2027) * 1000;
+    $end = gmmktime(0, 0, 0, 2, 1, 2027) * 1000;
+    $combos = [];
+    foreach (SKM_PRICE_CURRENCIES as $cur) foreach (array_keys(SKM_PRICE_HISTORY_SOURCES) as $src) $combos[] = ['currency' => $cur, 'source' => (string)$src];
+    $lastChange = 0;
+    $historyBlocked = 0;
+    for ($minute = 0; $t->now < $end - 60 * 1000; $minute++) {
+        $r = skm_price_get($t->ctx);
+        if (isset($r['body']['change']['at'])) $lastChange = max($lastChange, $r['body']['change']['at']);
+        if ($minute % 30 === 0) foreach ($combos as $q) if (skm_price_get_history($t->ctx, $q)['status'] !== 200) $historyBlocked++;
+        $t->advance(60 * 1000);
+        $t->calls = [];
+    }
+    $bud = $t->readJson('budget') ?? [];
+    check('Monatssimulation (XP-1): Veraenderung bis Monatsende frisch (zuletzt ' . gmdate('d.m. H:i', intdiv($lastChange, 1000)) . ')',
+        $end - $lastChange <= 11 * 60 * 1000);
+    check("Monatssimulation (XP-1): Zaehler in den Grenzen (change {$bud['change']}, history {$bud['history']})",
+        $bud['month'] === '2027-01' && $bud['change'] <= 4600 && $bud['history'] === 4400);
+    check("Monatssimulation (XP-1): Verlauf erschoepft vor Monatsende ({$historyBlocked} Anfragen ohne Stand)", $historyBlocked > 0);
+
+    // Frist je Anfrage (Review XP-4): ein haengender Abruf verbraucht sein ganzes Zeitlimit auf der ersetzten Uhr
+    $hang = function (string $needle) {
+        return function (string $url, array $h, Env $e, int $timeoutMs) use ($needle): array {
+            if (str_contains($url, $needle)) {
+                $e->advance($timeoutMs);
+                throw new RuntimeException('timeout');
+            }
+            return defaultResponse($url, $e->now);
+        };
+    };
+    $t = env('CG-test', $hang('coinbase'));
+    $t->writeJson('rates', ['xlm' => ['at' => START_MS - 61000, 'values' => ['usd' => 0.1]]]);
+    $r = skm_price_get($t->ctx);
+    check('Frist: Coinbase haengt, Gesamtzeit nicht ueber 12 s (' . ($t->now - START_MS) . ' ms)', $t->now - START_MS <= 12000);
+    check('Frist: XLM 10 s, XRP nur der Rest (2 s)', array_column($t->calls, 'timeoutMs') === [10000, 2000]);
+    check('Frist: Veraenderung faellt bei langsamem Kurs aus (kein Abruf, kein Budget)',
+        $t->count('simple/price') === 0 && !is_file($t->paths['budget']));
+    check('Frist: letzter Kurs wird trotzdem ausgeliefert', $r['status'] === 200 && $r['body']['rates']['xlm']['at'] === START_MS - 61000);
+    $t = env('CG-test', $hang('currency=XRP'));
+    skm_price_get($t->ctx);
+    check('Frist: nur XRP haengt (10 s nach schnellem XLM), Gesamtzeit nicht ueber 12 s, keine Veraenderung',
+        $t->now - START_MS <= 12000 && $t->count('simple/price') === 0);
+    $t = env('CG-test', $hang('simple/price'));
+    skm_price_get($t->ctx);
+    check('Frist: schneller Kurs, Veraenderung haengt: Gesamtzeit nicht ueber 12 s (' . ($t->now - START_MS) . ' ms)', $t->now - START_MS <= 12000);
+    $slow = function (int $ms) {
+        return function (string $url, array $h, Env $e) use ($ms): array {
+            if (str_contains($url, 'coinbase')) $e->advance($ms);
+            return defaultResponse($url, $e->now);
+        };
+    };
+    $t = env('CG-test', $slow(1000));
+    skm_price_get($t->ctx);
+    check('Frist (Gegenprobe): Kurs in 2 s, Veraenderung wird geholt', $t->count('simple/price') === 1);
+    $t = env('CG-test', $slow(1001));
+    skm_price_get($t->ctx);
+    check('Frist: Kurs in 2,002 s, Veraenderung entfaellt', $t->count('simple/price') === 0);
+    $t->advance(SKM_PRICE_CHANGE_TTL_MS);
+    $t->handler = null;
+    skm_price_get($t->ctx);
+    check('Frist: naechste Anfrage holt die Veraenderung', $t->count('simple/price') === 1);
 
     // Verlauf
     $t = env();

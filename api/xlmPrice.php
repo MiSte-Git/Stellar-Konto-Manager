@@ -7,9 +7,10 @@
 // - den Verlauf von XLM bei CoinGecko (market_chart je Waehrung und Quelle, nur auf Anfrage, lange Cache-Zeiten).
 // Lazy: Ist ein Stand abgelaufen, versucht die Anfrage einen nicht blockierenden flock je Quelle; wer ihn bekommt, holt
 // und antwortet mit dem neuen Stand, alle anderen sofort mit dem letzten Stand (ohne Stand 503). Feste URLs ohne
-// Nutzereingabe, Zeitlimit 10 s, Antwort hoechstens 512 KB, keine Weiterleitungen, nur https. Antworten werden streng
-// gelesen und nie roh durchgereicht. CoinGecko hat ein hartes Monatsbudget (9'000 Abrufe, Verlauf nur bis 7'200), beide
-// Quellen einen eigenen Backoff. Zustand in Dateien unter api/data/ (Pfade per Env ueberschreibbar), Schreiben atomar
+// Nutzereingabe, Zeitlimit 10 s je Abruf und 12 s je Anfrage (Review XP-4), Antwort hoechstens 512 KB, keine
+// Weiterleitungen, nur https. Antworten werden streng gelesen und nie roh durchgereicht. CoinGecko hat ein hartes
+// Monatsbudget je Art (Veraenderung 4'600, Verlauf 4'400, zusammen 9'000; Review XP-1), beide Quellen einen eigenen
+// Backoff. Zustand in Dateien unter api/data/ (Pfade per Env ueberschreibbar), Schreiben atomar
 // (temp + rename) unter flock, Lesen ohne Lock. Keine Angaben zu Anfragen von Nutzern im Zustand oder im Log.
 declare(strict_types=1);
 
@@ -18,10 +19,20 @@ const SKM_PRICE_RATES_TTL_MS = 60 * 1000;
 const SKM_PRICE_CHANGE_TTL_MS = 10 * 60 * 1000;
 const SKM_PRICE_HISTORY_TTL_MS = ['24h' => 30 * 60 * 1000, '7d' => 60 * 60 * 1000, 'daily' => 6 * 60 * 60 * 1000];
 const SKM_PRICE_MAX_SERVED_AGE_MS = 24 * 60 * 60 * 1000;
-const SKM_PRICE_BUDGET_CHANGE_LIMIT = 9000;
-const SKM_PRICE_BUDGET_HISTORY_LIMIT = 7200;
+// Getrennte Zaehler je Art (Review XP-1): Last auf den Verlauf kann die 24h-Veraenderung nicht aufbrauchen.
+const SKM_PRICE_BUDGET_CHANGE_LIMIT = 4600;
+const SKM_PRICE_BUDGET_HISTORY_LIMIT = 4400;
+const SKM_PRICE_BUDGET_KINDS = ['change', 'history'];
 const SKM_PRICE_MAX_BACKOFF_MS = 15 * 60 * 1000;
 const SKM_PRICE_FETCH_TIMEOUT_MS = 10 * 1000;
+// Frist fuer eine ganze Anfrage (Review XP-4): Das Frontend bricht nach 15 s ab (PRICE_FETCH_TIMEOUT_MS in
+// useXlmPrice.js), PHP soll vorher antworten. Jeder Abruf bekommt min(10 s, Rest der Frist). Hat der Kurs schon mehr
+// als 2 s gebraucht, entfaellt die Veraenderung in dieser Anfrage (die naechste holt sie), so bleiben 12 s.
+// Warum nacheinander mit Frist statt curl_multi: Die Abrufe laufen ueber den injizierbaren $ctx['fetch'] (Tests mit
+// ersetzter Uhr und nachgebildetem Abruf), curl_multi wuerde dafuer einen zweiten Abrufweg brauchen. Mit Frist ist der
+// schlechteste Fall gleich (12 s), XRP bekommt nach einem haengenden XLM nur den Rest (mindestens 2 s).
+const SKM_PRICE_REQUEST_DEADLINE_MS = 12 * 1000;
+const SKM_PRICE_CHANGE_SKIP_AFTER_MS = 2 * 1000;
 const SKM_PRICE_MAX_RESPONSE_BYTES = 512 * 1024;
 const SKM_PRICE_MAX_POINTS = 1000;
 
@@ -154,21 +165,27 @@ function skm_price_month_key(int $now): string {
     return gmdate('Y-m', intdiv($now, 1000));
 }
 
-/** Zaehler des laufenden Monats (UTC); ein anderer Monat oder kaputter Zustand gilt als 0. */
-function skm_price_budget_count(mixed $state, int $now): int {
+/**
+ * Zaehler einer Art im laufenden Monat (UTC); ein anderer Monat, kaputter Zustand oder das fruehere Format mit nur
+ * einem Zaehler (count) gilt als 0.
+ */
+function skm_price_budget_count(mixed $state, string $kind, int $now): int {
     if (!is_array($state) || ($state['month'] ?? null) !== skm_price_month_key($now)) return 0;
-    $n = $state['count'] ?? null;
+    $n = $state[$kind] ?? null;
     return is_int($n) && $n >= 0 ? $n : 0;
 }
 
-/** Darf CoinGecko fuer diese Art noch gefragt werden? change bis 9'000, history bis 7'200 im Monat. */
+/** Darf CoinGecko fuer diese Art noch gefragt werden? change bis 4'600, history bis 4'400 im Monat (Review XP-1). */
 function skm_price_budget_allows(mixed $state, string $kind, int $now): bool {
     $limit = $kind === 'change' ? SKM_PRICE_BUDGET_CHANGE_LIMIT : SKM_PRICE_BUDGET_HISTORY_LIMIT;
-    return skm_price_budget_count($state, $now) < $limit;
+    return skm_price_budget_count($state, $kind, $now) < $limit;
 }
 
-function skm_price_budget_spend(mixed $state, int $now): array {
-    return ['month' => skm_price_month_key($now), 'count' => skm_price_budget_count($state, $now) + 1];
+/** Neuer Zustand nach einem Abruf dieser Art: ['month', 'change', 'history'], gezaehlt wird nur die eigene Art. */
+function skm_price_budget_spend(mixed $state, string $kind, int $now): array {
+    $next = ['month' => skm_price_month_key($now)];
+    foreach (SKM_PRICE_BUDGET_KINDS as $k) $next[$k] = skm_price_budget_count($state, $k, $now) + ($k === $kind ? 1 : 0);
+    return $next;
 }
 
 /** Wartezeit nach n Fehlern in Folge: 2, 4, 8 ... Minuten, hoechstens 15. */
@@ -258,15 +275,19 @@ function skm_price_curl_writer(string &$body, bool &$tooLarge): Closure {
     };
 }
 
-/** curl-Optionen eines Abrufs: keine Weiterleitung, nur https, Zeitlimit 10 s, Groessengrenze ueber $writer. */
-function skm_price_curl_options(string $url, array $headers, Closure $writer): array {
+/**
+ * curl-Optionen eines Abrufs: keine Weiterleitung, nur https, Zeitlimit $timeoutMs (hoechstens 10 s, auch fuer den
+ * Verbindungsaufbau), Groessengrenze ueber $writer.
+ */
+function skm_price_curl_options(string $url, array $headers, Closure $writer, int $timeoutMs = SKM_PRICE_FETCH_TIMEOUT_MS): array {
+    $timeoutMs = max(1, min(SKM_PRICE_FETCH_TIMEOUT_MS, $timeoutMs));
     return [
         CURLOPT_URL => $url,
         CURLOPT_FOLLOWLOCATION => false,
         CURLOPT_PROTOCOLS => CURLPROTO_HTTPS,
         CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTPS,
-        CURLOPT_CONNECTTIMEOUT_MS => SKM_PRICE_FETCH_TIMEOUT_MS,
-        CURLOPT_TIMEOUT_MS => SKM_PRICE_FETCH_TIMEOUT_MS,
+        CURLOPT_CONNECTTIMEOUT_MS => $timeoutMs,
+        CURLOPT_TIMEOUT_MS => $timeoutMs,
         CURLOPT_NOSIGNAL => true,
         CURLOPT_HTTPHEADER => array_merge($headers, ['User-Agent: Stellar-Konto-Manager/1.0']),
         CURLOPT_WRITEFUNCTION => $writer,
@@ -274,10 +295,10 @@ function skm_price_curl_options(string $url, array $headers, Closure $writer): a
 }
 
 /**
- * Abruf ueber curl: nur https an die festen Hosts, keine Weiterleitung, Zeitlimit 10 s, Antwort hoechstens 512 KB
- * (Abbruch im WRITEFUNCTION). Rueckgabe ['status' => int, 'body' => string]; wirft bei Netzfehlern.
+ * Abruf ueber curl: nur https an die festen Hosts, keine Weiterleitung, Zeitlimit $timeoutMs (hoechstens 10 s), Antwort
+ * hoechstens 512 KB (Abbruch im WRITEFUNCTION). Rueckgabe ['status' => int, 'body' => string]; wirft bei Netzfehlern.
  */
-function skm_price_curl_fetch(string $url, array $headers): array {
+function skm_price_curl_fetch(string $url, array $headers, int $timeoutMs = SKM_PRICE_FETCH_TIMEOUT_MS): array {
     $parts = parse_url($url);
     if (!is_array($parts) || strtolower((string)($parts['scheme'] ?? '')) !== 'https'
         || !in_array(strtolower((string)($parts['host'] ?? '')), SKM_PRICE_ALLOWED_HOSTS, true)) {
@@ -288,7 +309,7 @@ function skm_price_curl_fetch(string $url, array $headers): array {
     if ($ch === false) throw new RuntimeException('curl_init_failed');
     $body = '';
     $tooLarge = false;
-    curl_setopt_array($ch, skm_price_curl_options($url, $headers, skm_price_curl_writer($body, $tooLarge)));
+    curl_setopt_array($ch, skm_price_curl_options($url, $headers, skm_price_curl_writer($body, $tooLarge), $timeoutMs));
     $ok = curl_exec($ch);
     $status = (int)curl_getinfo($ch, CURLINFO_RESPONSE_CODE);
     $errno = curl_errno($ch);
@@ -298,9 +319,24 @@ function skm_price_curl_fetch(string $url, array $headers): array {
     return ['status' => $status, 'body' => $body];
 }
 
-/** Holt JSON ueber $ctx['fetch'], prueft Status und Groesse, decodiert mit Objekten; wirft bei jedem Fehler. */
+/**
+ * Zeitlimit des naechsten Abrufs: min(10 s, Rest der Frist in $ctx['deadline']); ohne Frist 10 s. 0 heisst: die Frist
+ * ist um, nicht mehr abrufen.
+ */
+function skm_price_fetch_timeout_ms(array $ctx): int {
+    $deadline = $ctx['deadline'] ?? null;
+    if (!is_int($deadline)) return SKM_PRICE_FETCH_TIMEOUT_MS;
+    return max(0, min(SKM_PRICE_FETCH_TIMEOUT_MS, $deadline - skm_price_now($ctx)));
+}
+
+/**
+ * Holt JSON ueber $ctx['fetch'] mit dem Zeitlimit aus skm_price_fetch_timeout_ms, prueft Status und Groesse, decodiert
+ * mit Objekten; wirft bei jedem Fehler, auch wenn die Frist der Anfrage schon um ist ('deadline', ohne Abruf).
+ */
 function skm_price_fetch_json(array $ctx, string $url): mixed {
-    $res = ($ctx['fetch'])($url, skm_price_request_headers($url, $ctx['apiKey']));
+    $timeoutMs = skm_price_fetch_timeout_ms($ctx);
+    if ($timeoutMs <= 0) throw new RuntimeException('deadline');
+    $res = ($ctx['fetch'])($url, skm_price_request_headers($url, $ctx['apiKey']), $timeoutMs);
     $status = is_array($res) && is_int($res['status'] ?? null) ? $res['status'] : 0;
     if ($status < 200 || $status > 299) throw new RuntimeException('http ' . $status);
     $body = is_string($res['body'] ?? null) ? $res['body'] : '';
@@ -340,8 +376,8 @@ function skm_price_config_api_key(string $configPath): string {
 }
 
 /**
- * Kontext des Dienstes. $opts: paths, now (callable: int ms), fetch (callable: (url, headers) => [status, body]),
- * apiKey, log (callable mit den Teilen einer Logzeile). Ohne Angabe: Dateien unter api/data, Uhr, curl, error_log.
+ * Kontext des Dienstes. $opts: paths, now (callable: int ms), fetch (callable: (url, headers, timeoutMs) =>
+ * [status, body]), apiKey, log (callable mit den Teilen einer Logzeile). Ohne Angabe: Dateien unter api/data, Uhr, curl, error_log.
  */
 function skm_price_context(array $opts = []): array {
     return [
@@ -498,7 +534,7 @@ function skm_price_budget_try_spend(array $ctx, string $kind): bool {
         $now = skm_price_now($ctx);
         if (!skm_price_budget_allows($state, $kind, $now)) return null;
         $allowed = true;
-        return skm_price_budget_spend($state, $now);
+        return skm_price_budget_spend($state, $kind, $now);
     });
     return $allowed && $written !== null;
 }
@@ -611,8 +647,13 @@ function skm_price_retry_after_seconds(array $ctx, string $source): int {
     return $r ? max(1, (int)ceil(($r - $now) / 1000)) : 5;
 }
 
-/** Antwort fuer GET /api/price/xlm: ['status', 'body', 'retryAfter'?]. Wirft nicht. */
+/**
+ * Antwort fuer GET /api/price/xlm: ['status', 'body', 'retryAfter'?]. Wirft nicht. Frist fuer die ganze Anfrage 12 s
+ * (Review XP-4): die Veraenderung nur, wenn der Kurs hoechstens 2 s gebraucht hat.
+ */
 function skm_price_get(array $ctx): array {
+    $start = skm_price_now($ctx);
+    $ctx['deadline'] = $start + SKM_PRICE_REQUEST_DEADLINE_MS;
     $paths = $ctx['paths'];
     $ratesDue = function () use ($ctx): bool {
         return skm_price_stale(skm_price_read_rates($ctx)['xlm'], SKM_PRICE_RATES_TTL_MS, skm_price_now($ctx))
@@ -627,7 +668,7 @@ function skm_price_get(array $ctx): array {
             && !skm_price_in_backoff($ctx, 'coingecko')
             && skm_price_budget_allows(skm_price_budget_state($ctx), 'change', $now);
     };
-    if ($changeDue()) {
+    if (skm_price_now($ctx) - $start <= SKM_PRICE_CHANGE_SKIP_AFTER_MS && $changeDue()) {
         skm_price_with_fetch_lock($paths['change'] . '.fetch.lock', $changeDue, fn() => skm_price_refresh_change($ctx));
     }
     $now = skm_price_now($ctx);
@@ -650,8 +691,12 @@ function skm_price_get(array $ctx): array {
     ];
 }
 
-/** Antwort fuer GET /api/price/xlm/history. $query wie skm_price_query_from_string sie liefert. Wirft nicht. */
+/**
+ * Antwort fuer GET /api/price/xlm/history. $query wie skm_price_query_from_string sie liefert. Wirft nicht. Frist wie
+ * beim Kurs 12 s (ein Abruf, also hoechstens 10 s).
+ */
 function skm_price_get_history(array $ctx, mixed $query): array {
+    $ctx['deadline'] = skm_price_now($ctx) + SKM_PRICE_REQUEST_DEADLINE_MS;
     $req = skm_price_parse_history_query($query);
     if ($req === null) return ['status' => 400, 'body' => ['ok' => false, 'error' => 'invalid_request']];
     [$currency, $source] = [$req['currency'], $req['source']];

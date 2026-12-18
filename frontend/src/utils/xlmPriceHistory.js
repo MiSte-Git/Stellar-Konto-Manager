@@ -9,7 +9,7 @@
 //   gerade nicht verfuegbar, etwa Budget oder Backoff bei CoinGecko) zaehlt nicht: der Kurs der Kopfzeile ist davon
 //   unabhaengig,
 // - Zeitlimit 15 s je Abfrage, Fehler werden nicht gespeichert (Aktualisieren fragt neu).
-import { notePriceFailure, notePriceSuccess, PRICE_FETCH_TIMEOUT_MS, priceBackoffActive, serverStand, XLM_PRICE_PAIRS } from './useXlmPrice.js';
+import { clockOffsetFrom, notePriceFailure, notePriceSuccess, PRICE_FETCH_TIMEOUT_MS, priceBackoffActive, serverStand, XLM_PRICE_PAIRS } from './useXlmPrice.js';
 import { apiUrl } from './apiBase.js';
 
 export const XLM_HISTORY_CACHE_MS = 5 * 60 * 1000;
@@ -106,7 +106,9 @@ async function fetchSource(url, now, spanMs, doFetch) {
     if (!res?.ok) throw Object.assign(new Error('xlmHistory.http'), { status: res?.status, unavailable: res?.status === 503 });
     const json = await res.json();
     // Stand ist der des Servers (Abruf bei CoinGecko); fehlt er, der Empfang hier
-    return { series: parseMarketChart(json, now, spanMs), at: serverStand(json?.at, Date.now()) || now };
+    // Stand auf der Uhr des Geraets (Date-Header, Review XP-3)
+    const serverAt = Number.isFinite(json?.at) ? json.at + clockOffsetFrom(res) : null;
+    return { series: parseMarketChart(json, now, spanMs), at: serverStand(serverAt, Date.now()) || now };
   } catch (err) {
     if (err?.name === 'AbortError') throw Object.assign(new Error('xlmHistory.timeout'), { timeout: true });
     throw err;

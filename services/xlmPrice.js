@@ -6,7 +6,8 @@
 // Abgerufen wird lazy: Ist ein Stand abgelaufen, holt ihn die naechste Anfrage, gleichzeitige Anfragen bekommen den
 // letzten Stand (laeuft schon ein Abruf und gibt es noch keinen Stand: 503). Feste URLs ohne Nutzereingabe, Zeitlimit
 // 10 s, Antwort hoechstens 512 KB, keine Weiterleitungen. Antworten werden streng gelesen und nie roh durchgereicht.
-// CoinGecko hat ein hartes Monatsbudget (9'000 Abrufe, Verlauf nur bis 80 %), beide Quellen einen eigenen Backoff.
+// CoinGecko hat ein hartes Monatsbudget je Art (Veraenderung 4'600, Verlauf 4'400, zusammen 9'000; Review XP-1),
+// beide Quellen einen eigenen Backoff.
 // Pendant: api/price.php, gemeinsame Faelle test/assets/xlm-price.json. Nur Node-Dev: Zustand im Speicher je Prozess.
 
 const FIXTURE_CONSTANTS = Object.freeze({
@@ -15,8 +16,9 @@ const FIXTURE_CONSTANTS = Object.freeze({
   changeTtlMs: 10 * 60 * 1000,
   historyTtlMs: Object.freeze({ '24h': 30 * 60 * 1000, '7d': 60 * 60 * 1000, daily: 6 * 60 * 60 * 1000 }),
   maxServedAgeMs: 24 * 60 * 60 * 1000,
-  budgetChangeLimit: 9000,
-  budgetHistoryLimit: 7200,
+  // Getrennte Zaehler je Art (Review XP-1): Last auf den Verlauf kann die 24h-Veraenderung nicht aufbrauchen.
+  budgetChangeLimit: 4600,
+  budgetHistoryLimit: 4400,
   maxBackoffMs: 15 * 60 * 1000,
   fetchTimeoutMs: 10 * 1000,
   maxResponseBytes: 512 * 1024,
@@ -105,21 +107,26 @@ function monthKey(now) {
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 }
 
-/** Zaehler des laufenden Monats (UTC); ein anderer Monat oder kaputter Zustand gilt als 0. */
-function budgetCount(state, now) {
+const BUDGET_KINDS = Object.freeze(['change', 'history']);
+
+/** Zaehler einer Art im laufenden Monat (UTC); ein anderer Monat oder kaputter Zustand gilt als 0. */
+function budgetCount(state, kind, now) {
   if (!isPlainObject(state) || state.month !== monthKey(now)) return 0;
-  const n = state.count;
+  const n = state[kind];
   return Number.isInteger(n) && n >= 0 ? n : 0;
 }
 
-/** Darf CoinGecko fuer diese Art noch gefragt werden? change bis 9'000, history bis 7'200 im Monat. */
+/** Darf CoinGecko fuer diese Art noch gefragt werden? change bis 4'600, history bis 4'400 im Monat (Review XP-1). */
 function budgetAllows(state, kind, now) {
   const limit = kind === 'change' ? FIXTURE_CONSTANTS.budgetChangeLimit : FIXTURE_CONSTANTS.budgetHistoryLimit;
-  return budgetCount(state, now) < limit;
+  return budgetCount(state, kind, now) < limit;
 }
 
-function budgetSpend(state, now) {
-  return { month: monthKey(now), count: budgetCount(state, now) + 1 };
+/** Neuer Zustand nach einem Abruf dieser Art: { month, change, history }. */
+function budgetSpend(state, kind, now) {
+  const next = { month: monthKey(now) };
+  for (const k of BUDGET_KINDS) next[k] = budgetCount(state, k, now) + (k === kind ? 1 : 0);
+  return next;
 }
 
 /** Wartezeit nach n Fehlern in Folge: 2, 4, 8 ... Minuten, hoechstens 15 (wie bisher im Browser). */
@@ -215,7 +222,7 @@ function createXlmPriceService(options = {}) {
     rates: { xlm: null, xrp: null }, // { at, values }
     change: null, // { at, values: { xlm, xrp } }
     history: new Map(), // key currency|source -> { at, prices }
-    budget: { month: '', count: 0 },
+    budget: { month: '', change: 0, history: 0 },
     backoff: { coinbase: { failCount: 0, retryAt: 0 }, coingecko: { failCount: 0, retryAt: 0 } },
   };
   const inFlight = new Map();
@@ -271,10 +278,10 @@ function createXlmPriceService(options = {}) {
     if (!anyOk && anyFail) throw new Error('rates_failed');
   });
 
-  const spend = () => { state.budget = budgetSpend(state.budget, clock()); };
+  const spend = (kind) => { state.budget = budgetSpend(state.budget, kind, clock()); };
 
   const refreshChange = () => once('change', async () => {
-    spend();
+    spend('change');
     try {
       const json = await fetchJsonLimited(coingeckoChangeUrl(), { fetchImpl, headers: geckoHeaders() });
       const values = parseCoingeckoChange(json);
@@ -289,7 +296,7 @@ function createXlmPriceService(options = {}) {
   });
 
   const refreshHistory = (currency, source) => once(`history|${currency}|${source}`, async () => {
-    spend();
+    spend('history');
     try {
       const json = await fetchJsonLimited(coingeckoHistoryUrl(currency, source), { fetchImpl, headers: geckoHeaders() });
       const prices = parseMarketChart(json, clock(), HISTORY_SOURCES[source].spanMs);

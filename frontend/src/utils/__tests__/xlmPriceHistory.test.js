@@ -322,6 +322,17 @@ describe('Verlauf ueber den SKM-Server (18.12.2026)', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
+  it('Review XP-3: Stand des Verlaufs nach der Uhr des Servers (Date-Header)', async () => {
+    const now = Date.now();
+    const serverNow = now + 3600000; // Geraet geht 1 h nach
+    const fetchImpl = vi.fn(async () => ({
+      ok: true, status: 200, headers: new Headers({ date: new Date(serverNow).toUTCString() }),
+      json: async () => ({ ok: true, at: serverNow - 20 * 60000, prices: [[now - 3600000, 0.1], [now - 60000, 0.11]] }),
+    }));
+    const r = await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now, fetchImpl });
+    expect(Math.abs(r.at - (now - 20 * 60000))).toBeLessThan(2000);
+  });
+
   it('503 des Servers (Verlauf nicht verfuegbar) zaehlt nicht in den gemeinsamen Backoff', async () => {
     const fetchImpl = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({ ok: false }) }));
     await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', fetchImpl })).rejects.toMatchObject({ status: 503, unavailable: true });

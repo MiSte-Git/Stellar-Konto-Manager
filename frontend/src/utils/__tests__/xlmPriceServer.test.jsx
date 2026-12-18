@@ -82,6 +82,71 @@ describe('Alter des Kurses', () => {
   });
 });
 
+describe('Uhr des Geraets weicht ab (Review XP-3): Alter nach der Uhr des Servers aus dem Date-Header', () => {
+  const withDate = (body, serverNow) => vi.fn(async () => ({
+    ok: true, status: 200, headers: new Headers({ date: new Date(serverNow).toUTCString() }), json: async () => body,
+  }));
+
+  it('Geraet geht 1 h nach: ein 5 Minuten alter Stand steht mit Kurs von HH:MM, nicht als aktuell', async () => {
+    const serverNow = Date.now() + 3600000;
+    vi.stubGlobal('fetch', withDate(serverBody({ xlmAt: serverNow - 5 * MIN }), serverNow));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await waitFor(() => expect(result.current.value).toBe(0.25));
+    expect(result.current.stale).toBe(true);
+    expect(result.current.staleNote).toMatch(/^Kurs von /);
+  });
+
+  it('Geraet geht 1 h nach: ein 30 Minuten alter Stand wird nicht als Kurs gezeigt', async () => {
+    const serverNow = Date.now() + 3600000;
+    vi.stubGlobal('fetch', withDate(serverBody({ xlmAt: serverNow - 30 * MIN }), serverNow));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.value).toBeNull();
+  });
+
+  it('Geraet geht 25 Minuten vor: ein 10 s alter Stand ist aktuell', async () => {
+    const serverNow = Date.now() - 25 * MIN;
+    vi.stubGlobal('fetch', withDate(serverBody({ xlmAt: serverNow - 10000 }), serverNow));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await waitFor(() => expect(result.current.value).toBe(0.25));
+    expect(result.current.stale).toBe(false);
+  });
+
+  it('Gegenprobe: ohne Date-Header gilt die Uhr des Geraets wie bisher', async () => {
+    const serverNow = Date.now() + 3600000;
+    stub(() => serverBody({ xlmAt: serverNow - 5 * MIN }));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await waitFor(() => expect(result.current.value).toBe(0.25));
+    expect(result.current.stale).toBe(false);
+  });
+});
+
+describe('Stand im geteilten Speicher (Review XP-2)', () => {
+  it('eben gefragt, aber Stand des Servers aelter als 20 Minuten: kein Kurs, kein neuer Abruf', async () => {
+    const now = Date.now();
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      at: now - 25 * MIN, fetchedAt: now - 10000, data: serverBody({ xlmAt: now - 25 * MIN }), failCount: 0, retryAt: 0,
+    }));
+    const fn = stub(() => serverBody({ xlmAt: Date.now() }));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    expect(result.current.value).toBeNull();
+    expect(result.current.error).toBe('price.fetchFailed');
+    expect(fn).not.toHaveBeenCalled();
+  });
+
+  it('Gegenprobe: eben gefragt, Stand 5 Minuten alt: Kurs mit Uhrzeit', async () => {
+    const now = Date.now();
+    window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
+      at: now - 5 * MIN, fetchedAt: now - 10000, data: serverBody({ xlmAt: now - 5 * MIN }), failCount: 0, retryAt: 0,
+    }));
+    stub(() => serverBody({ xlmAt: Date.now() }));
+    const { result } = renderHook(() => useXlmPrice(), { wrapper });
+    await waitFor(() => expect(result.current.value).toBe(0.25));
+    expect(result.current.stale).toBe(true);
+  });
+});
+
 describe('Veraenderung und XRP mit eigenem Stand', () => {
   it('Veraenderung aelter als 1 h fehlt, der Kurs bleibt', async () => {
     const now = Date.now();

@@ -27,6 +27,9 @@ for (const c of cases.marketChart) {
 for (const c of cases.budget) {
   test(`Budget: ${c.name}`, () => assert.equal(xp.budgetAllows(c.state, c.kind, c.now), c.expect));
 }
+for (const c of cases.budgetSpend) {
+  test(`Budget zaehlen: ${c.name}`, () => assert.deepEqual(xp.budgetSpend(c.state, c.kind, c.now), c.expect));
+}
 for (const c of cases.backoff) {
   test(`Backoff nach ${c.failCount} Fehlern`, () => assert.equal(xp.backoffMs(c.failCount), c.expectMs));
 }
@@ -173,25 +176,47 @@ test('Kurs: gleichzeitige Anfragen loesen nur einen Abruf aus', async () => {
   assert.equal(t.calls.length, 3);
 });
 
-test('Budget: Veraenderung bis 9000, danach letzter Stand; Verlauf nur bis 7200', async () => {
+test('Budget je Art (Review XP-1): erschoepfter Verlauf sperrt die Veraenderung nicht, erschoepfte Veraenderung den Verlauf nicht', async () => {
   const t = setup();
-  t.service._state.budget = { month: '2026-12', count: 7200 };
+  t.service._state.budget = { month: '2026-12', change: 0, history: 4400 };
   const h = await t.service.getHistory({ currency: 'eur', source: '24h' });
   assert.equal(h.status, 503);
   assert.equal(t.calls.filter((c) => c.url.includes('market_chart')).length, 0);
   await t.service.getPrice();
   assert.equal(t.calls.filter((c) => c.url.includes('simple/price')).length, 1);
-  assert.equal(t.service._state.budget.count, 7201);
-  t.service._state.budget = { month: '2026-12', count: 9000 };
+  assert.deepEqual(t.service._state.budget, { month: '2026-12', change: 1, history: 4400 });
+  // Gegenprobe: Veraenderung erschoepft, letzter Stand bleibt, Verlauf geht
+  t.service._state.budget = { month: '2026-12', change: 4600, history: 0 };
   t.advance(11 * 60 * 1000);
   const r = await t.service.getPrice();
   assert.equal(t.calls.filter((c) => c.url.includes('simple/price')).length, 1);
   assert.equal(r.body.change.at, Date.UTC(2026, 11, 18, 14, 0, 0));
-  // Gegenprobe: neuer Monat
+  assert.equal((await t.service.getHistory({ currency: 'eur', source: '24h' })).status, 200);
+  assert.deepEqual(t.service._state.budget, { month: '2026-12', change: 4600, history: 1 });
+  // neuer Monat
   t.advance(14 * 24 * 60 * 60 * 1000);
   await t.service.getPrice();
   assert.equal(t.calls.filter((c) => c.url.includes('simple/price')).length, 2);
-  assert.equal(t.service._state.budget.count, 1);
+  assert.deepEqual(t.service._state.budget, { month: '2027-01', change: 1, history: 0 });
+});
+
+test('Budget je Art: Monat mit Last auf alle 15 Verlaufsquellen alle 30 min, Veraenderung bleibt bis Monatsende frisch', async () => {
+  const t = setup();
+  t.advance(Date.UTC(2027, 0, 1) - t.now());
+  const end = Date.UTC(2027, 1, 1);
+  let lastChange = 0;
+  const combos = [];
+  for (const currency of ['usd', 'eur', 'chf', 'gbp', 'rub']) for (const source of ['24h', '7d', 'daily']) combos.push({ currency, source });
+  let minute = 0;
+  while (t.now() < end - 60 * 1000) {
+    const r = await t.service.getPrice();
+    if (r.body.change) lastChange = Math.max(lastChange, r.body.change.at);
+    if (minute % 30 === 0) for (const q of combos) await t.service.getHistory(q);
+    t.advance(60 * 1000);
+    minute += 1;
+  }
+  assert.ok(end - lastChange <= 11 * 60 * 1000, `Veraenderung zuletzt ${new Date(lastChange).toISOString()}`);
+  assert.ok(t.service._state.budget.change <= 4600 && t.service._state.budget.history <= 4400);
 });
 
 test('Verlauf: feste URL je Quelle, Cache je Quelle, 400 bei fremder Abfrage ohne Abruf', async () => {

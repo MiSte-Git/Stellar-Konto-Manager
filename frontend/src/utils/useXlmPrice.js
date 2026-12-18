@@ -66,6 +66,27 @@ export function readPriceCache() {
   }
 }
 
+/**
+ * Abstand der Uhr des Geraets zur Uhr des Servers in ms (Review XP-3), aus dem Date-Header der Antwort: Geraet minus
+ * Server. Ohne lesbaren Header 0 (dann wie bisher). Header und Body gehoeren auch aus dem HTTP-Cache zusammen.
+ */
+export function clockOffsetFrom(res, now = Date.now()) {
+  let raw = null;
+  try { raw = res?.headers?.get?.('date'); } catch { raw = null; }
+  const server = typeof raw === 'string' ? Date.parse(raw) : NaN;
+  return Number.isFinite(server) ? now - server : 0;
+}
+
+/** Antwort von /api/price/xlm mit allen Zeitpunkten auf der Uhr des Geraets (at + offset). */
+export function localizePriceTimes(data, offset) {
+  if (!data || typeof data !== 'object' || !offset) return data;
+  const shift = (entry) => (entry && typeof entry === 'object' && Number.isFinite(entry.at) ? { ...entry, at: entry.at + offset } : entry);
+  const rates = data.rates && typeof data.rates === 'object'
+    ? Object.fromEntries(Object.entries(data.rates).map(([k, v]) => [k, shift(v)]))
+    : data.rates;
+  return { ...data, rates, change: shift(data.change) };
+}
+
 /** localStorage oder null, wenn er fehlt oder der Zugriff wirft. */
 function storage() {
   try {
@@ -126,8 +147,9 @@ export function priceDataUsable(data) {
 }
 
 /**
- * Stand einer Server-Angabe auf der Uhr des Geraets: ein Zeitpunkt in der Zukunft (Uhr des Geraets geht nach) gilt als
- * jetzt, sonst stuende ein frischer Kurs als nicht verfuegbar da.
+ * Stand einer Server-Angabe auf der Uhr des Geraets. Die Zeitpunkte sind vorher mit clockOffsetFrom auf die Uhr des
+ * Geraets umgerechnet (Review XP-3); was danach noch in der Zukunft liegt (Rundung des Date-Headers auf Sekunden), gilt
+ * als jetzt.
  */
 export function serverStand(at, now) {
   const t = Number(at);
@@ -167,7 +189,11 @@ export function priceFetchDecision(cache, now) {
   // Takt aus (Review XD-35). Aeltere Eintraege ohne fetchedAt nutzen at. Ein Zeitpunkt in der Zukunft (Uhr war
   // vorgestellt) gilt nicht als frisch (XD-15).
   const fetchedAt = Number(cache?.fetchedAt) || at;
-  if (cache?.data && at && fetchedAt && fetchedAt <= now && now - fetchedAt < REFRESH_MS - 1000) return 'cache';
+  if (cache?.data && at && fetchedAt && fetchedAt <= now && now - fetchedAt < REFRESH_MS - 1000) {
+    // Eben gefragt, aber der Stand des Servers ist zu alt: nicht als Kurs zeigen und nicht sofort neu fragen, der
+    // naechste Takt fragt (Review XP-2; at ist seit 18.12. der Stand des Servers, nicht mehr der Empfang hier)
+    return priceStandUsable(at, now) ? 'cache' : 'wait';
+  }
   return 'fetch';
 }
 
@@ -364,7 +390,8 @@ export function useXlmPrice() {
         timer = setTimeout(() => { timedOut = true; reqController.abort(); }, PRICE_FETCH_TIMEOUT_MS);
         const res = await fetch(apiUrl('price/xlm'), { signal: reqController.signal, headers: { Accept: 'application/json' } });
         if (!res.ok) throw new Error('price.fetchFailed');
-        const data = await res.json();
+        // Zeitpunkte auf die Uhr des Geraets umrechnen, bevor sie gespeichert oder verglichen werden (Review XP-3)
+        const data = localizePriceTimes(await res.json(), clockOffsetFrom(res));
         if (!isActive) return;
         // Antwort ohne Zahl fuer XLM (leer, Teilantwort, Proxy): Fehler mit Backoff statt dauerhaft Laedt (XD-47)
         if (!priceDataUsable(data)) throw new Error('price.fetchFailed');
