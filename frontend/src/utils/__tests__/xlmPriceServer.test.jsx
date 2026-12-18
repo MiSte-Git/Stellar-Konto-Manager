@@ -28,7 +28,15 @@ beforeAll(async () => { await i18n.changeLanguage('de'); });
 beforeEach(() => window.localStorage.clear());
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
+// Feste Tageszeit fuer Tests mit Uhrzeit: kurz nach Mitternacht traegt ein 5 Minuten alter Stand das Datum (bewusst,
+// Review XD-27), die Erwartung HH:MM gilt dann nicht (Review XC-20). Nur Date wird festgehalten, Timer laufen echt.
+const fixNoon = () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 18, 12, 0, 0));
+};
+
 describe('Alter des Kurses', () => {
+  beforeEach(fixNoon);
   it('Stand ist der des Servers: ein 5 Minuten alter Kurs steht sofort mit Kurs von HH:MM', async () => {
     const at = Date.now() - 5 * MIN;
     stub(() => serverBody({ xlmAt: at }));
@@ -196,6 +204,7 @@ describe('Daten im Speicher', () => {
 });
 
 describe('Titelleiste', () => {
+  beforeEach(fixNoon);
   it('zeigt Kurs von HH:MM sichtbar, wenn der Kurs aelter als 2 Minuten ist', async () => {
     stub(() => serverBody({ xlmAt: Date.now() - 5 * MIN }));
     function Harness() { return <XlmPriceTicker price={useXlmPrice()} />; }

@@ -9,7 +9,7 @@
 //   gerade nicht verfuegbar, etwa Budget oder Backoff bei CoinGecko) zaehlt nicht: der Kurs der Kopfzeile ist davon
 //   unabhaengig,
 // - Zeitlimit 15 s je Abfrage, Fehler werden nicht gespeichert (Aktualisieren fragt neu).
-import { clockOffsetFrom, notePriceFailure, notePriceSuccess, PRICE_FETCH_TIMEOUT_MS, priceBackoffActive, serverStand, XLM_PRICE_PAIRS } from './useXlmPrice.js';
+import { clockOffsetFrom, notePriceFailure, notePriceSuccess, PRICE_FETCH_TIMEOUT_MS, priceBackoffActive, XLM_PRICE_PAIRS } from './useXlmPrice.js';
 import { apiUrl } from './apiBase.js';
 
 export const XLM_HISTORY_CACHE_MS = 5 * 60 * 1000;
@@ -75,7 +75,8 @@ export function parseMarketChart(json, now, spanMs) {
     if (!Array.isArray(row)) continue;
     const t = Number(row[0]);
     const price = Number(row[1]);
-    if (!Number.isFinite(t) || !Number.isFinite(price) || price <= 0) continue;
+    // Nur positive Zeitpunkte (Review XC-14): 0 waere 1970, kein Kurs dieses Verlaufs
+    if (!Number.isFinite(t) || t <= 0 || !Number.isFinite(price) || price <= 0) continue;
     if (t > now + DAY_MS) continue;
     byTime.set(t, price);
   }
@@ -102,13 +103,17 @@ async function fetchSource(url, now, spanMs, doFetch) {
   const timer = setTimeout(() => controller?.abort(), XLM_HISTORY_TIMEOUT_MS);
   try {
     // Ein Abbruch trifft alle Aufrufer der geteilten Anfrage; das ist bei einem Zeitlimit gewollt (XD-2).
-    const res = await doFetch(url, { headers: { Accept: 'application/json' }, signal: controller?.signal });
+    // no-cache: Antwort neu oder bestaetigt, damit Date zum Stand passt (Review XC-4)
+    const res = await doFetch(url, { headers: { Accept: 'application/json' }, cache: 'no-cache', signal: controller?.signal });
     if (!res?.ok) throw Object.assign(new Error('xlmHistory.http'), { status: res?.status, unavailable: res?.status === 503 });
     const json = await res.json();
-    // Stand ist der des Servers (Abruf bei CoinGecko); fehlt er, der Empfang hier
-    // Stand auf der Uhr des Geraets (Date-Header, Review XP-3)
-    const serverAt = Number.isFinite(json?.at) ? json.at + clockOffsetFrom(res) : null;
-    return { series: parseMarketChart(json, now, spanMs), at: serverStand(serverAt, Date.now()) || now };
+    // Punkte und Stand bleiben Zeitpunkte des Servers (UTC), denn die Punkte kommen so vom Server; nur die Plausibilitaet
+    // (hoechstens einen Tag in der Zukunft, Stand nicht in der Zukunft) rechnet mit der Uhr des Servers aus dem
+    // Date-Header (Review XC-5, XP-3). Ohne Header die Uhr des Geraets (now).
+    const serverNow = now - clockOffsetFrom(res, now);
+    const series = parseMarketChart(json, serverNow, spanMs);
+    const at = Number.isFinite(json?.at) && json.at > 0 ? Math.min(json.at, serverNow) : serverNow;
+    return { series, at };
   } catch (err) {
     if (err?.name === 'AbortError') throw Object.assign(new Error('xlmHistory.timeout'), { timeout: true });
     throw err;
@@ -118,8 +123,8 @@ async function fetchSource(url, now, spanMs, doFetch) {
 }
 
 /**
- * Laedt den Verlauf eines Zeitraums. Liefert { series, at } (at: Zeitpunkt des Abrufs, auch aus dem Cache, Review
- * XD-4). force: Cache uebergehen (Aktualisieren), der gemeinsame Backoff gilt trotzdem; dann kommen vorhandene Daten
+ * Laedt den Verlauf eines Zeitraums. Liefert { series, at } (at: Stand des Servers als Zeitpunkt in UTC, auch aus dem
+ * Cache, Review XD-4, XC-5). force: Cache uebergehen (Aktualisieren), der gemeinsame Backoff gilt trotzdem; dann kommen vorhandene Daten
  * mit backoff: true zurueck (XD-14). Wirft bei Backoff ohne Daten
  * (err.backoff), Netzfehler, Zeitlimit (err.timeout), HTTP-Fehler (err.status) oder unlesbarer bzw. leerer Antwort.
  */

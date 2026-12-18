@@ -108,18 +108,31 @@ function monthKey(now) {
 }
 
 const BUDGET_KINDS = Object.freeze(['change', 'history']);
+const MONTH_RE = /^[0-9]{4}-(0[1-9]|1[0-2])$/;
 
-/** Zaehler einer Art im laufenden Monat (UTC); ein anderer Monat oder kaputter Zustand gilt als 0. */
+function budgetLimit(kind) {
+  return kind === 'change' ? FIXTURE_CONSTANTS.budgetChangeLimit : FIXTURE_CONSTANTS.budgetHistoryLimit;
+}
+
+/**
+ * Zaehler einer Art im laufenden Monat (UTC). Kein Zustand (null, Erststart): 0. Ein gueltiger Zustand eines anderen
+ * Monats: 0 (neuer Monat). Ein vorhandener, aber unklarer Zustand (kein Objekt, Monat unlesbar, im laufenden Monat ein
+ * Zaehler ungueltig oder frueheres Format) gilt als erschoepft: CoinGecko pausiert bis Monatsende, statt mit einem
+ * verlorenen Zaehler neu zu beginnen (Review XC-13).
+ */
 function budgetCount(state, kind, now) {
-  if (!isPlainObject(state) || state.month !== monthKey(now)) return 0;
-  const n = state[kind];
-  return Number.isInteger(n) && n >= 0 ? n : 0;
+  if (state === null || state === undefined) return 0;
+  if (!isPlainObject(state) || typeof state.month !== 'string' || !MONTH_RE.test(state.month)) return budgetLimit(kind);
+  if (state.month !== monthKey(now)) return 0;
+  for (const k of BUDGET_KINDS) {
+    if (!Number.isInteger(state[k]) || state[k] < 0) return budgetLimit(kind);
+  }
+  return state[kind];
 }
 
 /** Darf CoinGecko fuer diese Art noch gefragt werden? change bis 4'600, history bis 4'400 im Monat (Review XP-1). */
 function budgetAllows(state, kind, now) {
-  const limit = kind === 'change' ? FIXTURE_CONSTANTS.budgetChangeLimit : FIXTURE_CONSTANTS.budgetHistoryLimit;
-  return budgetCount(state, kind, now) < limit;
+  return budgetCount(state, kind, now) < budgetLimit(kind);
 }
 
 /** Neuer Zustand nach einem Abruf dieser Art: { month, change, history }. */
@@ -142,14 +155,23 @@ function activeRetryAt(state, now) {
   return r;
 }
 
-/** Abfrage des Verlaufs: { currency, source } nur aus den festen Listen, sonst null. */
+/**
+ * Abfrage des Verlaufs: { currency, source } nur aus den festen Listen, sonst null. Weitere Parameter sind ungueltig
+ * (Review XC-16), damit ein falsch benannter Parameter auffaellt statt still ignoriert zu werden.
+ */
 function parseHistoryQuery(query) {
   const q = isPlainObject(query) ? query : {};
+  if (Object.keys(q).some((k) => k !== 'currency' && k !== 'source')) return null;
   const currency = Object.hasOwn(q, 'currency') ? q.currency : null;
   const source = Object.hasOwn(q, 'source') ? q.source : null;
   if (typeof currency !== 'string' || typeof source !== 'string') return null;
   if (!CURRENCIES.includes(currency) || !Object.hasOwn(HISTORY_SOURCES, source)) return null;
   return { currency, source };
+}
+
+/** Abfrage des Kurses: keine Parameter (Review XC-16). */
+function priceQueryValid(query) {
+  return query === undefined || query === null || (isPlainObject(query) && Object.keys(query).length === 0);
 }
 
 function coinbaseUrl(coin) {
@@ -166,6 +188,18 @@ function coingeckoHistoryUrl(currency, source) {
   const params = new URLSearchParams({ vs_currency: currency, days: src.days });
   if (src.interval) params.set('interval', src.interval);
   return `https://api.coingecko.com/api/v3/coins/stellar/market_chart?${params.toString()}`;
+}
+
+/**
+ * Bytes streng als UTF-8 lesen (Review XC-15): ein ungueltiges Byte ist ein Fehler wie in PHP (json_decode), keine
+ * Ersetzung. Ein BOM bleibt stehen und laesst JSON.parse scheitern, wie in PHP.
+ */
+function decodeUtf8Strict(bytes) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+  } catch {
+    throw new Error('invalid_utf8');
+  }
 }
 
 /** Holt JSON mit Zeitlimit, ohne Weiterleitung und mit Groessengrenze; wirft bei jedem Fehler. */
@@ -196,8 +230,13 @@ async function fetchJsonLimited(url, { headers = {}, fetchImpl = fetch, timeoutM
         }
         chunks.push(value);
       }
-      text = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+      text = decodeUtf8Strict(Buffer.concat(chunks.map((c) => Buffer.from(c))));
+    } else if (typeof res.arrayBuffer === 'function') {
+      const bytes = Buffer.from(await res.arrayBuffer());
+      if (bytes.byteLength > FIXTURE_CONSTANTS.maxResponseBytes) throw new Error('too_large');
+      text = decodeUtf8Strict(bytes);
     } else {
+      // Nur nachgebildete Antworten in Tests haben weder body noch arrayBuffer
       text = await res.text();
       if (Buffer.byteLength(text, 'utf8') > FIXTURE_CONSTANTS.maxResponseBytes) throw new Error('too_large');
     }
@@ -222,8 +261,10 @@ function createXlmPriceService(options = {}) {
     rates: { xlm: null, xrp: null }, // { at, values }
     change: null, // { at, values: { xlm, xrp } }
     history: new Map(), // key currency|source -> { at, prices }
-    budget: { month: '', change: 0, history: 0 },
-    backoff: { coinbase: { failCount: 0, retryAt: 0 }, coingecko: { failCount: 0, retryAt: 0 } },
+    // null: noch kein Abruf in diesem Prozess (Erststart, Review XC-13)
+    budget: null,
+    // seq zaehlt Fehler; ein Erfolg hebt den Backoff nur auf, wenn seit seinem Start kein Fehler kam (Review XC-10)
+    backoff: { coinbase: { failCount: 0, retryAt: 0, seq: 0 }, coingecko: { failCount: 0, retryAt: 0, seq: 0 } },
   };
   const inFlight = new Map();
 
@@ -232,11 +273,18 @@ function createXlmPriceService(options = {}) {
   const noteFailure = (source) => {
     const b = state.backoff[source];
     b.failCount += 1;
+    b.seq += 1;
     b.retryAt = clock() + backoffMs(b.failCount);
   };
-  const noteSuccess = (source) => {
-    state.backoff[source] = { failCount: 0, retryAt: 0 };
+  // Erfolg eines Abrufs, der bei Fehlerstand seqAtStart begann: Kam seither ein Fehler (anderer Abruf derselben Quelle,
+  // etwa ein 429 beim Verlauf waehrend dieser Abruf lief), bleibt dessen Backoff (Review XC-10).
+  const noteSuccess = (source, seqAtStart) => {
+    const b = state.backoff[source];
+    if (b.seq !== seqAtStart) return;
+    b.failCount = 0;
+    b.retryAt = 0;
   };
+  const seqOf = (source) => state.backoff[source].seq;
   const inBackoff = (source) => activeRetryAt(state.backoff[source], clock()) > 0;
 
   // Ein Abruf je Schluessel; wer ihn nicht ausloest, wartet nicht darauf.
@@ -250,22 +298,23 @@ function createXlmPriceService(options = {}) {
   };
 
   const refreshRates = () => once('rates', async () => {
+    const seq = seqOf('coinbase');
     const results = await Promise.allSettled(Object.keys(COINS).map(async (coin) => {
       try {
         const json = await fetchJsonLimited(coinbaseUrl(coin), { fetchImpl });
         const values = parseCoinbaseRates(json, coin);
         if (!values) throw new Error('invalid');
-        return { coin, values };
+        // Stand je Coin beim Lesen, nicht am Ende des langsameren Abrufs (Review XC-9)
+        return { coin, values, at: clock() };
       } catch (err) {
         throw Object.assign(err instanceof Error ? err : new Error(String(err)), { coin });
       }
     }));
-    const at = clock();
     let anyOk = false;
     let anyFail = false;
     for (const r of results) {
       if (r.status === 'fulfilled') {
-        state.rates[r.value.coin] = { at, values: r.value.values };
+        state.rates[r.value.coin] = { at: r.value.at, values: r.value.values };
         anyOk = true;
       } else {
         anyFail = true;
@@ -273,7 +322,7 @@ function createXlmPriceService(options = {}) {
       }
     }
     // XLM entscheidet ueber den Backoff; ein Fehler nur bei XRP sperrt XLM nicht
-    if (results[0].status === 'fulfilled') noteSuccess('coinbase');
+    if (results[0].status === 'fulfilled') noteSuccess('coinbase', seq);
     else noteFailure('coinbase');
     if (!anyOk && anyFail) throw new Error('rates_failed');
   });
@@ -282,12 +331,13 @@ function createXlmPriceService(options = {}) {
 
   const refreshChange = () => once('change', async () => {
     spend('change');
+    const seq = seqOf('coingecko');
     try {
       const json = await fetchJsonLimited(coingeckoChangeUrl(), { fetchImpl, headers: geckoHeaders() });
       const values = parseCoingeckoChange(json);
       if (!values) throw new Error('invalid');
       state.change = { at: clock(), values };
-      noteSuccess('coingecko');
+      noteSuccess('coingecko', seq);
     } catch (err) {
       log('xlmPrice.fetch.failed', 'coingecko', 'change', reasonOf(err));
       noteFailure('coingecko');
@@ -297,11 +347,12 @@ function createXlmPriceService(options = {}) {
 
   const refreshHistory = (currency, source) => once(`history|${currency}|${source}`, async () => {
     spend('history');
+    const seq = seqOf('coingecko');
     try {
       const json = await fetchJsonLimited(coingeckoHistoryUrl(currency, source), { fetchImpl, headers: geckoHeaders() });
       const prices = parseMarketChart(json, clock(), HISTORY_SOURCES[source].spanMs);
       state.history.set(`${currency}|${source}`, { at: clock(), prices });
-      noteSuccess('coingecko');
+      noteSuccess('coingecko', seq);
     } catch (err) {
       // Eine unlesbare oder leere Antwort ist kein Begrenzungsfehler; sie zaehlt trotzdem in den Backoff, damit
       // eine kaputte Quelle nicht jede Minute das Budget verbraucht.
@@ -319,8 +370,9 @@ function createXlmPriceService(options = {}) {
   };
   const stale = (entry, ttl) => !entry || clock() - entry.at >= ttl || entry.at > clock();
 
-  /** Antwort fuer GET /api/price/xlm: { status, body, retryAfter? } */
-  async function getPrice() {
+  /** Antwort fuer GET /api/price/xlm: { status, body, retryAfter? }; mit Parametern 400 (Review XC-16). */
+  async function getPrice(query) {
+    if (!priceQueryValid(query)) return { status: 400, body: { ok: false, error: 'invalid_request' } };
     const waits = [];
     if (stale(state.rates.xlm, FIXTURE_CONSTANTS.ratesTtlMs) && !inBackoff('coinbase')) {
       const p = refreshRates();
@@ -383,7 +435,7 @@ function createPriceRouter(express, service) {
     res.status(result.status).json(result.body);
   };
   router.get('/xlm', async (req, res) => {
-    send(res, await service.getPrice(), 30);
+    send(res, await service.getPrice(req.query), 30);
   });
   router.get('/xlm/history', async (req, res) => {
     send(res, await service.getHistory(req.query), 300);
@@ -398,6 +450,7 @@ module.exports = {
   parseCoingeckoChange,
   parseMarketChart,
   parseHistoryQuery,
+  priceQueryValid,
   budgetAllows,
   budgetSpend,
   backoffMs,

@@ -38,12 +38,12 @@ $passed = 0;
 $failed = 0;
 
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) {
         $passed++;
         echo "\xE2\x9C\x94 {$description}\n"; // ✔
     } else {
-        $failed++;
+        $failed++; $failedNames[] = $description;
         echo "\xE2\x9C\x98 {$description}\n"; // ✘
     }
 }
@@ -396,5 +396,10 @@ $dupMerged->setSignatures(filterValidSignatures($dupMerged, NET, $dupSigners));
 check('F-5: nach Merge und Filter bleibt die gespeicherte Signatur A1', $dupSigB64($dupMerged->getSignatures()) === [$dup['signatureA1']]);
 check('F-5: gesammeltes Gewicht bleibt gleich (A einmal)', verifyCollected($dupMerged, NET, $dupSigners) === [['publicKey' => $dup['publicKeyA'], 'weight' => 1]]);
 
+// Gescheiterte Pruefungen am Ende gesammelt
+if (!empty($failedNames)) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

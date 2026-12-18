@@ -1009,8 +1009,11 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Frontend. CoinGecko hat ein hartes Monatsbudget je Art (Veränderung 4'600, Verlauf 4'400), beide Quellen einen eigenen Backoff;
   ein Angreifer kann mit vielen Anfragen höchstens den Cache lesen, nie mehr Abrufe nach außen auslösen als
   Cache-Zeiten und Budget erlauben. Last von außen auf die 15 Verlaufsquellen kann das Budget des Verlaufs vor
-  Monatsende aufbrauchen (danach 503 bzw. letzter Stand), die 24h-Veränderung hat ihr eigenes Budget und reicht für
-  einen ganzen Monat (Review XP-1). Der Kurs ist reine Anzeige (Gegenwerte mit Alter, ab 20 Minuten keiner) und geht nie in Beträge,
+  Monatsende aufbrauchen (danach 503 bzw. letzter Stand), die 24h-Veränderung hat ihr eigenes Budget und reicht im
+  störungsfreien 10-Minuten-Takt für einen ganzen Monat (Review XP-1). Gescheiterte Abrufe zählen mit; bei wiederholten
+  Fehlern kann das Budget der Veränderung vor Monatsende enden (Simulation XC-17: jeder 20. Abruf scheitert, letzte
+  Veränderung am 31. um 15:48 UTC), danach fehlt sie bis Monatsbeginn, der Kurs bleibt. Ein vorhandener, aber
+  unlesbarer Budgetzustand pausiert CoinGecko bis Monatsende, statt den Zähler neu zu beginnen (Review XC-13). Der Kurs ist reine Anzeige (Gegenwerte mit Alter, ab 20 Minuten keiner) und geht nie in Beträge,
   Prüfdialoge oder Signaturen ein.
 - Logo-Proxy (`GET /api/trade/assets/logo`, `services/assetLogo.js`, `api/assetLogo.php`): Das Bild nennt der Issuer
   in seiner stellar.toml, das Ziel bestimmt also ein Dritter. Abruf nur über den SSRF-Schutz oben, nur https (auch

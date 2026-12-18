@@ -17,13 +17,17 @@ ini_set('serialize_precision', '-1');
 $passed = 0;
 $failed = 0;
 
+// Namen der gescheiterten Pruefungen, am Ende noch einmal gesammelt ausgegeben
+$failedNames = [];
+
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) {
         $passed++;
         echo "\xE2\x9C\x94 {$description}\n";
     } else {
         $failed++;
+        $failedNames[] = $description;
         echo "\xE2\x9C\x98 {$description}\n";
     }
 }
@@ -637,5 +641,9 @@ try {
     @rmdir($apiDir);
 }
 
+if ($failedNames) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

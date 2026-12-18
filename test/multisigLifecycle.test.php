@@ -32,12 +32,12 @@ $passed = 0;
 $failed = 0;
 
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) {
         $passed++;
         echo "\xE2\x9C\x94 {$description}\n"; // ✔
     } else {
-        $failed++;
+        $failed++; $failedNames[] = $description;
         echo "\xE2\x9C\x98 {$description}\n"; // ✘
     }
 }
@@ -216,5 +216,10 @@ check('SGF-1 Lebenszyklus: Zahl ueber 2^53 - 1 ist unbekannt', $lifecycleOf($sgf
 check('SGF-1 Lebenszyklus: unbekannte Sequence laesst das Zeitfenster entscheiden',
     $lifecycleOf(buildTx('100', $now - 60), 'bad', $now) === 'expired');
 
+// Gescheiterte Pruefungen am Ende gesammelt
+if (!empty($failedNames)) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

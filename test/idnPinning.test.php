@@ -14,12 +14,12 @@ $passed = 0;
 $failed = 0;
 
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) {
         $passed++;
         echo "\xE2\x9C\x94 {$description}\n";
     } else {
-        $failed++;
+        $failed++; $failedNames[] = $description;
         echo "\xE2\x9C\x98 {$description}\n";
     }
 }
@@ -292,5 +292,10 @@ $out = shell_exec(escapeshellarg(PHP_BINARY) . ' -d disable_functions=idn_to_asc
 check('ohne idn_to_ascii: IDN und xn--Label unresolved (nicht pruefbar), ASCII ohne xn-- weiter (' . trim((string)$out) . ')',
     trim((string)$out) === 'fehlt ssrf_blocked_unresolved ssrf_blocked_unresolved Example.com');
 
+// Gescheiterte Pruefungen am Ende gesammelt
+if (!empty($failedNames)) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

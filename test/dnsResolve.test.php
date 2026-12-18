@@ -13,12 +13,12 @@ $passed = 0;
 $failed = 0;
 
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) {
         $passed++;
         echo "\xE2\x9C\x94 {$description}\n";
     } else {
-        $failed++;
+        $failed++; $failedNames[] = $description;
         echo "\xE2\x9C\x98 {$description}\n";
     }
 }
@@ -417,5 +417,10 @@ $r = skm_dns_resolve_host('example.com', $start + 5, new SkmDnsSocketTransport($
 $el = microtime(true) - $start;
 check(sprintf('Socket: kein Dienst, Fehler statt Warten (%.2f s)', $el), $r === ['a' => ['status' => 'error'], 'aaaa' => ['status' => 'error']] && $el < 1.0);
 
+// Gescheiterte Pruefungen am Ende gesammelt
+if (!empty($failedNames)) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

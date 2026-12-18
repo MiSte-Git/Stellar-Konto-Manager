@@ -14,9 +14,9 @@ require __DIR__ . '/../api/submitUnclear.php';
 $passed = 0;
 $failed = 0;
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) { $passed++; echo "\xE2\x9C\x94 {$description}\n"; }
-    else { $failed++; echo "\xE2\x9C\x98 {$description}\n"; }
+    else { $failed++; $failedNames[] = $description; echo "\xE2\x9C\x98 {$description}\n"; }
 }
 
 $fixture = json_decode((string)file_get_contents(__DIR__ . '/assets/submit-classification.json'), false, 512, JSON_THROW_ON_ERROR);
@@ -27,5 +27,10 @@ foreach ($cases as $c) {
     check('R-6: ' . $c->name . ' -> ' . ($c->unclear ? 'unklar' : 'eindeutig'), $actual === $c->unclear);
 }
 
+// Gescheiterte Pruefungen am Ende gesammelt
+if (!empty($failedNames)) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

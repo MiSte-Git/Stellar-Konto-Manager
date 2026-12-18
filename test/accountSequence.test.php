@@ -16,9 +16,9 @@ $passed = 0;
 $failed = 0;
 
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) { $passed++; echo "\xE2\x9C\x94 {$description}\n"; }
-    else { $failed++; echo "\xE2\x9C\x98 {$description}\n"; }
+    else { $failed++; $failedNames[] = $description; echo "\xE2\x9C\x98 {$description}\n"; }
 }
 
 $fixture = json_decode((string)file_get_contents(__DIR__ . '/assets/account-sequence-routes.json'), true);
@@ -44,5 +44,10 @@ check('SGH-5: json_decode liefert int und float fuer die Zahl-Faelle',
 check('SGH-5: BigInteger 100 gueltig', skm_parse_account_sequence(new BigInteger('100')) === '100');
 check('SGH-5: BigInteger 0 ungueltig', skm_parse_account_sequence(new BigInteger('0')) === null);
 
+// Gescheiterte Pruefungen am Ende gesammelt
+if (!empty($failedNames)) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed === 0 ? 0 : 1);

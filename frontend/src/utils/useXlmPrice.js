@@ -66,15 +66,28 @@ export function readPriceCache() {
   }
 }
 
+// Hoechstes Age, das angenommen wird (eine Antwort aus einem HTTP-Cache, Review XC-4)
+const MAX_AGE_HEADER_S = 24 * 60 * 60;
+
 /**
  * Abstand der Uhr des Geraets zur Uhr des Servers in ms (Review XP-3), aus dem Date-Header der Antwort: Geraet minus
- * Server. Ohne lesbaren Header 0 (dann wie bisher). Header und Body gehoeren auch aus dem HTTP-Cache zusammen.
+ * Server. Ohne lesbaren Header 0 (dann wie bisher). Kommt die Antwort aus einem HTTP-Cache, ist Date ihre Entstehung
+ * und Age die Zeit seither; beides zusammen ist die Uhr des Servers jetzt (Review XC-4). Age nur als ganze Zahl.
  */
 export function clockOffsetFrom(res, now = Date.now()) {
   let raw = null;
-  try { raw = res?.headers?.get?.('date'); } catch { raw = null; }
+  let age = null;
+  try {
+    raw = res?.headers?.get?.('date');
+    age = res?.headers?.get?.('age');
+  } catch {
+    raw = null;
+    age = null;
+  }
   const server = typeof raw === 'string' ? Date.parse(raw) : NaN;
-  return Number.isFinite(server) ? now - server : 0;
+  if (!Number.isFinite(server)) return 0;
+  const ageS = typeof age === 'string' && /^\d{1,9}$/.test(age.trim()) ? Math.min(Number(age.trim()), MAX_AGE_HEADER_S) : 0;
+  return now - (server + ageS * 1000);
 }
 
 /** Antwort von /api/price/xlm mit allen Zeitpunkten auf der Uhr des Geraets (at + offset). */
@@ -214,19 +227,57 @@ export function notePriceFailure(now = Date.now()) {
 }
 
 /**
- * Erfolg eines CoinGecko-Abrufs, der um startedAt begann: hebt den Backoff nur auf, wenn kein Fehler nach diesem
- * Start vermerkt wurde. Sonst wuerde eine Antwort, die schon unterwegs war, die Sperre eines spaeteren 429 (in diesem
- * oder einem anderen Tab) loeschen und die Verdoppelung immer wieder zuruecksetzen (Review XD-13). extra: weitere
- * Felder, die mit geschrieben werden (Kursdaten der Kopfzeile).
+ * Neuester Stand je Kurs und je Veraenderung aus zwei Antworten (Review XC-6): Eine spaete Antwort mit aelterem Stand
+ * setzt den Kurs nicht zurueck. Eine Angabe, die nur die aeltere Antwort hat, bleibt mit ihrem Stand (die Anzeige
+ * prueft ihr Alter). Ist eine Seite unbrauchbar, gilt die andere.
+ */
+export function mergePriceData(prev, next) {
+  if (!priceDataUsable(prev)) return next;
+  if (!priceDataUsable(next)) return prev;
+  const pick = (a, b) => {
+    const okA = a && typeof a === 'object' && Number.isFinite(a.at);
+    const okB = b && typeof b === 'object' && Number.isFinite(b.at);
+    if (!okB) return okA ? a : undefined;
+    if (!okA) return b;
+    return b.at >= a.at ? b : a;
+  };
+  const rates = {};
+  COINS.forEach((coin) => {
+    const v = pick(prev.rates?.[coin], next.rates?.[coin]);
+    if (v) rates[coin] = v;
+  });
+  return { ...next, rates, change: pick(prev.change, next.change) ?? null };
+}
+
+/**
+ * Erfolg eines Abrufs der eigenen API, der um startedAt begann: hebt den Backoff nur auf, wenn kein Fehler nach diesem
+ * Start vermerkt wurde. Sonst wuerde eine Antwort, die schon unterwegs war, die Sperre eines spaeteren Fehlers (in
+ * diesem oder einem anderen Tab) loeschen und die Verdoppelung immer wieder zuruecksetzen (Review XD-13). extra:
+ * weitere Felder (Kursdaten der Kopfzeile: data, fetchedAt). data wird mit dem gespeicherten Stand zusammengefuehrt
+ * (je Angabe der neueste, Review XC-6), fetchedAt waechst nur. Rueckgabe: der Cache danach.
  */
 export function notePriceSuccess(startedAt, extra = null) {
   const prev = readPriceCache();
   const failAt = Number(prev.failAt) || 0;
+  const nowMs = Date.now();
   // Ein Fehlerzeitpunkt in der Zukunft stammt von einer vorgestellten Uhr und zaehlt nicht (Review XD-23)
-  const clear = !failAt || failAt <= startedAt || failAt > Date.now();
+  const clear = !failAt || failAt <= startedAt || failAt > nowMs;
   const next = clear ? { ...prev, failCount: 0, retryAt: 0, failAt: 0 } : { ...prev };
-  if (extra) Object.assign(next, extra);
+  if (extra) {
+    const add = { ...extra };
+    if (extra.data) {
+      const data = priceDataUsable(prev.data) ? mergePriceData(prev.data, extra.data) : extra.data;
+      add.data = data;
+      add.at = serverStand(data?.rates?.xlm?.at, nowMs);
+      // Ein Abrufzeitpunkt in der Zukunft (vorgestellte Uhr) zaehlt nicht
+      const prevFetched = Number(prev.fetchedAt) || 0;
+      const own = Number(extra.fetchedAt) || 0;
+      add.fetchedAt = prevFetched <= nowMs ? Math.max(prevFetched, own) : own;
+    }
+    Object.assign(next, add);
+  }
   if (extra || (clear && (prev.failCount || prev.retryAt || prev.failAt))) writePriceCache(next);
+  return next;
 }
 
 /** Zeitpunkt, ab dem wieder gefragt wird, oder 0 (fuer den Hinweis mit Uhrzeit, Review XD-33). */
@@ -272,22 +323,62 @@ function buildQuote(rawValue, rawChange, pair, locale) {
   };
 }
 
+/** Uhrzeit eines Stands, bei einem anderen Tag mit Datum (Review XD-27). */
+function standLabel(at, now, locale) {
+  const d = new Date(at);
+  const today = new Date(now).toDateString() === d.toDateString();
+  const opts = today ? { hour: '2-digit', minute: '2-digit' } : { dateStyle: 'short', timeStyle: 'short' };
+  return new Intl.DateTimeFormat(locale, opts).format(d);
+}
+
+/**
+ * Naechster Zeitpunkt, an dem sich die Anzeige allein durch das Alter aendert (aktuell -> Kurs von HH:MM -> kein Kurs,
+ * Veraenderung faellt weg), oder 0. Damit wechselt die Anzeige auf die Sekunde, nicht erst im Minutentakt (Review XC-1).
+ */
+export function nextAgeChangeAt(data, now) {
+  if (!data || typeof data !== 'object') return 0;
+  const points = [];
+  COINS.forEach((coin) => {
+    const at = serverStand(data.rates?.[coin]?.at, now);
+    if (at) points.push(at + PRICE_FRESH_MS, at + PRICE_STALE_MS);
+  });
+  const changeAt = serverStand(data.change?.at, now);
+  if (changeAt) points.push(changeAt + PRICE_CHANGE_MAX_AGE_MS);
+  const next = points.filter((p) => p >= now);
+  return next.length ? Math.min(...next) : 0;
+}
+
+/**
+ * Anzeige eines Coins zum Zeitpunkt now: Kurs nur mit eigenem Stand bis PRICE_STALE_MS, Veraenderung nur neben einem
+ * Kurs und mit eigenem Stand bis PRICE_CHANGE_MAX_AGE_MS, Uhrzeit nur bei einem Kurs (Review XC-2, XC-3, XC-7).
+ */
+function coinView(data, coin, now, pair, locale) {
+  const entry = data?.rates?.[coin];
+  const at = serverStand(entry?.at, now);
+  const raw = priceStandUsable(at, now) ? entry?.values?.[pair.currency] : undefined;
+  const value = typeof raw === 'number' && Number.isFinite(raw) && raw > 0 ? raw : null;
+  const changeAt = serverStand(data?.change?.at, now);
+  const changeOk = value != null && changeAt > 0 && now - changeAt <= PRICE_CHANGE_MAX_AGE_MS;
+  const rawChange = changeOk ? data?.change?.values?.[coin]?.[pair.currency] : undefined;
+  const change = typeof rawChange === 'number' && Number.isFinite(rawChange) ? rawChange : null;
+  const quote = buildQuote(value, change, pair, locale);
+  const updatedLabel = value != null ? standLabel(at, now, locale) : '';
+  return { ...quote, at: value != null ? at : null, updatedLabel, stale: value != null && now - at > PRICE_FRESH_MS };
+}
+
 export function useXlmPrice() {
   const { t, i18n } = useTranslation(['common']);
   const [selectedPair, setSelectedPairState] = useState(readStoredPair);
-  // { xlm: { eur: 0.25, ... }, xrp: { ... } }
-  const [priceMap, setPriceMap] = useState({});
-  const [changeMap, setChangeMap] = useState({});
+  // Letzte Antwort, Zeitpunkte auf der Uhr des Geraets. Was davon gezeigt wird, entscheidet das Alter jeder Angabe zum
+  // Zeitpunkt clockNow (Review XC-1 bis XC-3), nicht der Zeitpunkt des Einlesens.
+  const [shown, setShown] = useState(null);
   // Anfangs laedt die Kopfzeile, bis der Effekt Cache, Sperre oder Abruf entschieden hat: sonst stuende vor dem ersten
   // Effekt weder Laden noch Fehler da (Review XD-47)
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [updatedAt, setUpdatedAt] = useState(null);
-  // Uhr fuer das Alter des Kurses (aktuell, Kurs von HH:MM, nicht verfuegbar), jede Minute neu
+  const [fetchError, setFetchError] = useState('');
   const [clockNow, setClockNow] = useState(() => Date.now());
-  const loadedRef = useRef(false);
-  // Stand des angezeigten Kurses als Ref, denn fetchPrices liest ihn im Intervall (Review XD-34)
-  const shownAtRef = useRef(0);
+  // Gezeigte Daten als Ref, denn fetchPrices liest sie im Intervall (Review XD-34)
+  const shownRef = useRef(null);
 
   // Waehrungswahl aus einem anderen Tab uebernehmen (Review XD-40)
   useEffect(() => {
@@ -308,48 +399,14 @@ export function useXlmPrice() {
   useEffect(() => {
     let isActive = true;
     const controller = new AbortController();
-    const applyData = (data, at) => {
-      const nextPrice = {};
-      const nextChange = {};
-      const now = Date.now();
-      // Veraenderung nur mit eigenem, nicht zu altem Stand; XRP nur, solange sein Stand als Kurs gilt
-      const changeAt = serverStand(data?.change?.at, now);
-      const changeOk = changeAt > 0 && now - changeAt <= PRICE_CHANGE_MAX_AGE_MS;
-      COINS.forEach((coin) => {
-        const entry = data?.rates?.[coin];
-        const coinAt = serverStand(entry?.at, now);
-        const coinOk = coin === 'xlm' || priceStandUsable(coinAt, now);
-        nextPrice[coin] = {};
-        nextChange[coin] = {};
-        XLM_PRICE_PAIRS.forEach((pair) => {
-          const v = coinOk ? entry?.values?.[pair.currency] : undefined;
-          nextPrice[coin][pair.currency] = typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
-          const c = changeOk ? data?.change?.values?.[coin]?.[pair.currency] : undefined;
-          nextChange[coin][pair.currency] = typeof c === 'number' && Number.isFinite(c) ? c : undefined;
-        });
-      });
-      setClockNow(now);
-      setPriceMap(nextPrice);
-      setChangeMap(nextChange);
-      loadedRef.current = true;
-      shownAtRef.current = at;
-      setError('');
-      setUpdatedAt(new Date(at));
+    // Nie einen aelteren Stand ueber einen neueren legen, auch nicht aus dem Speicher (Review XC-6)
+    const show = (data) => {
+      const next = shownRef.current ? mergePriceData(shownRef.current, data) : data;
+      shownRef.current = next;
+      setShown(next);
+      setClockNow(Date.now());
     };
-    // Kein Abruf moeglich (Backoff oder Fehler): Ist der gezeigte Stand zu alt, wird er nicht weiter als Kurs gezeigt,
-    // sondern als nicht verfuegbar (Review XD-34). Sonst bleibt er mit seiner Uhrzeit stehen.
-    const clearShown = () => {
-      setPriceMap({});
-      setChangeMap({});
-      setUpdatedAt(null);
-      loadedRef.current = false;
-      shownAtRef.current = 0;
-    };
-    const noteUnavailable = (message, now) => {
-      if (loadedRef.current && priceStandUsable(shownAtRef.current, now)) return;
-      if (loadedRef.current) clearShown();
-      setError(message);
-    };
+    const xlmStandUsable = (now) => priceStandUsable(serverStand(shownRef.current?.rates?.xlm?.at, now), now);
 
     let inFlight = false;
     const fetchPrices = async () => {
@@ -360,27 +417,29 @@ export function useXlmPrice() {
       const cache = priceDataUsable(stored.data) ? stored : { ...stored, data: undefined };
       const decision = priceFetchDecision(cache, now);
       if (decision === 'cache') {
-        if (cache.data) applyData(cache.data, cache.at || now);
+        if (cache.data) show(cache.data);
+        setFetchError('');
         setLoading(false);
         return;
       }
       if (decision === 'wait') {
-        noteUnavailable('price.fetchFailed', now);
+        // Ob der gezeigte Stand noch gilt, entscheidet sein Alter (Ableitung unten), nicht der Fehler
+        setFetchError('price.fetchFailed');
+        setClockNow(now);
         setLoading(false);
         return;
       }
       // Zurueck aus einem versteckten Tab oder dem Ruhezustand: Ein zu alter Stand wird schon waehrend des Abrufs nicht
       // mehr als Kurs gezeigt, sondern als Laden (Review XD-46). Sonst stuende er bis zum Zeitlimit von 15 s da.
-      if (loadedRef.current && !priceStandUsable(shownAtRef.current, now)) clearShown();
       inFlight = true;
       const startedAt = now;
       let reqController = null;
       let timer = null;
       let timedOut = false;
       const abortRequest = () => reqController?.abort();
-      if (!loadedRef.current) {
+      if (!xlmStandUsable(now)) {
         setLoading(true);
-        setError('');
+        setFetchError('');
       }
       try {
         // Zeitlimit wie im XLM-Verlauf (Review XD-24): eine haengende Anfrage gibt inFlight sonst nie frei. Ein
@@ -388,29 +447,28 @@ export function useXlmPrice() {
         reqController = new AbortController();
         controller.signal.addEventListener('abort', abortRequest, { once: true });
         timer = setTimeout(() => { timedOut = true; reqController.abort(); }, PRICE_FETCH_TIMEOUT_MS);
-        const res = await fetch(apiUrl('price/xlm'), { signal: reqController.signal, headers: { Accept: 'application/json' } });
+        // no-cache: der Browser fragt den Server immer neu oder laesst sich die Antwort bestaetigen, damit Date zum
+        // Stand passt (Review XC-4)
+        const res = await fetch(apiUrl('price/xlm'), { signal: reqController.signal, cache: 'no-cache', headers: { Accept: 'application/json' } });
         if (!res.ok) throw new Error('price.fetchFailed');
         // Zeitpunkte auf die Uhr des Geraets umrechnen, bevor sie gespeichert oder verglichen werden (Review XP-3)
         const data = localizePriceTimes(await res.json(), clockOffsetFrom(res));
         if (!isActive) return;
         // Antwort ohne Zahl fuer XLM (leer, Teilantwort, Proxy): Fehler mit Backoff statt dauerhaft Laedt (XD-47)
         if (!priceDataUsable(data)) throw new Error('price.fetchFailed');
-        // Stand ist der des Servers (Abruf bei Coinbase), nicht der Empfang hier
-        const at = serverStand(data.rates.xlm.at, Date.now());
-        // Kursdaten immer speichern, den Backoff nur aufheben, wenn kein spaeterer Fehler vermerkt ist (XD-13)
-        notePriceSuccess(startedAt, { at, fetchedAt: startedAt, data });
-        // Der Server liefert bei eigenen Fehlern den letzten Stand; ist der zu alt, gilt er nicht als Kurs. Das ist
-        // kein Fehler der Abfrage hier (kein Backoff), die Daten werden fuer andere Tabs trotzdem gespeichert.
-        if (!priceStandUsable(at, Date.now())) {
-          noteUnavailable('price.fetchFailed', Date.now());
-          return;
-        }
-        applyData(data, at);
+        // Kursdaten immer speichern (je Angabe der neueste Stand), den Backoff nur aufheben, wenn kein spaeterer Fehler
+        // vermerkt ist (XD-13). Gezeigt wird der zusammengefuehrte Stand, nicht die eigene, vielleicht spaetere Antwort.
+        const written = notePriceSuccess(startedAt, { fetchedAt: startedAt, data });
+        show(priceDataUsable(written?.data) ? written.data : data);
+        // Der Server liefert bei eigenen Fehlern den letzten Stand; ist der zu alt, gilt er nicht als Kurs (Ableitung
+        // unten). Das ist kein Fehler der Abfrage hier (kein Backoff).
+        setFetchError('');
       } catch (err) {
         if (!isActive || (err?.name === 'AbortError' && !timedOut)) return;
         // Fehler der eigenen API (Netz, 503 ohne Stand, unlesbare Antwort) fuer alle Tabs vermerken.
         notePriceFailure();
-        noteUnavailable(String(err?.message || 'price.fetchFailed'), Date.now());
+        setFetchError(String(err?.message || 'price.fetchFailed'));
+        setClockNow(Date.now());
       } finally {
         clearTimeout(timer);
         controller.signal.removeEventListener('abort', abortRequest);
@@ -430,6 +488,15 @@ export function useXlmPrice() {
     };
   }, []);
 
+  // Anzeige an der naechsten Altersgrenze neu berechnen, unabhaengig vom Abruf (Review XC-1)
+  useEffect(() => {
+    const now = Date.now();
+    const next = nextAgeChangeAt(shown, now);
+    if (!next) return undefined;
+    const id = setTimeout(() => setClockNow(Date.now()), next - now + 1);
+    return () => clearTimeout(id);
+  }, [shown, clockNow]);
+
   const pair = useMemo(
     () => XLM_PRICE_PAIRS.find((p) => p.key === selectedPair) || XLM_PRICE_PAIRS[0],
     [selectedPair]
@@ -438,45 +505,39 @@ export function useXlmPrice() {
   // Gleiche Zahlensprache wie ueberall (utils/amountFormat.js): App-Sprache mit Browser-Region, in der Schweiz CH.
   const locale = numberLocale(i18n) || 'de';
 
-  const xlm = useMemo(
-    () => buildQuote(priceMap?.xlm?.[pair.currency], changeMap?.xlm?.[pair.currency], pair, locale),
-    [changeMap, locale, pair, priceMap]
-  );
-  const xrp = useMemo(
-    () => buildQuote(priceMap?.xrp?.[pair.currency], changeMap?.xrp?.[pair.currency], pair, locale),
-    [changeMap, locale, pair, priceMap]
-  );
+  const view = useMemo(() => {
+    const note = (c) => (c.stale && c.updatedLabel
+      ? t('common:xlmPrice.staleAt', { time: c.updatedLabel, defaultValue: 'Kurs von {{time}}' })
+      : '');
+    const xlm = coinView(shown, 'xlm', clockNow, pair, locale);
+    const xrp = coinView(shown, 'xrp', clockNow, pair, locale);
+    return {
+      xlm: { ...xlm, staleNote: note(xlm) },
+      xrp: { ...xrp, staleNote: note(xrp) },
+      standUsable: priceStandUsable(serverStand(shown?.rates?.xlm?.at, clockNow), clockNow),
+    };
+  }, [clockNow, locale, pair, shown, t]);
 
-  // Uhrzeit, bei einem Stand von einem anderen Tag mit Datum (Review XD-27)
-  const updatedLabel = useMemo(() => {
-    if (!updatedAt) return '';
-    const today = new Date().toDateString() === updatedAt.toDateString();
-    const opts = today ? { hour: '2-digit', minute: '2-digit' } : { dateStyle: 'short', timeStyle: 'short' };
-    return new Intl.DateTimeFormat(locale, opts).format(updatedAt);
-  }, [locale, updatedAt]);
-
-  // Alter des gezeigten Kurses: bis 2 Minuten aktuell, danach Kurs von HH:MM (auch bei Gegenwerten)
-  const stale = !!updatedAt && clockNow - updatedAt.getTime() > PRICE_FRESH_MS;
-  const staleNote = stale && updatedLabel
-    ? t('common:xlmPrice.staleAt', { time: updatedLabel, defaultValue: 'Kurs von {{time}}' })
-    : '';
+  // Fehler nur, solange kein gueltiger XLM-Stand da ist; ein gueltiger Stand ohne die gewaehlte Waehrung zeigt n/a
+  const error = loading || view.standUsable ? '' : (fetchError || 'price.fetchFailed');
 
   return {
     pairs: XLM_PRICE_PAIRS,
     selectedPair: pair.key,
     symbol: pair.symbol,
-    value: xlm.value,
+    value: view.xlm.value,
     locale,
     setSelectedPair,
     loading,
     error,
-    priceDisplay: xlm.priceDisplay,
-    changeDisplay: xlm.changeDisplay,
-    trend: xlm.trend,
-    updatedLabel,
-    stale,
-    staleNote,
-    // XRP in derselben Waehrung wie der gewaehlte XLM-Kurs.
-    xrp,
+    priceDisplay: view.xlm.priceDisplay,
+    changeDisplay: view.xlm.changeDisplay,
+    trend: view.xlm.trend,
+    // Stand des XLM-Kurses; Alter bis 2 Minuten aktuell, danach Kurs von HH:MM (auch bei Gegenwerten)
+    updatedLabel: view.xlm.updatedLabel,
+    stale: view.xlm.stale,
+    staleNote: view.xlm.staleNote,
+    // XRP in derselben Waehrung wie der gewaehlte XLM-Kurs, mit eigenem Stand (Review XC-2)
+    xrp: view.xrp,
   };
 }

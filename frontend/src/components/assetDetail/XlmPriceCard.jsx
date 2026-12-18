@@ -83,7 +83,8 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
     return (v) => (Number.isFinite(v) ? nf.format(v) : '–');
   }, [fmt.locale]);
   // Tageswerte von CoinGecko stehen auf 00:00 UTC und sind der Kurs zu Tagesbeginn, also der Schluss des Vortags; der
-  // letzte Punkt ist der aktuelle Kurs. Beschriftung daher: Mitternacht als Datum des Vortags (wie die Tageswerte von
+  // letzte Punkt ist der letzte verfuegbare Wert des Verlaufs (CoinGecko, eigener Stand; der aktuelle Kurs kommt von Coinbase,
+  // Review XC-8). Beschriftung daher: Mitternacht als Datum des Vortags (wie die Tageswerte von
   // Horizon im Token-Verlauf, Review XD-3). Alle Punkte in UTC, auch der letzte mit Uhrzeit und Kennzeichen UTC: sonst
   // fehlt oestlich von UTC scheinbar ein Tag, westlich steht einer doppelt (Review XD-21).
   const dateTimeFormat = useMemo(() => {
@@ -202,7 +203,7 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
         />
         {history.daily && (
           <p id={dailyHintId} className="mt-1 text-xs text-gray-500 dark:text-gray-400" data-testid="xlm-chart-daily-hint">
-            {t('wallet:assetDetail.xlm.price.dailyHint', 'Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der aktuelle Kurs, ebenfalls in UTC.')}
+            {t('wallet:assetDetail.xlm.price.dailyHint', 'Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der letzte verfügbare Wert des Verlaufs, ebenfalls in UTC.')}
           </p>
         )}
         </>

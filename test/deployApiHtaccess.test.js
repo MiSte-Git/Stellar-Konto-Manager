@@ -83,8 +83,8 @@ test('SGH-12: Phase 1 schliesst Einstiege, trade/ und .htaccess aus, Phase 2 lae
   assert.ok(check > -1 && phase1 > check && phase2 > phase1, 'Pruefung, Phase 1, Phase 2');
 });
 
-test('SGH-12: Funktionsproben fuer Federation und Jobliste', () => {
-  assert.deepEqual(API_FUNCTION_PROBES.map((p) => p.name), ['federation', 'jobliste']);
+test('SGH-12: Funktionsproben fuer Federation und Jobliste (XC-23: dazu Kurs)', () => {
+  assert.deepEqual(API_FUNCTION_PROBES.map((p) => p.name), ['federation', 'jobliste', 'kurs']);
   const [fed, list] = API_FUNCTION_PROBES;
   assert.equal(fed.check({ ok: false, error: 'federation.invalidInput' }), true);
   assert.equal(fed.check({}), false);
@@ -108,8 +108,8 @@ test('Deploy: SSH-Optionen fuer Master, Aufrufe und rsync', () => {
 
 test('Deploy: Master vor dem ersten Server-Zugriff, alle Aufrufe mit den Optionen', () => {
   const source = fs.readFileSync(path.join(root, 'scripts', 'deploy-cyon.js'), 'utf8');
-  const start = source.indexOf('    startSshMaster();');
-  const firstRsync = source.indexOf('const frontendChanges = rsync(root');
+  const start = source.indexOf('    o.startSshMaster();');
+  const firstRsync = source.indexOf('const frontendChanges = o.rsync(root');
   const vendorPrepare = source.indexOf('vendor.prepare(');
   assert.ok(start > -1 && start < firstRsync, 'vor dem ersten rsync');
   if (vendorPrepare > -1) assert.ok(start < vendorPrepare, 'vor dem vendor-Vergleich');

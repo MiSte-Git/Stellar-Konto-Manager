@@ -21,6 +21,32 @@ test('parseConfigCheck: alle Formen der Ausgabe', () => {
   assert.equal(d.parseConfigCheck('SKM_CONFIG ok required=CG-geheim optional=').status, 'unknown');
 });
 
+test('XC-18: unvollstaendige oder widerspruechliche Ausgabe gilt als nicht lesbar', () => {
+  for (const out of [
+    'SKM_CONFIG ok required=, optional=',
+    'SKM_CONFIG ok required=DB_PASS, optional=',
+    'SKM_CONFIG ok required=,DB_PASS optional=',
+    'SKM_CONFIG ok required= optional=FOO_BAR',
+    'SKM_CONFIG ok required=FOO optional=',
+    'SKM_CONFIG ok required=DB_PASS,DB_PASS optional=',
+    'SKM_CONFIG ok required=COINGECKO_DEMO_API_KEY optional=',
+    'SKM_CONFIG ok required= optional=\nSKM_CONFIG ok required=DB_PASS optional=',
+    'SKM_CONFIG ok required= optional=\nSKM_CONFIG missing_file',
+  ]) {
+    assert.equal(d.parseConfigCheck(out).status, 'unknown', out);
+  }
+  // Gegenprobe: gueltige Namen aus beiden Listen
+  assert.deepEqual(d.parseConfigCheck('SKM_CONFIG ok required=DB_DSN,DB_PASS optional=COINGECKO_DEMO_API_KEY'),
+    { status: 'ok', missingRequired: ['DB_DSN', 'DB_PASS'], missingOptional: ['COINGECKO_DEMO_API_KEY'] });
+});
+
+test('XC-18: Exit-Code des ssh-Aufrufs zaehlt', () => {
+  assert.equal(d.configCheckFromSsh({ status: 1, stdout: 'SKM_CONFIG ok required= optional=' }).status, 'unknown');
+  assert.equal(d.configCheckFromSsh({ status: 0, error: new Error('x'), stdout: 'SKM_CONFIG ok required= optional=' }).status, 'unknown');
+  assert.equal(d.configCheckFromSsh(null).status, 'unknown');
+  assert.equal(d.configCheckFromSsh({ status: 0, stdout: 'SKM_CONFIG ok required= optional=' }).status, 'ok');
+});
+
 test('decideConfigCheck: Datei fehlt, unlesbar, Pflicht fehlt brechen ab; nur Key fehlt warnt', () => {
   assert.match(d.decideConfigCheck({ status: 'missing_file', missingRequired: [], missingOptional: [] }).abort, /fehlt auf dem Server/);
   assert.match(d.decideConfigCheck({ status: 'invalid', missingRequired: [], missingOptional: [] }).abort, /kein Array/);

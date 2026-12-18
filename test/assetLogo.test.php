@@ -15,12 +15,12 @@ $passed = 0;
 $failed = 0;
 
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) {
         $passed++;
         echo "\xE2\x9C\x94 {$description}\n";
     } else {
-        $failed++;
+        $failed++; $failedNames[] = $description;
         echo "\xE2\x9C\x98 {$description}\n";
     }
 }
@@ -326,5 +326,10 @@ foreach (token_get_all((string)file_get_contents(__DIR__ . '/../api/svgLogo.php'
 check('SVG: kein XML-Parser im Scanner', !preg_match('/DOMDocument|simplexml|XMLReader|xml_parser_create/i', $svgCode)
     && preg_match('/DOMDocument/', (string)file_get_contents(__DIR__ . '/../api/svgLogo.php')) === 1);
 
+// Gescheiterte Pruefungen am Ende gesammelt
+if (!empty($failedNames)) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

@@ -477,7 +477,7 @@
         "testnet": "Kurs von XLM im Mainnet. XLM im Testnet hat keinen Wert.",
         "priceCol": "Kurs ({{unit}})",
         "single": "Nur ein Wert: {{time}}, Kurs {{price}} {{unit}}.",
-        "dailyHint": "Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der aktuelle Kurs, ebenfalls in UTC.",
+        "dailyHint": "Tageswerte: Kurs um 00:00 UTC, beschriftet mit dem Tag davor; der letzte Wert ist der letzte verfügbare Wert des Verlaufs, ebenfalls in UTC.",
         "dayColUtc": "Tag (UTC)",
         "currentAt": "Stand des Kurses oben",
         "reloadHistory": "Verlauf aktualisieren",

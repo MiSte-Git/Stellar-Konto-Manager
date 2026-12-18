@@ -36,6 +36,9 @@ for (const c of cases.backoff) {
 for (const c of cases.requests) {
   test(`Abfrage: ${c.name}`, () => assert.deepEqual(xp.parseHistoryQuery(c.query), c.expect));
 }
+for (const c of cases.priceRequests) {
+  test(`Abfrage: ${c.name}`, () => assert.equal(xp.priceQueryValid(c.query), c.expect));
+}
 
 // --- Dienst mit nachgebildetem fetch ---
 
@@ -271,6 +274,142 @@ test('Router: Cache-Control 30 s bei Erfolg, no-store und Retry-After bei 503, k
     assert.equal(bad.status, 400);
     assert.equal(bad.headers.get('cache-control'), 'no-store');
     for (let i = 0; i < 150; i += 1) assert.equal((await fetch(`${base}/xlm`)).status, 200);
+  } finally {
+    server.close();
+  }
+});
+
+// --- ChatGPT-Review XC (18.12.2026) ---
+
+test('XC-9: Stand je Coin beim Lesen, nicht am Ende des langsameren Abrufs', async () => {
+  let t;
+  t = setup({ handler: async (url) => {
+    const cur = new URL(url).searchParams.get('currency');
+    if (cur === 'XRP') {
+      await new Promise((r) => setTimeout(r, 5));
+      t.advance(10000);
+      return { ok: false, status: 500, headers: new Map(), text: async () => '' };
+    }
+    if (cur === 'XLM') return ok(COINBASE.XLM);
+    return ok(GECKO_CHANGE);
+  } });
+  const start = t.now();
+  const r = await t.service.getPrice();
+  assert.equal(r.status, 200);
+  assert.equal(r.body.rates.xlm.at, start);
+  assert.equal(t.now(), start + 10000);
+});
+
+test('XC-10: ein aelterer laufender Erfolg hebt den neueren CoinGecko-Backoff nicht auf', async () => {
+  let releaseUsd;
+  const t = setup({ handler: (url) => {
+    if (url.includes('vs_currency=usd')) return new Promise((resolve) => { releaseUsd = () => resolve(ok({ prices: [[1797600000000, 0.1]] })); });
+    if (url.includes('vs_currency=eur')) return Promise.resolve({ ok: false, status: 429, headers: new Map(), text: async () => '' });
+    return Promise.resolve(ok(GECKO_CHANGE));
+  } });
+  const slow = t.service.getHistory({ currency: 'usd', source: '7d' });
+  await new Promise((r) => setImmediate(r));
+  assert.equal((await t.service.getHistory({ currency: 'eur', source: '24h' })).status, 503);
+  const retryAt = t.service._state.backoff.coingecko.retryAt;
+  assert.ok(retryAt > t.now());
+  releaseUsd();
+  assert.equal((await slow).status, 200);
+  assert.equal(t.service._state.backoff.coingecko.failCount, 1);
+  assert.equal(t.service._state.backoff.coingecko.retryAt, retryAt);
+});
+
+test('XC-10 Gegenprobe: ein spaeter begonnener Erfolg hebt den Backoff auf', async () => {
+  let fail = true;
+  const t = setup({ handler: async (url) => {
+    if (url.includes('market_chart')) return fail ? { ok: false, status: 429, headers: new Map(), text: async () => '' } : ok({ prices: [[1797600000000, 0.1]] });
+    return ok(GECKO_CHANGE);
+  } });
+  await t.service.getHistory({ currency: 'eur', source: '24h' });
+  assert.equal(t.service._state.backoff.coingecko.failCount, 1);
+  fail = false;
+  t.advance(3 * 60 * 1000);
+  assert.equal((await t.service.getHistory({ currency: 'eur', source: '24h' })).status, 200);
+  assert.equal(t.service._state.backoff.coingecko.failCount, 0);
+  assert.equal(t.service._state.backoff.coingecko.retryAt, 0);
+});
+
+test('XC-13: unklarer Budgetzustand pausiert CoinGecko, Erststart nicht', async () => {
+  const t = setup();
+  assert.equal(t.service._state.budget, null);
+  t.service._state.budget = { month: '2026-12', count: 9000 };
+  await t.service.getPrice();
+  assert.equal((await t.service.getHistory({ currency: 'eur', source: '24h' })).status, 503);
+  assert.equal(t.calls.filter((c) => c.url.includes('coingecko')).length, 0);
+  // Gegenprobe: ohne Zustand wird gefragt
+  const fresh = setup();
+  await fresh.service.getPrice();
+  assert.equal(fresh.calls.filter((c) => c.url.includes('simple/price')).length, 1);
+  assert.deepEqual(fresh.service._state.budget, { month: '2026-12', change: 1, history: 0 });
+});
+
+const KB512 = xp.FIXTURE_CONSTANTS.maxResponseBytes;
+const jsonOfLength = (n) => Buffer.from(`"${'a'.repeat(n - 2)}"`);
+function streamResponse(buf, chunk = 65536) {
+  let i = 0;
+  return new Response(new ReadableStream({
+    pull(controller) {
+      if (i >= buf.length) { controller.close(); return; }
+      controller.enqueue(new Uint8Array(buf.subarray(i, i + chunk)));
+      i += chunk;
+    },
+  }), { status: 200 });
+}
+
+test('XC-19: echte Antwort als Stream ohne Groessenangabe, genau 512 KB ja, ein Byte mehr nein', async () => {
+  const url = 'https://api.coinbase.com/v2/exchange-rates?currency=XLM';
+  const okBuf = jsonOfLength(KB512);
+  assert.equal(okBuf.length, KB512);
+  const r = await xp.fetchJsonLimited(url, { fetchImpl: async () => streamResponse(okBuf) });
+  assert.equal(r.length, KB512 - 2);
+  await assert.rejects(xp.fetchJsonLimited(url, { fetchImpl: async () => streamResponse(jsonOfLength(KB512 + 1)) }), { message: 'too_large' });
+});
+
+test('XC-15: ungueltiges UTF-8 ist ein Fehler, keine Ersetzung (Stream und arrayBuffer)', async () => {
+  const url = 'https://api.coinbase.com/v2/exchange-rates?currency=XLM';
+  const good = Buffer.from(JSON.stringify(COINBASE.XLM));
+  const bad = Buffer.concat([Buffer.from('{"note":"'), Buffer.from([0xff]), Buffer.from(`","data":${JSON.stringify(COINBASE.XLM.data)}}`)]);
+  await assert.rejects(xp.fetchJsonLimited(url, { fetchImpl: async () => streamResponse(bad) }), { message: 'invalid_utf8' });
+  await assert.rejects(xp.fetchJsonLimited(url, { fetchImpl: async () => ({ ok: true, status: 200, headers: new Map(), arrayBuffer: async () => bad }) }), { message: 'invalid_utf8' });
+  // Gegenprobe: gueltige Bytes
+  assert.deepEqual(await xp.fetchJsonLimited(url, { fetchImpl: async () => streamResponse(good) }), COINBASE.XLM);
+  // Dienst: unlesbare Lieferung ueberschreibt den Stand nicht
+  const t = setup({ handler: async (u) => (u.includes('coinbase') ? new Response(bad, { status: 200 }) : ok(GECKO_CHANGE)) });
+  assert.equal((await t.service.getPrice()).status, 503);
+});
+
+test('XC-16: Parameter am Kurs und zusaetzliche am Verlauf ergeben 400 ohne Abruf', async () => {
+  const t = setup();
+  assert.equal((await t.service.getPrice({ currency: 'eur' })).status, 400);
+  assert.equal((await t.service.getHistory({ currency: 'eur', source: '24h', other: '1' })).status, 400);
+  assert.equal(t.calls.length, 0);
+  assert.equal((await t.service.getPrice({})).status, 200);
+});
+
+test('XC-19: Router setzt bei 503 Retry-After und no-store, bei 400 no-store; Kurs mit Parameter 400', async () => {
+  const t = setup({ handler: async () => ({ ok: false, status: 500, headers: new Map(), text: async () => '' }) });
+  const app = express();
+  app.use('/api/price', xp.createPriceRouter(express, t.service));
+  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${server.address().port}/api/price`;
+  try {
+    const r = await fetch(`${base}/xlm`);
+    assert.equal(r.status, 503);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    assert.equal(r.headers.get('retry-after'), '120');
+    const h = await fetch(`${base}/xlm/history?currency=eur&source=24h`);
+    assert.equal(h.status, 503);
+    assert.equal(h.headers.get('cache-control'), 'no-store');
+    assert.match(h.headers.get('retry-after') || '', /^[0-9]+$/);
+    const q = await fetch(`${base}/xlm?x=1`);
+    assert.equal(q.status, 400);
+    assert.equal(q.headers.get('cache-control'), 'no-store');
+    const extra = await fetch(`${base}/xlm/history?currency=eur&source=24h&other=1`);
+    assert.equal(extra.status, 400);
   } finally {
     server.close();
   }

@@ -17,6 +17,12 @@ const available = fs.existsSync(APACHE) && ['mod_rewrite.so', 'mod_headers.so', 
 
 let dir;
 let conf;
+
+/** PHP-Dateien von api/ aus dem Repo (ohne die lokale _config.php) plus _config.php, die auf dem Server immer liegt. */
+function apiPhpNames() {
+  const repo = fs.readdirSync(path.join(__dirname, '..', 'api')).filter((n) => n.endsWith('.php') && n !== '_config.php');
+  return [...repo, '_config.php'];
+}
 const status = async (urlPath) => (await fetch(`http://127.0.0.1:${PORT}/${urlPath}`, { redirect: 'manual' })).status;
 
 test.before(() => {
@@ -28,7 +34,9 @@ test.before(() => {
   const repoApi = path.join(__dirname, '..', 'api');
   fs.copyFileSync(path.join(repoApi, '.htaccess'), path.join(api, '.htaccess'));
   fs.copyFileSync(path.join(repoApi, 'data', '.htaccess'), path.join(api, 'data', '.htaccess'));
-  for (const f of fs.readdirSync(repoApi).filter((n) => n.endsWith('.php'))) fs.copyFileSync(path.join(repoApi, f), path.join(api, f));
+  // Nur leere Stellvertreter (PHP laeuft hier nicht): keine Datei aus dem Entwicklerverzeichnis, vor allem nie die
+  // lokale api/_config.php mit Secrets; _config.php gibt es auf jedem Server, also auch hier (Review XC-21).
+  for (const f of apiPhpNames()) fs.writeFileSync(path.join(api, f), '<?php');
   fs.writeFileSync(path.join(api, 'vendor', 'autoload.php'), '<?php');
   fs.writeFileSync(path.join(api, 'vendor', 'composer', 'installed.json'), '{}');
   fs.writeFileSync(path.join(api, 'vendor_old', 'autoload.php'), '<?php');
@@ -74,7 +82,7 @@ test('F-14: vendor/, vendor_old/, vendor_next/, composer.json und composer.lock 
 test('SGH-13: interne PHP-Helfer in api/ sind gesperrt (403)', { skip: !available && 'kein Apache' }, async () => {
   await waitUp();
   const entries = new Set(['admin.php', 'bugreport.php', 'federation.php', 'health.php', 'multisig.php', 'price.php', 'trade.php']);
-  const helpers = fs.readdirSync(path.join(__dirname, '..', 'api')).filter((n) => n.endsWith('.php') && !entries.has(n));
+  const helpers = apiPhpNames().filter((n) => !entries.has(n));
   assert.ok(helpers.includes('_config.php') && helpers.includes('accountSequence.php') && helpers.includes('jobListQuery.php'));
   for (const f of helpers) assert.equal(await status(`api/${f}`), 403, f);
   for (const p of ['api/HorizonBudget.php', 'api/accountSequence.PHP']) assert.equal(await status(p), 403, p);

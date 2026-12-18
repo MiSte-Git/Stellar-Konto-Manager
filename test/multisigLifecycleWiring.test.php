@@ -16,12 +16,12 @@ $passed = 0;
 $failed = 0;
 
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) {
         $passed++;
         echo "\xE2\x9C\x94 {$description}\n"; // ✔
     } else {
-        $failed++;
+        $failed++; $failedNames[] = $description;
         echo "\xE2\x9C\x98 {$description}\n"; // ✘
     }
 }
@@ -165,5 +165,10 @@ check(
     (bool)preg_match('/\$maxTimeUnix = \(int\)\(\$job\[.maxTimeUnix.\] \?\? 0\);\s*\n\s*if \(\$maxTimeUnix !== 0\)/s', $guardSource)
 );
 
+// Gescheiterte Pruefungen am Ende gesammelt
+if (!empty($failedNames)) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

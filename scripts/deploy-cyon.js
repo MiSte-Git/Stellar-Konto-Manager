@@ -390,6 +390,8 @@ const PROBE_ACCOUNT = "GBTL47RTFR5EKMZSXWOQU735WBK7LRPPDIDK3JTNTCZZ7NUBBRDTVSK2"
 const API_FUNCTION_PROBES = [
   { name: "federation", path: "/api/federation?q=x&type=name", status: 400, check: (b) => b && b.error === "federation.invalidInput" },
   { name: "jobliste", path: `/api/multisig/jobs?network=testnet&accountId=${PROBE_ACCOUNT}`, status: 200, check: (b) => Array.isArray(b) },
+  // Review XC-23: Kursroute erreichbar, ohne Abruf beim Kursanbieter (ungueltige Quelle ergibt 400 vor jedem Abruf)
+  { name: "kurs", path: "/api/price/xlm/history?currency=eur&source=x", status: 400, check: (b) => b && b.error === "invalid_request" },
 ];
 
 // Review SGH-12: Einstiege der api; beim Upload kommen zuerst alle uebrigen Dateien (Helfer), dann diese. Ein neuer
@@ -507,17 +509,34 @@ function configCheckPhp() {
 
 /**
  * Liest die Ausgabe der Pruefung: { status, missingRequired, missingOptional }. status: ok, missing_file, invalid oder
- * unknown (keine lesbare Zeile, z. B. PHP-Fehler).
+ * unknown. unknown heisst: keine oder mehr als eine Ergebniszeile, ein leeres Listenelement, ein unbekannter oder
+ * doppelter Name, oder die Zeile hat eine andere Form (z. B. PHP-Fehler). Review XC-18.
  */
 function parseConfigCheck(stdout) {
-  const line = String(stdout || "").split(/\r?\n/).map((l) => l.trim()).find((l) => l.startsWith("SKM_CONFIG "));
-  if (!line) return { status: "unknown", missingRequired: [], missingOptional: [] };
+  const unknown = { status: "unknown", missingRequired: [], missingOptional: [] };
+  const lines = String(stdout || "").split(/\r?\n/).map((l) => l.trim()).filter((l) => l.startsWith("SKM_CONFIG"));
+  if (lines.length !== 1) return unknown;
+  const [line] = lines;
   if (line === "SKM_CONFIG missing_file") return { status: "missing_file", missingRequired: [], missingOptional: [] };
   if (line === "SKM_CONFIG invalid") return { status: "invalid", missingRequired: [], missingOptional: [] };
   const m = /^SKM_CONFIG ok required=([A-Z0-9_,]*) optional=([A-Z0-9_,]*)$/.exec(line);
-  if (!m) return { status: "unknown", missingRequired: [], missingOptional: [] };
-  const split = (v) => (v ? v.split(",").filter(Boolean) : []);
-  return { status: "ok", missingRequired: split(m[1]), missingOptional: split(m[2]) };
+  if (!m) return unknown;
+  const list = (v, known) => {
+    if (v === "") return [];
+    const names = v.split(",");
+    if (names.some((n) => !known.includes(n)) || new Set(names).size !== names.length) return null;
+    return names;
+  };
+  const missingRequired = list(m[1], CONFIG_REQUIRED_KEYS);
+  const missingOptional = list(m[2], CONFIG_OPTIONAL_KEYS);
+  if (!missingRequired || !missingOptional) return unknown;
+  return { status: "ok", missingRequired, missingOptional };
+}
+
+/** Ergebnis des ssh-Aufrufs: nur bei Exit-Code 0 wird die Ausgabe gelesen, sonst unknown (Review XC-18). */
+function configCheckFromSsh(result) {
+  if (!result || result.error || result.status !== 0) return { status: "unknown", missingRequired: [], missingOptional: [] };
+  return parseConfigCheck(result.stdout);
 }
 
 /**
@@ -642,10 +661,18 @@ function writeLog(root, entry) {
 }
 
 function realConfigCheck() {
-  return parseConfigCheck(ssh(remoteCommands.configCheck(), { allowFailure: true }).stdout);
+  return configCheckFromSsh(ssh(remoteCommands.configCheck(), { allowFailure: true }));
 }
 
-function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = realVendorOps(root), configCheck = realConfigCheck }) {
+/**
+ * ops: Operationen nach dem Build, fuer Tests ersetzbar (Review XC-19: Abbruch vor jedem Upload im echten Ablauf
+ * pruefbar). Ohne Angabe die echten.
+ */
+function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = realVendorOps(root), configCheck = realConfigCheck, ops = {} }) {
+  const o = {
+    checkBuildOutput, checkGit, startSshMaster, rsync, checkApiUpload, requireTestnetE2e, verifyDistHashes, ask,
+    smokeTestFrontend, healthCheckApi, writeLog, ...ops,
+  };
   const distDir = path.join(frontendDir, "dist");
   const vendor = deployVendor(vendorOps);
   let commit = null;
@@ -689,17 +716,17 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
   }
 
   async function afterBuild() {
-    checkBuildOutput(distDir);
+    o.checkBuildOutput(distDir);
     await run(process.execPath, ["scripts/gen-build-info.mjs"], { cwd: root });
     await run(process.execPath, ["scripts/hash-dist.mjs"], { cwd: root });
 
     // i18n-Auto-Sync vor dem Build darf keine uncommitteten Aenderungen erzeugen
-    checkGit(root, { dryRun, fetch: false });
+    o.checkGit(root, { dryRun, fetch: false });
 
     // Eine Passphrase-Abfrage fuer alle folgenden ssh- und rsync-Aufrufe (auch vendor).
-    startSshMaster();
+    o.startSshMaster();
     console.log("\n[deploy] Dry-Run Frontend (frontend/dist/ -> " + REMOTE_DIR + "):");
-    const frontendChanges = rsync(root, {
+    const frontendChanges = o.rsync(root, {
       source: "frontend/dist/",
       target: REMOTE_DIR,
       filter: FRONTEND_FILTER,
@@ -708,7 +735,7 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
     });
     if (frontendChanges.length === 0) console.log("(keine Unterschiede)");
 
-    checkApiUpload(root);
+    o.checkApiUpload(root);
     // api/_config.php auf dem Server: Pflichteintraege vor jedem Upload, auch im Dry-Run (neu eingerichteter Server)
     console.log("\n[deploy] api/_config.php auf dem Server pruefen (nur Namen der Eintraege):");
     const configDecision = decideConfigCheck(configCheck());
@@ -716,7 +743,7 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
     for (const w of configDecision.warnings) console.warn(`[deploy] WARNUNG: ${w}`);
     if (!configDecision.warnings.length) console.log("(alle Eintraege gesetzt)");
     console.log("\n[deploy] Dry-Run api (api/ -> " + REMOTE_DIR + "api/):");
-    const apiChanges = rsync(root, {
+    const apiChanges = o.rsync(root, {
       source: "api/",
       target: `${REMOTE_DIR}api/`,
       filter: API_FILTER,
@@ -738,8 +765,8 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
     const frontendCodeChanged = frontendChanges.some(
       (line) => !BUILD_META_FILES.has(itemizedPath(line))
     );
-    const e2e = frontendCodeChanged ? requireTestnetE2e(root) : "not-required";
-    verifyDistHashes(distDir);
+    const e2e = frontendCodeChanged ? o.requireTestnetE2e(root) : "not-required";
+    o.verifyDistHashes(distDir);
 
     const entry = {
       commit,
@@ -751,34 +778,36 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
     };
     const results = [];
 
-    if (frontendChanges.length > 0 && (await ask("Frontend jetzt hochladen?"))) {
-      rsync(root, { source: "frontend/dist/", target: REMOTE_DIR, filter: FRONTEND_FILTER, del: true });
-      entry.frontend = "uploaded";
-      results.push(await smokeTestFrontend(commit));
-    }
-
     // vendor vor den api-PHP-Dateien: neue PHP-Dateien koennen neue Pakete brauchen.
     const vendorChanged = vendorPlan.action === "swap";
-    if ((apiChanges.length > 0 || vendorChanged) && (await ask(vendorChanged ? "api jetzt hochladen (mit vendor-Tausch)?" : "api jetzt hochladen?"))) {
+    if ((apiChanges.length > 0 || vendorChanged) && (await o.ask(vendorChanged ? "api jetzt hochladen (mit vendor-Tausch)?" : "api jetzt hochladen?"))) {
       if (vendorChanged) {
         try {
           entry.vendor = await vendor.apply(vendorPlan);
         } catch (error) {
           entry.vendor = error.vendorLog || vendorLogValue("failed", vendorPlan.localHash);
-          writeLog(root, entry);
+          o.writeLog(root, entry);
           throw error;
         }
       }
       if (apiChanges.length > 0) {
         // Review SGH-12: Phase 1 Helfer und uebrige Dateien, Phase 2 Einstiege, Fallbacks und .htaccess.
-        rsync(root, { source: "api/", target: `${REMOTE_DIR}api/`, filter: API_FILTER, del: false, excludes: API_PHASE1_EXCLUDES });
-        rsync(root, { source: "api/", target: `${REMOTE_DIR}api/`, filter: API_FILTER, del: false });
+        o.rsync(root, { source: "api/", target: `${REMOTE_DIR}api/`, filter: API_FILTER, del: false, excludes: API_PHASE1_EXCLUDES });
+        o.rsync(root, { source: "api/", target: `${REMOTE_DIR}api/`, filter: API_FILTER, del: false });
         entry.api = "uploaded";
-        results.push(await healthCheckApi());
+        results.push(await o.healthCheckApi());
       }
     }
 
-    writeLog(root, entry);
+    // Frontend nach der api (Review XC-23): Ein neues Frontend trifft so nie auf eine api ohne die Routen, die es
+    // braucht. Aenderungen an der api bleiben dafuer abwaertskompatibel zum laufenden Frontend.
+    if (frontendChanges.length > 0 && (await o.ask("Frontend jetzt hochladen?"))) {
+      o.rsync(root, { source: "frontend/dist/", target: REMOTE_DIR, filter: FRONTEND_FILTER, del: true });
+      entry.frontend = "uploaded";
+      results.push(await o.smokeTestFrontend(commit));
+    }
+
+    o.writeLog(root, entry);
     if (results.includes(false)) {
       fail("Upload erfolgt, aber Smoke-Test/Health-Check fehlgeschlagen.");
     }
@@ -806,6 +835,7 @@ module.exports = {
   vendorLogValue,
   configCheckPhp,
   parseConfigCheck,
+  configCheckFromSsh,
   decideConfigCheck,
   CONFIG_REQUIRED_KEYS,
   CONFIG_OPTIONAL_KEYS,

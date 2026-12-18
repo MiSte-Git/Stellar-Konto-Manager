@@ -17,9 +17,9 @@ $passed = 0;
 $failed = 0;
 
 function check(string $description, bool $condition): void {
-    global $passed, $failed;
+    global $passed, $failed, $failedNames;
     if ($condition) { $passed++; echo "\xE2\x9C\x94 {$description}\n"; }
-    else { $failed++; echo "\xE2\x9C\x98 {$description}\n"; }
+    else { $failed++; $failedNames[] = $description; echo "\xE2\x9C\x98 {$description}\n"; }
 }
 
 const JOB_HASH = '3d5d0f50' . '00000000000000000000000000000000000000000000000000000000';
@@ -70,5 +70,10 @@ foreach ($fixture['sequenceCases'] as $c) {
 check('Serveruhr: maxTime plus 60 s ist noch nicht vorbei, plus 61 s schon',
     skm_past_max_time_by_clock(1000, 1060) === false && skm_past_max_time_by_clock(1000, 1061) === true);
 
+// Gescheiterte Pruefungen am Ende gesammelt
+if (!empty($failedNames)) {
+    echo "\nGescheitert:\n";
+    foreach ($failedNames as $name) echo "  \xE2\x9C\x98 {$name}\n";
+}
 echo "\n{$passed} passed, {$failed} failed\n";
 exit($failed > 0 ? 1 : 0);

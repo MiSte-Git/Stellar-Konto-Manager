@@ -322,15 +322,64 @@ describe('Verlauf ueber den SKM-Server (18.12.2026)', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
-  it('Review XP-3: Stand des Verlaufs nach der Uhr des Servers (Date-Header)', async () => {
+  // Review XC-5 (ersetzt XP-3 hier): Stand und Punkte bleiben Zeitpunkte des Servers; die Uhr des Servers aus dem
+  // Date-Header gilt nur fuer die Plausibilitaet. Punkte relativ zum simulierten Server, nicht zum Geraet.
+  const atServer = (serverNow, body, extra = {}) => vi.fn(async () => ({
+    ok: true, status: 200, headers: new Headers({ date: new Date(serverNow).toUTCString(), ...extra }), json: async () => body,
+  }));
+
+  it('XC-5: Geraet geht 1 h nach: Stand und letzter Punkt in Serverzeit, passend zueinander', async () => {
     const now = Date.now();
-    const serverNow = now + 3600000; // Geraet geht 1 h nach
-    const fetchImpl = vi.fn(async () => ({
-      ok: true, status: 200, headers: new Headers({ date: new Date(serverNow).toUTCString() }),
-      json: async () => ({ ok: true, at: serverNow - 20 * 60000, prices: [[now - 3600000, 0.1], [now - 60000, 0.11]] }),
-    }));
+    const serverNow = Math.floor((now + 3600000) / 1000) * 1000;
+    const fetchImpl = atServer(serverNow, { ok: true, at: serverNow, prices: [[serverNow - 3600000, 0.1], [serverNow - 10000, 0.11]] });
     const r = await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now, fetchImpl });
-    expect(Math.abs(r.at - (now - 20 * 60000))).toBeLessThan(2000);
+    expect(r.at).toBe(serverNow);
+    expect(r.series[r.series.length - 1].t).toBe(serverNow - 10000);
+    expect(r.at - r.series[r.series.length - 1].t).toBe(10000);
+  });
+
+  it('XC-5: Geraet geht 26 h nach: aktuelle Punkte des Servers werden nicht verworfen', async () => {
+    const now = Date.now();
+    const serverNow = Math.floor((now + 26 * 3600000) / 1000) * 1000;
+    const fetchImpl = atServer(serverNow, { ok: true, at: serverNow, prices: [[serverNow - 3600000, 0.1], [serverNow - 60000, 0.11]] });
+    const r = await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now, fetchImpl });
+    expect(r.series).toHaveLength(2);
+  });
+
+  it('XC-5 Gegenprobe: ein Punkt mehr als einen Tag nach der Uhr des Servers wird verworfen', async () => {
+    const now = Date.now();
+    const serverNow = Math.floor(now / 1000) * 1000;
+    const fetchImpl = atServer(serverNow, { ok: true, at: serverNow, prices: [[serverNow - 60000, 0.11], [serverNow + 2 * 86400000, 0.5]] });
+    const r = await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now, fetchImpl });
+    expect(r.series.map((p) => p.price)).toEqual([0.11]);
+  });
+
+  it('XC-5: ein Stand nach der Uhr des Servers gilt als jetzt (Server)', async () => {
+    const now = Date.now();
+    const serverNow = Math.floor((now - 3600000) / 1000) * 1000;
+    const fetchImpl = atServer(serverNow, { ok: true, at: serverNow + 5000, prices: [[serverNow - 60000, 0.11]] });
+    const r = await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now, fetchImpl });
+    expect(r.at).toBe(serverNow);
+  });
+
+  it('XC-4: Antwort aus einem HTTP-Cache (Age): die Uhr des Servers ist Date plus Age', async () => {
+    const now = Date.now();
+    const created = Math.floor((now - 25000) / 1000) * 1000;
+    // Ohne Age laege der Stand 25 s vor der Uhr des Servers; mit Age 25 ist er genau jetzt minus 25 s
+    const fetchImpl = atServer(created, { ok: true, at: created + 30000, prices: [[created - 60000, 0.11]] }, { age: '25' });
+    const r = await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now, fetchImpl });
+    expect(r.at).toBe(created + 25000);
+  });
+
+  it('XC-4/XC-5: der Abruf fragt ohne HTTP-Cache (no-cache)', async () => {
+    const fetchImpl = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, at: Date.now(), prices: [[Date.now() - 1000, 0.1]] }) }));
+    await loadXlmPriceHistory({ currency: 'EUR', range: '24h', fetchImpl });
+    expect(fetchImpl.mock.calls[0][1].cache).toBe('no-cache');
+  });
+
+  it('XC-14: Zeitstempel 0 oder negativ wird verworfen', () => {
+    // Fenster gross genug, dass nur die Pruefung des Zeitpunkts die Zeilen 0 und -5 verwirft
+    expect(parseMarketChart({ prices: [[0, 0.1], [-5, 0.2], [1000, 0.3]] }, 2000, 86400000).map((p) => p.price)).toEqual([0.3]);
   });
 
   it('503 des Servers (Verlauf nicht verfuegbar) zaehlt nicht in den gemeinsamen Backoff', async () => {

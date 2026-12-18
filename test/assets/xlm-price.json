@@ -1,5 +1,5 @@
 {
-  "comment": "Gemeinsame Faelle fuer services/xlmPrice.js und api/price.php (XLM-Kurs ueber den SKM-Server, Plan lokal/plan-xlm-kurs-server.md). now in ms seit 1970. Budget (Review XP-1): getrennte Zaehler je Art { month, change, history }, change bis 4600 (31 x 144 plus Puffer), history bis 4400, zusammen 9000.",
+  "comment": "Gemeinsame Faelle fuer services/xlmPrice.js und api/price.php (XLM-Kurs ueber den SKM-Server, Plan lokal/plan-xlm-kurs-server.md). now in ms seit 1970. Budget (Review XP-1): getrennte Zaehler je Art { month, change, history }, change bis 4600 (31 x 144 plus Puffer), history bis 4400, zusammen 9000. Budget ohne Zustand (null) ist der Erststart; ein vorhandener, unklarer Zustand im laufenden Monat (auch das fruehere Format) gilt als erschoepft bis Monatsende (Review XC-13). Kurs ohne Parameter, Verlauf nur mit currency und source (Review XC-16).",
   "constants": {
     "currencies": [
       "usd",
@@ -374,7 +374,7 @@
       "expect": true
     },
     {
-      "name": "kaputter Zustand gilt als leer",
+      "name": "kaputter Zustand pausiert CoinGecko (Review XC-13)",
       "state": {
         "month": 5,
         "change": "x",
@@ -382,13 +382,70 @@
       },
       "now": 1797600000000,
       "kind": "history",
-      "expect": true
+      "expect": false
     },
     {
-      "name": "frueheres Format mit einem Zaehler gilt als leer",
+      "name": "frueheres Format mit einem Zaehler pausiert bis Monatsende (Review XC-13)",
       "state": {
         "month": "2026-12",
         "count": 9000
+      },
+      "now": 1797600000000,
+      "kind": "change",
+      "expect": false
+    },
+    {
+      "name": "kein Zustand (Erststart) erlaubt",
+      "state": null,
+      "now": 1797600000000,
+      "kind": "change",
+      "expect": true
+    },
+    {
+      "name": "unlesbarer Zustand (kein Objekt) pausiert",
+      "state": "corrupt",
+      "now": 1797600000000,
+      "kind": "history",
+      "expect": false
+    },
+    {
+      "name": "Zaehler ungueltig im laufenden Monat pausiert beide Arten",
+      "state": {
+        "month": "2026-12",
+        "change": 10,
+        "history": -1
+      },
+      "now": 1797600000000,
+      "kind": "change",
+      "expect": false
+    },
+    {
+      "name": "Zaehler fehlt im laufenden Monat pausiert",
+      "state": {
+        "month": "2026-12",
+        "change": 10
+      },
+      "now": 1797600000000,
+      "kind": "change",
+      "expect": false
+    },
+    {
+      "name": "Monat unlesbar pausiert",
+      "state": {
+        "month": "2026-13",
+        "change": 0,
+        "history": 0
+      },
+      "now": 1797600000000,
+      "kind": "change",
+      "expect": false
+    },
+    {
+      "name": "gueltiger Vormonat mit kaputtem Zaehler: neuer Monat beginnt",
+      "state": {
+        "month": "2026-11",
+        "change": "x",
+        "history": 0
       },
       "now": 1797600000000,
       "kind": "change",
@@ -472,6 +529,15 @@
         "source": "7d"
       },
       "expect": null
+    },
+    {
+      "name": "Verlauf: zusaetzlicher Parameter (Review XC-16)",
+      "query": {
+        "currency": "eur",
+        "source": "24h",
+        "other": "1"
+      },
+      "expect": null
     }
   ],
   "budgetSpend": [
@@ -504,6 +570,31 @@
         "change": 1,
         "history": 0
       }
+    },
+    {
+      "name": "Erststart beginnt bei 1",
+      "state": null,
+      "now": 1797600000000,
+      "kind": "history",
+      "expect": {
+        "month": "2026-12",
+        "change": 0,
+        "history": 1
+      }
+    }
+  ],
+  "priceRequests": [
+    {
+      "name": "Kurs: ohne Parameter",
+      "query": {},
+      "expect": true
+    },
+    {
+      "name": "Kurs: mit Parameter (Review XC-16)",
+      "query": {
+        "currency": "eur"
+      },
+      "expect": false
     }
   ]
 }

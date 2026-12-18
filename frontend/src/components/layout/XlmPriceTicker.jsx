@@ -54,11 +54,30 @@ export default function XlmPriceTicker({ price, className = '', compact = false 
   const { loading, error, priceDisplay, changeDisplay, trend, updatedLabel, xrp, staleNote } = price;
 
   const source = t('common:xlmPrice.sourceServer', 'Kurs: Coinbase, Änderung 24 h: CoinGecko');
+  const updated = (time) => t('common:xlmPrice.updated', { time, defaultValue: 'aktualisiert {{time}}' });
+  // XRP hat einen eigenen Stand; weicht er ab, steht er getrennt da, im Tooltip und als eigene Uhrzeit (Review XC-2).
+  // Uhrzeiten nur zu einem gezeigten Kurs (XC-7).
+  const xrpOwnTime = !!xrp?.updatedLabel && xrp.updatedLabel !== updatedLabel;
+  const times = [
+    updatedLabel ? (xrpOwnTime ? `XLM ${updated(updatedLabel)}` : updated(updatedLabel)) : '',
+    xrpOwnTime ? `XRP ${updated(xrp.updatedLabel)}` : '',
+  ].filter(Boolean).join(' · ');
   const tooltip = error
     ? `${t('common:xlmPrice.unavailable', 'Kurs nicht verfügbar')} · ${source}`
-    : updatedLabel
-      ? `${source} · ${t('common:xlmPrice.updated', { time: updatedLabel, defaultValue: 'aktualisiert {{time}}' })}`
+    : times
+      ? `${source} · ${times}`
       : source;
+  const staleMark = (note, label, testId) => (compact ? (
+    <span data-testid={testId} title={note} className="whitespace-nowrap text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
+      <span aria-hidden="true">{label}</span>
+      <span className="sr-only">{note}</span>
+    </span>
+  ) : (
+    <span data-testid={testId} className="whitespace-nowrap text-[11px] text-amber-700 dark:text-amber-300">{note}</span>
+  ));
+  const xlmStaleShown = !loading && !error && !!staleNote;
+  // Uhrzeit von XRP nur, wenn sie nicht schon bei XLM steht
+  const xrpStaleShown = !loading && !error && !!xrp?.staleNote && (xrpOwnTime || !staleNote);
 
   const box = compact ? COMPACT_CLASS : BOX_CLASS;
   return (
@@ -69,24 +88,18 @@ export default function XlmPriceTicker({ price, className = '', compact = false 
     >
       <div className={box}>
         <Quote label="XLM" loading={loading} quote={{ priceDisplay, changeDisplay, trend }} compact={compact} />
+        {xlmStaleShown && xrpOwnTime && staleMark(staleNote, updatedLabel, 'xlm-price-stale')}
       </div>
       {xrp && (
         <div data-testid="xrp-price-ticker" className={box}>
           <Quote label="XRP" loading={loading} quote={xrp} compact={compact} />
+          {xrpStaleShown && staleMark(xrp.staleNote, xrp.updatedLabel, 'xrp-price-stale')}
         </div>
       )}
       {/* Aelter als 2 Minuten: Uhrzeit sichtbar, nicht nur im Tooltip (Entscheidung Michael 18.12.). In der schmalen
           Leiste nur die Uhrzeit, der volle Text steht im Tooltip und fuer Screenreader (Michael 18.12., Handy). */}
-      {!loading && !error && staleNote && (
-        compact ? (
-          <span data-testid="xlm-price-stale" title={staleNote} className="whitespace-nowrap text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
-            <span aria-hidden="true">{updatedLabel}</span>
-            <span className="sr-only">{staleNote}</span>
-          </span>
-        ) : (
-          <span data-testid="xlm-price-stale" className="whitespace-nowrap text-[11px] text-amber-700 dark:text-amber-300">{staleNote}</span>
-        )
-      )}
+      {/* Gleicher Stand fuer beide: eine Uhrzeit hinter beiden Kursen; abweichend: je Kurs in seinem Feld (XC-2) */}
+      {xlmStaleShown && !xrpOwnTime && staleMark(staleNote, updatedLabel, 'xlm-price-stale')}
     </div>
   );
 }
