@@ -1,7 +1,7 @@
 <?php
 // api/price.php
 // XLM-Kurs ueber den SKM-Server (Pendant zu services/xlmPrice.js mit createPriceRouter, Logik in api/xlmPrice.php).
-// - GET /api/price/xlm: Kurs von XLM und XRP (Coinbase) und 24h-Veraenderung (CoinGecko)
+// - GET /api/price/xlm: Kurs von XLM und XRP (Coinbase) und 24h-Veraenderung (CoinGecko), ohne Parameter (sonst 400)
 // - GET /api/price/xlm/history?currency=<usd|eur|chf|gbp|rub>&source=<24h|7d|daily>: Verlauf (CoinGecko)
 // Nur GET und HEAD, sonst 404. Erfolg mit Cache-Control public (30 s, Verlauf 300 s) und ETag, If-None-Match ergibt
 // 304; Fehler mit no-store, 503 mit Retry-After. Bewusst kein Rate-Limit je IP (docs/SECURITY.md, Bewusste
@@ -71,6 +71,10 @@ $ctx = skm_price_context(['apiKey' => skm_price_config_api_key(__DIR__ . '/_conf
 
 // Gross-/Kleinschreibung und Schraegstrich am Ende wie im Express-Router
 if (preg_match('#^/api/price/xlm/?$#i', $path)) {
+    // Der Kurs hat keine Parameter; ein Parameter ergibt 400 wie beim Verlauf (Review XC-16)
+    if (!skm_price_query_valid($_GET)) {
+        price_send(['status' => 400, 'body' => ['ok' => false, 'error' => 'invalid_request']], 30, $head);
+    }
     price_send(skm_price_get($ctx), 30, $head);
 }
 if (preg_match('#^/api/price/xlm/history/?$#i', $path)) {

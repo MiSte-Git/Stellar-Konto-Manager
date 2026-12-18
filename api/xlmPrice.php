@@ -11,7 +11,9 @@
 // Weiterleitungen, nur https. Antworten werden streng gelesen und nie roh durchgereicht. CoinGecko hat ein hartes
 // Monatsbudget je Art (Veraenderung 4'600, Verlauf 4'400, zusammen 9'000; Review XP-1), beide Quellen einen eigenen
 // Backoff. Zustand in Dateien unter api/data/ (Pfade per Env ueberschreibbar), Schreiben atomar
-// (temp + rename) unter flock, Lesen ohne Lock. Keine Angaben zu Anfragen von Nutzern im Zustand oder im Log.
+// (temp + rename) unter flock, Warten am flock hoechstens bis zur Frist der Anfrage (Review XC-12), Lesen ohne Lock.
+// Scheitert das Speichern, bleibt der alte Stand und die Quelle geht in den Backoff (Review XC-11). Keine Angaben zu
+// Anfragen von Nutzern im Zustand oder im Log.
 declare(strict_types=1);
 
 const SKM_PRICE_CURRENCIES = ['usd', 'eur', 'chf', 'gbp', 'rub'];
@@ -165,20 +167,49 @@ function skm_price_month_key(int $now): string {
     return gmdate('Y-m', intdiv($now, 1000));
 }
 
+const SKM_PRICE_MONTH_RE = '/^[0-9]{4}-(0[1-9]|1[0-2])$/D';
+
+function skm_price_budget_limit(string $kind): int {
+    return $kind === 'change' ? SKM_PRICE_BUDGET_CHANGE_LIMIT : SKM_PRICE_BUDGET_HISTORY_LIMIT;
+}
+
+/** Zaehlerwert: ganze Zahl >= 0 (auch 5.0, wie Number.isInteger in Node), sonst null. */
+function skm_price_budget_counter(mixed $v): ?int {
+    if (is_int($v)) return $v >= 0 ? $v : null;
+    if (is_float($v) && is_finite($v) && floor($v) === $v && $v >= 0 && $v <= 9007199254740991) return (int)$v;
+    return null;
+}
+
 /**
- * Zaehler einer Art im laufenden Monat (UTC); ein anderer Monat, kaputter Zustand oder das fruehere Format mit nur
- * einem Zaehler (count) gilt als 0.
+ * Ist ein vorhandener Budgetzustand unklar (Review XC-13)? Kein Array (auch eine vorhandene, aber unlesbare Datei, siehe
+ * skm_price_read_state), Monat nicht YYYY-MM, oder im laufenden Monat fehlt ein Zaehler oder ist ungueltig (auch das
+ * fruehere Format mit nur count). null (Erststart) und ein gueltiger anderer Monat sind klar.
+ */
+function skm_price_budget_unclear(mixed $state, int $now): bool {
+    if ($state === null) return false;
+    if (!is_array($state) || !is_string($state['month'] ?? null) || !preg_match(SKM_PRICE_MONTH_RE, $state['month'])) return true;
+    if ($state['month'] !== skm_price_month_key($now)) return false;
+    foreach (SKM_PRICE_BUDGET_KINDS as $k) {
+        if (skm_price_budget_counter($state[$k] ?? null) === null) return true;
+    }
+    return false;
+}
+
+/**
+ * Zaehler einer Art im laufenden Monat (UTC). Kein Zustand (null, Erststart): 0. Ein gueltiger Zustand eines anderen
+ * Monats: 0 (neuer Monat). Ein vorhandener, aber unklarer Zustand gilt als erschoepft: CoinGecko pausiert bis
+ * Monatsende, statt mit einem verlorenen Zaehler neu zu beginnen (Review XC-13, wie budgetCount in Node).
  */
 function skm_price_budget_count(mixed $state, string $kind, int $now): int {
-    if (!is_array($state) || ($state['month'] ?? null) !== skm_price_month_key($now)) return 0;
-    $n = $state[$kind] ?? null;
-    return is_int($n) && $n >= 0 ? $n : 0;
+    if ($state === null) return 0;
+    if (skm_price_budget_unclear($state, $now)) return skm_price_budget_limit($kind);
+    if ($state['month'] !== skm_price_month_key($now)) return 0;
+    return (int)skm_price_budget_counter($state[$kind]);
 }
 
 /** Darf CoinGecko fuer diese Art noch gefragt werden? change bis 4'600, history bis 4'400 im Monat (Review XP-1). */
 function skm_price_budget_allows(mixed $state, string $kind, int $now): bool {
-    $limit = $kind === 'change' ? SKM_PRICE_BUDGET_CHANGE_LIMIT : SKM_PRICE_BUDGET_HISTORY_LIMIT;
-    return skm_price_budget_count($state, $kind, $now) < $limit;
+    return skm_price_budget_count($state, $kind, $now) < skm_price_budget_limit($kind);
 }
 
 /** Neuer Zustand nach einem Abruf dieser Art: ['month', 'change', 'history'], gezaehlt wird nur die eigene Art. */
@@ -201,15 +232,26 @@ function skm_price_active_retry_at(mixed $state, int $now): int {
     return $r;
 }
 
-/** Abfrage des Verlaufs: ['currency' => .., 'source' => ..] nur aus den festen Listen, sonst null. */
+/**
+ * Abfrage des Verlaufs: ['currency' => .., 'source' => ..] nur aus den festen Listen, sonst null. Weitere Parameter sind
+ * ungueltig (Review XC-16), damit ein falsch benannter Parameter auffaellt statt still ignoriert zu werden.
+ */
 function skm_price_parse_history_query(mixed $query): ?array {
     $q = is_array($query) ? $query : [];
+    foreach (array_keys($q) as $k) {
+        if ($k !== 'currency' && $k !== 'source') return null;
+    }
     $currency = array_key_exists('currency', $q) ? $q['currency'] : null;
     $source = array_key_exists('source', $q) ? $q['source'] : null;
     if (!is_string($currency) || !is_string($source)) return null;
     if (!in_array($currency, SKM_PRICE_CURRENCIES, true)) return null;
     if (!in_array($source, array_map('strval', array_keys(SKM_PRICE_HISTORY_SOURCES)), true)) return null;
     return ['currency' => $currency, 'source' => $source];
+}
+
+/** Abfrage des Kurses: keine Parameter (Review XC-16, wie priceQueryValid in Node). */
+function skm_price_query_valid(array $query): bool {
+    return $query === [];
 }
 
 /**
@@ -393,45 +435,92 @@ function skm_price_now(array $ctx): int {
     return (int)($ctx['now'])();
 }
 
-/** Liest eine Zustandsdatei ohne Lock (Schreiben ist atomar); fehlt sie oder ist sie unlesbar: null. */
-function skm_price_read_file(string $path): ?array {
+/** Stand einer vorhandenen, aber unlesbaren Zustandsdatei (leer, unlesbar, kein JSON-Array; Review XC-13). */
+const SKM_PRICE_STATE_UNREADABLE = 'unreadable';
+// Pause zwischen zwei Versuchen am Dateilock, solange die Frist laeuft (Review XC-12)
+const SKM_PRICE_LOCK_RETRY_US = 10 * 1000;
+
+/**
+ * Liest eine Zustandsdatei ohne Lock (Schreiben ist atomar). Fehlt sie: null (Erststart). Ist sie vorhanden, aber leer,
+ * unlesbar oder kein JSON-Array: SKM_PRICE_STATE_UNREADABLE, damit der Budgetzaehler einen Lesefehler nicht fuer einen
+ * Erststart haelt (Review XC-13).
+ */
+function skm_price_read_state(string $path): mixed {
+    clearstatcache(true, $path);
+    if (!file_exists($path)) return null;
     $raw = @file_get_contents($path);
-    if (!is_string($raw) || $raw === '') return null;
+    if (!is_string($raw) || $raw === '') return SKM_PRICE_STATE_UNREADABLE;
     $data = json_decode($raw, true);
-    return is_array($data) ? $data : null;
+    return is_array($data) ? $data : SKM_PRICE_STATE_UNREADABLE;
+}
+
+/** Liest eine Zustandsdatei ohne Lock; fehlt sie oder ist sie unlesbar: null (wie kein Stand). */
+function skm_price_read_file(string $path): ?array {
+    $state = skm_price_read_state($path);
+    return is_array($state) ? $state : null;
+}
+
+/** Wie lange eine Zustandsaenderung am Dateilock warten darf: Rest der Frist in $ctx['deadline'], ohne Frist 12 s. */
+function skm_price_lock_wait_ms(array $ctx): int {
+    $deadline = $ctx['deadline'] ?? null;
+    if (!is_int($deadline)) return SKM_PRICE_REQUEST_DEADLINE_MS;
+    return max(0, $deadline - skm_price_now($ctx));
 }
 
 /**
- * Liest, aendert und schreibt eine Zustandsdatei unter flock (blockierend, kurz), atomar ueber temp + rename.
- * $fn bekommt den alten Stand (oder null) und gibt den neuen zurueck, null heisst nichts schreiben.
+ * Exklusiver flock ohne blockierendes Warten ueber die Frist hinaus (Review XC-12): LOCK_NB in einer kurzen Schleife,
+ * bis der Lock frei ist oder die Frist um ist. Einen Versuch gibt es immer. Die Schleife endet nach der Uhr des
+ * Kontexts und zusaetzlich nach der echten Zeit (hrtime), damit eine ersetzte Uhr in Tests sie nicht offen haelt.
+ */
+function skm_price_lock_until(mixed $handle, array $ctx): bool {
+    if (flock($handle, LOCK_EX | LOCK_NB)) return true;
+    $waitMs = skm_price_lock_wait_ms($ctx);
+    $deadline = $ctx['deadline'] ?? null;
+    $start = hrtime(true);
+    for (;;) {
+        $elapsedMs = (hrtime(true) - $start) / 1e6;
+        if ($elapsedMs >= $waitMs) return false;
+        if (is_int($deadline) && skm_price_now($ctx) >= $deadline) return false;
+        usleep((int)max(1000, min(SKM_PRICE_LOCK_RETRY_US, ($waitMs - $elapsedMs) * 1000)));
+        if (flock($handle, LOCK_EX | LOCK_NB)) return true;
+    }
+}
+
+/**
+ * Liest, aendert und schreibt eine Zustandsdatei unter flock, atomar ueber temp + rename. Am Lock wird hoechstens bis
+ * zur Frist der Anfrage gewartet (Review XC-12). $fn bekommt den alten Stand wie skm_price_read_state ihn liefert (null,
+ * Array oder SKM_PRICE_STATE_UNREADABLE) und gibt den neuen zurueck, null heisst nichts schreiben.
  * Rueckgabe: der geschriebene Stand, oder null, wenn nichts geschrieben wurde oder werden konnte.
  */
-function skm_price_update_file(string $path, callable $fn): ?array {
+function skm_price_update_file(array $ctx, string $path, callable $fn): ?array {
     $dir = dirname($path);
     if (!is_dir($dir)) @mkdir($dir, 0775, true);
     $lock = @fopen($path . '.lock', 'c');
     if ($lock === false) return null;
     try {
-        if (!flock($lock, LOCK_EX)) return null;
-        $next = $fn(skm_price_read_file($path));
-        if (!is_array($next)) return null;
-        $json = json_encode($next);
-        if ($json === false) return null;
-        $tmp = $path . '.tmp.' . bin2hex(random_bytes(6));
-        if (@file_put_contents($tmp, $json) !== strlen($json) || !@rename($tmp, $path)) {
-            @unlink($tmp);
-            return null;
+        if (!skm_price_lock_until($lock, $ctx)) return null;
+        try {
+            $next = $fn(skm_price_read_state($path));
+            if (!is_array($next)) return null;
+            $json = json_encode($next);
+            if ($json === false) return null;
+            $tmp = $path . '.tmp.' . bin2hex(random_bytes(6));
+            if (@file_put_contents($tmp, $json) !== strlen($json) || !@rename($tmp, $path)) {
+                @unlink($tmp);
+                return null;
+            }
+            return $next;
+        } finally {
+            flock($lock, LOCK_UN);
         }
-        return $next;
     } finally {
-        flock($lock, LOCK_UN);
         fclose($lock);
     }
 }
 
-/** Ein Stand { at, values|prices } mit ganzzahligem at, sonst null. */
+/** Ein Stand { at, values|prices } mit ganzzahligem at > 0, sonst null. */
 function skm_price_entry(mixed $entry, string $field): ?array {
-    if (!is_array($entry) || !is_int($entry['at'] ?? null) || !is_array($entry[$field] ?? null)) return null;
+    if (!is_array($entry) || !is_int($entry['at'] ?? null) || $entry['at'] <= 0 || !is_array($entry[$field] ?? null)) return null;
     return $entry;
 }
 
@@ -464,13 +553,20 @@ function skm_price_stored_change(mixed $entry): ?array {
     return isset($out['xlm']) ? ['at' => $entry['at'], 'values' => $out] : null;
 }
 
-function skm_price_stored_history(mixed $entry): ?array {
+/**
+ * Gelesener Verlauf mit denselben Regeln wie beim Speichern (Review XC-14): die Punkte laufen erneut durch
+ * skm_price_parse_market_chart (nur Zahlen, Zeitpunkt > 0, Preis > 0, hoechstens einen Tag nach jetzt, aufsteigend, je
+ * Zeitpunkt ein Wert, Fenster der Quelle). Mehr als 1000 Punkte oder kein gueltiger Punkt: null (wie kein Stand).
+ */
+function skm_price_stored_history(mixed $entry, int $now, int $spanMs): ?array {
     $entry = skm_price_entry($entry, 'prices');
-    if (!$entry || !$entry['prices'] || count($entry['prices']) > SKM_PRICE_MAX_POINTS) return null;
-    foreach ($entry['prices'] as $row) {
-        if (!is_array($row) || count($row) !== 2 || !skm_price_is_number($row[0] ?? null) || !skm_price_is_number($row[1] ?? null)) return null;
+    if (!$entry || count($entry['prices']) > SKM_PRICE_MAX_POINTS) return null;
+    try {
+        $prices = skm_price_parse_market_chart((object)['prices' => array_values($entry['prices'])], $now, $spanMs);
+    } catch (RuntimeException) {
+        return null;
     }
-    return ['at' => $entry['at'], 'prices' => array_values($entry['prices'])];
+    return ['at' => $entry['at'], 'prices' => $prices];
 }
 
 function skm_price_read_rates(array $ctx): array {
@@ -488,49 +584,72 @@ function skm_price_history_key(string $currency, string $source): string {
 
 function skm_price_read_history(array $ctx, string $currency, string $source): ?array {
     $data = skm_price_read_file($ctx['paths']['history']) ?? [];
-    return skm_price_stored_history($data[skm_price_history_key($currency, $source)] ?? null);
+    return skm_price_stored_history(
+        $data[skm_price_history_key($currency, $source)] ?? null,
+        skm_price_now($ctx),
+        SKM_PRICE_HISTORY_SOURCES[$source]['spanMs'],
+    );
 }
 
-function skm_price_read_backoff(array $ctx, string $source): array {
-    $data = skm_price_read_file($ctx['paths']['backoff']) ?? [];
-    $b = is_array($data[$source] ?? null) ? $data[$source] : [];
+/** Backoff einer Quelle aus einem gelesenen Stand: failCount, retryAt und seq (Zahl der Fehler, Review XC-10). */
+function skm_price_backoff_of(mixed $data, string $source): array {
+    $b = is_array($data) && is_array($data[$source] ?? null) ? $data[$source] : [];
     return [
         'failCount' => is_int($b['failCount'] ?? null) && $b['failCount'] >= 0 ? $b['failCount'] : 0,
         'retryAt' => is_int($b['retryAt'] ?? null) ? $b['retryAt'] : 0,
+        'seq' => is_int($b['seq'] ?? null) && $b['seq'] >= 0 ? $b['seq'] : 0,
     ];
+}
+
+function skm_price_read_backoff(array $ctx, string $source): array {
+    return skm_price_backoff_of(skm_price_read_file($ctx['paths']['backoff']), $source);
 }
 
 function skm_price_in_backoff(array $ctx, string $source): bool {
     return skm_price_active_retry_at(skm_price_read_backoff($ctx, $source), skm_price_now($ctx)) > 0;
 }
 
-function skm_price_note_failure(array $ctx, string $source): void {
-    skm_price_update_file($ctx['paths']['backoff'], function (?array $data) use ($ctx, $source): array {
-        $data = $data ?? [];
-        $b = is_array($data[$source] ?? null) ? $data[$source] : [];
-        $fail = (is_int($b['failCount'] ?? null) && $b['failCount'] >= 0 ? $b['failCount'] : 0) + 1;
-        $data[$source] = ['failCount' => $fail, 'retryAt' => skm_price_now($ctx) + skm_price_backoff_ms($fail)];
-        return $data;
-    });
+/** Fehlerstand einer Quelle beim Start eines Abrufs (fuer skm_price_note_success, Review XC-10). */
+function skm_price_backoff_seq(array $ctx, string $source): int {
+    return skm_price_read_backoff($ctx, $source)['seq'];
 }
 
-function skm_price_note_success(array $ctx, string $source): void {
-    $current = skm_price_read_backoff($ctx, $source);
-    if ($current['failCount'] === 0 && $current['retryAt'] === 0) return; // nichts zu schreiben
-    skm_price_update_file($ctx['paths']['backoff'], function (?array $data) use ($source): array {
-        $data = $data ?? [];
-        $data[$source] = ['failCount' => 0, 'retryAt' => 0];
+/** Ein Fehler der Quelle: failCount und seq + 1, Sperre nach skm_price_backoff_ms. */
+function skm_price_note_failure(array $ctx, string $source): void {
+    skm_price_update_file($ctx, $ctx['paths']['backoff'], function (mixed $data) use ($ctx, $source): array {
+        $data = is_array($data) ? $data : [];
+        $b = skm_price_backoff_of($data, $source);
+        $fail = $b['failCount'] + 1;
+        $data[$source] = ['failCount' => $fail, 'retryAt' => skm_price_now($ctx) + skm_price_backoff_ms($fail), 'seq' => $b['seq'] + 1];
         return $data;
     });
 }
 
 /**
- * Zaehlt einen CoinGecko-Abruf unter Lock, bevor abgerufen wird. false, wenn das Budget fuer diese Art erschoepft ist
- * oder der Zaehler nicht geschrieben werden kann (dann wird nicht abgerufen).
+ * Erfolg eines Abrufs, der beim Fehlerstand $seqAtStart begann. Kam seither ein Fehler derselben Quelle (etwa ein 429
+ * beim Verlauf, waehrend dieser Abruf lief), bleibt dessen Backoff (Review XC-10). Vergleich und Schreiben unter
+ * demselben Dateilock.
+ */
+function skm_price_note_success(array $ctx, string $source, int $seqAtStart): void {
+    $current = skm_price_read_backoff($ctx, $source);
+    if ($current['failCount'] === 0 && $current['retryAt'] === 0) return; // nichts zu schreiben
+    skm_price_update_file($ctx, $ctx['paths']['backoff'], function (mixed $data) use ($source, $seqAtStart): ?array {
+        $data = is_array($data) ? $data : [];
+        $b = skm_price_backoff_of($data, $source);
+        if ($b['seq'] !== $seqAtStart) return null;
+        $data[$source] = ['failCount' => 0, 'retryAt' => 0, 'seq' => $b['seq']];
+        return $data;
+    });
+}
+
+/**
+ * Zaehlt einen CoinGecko-Abruf unter Lock, bevor abgerufen wird. false, wenn das Budget fuer diese Art erschoepft oder
+ * unklar ist oder der Zaehler nicht geschrieben werden kann, auch nach Ablauf der Frist am Lock (dann wird nicht
+ * abgerufen).
  */
 function skm_price_budget_try_spend(array $ctx, string $kind): bool {
     $allowed = false;
-    $written = skm_price_update_file($ctx['paths']['budget'], function (?array $state) use ($ctx, $kind, &$allowed): ?array {
+    $written = skm_price_update_file($ctx, $ctx['paths']['budget'], function (mixed $state) use ($ctx, $kind, &$allowed): ?array {
         $now = skm_price_now($ctx);
         if (!skm_price_budget_allows($state, $kind, $now)) return null;
         $allowed = true;
@@ -539,8 +658,21 @@ function skm_price_budget_try_spend(array $ctx, string $kind): bool {
     return $allowed && $written !== null;
 }
 
-function skm_price_budget_state(array $ctx): ?array {
-    return skm_price_read_file($ctx['paths']['budget']);
+/** Budgetstand wie skm_price_read_state: null (Erststart), Array oder SKM_PRICE_STATE_UNREADABLE. */
+function skm_price_budget_state(array $ctx): mixed {
+    return skm_price_read_state($ctx['paths']['budget']);
+}
+
+/**
+ * Darf CoinGecko fuer diese Art noch gefragt werden (Datei gelesen)? Pausiert es wegen eines unklaren Zustands, steht
+ * das im Log (Review XC-13), ohne Angaben zur Anfrage.
+ */
+function skm_price_budget_ok(array $ctx, string $kind): bool {
+    $now = skm_price_now($ctx);
+    $state = skm_price_budget_state($ctx);
+    if (skm_price_budget_allows($state, $kind, $now)) return true;
+    if (skm_price_budget_unclear($state, $now)) ($ctx['log'])('xlmPrice.budget.unclear', 'coingecko', $kind, 'paused');
+    return false;
 }
 
 function skm_price_reason(Throwable $e): string {
@@ -580,65 +712,83 @@ function skm_price_usable(?array $entry, int $now): ?array {
     return $entry;
 }
 
+/**
+ * Speichern gescheitert (Review XC-11): der vorherige Stand bleibt, eigene Logzeile (Quelle, Datei, store_failed), und
+ * die Quelle geht in den Backoff, damit nicht jede Anfrage neu beim Anbieter abruft.
+ */
+function skm_price_note_store_failed(array $ctx, string $source, string $what): void {
+    ($ctx['log'])('xlmPrice.store.failed', $source, $what, 'store_failed');
+    skm_price_note_failure($ctx, $source);
+}
+
 function skm_price_refresh_rates(array $ctx): void {
+    $seq = skm_price_backoff_seq($ctx, 'coinbase');
     $ok = [];
-    $xlmOk = false;
     foreach (array_keys(SKM_PRICE_COINS) as $coin) {
         try {
             $values = skm_price_parse_coinbase_rates(skm_price_fetch_json($ctx, skm_price_coinbase_url($coin)), $coin);
             if ($values === null) throw new RuntimeException('invalid');
-            $ok[$coin] = $values;
-            if ($coin === 'xlm') $xlmOk = true;
+            // Stand je Coin beim Lesen, nicht am Ende des langsameren Abrufs (Review XC-9)
+            $ok[$coin] = ['at' => skm_price_now($ctx), 'values' => $values];
         } catch (Throwable $e) {
             ($ctx['log'])('xlmPrice.fetch.failed', 'coinbase', $coin, skm_price_reason($e));
         }
     }
     if ($ok) {
-        $at = skm_price_now($ctx);
-        skm_price_update_file($ctx['paths']['rates'], function (?array $data) use ($ok, $at): array {
-            $data = $data ?? [];
-            foreach ($ok as $coin => $values) $data[$coin] = ['at' => $at, 'values' => $values];
+        $stored = skm_price_update_file($ctx, $ctx['paths']['rates'], function (mixed $data) use ($ok): array {
+            $data = is_array($data) ? $data : [];
+            foreach ($ok as $coin => $entry) $data[$coin] = $entry;
             return $data;
         });
+        if ($stored === null) {
+            skm_price_note_store_failed($ctx, 'coinbase', 'rates');
+            return;
+        }
     }
     // XLM entscheidet ueber den Backoff; ein Fehler nur bei XRP sperrt XLM nicht
-    if ($xlmOk) skm_price_note_success($ctx, 'coinbase');
+    if (isset($ok['xlm'])) skm_price_note_success($ctx, 'coinbase', $seq);
     else skm_price_note_failure($ctx, 'coinbase');
 }
 
 function skm_price_refresh_change(array $ctx): void {
     if (!skm_price_budget_try_spend($ctx, 'change')) return;
+    $seq = skm_price_backoff_seq($ctx, 'coingecko');
     try {
         $values = skm_price_parse_coingecko_change(skm_price_fetch_json($ctx, skm_price_coingecko_change_url()));
         if ($values === null) throw new RuntimeException('invalid');
-        $at = skm_price_now($ctx);
-        skm_price_update_file($ctx['paths']['change'], fn(?array $old): array => ['at' => $at, 'values' => $values]);
-        skm_price_note_success($ctx, 'coingecko');
     } catch (Throwable $e) {
         ($ctx['log'])('xlmPrice.fetch.failed', 'coingecko', 'change', skm_price_reason($e));
         skm_price_note_failure($ctx, 'coingecko');
+        return;
     }
+    $at = skm_price_now($ctx);
+    $stored = skm_price_update_file($ctx, $ctx['paths']['change'], fn(mixed $old): array => ['at' => $at, 'values' => $values]);
+    if ($stored === null) skm_price_note_store_failed($ctx, 'coingecko', 'change');
+    else skm_price_note_success($ctx, 'coingecko', $seq);
 }
 
 function skm_price_refresh_history(array $ctx, string $currency, string $source): void {
     if (!skm_price_budget_try_spend($ctx, 'history')) return;
+    $seq = skm_price_backoff_seq($ctx, 'coingecko');
     try {
         $json = skm_price_fetch_json($ctx, skm_price_coingecko_history_url($currency, $source));
         $prices = skm_price_parse_market_chart($json, skm_price_now($ctx), SKM_PRICE_HISTORY_SOURCES[$source]['spanMs']);
-        $at = skm_price_now($ctx);
-        $key = skm_price_history_key($currency, $source);
-        skm_price_update_file($ctx['paths']['history'], function (?array $data) use ($key, $at, $prices): array {
-            $data = $data ?? [];
-            $data[$key] = ['at' => $at, 'prices' => $prices];
-            return $data;
-        });
-        skm_price_note_success($ctx, 'coingecko');
     } catch (Throwable $e) {
         // Eine unlesbare oder leere Antwort zaehlt auch in den Backoff, damit eine kaputte Quelle nicht jede Minute das
         // Budget verbraucht.
         ($ctx['log'])('xlmPrice.fetch.failed', 'coingecko', "history {$currency} {$source}", skm_price_reason($e));
         skm_price_note_failure($ctx, 'coingecko');
+        return;
     }
+    $at = skm_price_now($ctx);
+    $key = skm_price_history_key($currency, $source);
+    $stored = skm_price_update_file($ctx, $ctx['paths']['history'], function (mixed $data) use ($key, $at, $prices): array {
+        $data = is_array($data) ? $data : [];
+        $data[$key] = ['at' => $at, 'prices' => $prices];
+        return $data;
+    });
+    if ($stored === null) skm_price_note_store_failed($ctx, 'coingecko', 'history');
+    else skm_price_note_success($ctx, 'coingecko', $seq);
 }
 
 function skm_price_retry_after_seconds(array $ctx, string $source): int {
@@ -648,12 +798,24 @@ function skm_price_retry_after_seconds(array $ctx, string $source): int {
 }
 
 /**
+ * Frist der Anfrage: 12 s ab jetzt (Review XP-4); steht in $ctx schon eine fruehere Frist, gilt diese. Sie begrenzt die
+ * Netzabrufe und das Warten am Dateilock (Review XC-12).
+ */
+function skm_price_with_deadline(array $ctx, int $start): array {
+    $own = $start + SKM_PRICE_REQUEST_DEADLINE_MS;
+    $given = $ctx['deadline'] ?? null;
+    $ctx['deadline'] = is_int($given) ? min($given, $own) : $own;
+    return $ctx;
+}
+
+/**
  * Antwort fuer GET /api/price/xlm: ['status', 'body', 'retryAfter'?]. Wirft nicht. Frist fuer die ganze Anfrage 12 s
- * (Review XP-4): die Veraenderung nur, wenn der Kurs hoechstens 2 s gebraucht hat.
+ * (Review XP-4): die Veraenderung nur, wenn der Kurs hoechstens 2 s gebraucht hat. Parameter prueft api/price.php mit
+ * skm_price_query_valid (Review XC-16).
  */
 function skm_price_get(array $ctx): array {
     $start = skm_price_now($ctx);
-    $ctx['deadline'] = $start + SKM_PRICE_REQUEST_DEADLINE_MS;
+    $ctx = skm_price_with_deadline($ctx, $start);
     $paths = $ctx['paths'];
     $ratesDue = function () use ($ctx): bool {
         return skm_price_stale(skm_price_read_rates($ctx)['xlm'], SKM_PRICE_RATES_TTL_MS, skm_price_now($ctx))
@@ -666,7 +828,7 @@ function skm_price_get(array $ctx): array {
         $now = skm_price_now($ctx);
         return skm_price_stale(skm_price_read_change($ctx), SKM_PRICE_CHANGE_TTL_MS, $now)
             && !skm_price_in_backoff($ctx, 'coingecko')
-            && skm_price_budget_allows(skm_price_budget_state($ctx), 'change', $now);
+            && skm_price_budget_ok($ctx, 'change');
     };
     if (skm_price_now($ctx) - $start <= SKM_PRICE_CHANGE_SKIP_AFTER_MS && $changeDue()) {
         skm_price_with_fetch_lock($paths['change'] . '.fetch.lock', $changeDue, fn() => skm_price_refresh_change($ctx));
@@ -696,7 +858,7 @@ function skm_price_get(array $ctx): array {
  * beim Kurs 12 s (ein Abruf, also hoechstens 10 s).
  */
 function skm_price_get_history(array $ctx, mixed $query): array {
-    $ctx['deadline'] = skm_price_now($ctx) + SKM_PRICE_REQUEST_DEADLINE_MS;
+    $ctx = skm_price_with_deadline($ctx, skm_price_now($ctx));
     $req = skm_price_parse_history_query($query);
     if ($req === null) return ['status' => 400, 'body' => ['ok' => false, 'error' => 'invalid_request']];
     [$currency, $source] = [$req['currency'], $req['source']];
@@ -704,7 +866,7 @@ function skm_price_get_history(array $ctx, mixed $query): array {
         $now = skm_price_now($ctx);
         return skm_price_stale(skm_price_read_history($ctx, $currency, $source), SKM_PRICE_HISTORY_TTL_MS[$source], $now)
             && !skm_price_in_backoff($ctx, 'coingecko')
-            && skm_price_budget_allows(skm_price_budget_state($ctx), 'history', $now);
+            && skm_price_budget_ok($ctx, 'history');
     };
     if ($due()) {
         $lockPath = $ctx['paths']['history'] . ".{$currency}.{$source}.fetch.lock";
