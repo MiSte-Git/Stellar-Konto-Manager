@@ -5,6 +5,8 @@ import i18n from '../../i18n.js';
 import AssetDetailPage from '../AssetDetailPage.jsx';
 import { serverNetworkCalls, resetServerNetworkCalls } from '../../test/horizonMock.js';
 import { clearAggregationCache } from '../../utils/stellar/assetMarket.js';
+import { clearSwapValueCache } from '../../utils/stellar/tokenSwapValue.js';
+import { XlmPriceContext } from '../../utils/xlmPriceContext.js';
 
 const PK = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';
 const ISSUER = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
@@ -45,6 +47,7 @@ function renderAt(path, props = {}) {
 beforeAll(async () => { await i18n.changeLanguage('de'); });
 beforeEach(() => {
   clearAggregationCache();
+  clearSwapValueCache();
   resetServerNetworkCalls();
   hoisted.loadAccount.mockReset();
   // Standard: kein Markt (leeres Orderbuch, keine Trades, kein Pfad, keine Aggregationen)
@@ -592,3 +595,47 @@ describe('AssetDetailPage: Trustline-Datum', () => {
     expect(document.activeElement).not.toBe(screen.getByTestId('trustline-since-value'));
   });
 });
+
+// Tauschwert auf der Detailseite (Michael 18.12.2026): ganzer Saldo gegen XLM ueber die Pfadsuche, Gegenwert nur im
+// Mainnet; wie in der Assets-Liste.
+describe('AssetDetailPage: Tauschwert', () => {
+  const held = () => account([{ asset_type: 'credit_alphanum4', asset_code: 'LDEX', asset_issuer: ISSUER, balance: '12.5', limit: '1000', selling_liabilities: '0', buying_liabilities: '0' }]);
+  const renderWithPrice = (network) => {
+    window.history.replaceState({}, '', `/assets/LDEX-${ISSUER}`);
+    return render(
+      <I18nextProvider i18n={i18n}>
+        <XlmPriceContext.Provider value={{ value: 0.5, symbol: 'CHF ', locale: 'de-CH' }}>
+          <AssetDetailPage publicKey={PK} network={network} />
+        </XlmPriceContext.Provider>
+      </I18nextProvider>,
+    );
+  };
+
+  it('Mainnet: Tauschwert des ganzen Saldos mit Gegenwert', async () => {
+    hoisted.loadAccount.mockResolvedValue(held());
+    hoisted.paths.mockImplementation(async (src, amount) => ({ records: amount === '12.5' && src.getCode() === 'LDEX' ? [{ destination_amount: '40.0000000' }] : [] }));
+    renderWithPrice('PUBLIC');
+    await waitFor(() => expect(screen.getByTestId('asset-detail-swap-value').textContent).toBe(`${i18n.t('wallet:home.swapValue.okShort', { xlm: '40' })} · ≈ CHF 20,00`));
+  });
+
+  it('Testnet: Tauschwert ohne Gegenwert', async () => {
+    hoisted.loadAccount.mockResolvedValue(held());
+    hoisted.paths.mockResolvedValue({ records: [{ destination_amount: '40' }] });
+    renderWithPrice('TESTNET');
+    await waitFor(() => expect(screen.getByTestId('asset-detail-swap-value').textContent).toBe(i18n.t('wallet:home.swapValue.okShort', { xlm: '40' })));
+  });
+
+  it('kein Markt: neutraler Hinweis', async () => {
+    hoisted.loadAccount.mockResolvedValue(held());
+    renderWithPrice('PUBLIC');
+    await waitFor(() => expect(screen.getByTestId('asset-detail-swap-value').textContent).toBe(i18n.t('wallet:home.swapValue.noMarket')));
+  });
+
+  it('ohne Trustline keine Tauschwert-Zeile', async () => {
+    hoisted.loadAccount.mockResolvedValue(account([]));
+    renderWithPrice('PUBLIC');
+    await screen.findByTestId('asset-detail-no-trustline');
+    expect(screen.queryByTestId('asset-detail-swap-value')).toBeNull();
+  });
+});
+

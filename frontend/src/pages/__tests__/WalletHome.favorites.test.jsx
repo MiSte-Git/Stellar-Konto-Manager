@@ -157,4 +157,15 @@ describe('WalletHome: Favoriten', () => {
     expect(onOpenRoute.mock.calls[0][0]).toMatch(/XLM/);
     expect(onOpenRoute.mock.calls[1][0]).toContain('USDC');
   });
+
+  it('Testnet: Tauschwert ohne Gegenwert, auch XLM ohne Gegenwert', async () => {
+    window.localStorage.setItem('SKM_NETWORK', 'TESTNET');
+    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify({ [`TESTNET:${PK}`]: [`USDC:${OTHER}`] }));
+    swapCall.mockImplementation(async () => ({ records: [{ destination_amount: '27.9' }] }));
+    renderHome();
+    await waitFor(() => expect(within(collapsedList()).getByTestId('wallet-home-swap-value')).toHaveTextContent(i18n.t('wallet:home.swapValue.ok', { xlm: '27,9' })));
+    expect(within(collapsedList()).getByTestId('wallet-home-swap-value')).not.toHaveTextContent('CHF');
+    expect(within(screen.getByTestId('wallet-home-xlm-row')).queryByText(/CHF/)).toBeNull();
+  });
 });
+

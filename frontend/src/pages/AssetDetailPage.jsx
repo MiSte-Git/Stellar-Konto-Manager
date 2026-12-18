@@ -15,6 +15,9 @@ import TrustlineSince from '../components/assetDetail/TrustlineSince.jsx';
 import { issuerTomlInfo } from '../utils/stellar/issuerToml.js';
 import XlmPriceCard from '../components/assetDetail/XlmPriceCard.jsx';
 import { useXlmPriceData } from '../utils/xlmPriceContext.js';
+import useTokenSwapValues from '../components/wallet/useTokenSwapValues.js';
+import { swapValueText } from '../components/wallet/swapValueText.js';
+import { swapValueKey } from '../utils/stellar/tokenSwapValue.js';
 import { availableXlmStroops, minimumReserveStroops } from '../utils/stellar/liquidityChecks.js';
 import { stroopsText } from '../components/wallet/batchSourceBalance.js';
 
@@ -176,6 +179,12 @@ function TokenDetail({ publicKey = '', network = 'PUBLIC', onBack, onTrade, onMa
   const issuer = valid ? asset.issuer : '';
   const accountState = useAccount(valid ? publicKey : '', network);
   const [copied, setCopied] = useState(false);
+  const price = useXlmPriceData();
+  // Tauschwert des Bestands (wie auf der Wallet-Seite, Michael 18.12.2026): ganzer Saldo gegen XLM ueber die DEX.
+  const heldBalance = valid ? findAssetBalance(accountState.account, code, issuer) : null;
+  const swapRows = useMemo(() => (heldBalance ? [{ code, issuer, balanceText: String(heldBalance.balance), isPool: false }] : []),
+    [heldBalance, code, issuer]);
+  const swapValues = useTokenSwapValues(network, swapRows);
 
   // useAssetFacts braucht ein stabiles Objekt, sonst laedt es bei jedem Render neu
   const factsAsset = useMemo(() => (valid ? { assetCode: code, assetIssuer: issuer } : null), [valid, code, issuer]);
@@ -211,6 +220,13 @@ function TokenDetail({ publicKey = '', network = 'PUBLIC', onBack, onTrade, onMa
   const balance = findAssetBalance(accountState.account, code, issuer);
   const available = balance ? Math.max(0, Number(balance.balance) - Number(balance.selling_liabilities || 0)) : null;
   const netLabel = network === 'TESTNET' ? 'Testnet' : 'Mainnet';
+  // Gegenwert nur im Mainnet (wie XLM-Detail), Text wie in der Assets-Liste.
+  const swapFiat = (xlm) => (network !== 'TESTNET' && price?.value != null && Number.isFinite(xlm)
+    ? `${price.symbol}${new Intl.NumberFormat(numLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(xlm * price.value)}`
+    : null);
+  const swapText = balance && swapRows.length
+    ? swapValueText(t, swapValues[swapValueKey(network, swapRows[0])], { fmt, fiat: swapFiat, short: true })
+    : null;
 
   const handleCopy = async () => {
     try {
@@ -237,6 +253,7 @@ function TokenDetail({ publicKey = '', network = 'PUBLIC', onBack, onTrade, onMa
     accountBody = (
       <dl className="grid gap-3 sm:grid-cols-2" data-testid="asset-detail-balance">
         <Row label={t('wallet:assetDetail.account.balance', 'Saldo')} testId="asset-detail-balance-value">{fmt(balance.balance)} {code}</Row>
+        {swapText && <Row label={t('wallet:assetDetail.account.swapValue')} testId="asset-detail-swap-value">{swapText}</Row>}
         <Row label={t('wallet:assetDetail.account.available', 'Verfügbar (Saldo minus Verkaufsaufträge)')}>{fmt(available)} {code}</Row>
         <Row label={t('wallet:assetDetail.account.sellingLiabilities', 'In Verkaufsaufträgen gebunden')}>{fmt(balance.selling_liabilities)} {code}</Row>
         <Row label={t('wallet:assetDetail.account.buyingLiabilities', 'In Kaufaufträgen reserviert')}>{fmt(balance.buying_liabilities)} {code}</Row>

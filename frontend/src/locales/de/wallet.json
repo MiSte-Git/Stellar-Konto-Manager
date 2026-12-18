@@ -45,6 +45,7 @@
     },
     "swapValue": {
       "ok": "Tauschwert ≈ {{xlm}} XLM",
+      "okShort": "≈ {{xlm}} XLM",
       "loading": "Tauschwert wird geladen …",
       "noMarket": "Kein Tauschweg zu XLM",
       "unavailable": "Tauschwert nicht verfügbar"
@@ -329,6 +330,7 @@
       "loadError": "Kontodaten konnten nicht geladen werden.",
       "noTrustline": "Dein Konto hat keine Trustline für dieses Asset.",
       "balance": "Saldo",
+      "swapValue": "Tauschwert (ganzer Saldo gegen XLM über die DEX, ohne Gebühren)",
       "available": "Verfügbar (Saldo minus Verkaufsaufträge)",
       "sellingLiabilities": "In Verkaufsaufträgen gebunden",
       "buyingLiabilities": "In Kaufaufträgen reserviert",

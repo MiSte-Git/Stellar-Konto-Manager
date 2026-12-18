@@ -27,6 +27,7 @@ import { hasNativeLookalike, nativeXlmText } from '../utils/stellar/nativeLookal
 import { readStoredNetworkId } from '../config/networks.js';
 import { readFavorites, toggleFavorite } from '../utils/wallet/favoriteAssets.js';
 import useTokenSwapValues from '../components/wallet/useTokenSwapValues.js';
+import SwapValueLine from '../components/wallet/SwapValueLine.jsx';
 import { swapValueKey } from '../utils/stellar/tokenSwapValue.js';
 
 // Paar eines Pools mit eindeutigen Namen wie in der Pool-Ansicht (Review NL-6)
@@ -200,25 +201,6 @@ function DiscoverTeaser({ onOpenRoute }) {
  * Wallet-Startseite: Guthaben, Aktionen und Asset-Liste des geladenen Kontos.
  * @param {{ publicKey?: string, muxedAddress?: string, onAction: (id: string) => void, onOpenRoute?: (path: string) => void }} props
  */
-// Tauschwert eines Tokens (utils/stellar/tokenSwapValue.js): erzielbarer Betrag in XLM ueber die DEX und dessen
-// Gegenwert in der Waehrung der Kopfzeile. Kein Wert bei Bestand 0; ohne Markt oder bei Fehler ein neutraler Hinweis.
-function SwapValueLine({ value, fmt, fiat }) {
-  const { t } = useTranslation(['wallet']);
-  if (value.status === 'none') return null;
-  let text;
-  if (value.status === 'ok') {
-    const money = fiat(Number(value.xlm));
-    text = t('wallet:home.swapValue.ok', { xlm: fmt(value.xlm, { min: 0, max: 7 }) }) + (money ? ` · ≈ ${money}` : '');
-  } else if (value.status === 'loading') {
-    text = t('wallet:home.swapValue.loading');
-  } else if (value.status === 'noMarket') {
-    text = t('wallet:home.swapValue.noMarket');
-  } else {
-    text = t('wallet:home.swapValue.unavailable');
-  }
-  return <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300" data-testid="wallet-home-swap-value">{text}</div>;
-}
-
 // Stern-Knopf je Zeile: Favorit an oder aus. Neutrale Farbe, keine Aussage ueber das Token (AGENTS.md Regel 4).
 function FavoriteToggle({ asset, active, name, onToggle }) {
   const { t } = useTranslation(['wallet']);
@@ -312,14 +294,15 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
   }, [decimalsMode, locale]);
 
   const fiat = React.useCallback((xlmAmount) => {
-    if (!price || price.value == null || xlmAmount == null) return null;
+    // Kein Gegenwert im Testnet (Testnet-XLM hat keinen Wert, wie die XLM-Detailseite).
+    if (network === 'TESTNET' || !price || price.value == null || xlmAmount == null) return null;
     try {
       const f = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       return `${price.symbol}${f.format(xlmAmount * price.value)}`;
     } catch {
       return null;
     }
-  }, [locale, price]);
+  }, [locale, price, network]);
 
   // Name einer Zeile fuer den Favoriten-Knopf: Token mit gekuerztem Issuer (gleiche Codes unterscheidbar), Pool mit
   // Paar oder gekuerzter ID.
