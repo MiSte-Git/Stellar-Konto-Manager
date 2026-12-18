@@ -466,6 +466,8 @@ export async function getAccountSummary(publicKey, serverOverride) {
       trustlineCount: nonNative.length,
       sequence: account.sequence,
       thresholds: account.thresholds,
+      // Signer fuer das Multisig-Abzeichen im Kopf (MultisigHeaderBadge), nur key, weight, type.
+      signers: Array.isArray(account.signers) ? account.signers.map((sg) => ({ key: sg.key, weight: sg.weight, type: sg.type })) : [],
       flags: account.flags,
     };
   } catch (error) {

@@ -262,7 +262,9 @@
     "muxedId": "Muxed-ID",
     "switchToBase": "Zum Basiskonto wechseln",
     "guardTitle": "Muxed-Identität ist schreibgeschützt",
-    "guardText": "Diese Aktion benötigt das Basis-G-Konto. Wechsle zum Basiskonto, um fortzufahren."
+    "guardText": "Diese Aktion benötigt das Basis-G-Konto. Wechsle zum Basiskonto, um fortzufahren.",
+    "multisig": "Multisig · {{count}} Signer",
+    "multisigHint": "Konto mit mehreren Signern oder einer High-Schwelle über 1. Schwellen: low {{low}}, med {{med}}, high {{high}}. Öffnet Multisig verwalten."
   },
   "fetch": {
     "groupfund": {

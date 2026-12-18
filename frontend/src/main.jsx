@@ -69,6 +69,7 @@ import { emitAccountSelected } from './utils/accountBus.js';
 import { clearMultisigJobTokens } from './components/multisig/multisigNavigation.js';
 import { SESSION_LOCKED_EVENT } from './utils/sessionSecrets.js';
 import IdentityHeaderRows from './components/groupfund/IdentityHeaderRows.jsx';
+import MultisigHeaderBadge from './components/MultisigHeaderBadge.jsx';
 import { consumePendingMainView, consumePendingTradingAsset, consumePendingTrustlineAsset, navigateToPath, setPendingTradingAsset, publishActiveAccount, publishActiveMainView, setMainMounted } from './utils/appNavigation.js';
 import ListTrustlines from './components/ListTrustlines';
 import { pendingSelectionStep, resolvePendingSelection, selectionOwner } from './utils/pendingTrustlineSelection.js';
@@ -92,6 +93,12 @@ const InvestedTokensPage = lazy(() => import('./pages/InvestedTokensPage'));
 const SettingsPage       = lazy(() => import('./pages/SettingsPage.jsx'));
 const MultisigCreatePage = lazy(() => import('./pages/MultisigCreatePage.jsx'));
 // Menues, die ein existierendes (geladenes) Konto voraussetzen.
+// Kontodaten fuer das Multisig-Abzeichen im Kopf, gebunden an Konto und Netz der Abfrage.
+function headerMetaOf(publicKey, network, summary) {
+  if (!summary || !publicKey) return null;
+  return { publicKey, network, signers: summary.signers, thresholds: summary.thresholds };
+}
+
 const ACCOUNT_REQUIRED_MENUS = new Set(['listAll', 'compare', 'xlmByMemo', 'groupfund', 'payments', 'balance', 'sendPayment', 'muxed', 'multisigEdit']);
 const MultisigEditPage   = lazy(() => import('./pages/MultisigEditPage.jsx'));
 const BalancePage        = lazy(() => import('./pages/BalancePage.jsx'));
@@ -233,6 +240,8 @@ function Main() {
    // Session secret key presence
    const [xlmBalance, setXlmBalance] = useState(null);
    const [xlmBalanceLoading, setXlmBalanceLoading] = useState(false);
+   // Signer und Schwellen des geladenen Kontos fuer das Multisig-Abzeichen, gebunden an Konto und Netz.
+   const [headerMeta, setHeaderMeta] = useState(null);
 
   const walletInfoMap = useMemo(() => createWalletInfoMap(wallets), [wallets]);
   const trimmedHeaderInput = (walletHeaderInput || '').trim();
@@ -449,6 +458,7 @@ function Main() {
       try { window.localStorage?.setItem('SKM_LAST_ACCOUNT', displayInput); } catch { /* noop */ }
       // XLM direkt aus summary
       setXlmBalance(summary?.xlmBalance ?? null);
+      setHeaderMeta(headerMetaOf(publicKey, devTestnet ? 'TESTNET' : 'PUBLIC', summary));
       addRecent(displayInput);
       setNotFound(false);
       setRefreshToken(prev => prev + 1);
@@ -465,6 +475,7 @@ function Main() {
         setSourcePublicKey(resolved.accountId);
         setSourceMuxedAddress(resolved.muxedAddress || '');
         setXlmBalance(null);
+        setHeaderMeta(null);
         setRefreshToken(prev => prev + 1);
       }
     } finally {
@@ -537,6 +548,7 @@ function Main() {
       if (walletOpRequestRef.current !== requestId) return;
       setSourcePublicKey(publicKey);
       setXlmBalance(summary?.xlmBalance ?? null);
+      setHeaderMeta(headerMetaOf(publicKey, net, summary));
       setNotFound(false);
       setRefreshToken(prev => prev + 1);
     } catch (err) {
@@ -545,7 +557,10 @@ function Main() {
       const isNotFound = /nicht gefunden|not found/i.test(msg);
       setError(msg, 'account');
       setNotFound(isNotFound);
-      if (isNotFound) setXlmBalance(null);
+      if (isNotFound) {
+        setXlmBalance(null);
+        setHeaderMeta(null);
+      }
     } finally {
       if (walletOpRequestRef.current === requestId) {
         setIsLoading(false);
@@ -571,6 +586,8 @@ function Main() {
         const net = readStoredNetworkId();
         const { publicKey, summary } = await submitSourceInput(sourcePublicKey, t, net, { includeTrustlines: false });
         if (publicKey === sourcePublicKey && summary?.xlmBalance != null) setXlmBalance(summary.xlmBalance);
+        // Signer koennen sich geaendert haben (z. B. nach Multisig verwalten).
+        if (publicKey === sourcePublicKey && summary) setHeaderMeta(headerMetaOf(publicKey, net, summary));
       } catch (err) {
         console.warn('[SKM] header balance refresh failed', err);
       }
@@ -757,6 +774,7 @@ function Main() {
     setDestinationPublicKey('');
     setError('', 'all');
     setXlmBalance(null);
+    setHeaderMeta(null);
   }, [setError]);
 
   const handleRecentRemove = useCallback((value) => {
@@ -842,6 +860,7 @@ function Main() {
         setSourceMuxedAddress(resolved.muxedAddress || '');
         setWalletHeaderInput(displayInput);
         setXlmBalance(summary?.xlmBalance ?? null);
+        setHeaderMeta(headerMetaOf(publicKey, net, summary));
         setNotFound(false);
         setRefreshToken(prev => prev + 1);
       } catch (err) {
@@ -855,6 +874,7 @@ function Main() {
           setSourceMuxedAddress(resolved.muxedAddress || '');
           setWalletHeaderInput(resolved.muxedAddress || resolved.accountId);
           setXlmBalance(null);
+          setHeaderMeta(null);
         }
       } finally {
         finished = true;
@@ -943,12 +963,18 @@ function Main() {
         {/* 🌍 Global: Titel & Info */}
         <div className="relative mb-2">
           {sourcePublicKey && (
-            <div className="mt-1 text-xs text-center">
+            <div className="mt-1 text-xs text-center flex flex-wrap items-center justify-center gap-2">
               <span className={`inline-block px-2 py-0.5 rounded-sm font-semibold ${accountMode === 'identity' ? 'bg-amber-200 text-amber-900' : 'bg-blue-100 text-blue-800'}`}>
                 {accountMode === 'identity'
                   ? t('common:accountMode.identity', 'Muxed Identity')
                   : t('common:accountMode.account', 'G account')}
               </span>
+              <MultisigHeaderBadge
+                meta={headerMeta}
+                publicKey={sourcePublicKey}
+                network={devTestnet ? 'TESTNET' : 'PUBLIC'}
+                onOpen={() => setMenuSelection('multisigEdit')}
+              />
             </div>
           )}
           {infoMessage && (
