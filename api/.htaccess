@@ -4,6 +4,10 @@ RewriteEngine On
 # scripts/deploy-cyon.js (checkApiUpload) bricht das Deploy ab, wenn eine der beiden Zeilen fehlt.
 RewriteRule ^(vendor|vendor_old|vendor_next)(/|$) - [F,L]
 RewriteRule ^composer\.(json|lock)$ - [F,L,NC]
+# Review SGH-13: direkt aufrufbar sind nur die Einstiege; interne PHP-Helfer (Funktionen, _config.php, neue Dateien)
+# antworten 403. Gilt nur fuer Dateien direkt in api/ (Fallbacks unter trade/ bleiben), die Rewrites unten fuehren auf
+# Einstiege. Neue Einstiege muessen hier ergaenzt werden; checkApiUpload verlangt diese Zeile.
+RewriteRule ^(?!(admin|bugreport|federation|health|multisig|trade)\.php$)[^/]+\.php$ - [F,L,NC]
 # Route /api/multisig/... to multisig.php
 RewriteRule ^multisig($|/.*$) /api/multisig.php [L,QSA]
 # Route /api/trade/... to trade.php

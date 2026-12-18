@@ -152,6 +152,24 @@ function checkBuildOutput(distDir) {
   if (!indexHtml.includes(`"${VITE_BASE}assets/`)) {
     fail(`index.html verweist nicht auf ${VITE_BASE}assets/ (VITE_BASE falsch?)`);
   }
+  checkLocalScripts(distDir, indexHtml);
+}
+
+// Review SGH-14 (vorher in CI, verify-cyon-artifact.mjs): index.html laedt mindestens ein lokales Skript unter
+// VITE_BASE/assets/, und jedes lokale Skript existiert und ist nicht leer. Sonst waere die App nach dem Upload leer.
+function checkLocalScripts(distDir, indexHtml) {
+  const prefix = `${VITE_BASE}assets/`;
+  const srcs = [...indexHtml.matchAll(/<script\b[^>]*\bsrc\s*=\s*["']([^"']+)["'][^>]*>/gi)].map((m) => m[1]);
+  const local = srcs.filter((src) => !/^[a-z][a-z0-9+.-]*:|^\/\//i.test(src));
+  if (!local.some((src) => src.startsWith(prefix) && src.endsWith(".js"))) {
+    fail(`index.html laedt kein lokales Skript unter ${prefix}`);
+  }
+  for (const src of local) {
+    const rel = src.startsWith(VITE_BASE) ? src.slice(VITE_BASE.length) : src;
+    const file = path.join(distDir, rel.split("?")[0]);
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) fail(`index.html: Skript fehlt im Build: ${src}`);
+    if (fs.statSync(file).size === 0) fail(`index.html: Skript ist leer: ${src}`);
+  }
 }
 
 // F-14: Die hochzuladende api/.htaccess muss vendor/, vendor_old/, vendor_next/ und composer.json/.lock
@@ -160,6 +178,8 @@ function checkBuildOutput(distDir) {
 const API_HTACCESS_REQUIRED_RULES = [
   "RewriteRule ^(vendor|vendor_old|vendor_next)(/|$) - [F,L]",
   "RewriteRule ^composer\\.(json|lock)$ - [F,L,NC]",
+  // Review SGH-13: nur Einstiege direkt aufrufbar.
+  "RewriteRule ^(?!(admin|bugreport|federation|health|multisig|trade)\\.php$)[^/]+\\.php$ - [F,L,NC]",
 ];
 
 function checkApiUpload(root) {
@@ -172,11 +192,12 @@ function checkApiUpload(root) {
   const filterLines = fs.readFileSync(path.join(root, "scripts", "deploy", "api.rsync-filter"), "utf8").split(/\r?\n/).map((l) => l.trim());
   const excludesHtaccess = filterLines.some((l) => /^-\s+\/?\.ht/.test(l) && !l.startsWith("- /data/"));
   if (excludesHtaccess) fail("api.rsync-filter nimmt die .htaccess vom Upload aus");
-  console.log("[deploy] api/.htaccess sperrt vendor und composer.* ok");
+  console.log("[deploy] api/.htaccess sperrt vendor, composer.* und interne PHP-Helfer ok");
 }
 
-function rsync(root, { source, target, filter, del, dryRun }) {
-  const args = ["-rl", "--checksum", "--itemize-changes", `--filter=merge ${filter}`];
+function rsync(root, { source, target, filter, del, dryRun, excludes = [] }) {
+  // excludes vor dem Filter: die erste passende Regel gilt (Phase 1 des api-Uploads, SGH-12).
+  const args = ["-rl", "--checksum", "--itemize-changes", ...excludes.map((rule) => `--filter=${rule}`), `--filter=merge ${filter}`];
   if (del) args.push("--delete");
   if (dryRun) args.push("--dry-run");
   args.push(source, `${REMOTE_HOST}:${target}`);
@@ -315,8 +336,33 @@ async function healthCheckApi() {
     // keine JSON-Antwort, ok bleibt false
   }
   console.log(`[deploy] Health-Check api: HTTP ${health.status} ${ok ? "ok" : `FEHLER ${health.body.slice(0, 200)}`}`);
-  return ok;
+  // Review SGH-12: Funktionsproben fuer zwei Routen mit neuen Helfern (Federation, gefilterte Jobliste); ohne
+  // Netzabruf beim Hoster (ungueltige Eingabe bzw. Konto ohne Jobs).
+  const probes = await Promise.all(API_FUNCTION_PROBES.map(async (probe) => {
+    const r = await fetchOk(`${SITE_URL}${probe.path}`);
+    let pass = false;
+    try {
+      pass = r.status === probe.status && probe.check(JSON.parse(r.body));
+    } catch {
+      // keine JSON-Antwort
+    }
+    console.log(`[deploy] Funktionsprobe ${probe.name}: HTTP ${r.status} ${pass ? "ok" : `FEHLER ${r.body.slice(0, 200)}`}`);
+    return pass;
+  }));
+  return ok && probes.every(Boolean);
 }
+
+// Review SGH-12: erwartete Antworten der Funktionsproben nach dem api-Upload.
+const PROBE_ACCOUNT = "GBTL47RTFR5EKMZSXWOQU735WBK7LRPPDIDK3JTNTCZZ7NUBBRDTVSK2";
+const API_FUNCTION_PROBES = [
+  { name: "federation", path: "/api/federation?q=x&type=name", status: 400, check: (b) => b && b.error === "federation.invalidInput" },
+  { name: "jobliste", path: `/api/multisig/jobs?network=testnet&accountId=${PROBE_ACCOUNT}`, status: 200, check: (b) => Array.isArray(b) },
+];
+
+// Review SGH-12: Einstiege der api; beim Upload kommen zuerst alle uebrigen Dateien (Helfer), dann diese. Ein neuer
+// Einstieg trifft so nie auf alte Helfer. Gleiche Liste wie die Sperre interner Helfer in api/.htaccess (SGH-13).
+const API_ENTRY_POINTS = ["admin.php", "bugreport.php", "federation.php", "health.php", "multisig.php", "trade.php"];
+const API_PHASE1_EXCLUDES = [...API_ENTRY_POINTS.map((f) => `- /${f}`), "- /trade/", "- /.htaccess"];
 
 // --- vendor/ ---------------------------------------------------------------------------------
 // Ablauf in deployVendor, die Ausfuehrung (Composer, ssh, rsync) in den ops, damit Tests den
@@ -625,6 +671,8 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
         }
       }
       if (apiChanges.length > 0) {
+        // Review SGH-12: Phase 1 Helfer und uebrige Dateien, Phase 2 Einstiege, Fallbacks und .htaccess.
+        rsync(root, { source: "api/", target: `${REMOTE_DIR}api/`, filter: API_FILTER, del: false, excludes: API_PHASE1_EXCLUDES });
         rsync(root, { source: "api/", target: `${REMOTE_DIR}api/`, filter: API_FILTER, del: false });
         entry.api = "uploaded";
         results.push(await healthCheckApi());
@@ -644,6 +692,10 @@ module.exports = {
   createDeploy,
   requireTestnetE2e,
   checkApiUpload,
+  checkBuildOutput,
+  API_ENTRY_POINTS,
+  API_PHASE1_EXCLUDES,
+  API_FUNCTION_PROBES,
   checkGit,
   describeHeadMismatch,
   decideVendorAction,

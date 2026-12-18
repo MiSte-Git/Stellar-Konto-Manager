@@ -28,7 +28,7 @@ test('F-14: die api/.htaccess und der api-Filter im Repo bestehen die Pruefung',
 
 test('F-14: fehlt eine Sperre in der .htaccess, bricht das Deploy ab', () => {
   const lines = htaccess.split('\n');
-  for (const marker of ['vendor|vendor_old|vendor_next', 'composer\\.(json|lock)']) {
+  for (const marker of ['vendor|vendor_old|vendor_next', 'composer\\.(json|lock)', 'admin|bugreport|federation|health|multisig|trade']) {
     const without = lines.filter((l) => !l.includes(marker)).join('\n');
     assert.notEqual(without, htaccess, `sanity: ${marker} steht in der .htaccess`);
     const dir = fakeRoot(without, filter);
@@ -56,4 +56,38 @@ test('F-14: das Deploy ruft die Pruefung vor dem rsync von api/ auf', () => {
   const call = source.indexOf('checkApiUpload(root);');
   const rsyncApi = source.indexOf('source: "api/"');
   assert.ok(call > -1 && rsyncApi > -1 && call < rsyncApi);
+});
+
+// Review SGH-12, SGH-13: Einstiege an einer Stelle; die Sperre interner Helfer in api/.htaccess nennt genau diese,
+// und jeder Einstieg existiert. Upload in zwei Phasen: zuerst alles ausser Einstiegen, Fallbacks unter trade/ und
+// .htaccess, danach der volle Upload.
+const { API_ENTRY_POINTS, API_PHASE1_EXCLUDES, API_FUNCTION_PROBES } = require('../scripts/deploy-cyon.js');
+
+test('SGH-13: Einstiege in deploy-cyon.js und api/.htaccess gleich, alle vorhanden', () => {
+  const m = htaccess.match(/\^\(\?!\(([a-z|]+)\)\\\.php\$\)/);
+  assert.ok(m, 'Sperrregel in api/.htaccess');
+  assert.deepEqual(m[1].split('|').map((n) => `${n}.php`).sort(), [...API_ENTRY_POINTS].sort());
+  for (const f of API_ENTRY_POINTS) assert.ok(fs.existsSync(path.join(root, 'api', f)), f);
+  const helpers = fs.readdirSync(path.join(root, 'api')).filter((n) => n.endsWith('.php') && !API_ENTRY_POINTS.includes(n));
+  assert.ok(helpers.length > 20, `${helpers.length} Helfer`);
+});
+
+test('SGH-12: Phase 1 schliesst Einstiege, trade/ und .htaccess aus, Phase 2 laedt alles', () => {
+  for (const f of API_ENTRY_POINTS) assert.ok(API_PHASE1_EXCLUDES.includes(`- /${f}`), f);
+  assert.ok(API_PHASE1_EXCLUDES.includes('- /trade/'));
+  assert.ok(API_PHASE1_EXCLUDES.includes('- /.htaccess'));
+  const source = fs.readFileSync(path.join(root, 'scripts', 'deploy-cyon.js'), 'utf8');
+  const phase1 = source.indexOf('excludes: API_PHASE1_EXCLUDES });');
+  const phase2 = source.indexOf('source: "api/", target: `${REMOTE_DIR}api/`, filter: API_FILTER, del: false });');
+  const check = source.indexOf('checkApiUpload(root);');
+  assert.ok(check > -1 && phase1 > check && phase2 > phase1, 'Pruefung, Phase 1, Phase 2');
+});
+
+test('SGH-12: Funktionsproben fuer Federation und Jobliste', () => {
+  assert.deepEqual(API_FUNCTION_PROBES.map((p) => p.name), ['federation', 'jobliste']);
+  const [fed, list] = API_FUNCTION_PROBES;
+  assert.equal(fed.check({ ok: false, error: 'federation.invalidInput' }), true);
+  assert.equal(fed.check({}), false);
+  assert.equal(list.check([]), true);
+  assert.equal(list.check({}), false);
 });

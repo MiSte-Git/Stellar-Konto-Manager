@@ -69,10 +69,22 @@ test('F-14: vendor/, vendor_old/, vendor_next/, composer.json und composer.lock 
   }
 });
 
+// Review SGH-13: interne PHP-Helfer sind nicht direkt aufrufbar (403), auch in anderer Schreibweise; die Einstiege und
+// die Rewrites bleiben (Test unten).
+test('SGH-13: interne PHP-Helfer in api/ sind gesperrt (403)', { skip: !available && 'kein Apache' }, async () => {
+  await waitUp();
+  const entries = new Set(['admin.php', 'bugreport.php', 'federation.php', 'health.php', 'multisig.php', 'trade.php']);
+  const helpers = fs.readdirSync(path.join(__dirname, '..', 'api')).filter((n) => n.endsWith('.php') && !entries.has(n));
+  assert.ok(helpers.includes('_config.php') && helpers.includes('accountSequence.php') && helpers.includes('jobListQuery.php'));
+  for (const f of helpers) assert.equal(await status(`api/${f}`), 403, f);
+  for (const p of ['api/HorizonBudget.php', 'api/accountSequence.PHP']) assert.equal(await status(p), 403, p);
+});
+
 test('F-14: health.php und die Endpunkte bleiben erreichbar, aehnliche Namen nicht gesperrt', { skip: !available && 'kein Apache' }, async () => {
   await waitUp();
   for (const p of ['api/health.php', 'api/multisig.php', 'api/multisig/jobs', 'api/multisig/jobs/abc/merge-signed-xdr', 'api/trade/search',
-    'api/trade.php', 'api/admin/login', 'api/federation', 'api/vendorx/readme.txt']) {
+    'api/trade.php', 'api/admin/login', 'api/federation', 'api/vendorx/readme.txt', 'api/bugreport.php', 'api/admin.php',
+    'api/federation.php']) {
     assert.equal(await status(p), 200, p);
   }
 });

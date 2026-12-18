@@ -297,3 +297,11 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
 2. Änderungen an UI-Texten oder Abläufen, die ein Spec benutzt, ändern das Spec im selben Commit.
 3. Neue Funktion mit Geld- oder Schlüsselbezug: Eintrag in der Tabelle und mindestens ein Spec.
 4. Vor Releases auf Mainnet: `npm run test:e2e` ohne Filter und den Mainnet-Test von Hand (Checkliste im Backlog).
+- Review vor dem Deploy (SGH, 18.12.2026): `test/accountSequence.test.js` und `.php` mit dem Teil `parse` von
+  `test/assets/account-sequence-routes.json` (JSON-Text des Rohwerts, jede unquotierte Zahl unbekannt, SGH-5);
+  `test/horizonTransport.test.js` mit 404 (leerer und Horizon-Körper) und 503 über denselben Kontoabruf wie
+  `server.js`, der Horizon-Mock wirft die `NotFoundError` des SDK (SGH-4); PHP-Pendant `test/horizonNotFound.test.php`
+  (echter Kontoabruf gegen einen Stub: Anlegen bei 404 mit beiden Körpern 400 `account_not_found`, bei 503 mit und ohne
+  Statusfeld 503 `horizon_unavailable`, je ohne Job und ohne Senden); `test/deployBuildOutput.test.js` (lokale
+  Skripte im Build, SGH-14); `test/deployApiHtaccess.test.js` und `test/apiHtaccess.test.js` (Einstiege, Sperre interner
+  Helfer, zwei Upload-Phasen, Funktionsproben; SGH-12, SGH-13).

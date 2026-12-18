@@ -1,6 +1,9 @@
 # Sicherheit: Modell, Grenzen, bewusste Entscheidungen
 
-Stand: 17.12.2026 (zuletzt SGG-10: Anlage ohne gültige Job-ID in allen Anlagewegen als offener Ausgang statt Fehler;
+Stand: 18.12.2026 (zuletzt SGH-1 bis SGH-15 aus dem Review vor dem Deploy: offener Anlageausgang ohne Versand- und
+Anlagemeldung, Konto-Sequence nur als Text, Horizon-404 über die SDK-Klasse, Sperre bei Hashwechsel im Job-Detail,
+interne PHP-Helfer nicht direkt aufrufbar, api-Upload in zwei Phasen mit Funktionsproben, Build-Prüfung lokaler
+Skripte; davor SGG-11: IDN-Prüfung im Node-Guard über die Abbildung der Laufzeit; davor SGG-10: Anlage ohne gültige Job-ID in allen Anlagewegen als offener Ausgang statt Fehler;
 davor SGG-4, SGG-5, SGG-6 und SGG-8: Widerspruch zum Listenstand bleibt bis zu einem passenden
 Abruf, ohne Rat zur Neuanlage, Listenstand gekennzeichnet, resolvedAt aus der Liste, erster Hash bindet den Kontext,
 Importmeldung je Versuch; davor SGG-3, SGG-7, SGG-9 und SGG-12: Token-Kopien der Ergebnisdialoge an Sperr-Epoche und Konto
@@ -252,7 +255,8 @@ Folgen daraus:
   bekannten Status), und das Detail rät nicht zur Neuanlage, auch wenn die Liste einen Beleg hat (Review SGG-4). Die
   Liste reicht dafür `resolvedAt` unverändert weiter (Rang der belegten Klärung, getrennt von `ledgerCheckedAt`,
   Review SGG-5). Der erste angenommene Hash bindet alle weiteren Abrufe von Job und Konto, auch ohne Merge: ein Abruf
-  mit anderem Hash ersetzt nichts und rät nicht zur Neuanlage (Review SGG-6). Ein Import leert die Meldung des
+  mit anderem Hash ersetzt nichts und rät nicht zur Neuanlage (Review SGG-6); bis ein Abruf wieder den gebundenen
+  Hash liefert, sind Signieren und Import gesperrt, weil der angezeigte Stand nicht mehr belegt ist (Review SGH-8). Ein Import leert die Meldung des
   vorigen Imports, Fehler und früherer Erfolg stehen nie gleichzeitig (Review SGG-8). Grenze: Rechnet die Liste live mit Horizon
   einen Endzustand und gilt beim Detailabruf wegen eines Horizon-Ausfalls der gespeicherte offene Stand, erscheint
   ebenfalls die Warnung (fail-closed, nach dem Neuladen meist aufgelöst). Laufende Abläufe
@@ -570,7 +574,8 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
   Horizon einen Ledger mehr als 60 s nach `maxTime` meldet (Status bleibt); ein gespeichert offener Job mit freier
   Sequence wird dann als `expired` gespeichert, beides unter dem Job-Lock mit Statusvergleich und nur mit Ledger-Zeit
   (Review SGE-6). Als Konto-Sequence zählt nur eine positive Ganzzahl in Dezimalform ohne Vorzeichen und führende Null
-  im Bereich von int64, geprüft am Rohwert der Horizon-Antwort; alles andere gilt wie ein Horizon-Fehler als unbekannt
+  im Bereich von int64, als Text, geprüft am Rohwert der Horizon-Antwort; eine unquotierte JSON-Zahl (auch 100.0 oder
+  1e2) gilt in Node und PHP als unbekannt, weil JSON.parse und json_decode sie verschieden lesen (Review SGH-5); alles andere gilt wie ein Horizon-Fehler als unbekannt
   (kein Marker, `ledgerCheckPending`, Löschen 409), damit eine defekte Antwort nie eine freie Sequence vortäuscht und
   eine Klärung abschließt (Review SGF-1). Node liest den Rohwert wie PHP über `GET /accounts/{id}`
   (`accounts().accountId().call()`); `AccountResponse.sequenceNumber()` des SDK machte aus 0x64, 1e2 und 0100 die Zahl
@@ -1142,7 +1147,18 @@ Ein Job ist eine unsignierte oder teilsignierte Transaktion, die mehrere Signer 
 - Datenordner auf dem Server per `.htaccess` gesperrt, Dateirechte eng. `api/.htaccess` sperrt zusätzlich `vendor/`,
   `vendor_old/`, `vendor_next/`, `composer.json` und `composer.lock` (403; Review Fable, F-14). Das Deploy bricht ab,
   wenn diese Regeln fehlen oder der api-Filter die `.htaccess` ausnimmt (`checkApiUpload` in `scripts/deploy-cyon.js`);
-  die Wirkung prüft `test/apiHtaccess.test.js` mit Apache.
+  die Wirkung prüft `test/apiHtaccess.test.js` mit Apache. Direkt aufrufbar sind in `api/` nur die Einstiege
+  (`admin.php`, `bugreport.php`, `federation.php`, `health.php`, `multisig.php`, `trade.php`); alle übrigen PHP-Dateien
+  (Helfer, `_config.php`) antworten 403 (Review SGH-13, Liste `API_ENTRY_POINTS` in `scripts/deploy-cyon.js`).
+- Upload der api in zwei Phasen: zuerst Helfer und übrige Dateien, dann Einstiege, Fallbacks unter `trade/` und
+  `.htaccess`, damit ein neuer Einstieg nie auf alte Helfer trifft; danach Funktionsproben für Federation und die
+  gefilterte Jobliste (Review SGH-12). Grenze: alte Einstiege laufen in Phase 1 kurz mit neuen Helfern; das setzt
+  voraus, dass Helfer keine Funktion entfernen oder inkompatibel ändern (für d4f5a64 bis SGH geprüft). Vor dem Upload
+  prüft das Deploy, dass `index.html` ein lokales Skript lädt und jedes lokale Skript vorhanden und nicht leer ist
+  (Review SGH-14, vorher nur in CI).
+- `api/vendor/` enthält Test- und Beispieldateien der Drittpakete (z. B. Fixtures von yosymfony/toml und Soneso), weil
+  Composer sie auch ohne Dev-Abhängigkeiten installiert. Bekannt und bewusst belassen (Entscheidung Michael 18.12.2026,
+  Review SGH-15): keine Nutzerdaten, `vendor/` ist per `.htaccess` gesperrt (403).
 - Konstante Vergleiche für Geheimnisse (`hash_equals` in PHP).
 - CSV-Exporte gegen Formel-Injection (`frontend/src/utils/csvEscape.js`).
 - Keine Tokens, XDR oder Signaturen in Logs.
