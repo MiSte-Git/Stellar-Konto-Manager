@@ -98,7 +98,18 @@ fx.cases.forEach((c, i) => {
       assert.equal(submits() - before, step.submits || 0, at);
       assert.equal(fileHasField(), false, at);
     }
+    // Review SGG-15: wie PHP Status und Identitaet pruefen, sonst bestuende eine leere Fehlerantwort die Feldabwesenheit.
     const get = await fetch(`${BASE}/${jobId(i)}`, { headers: { 'x-job-token': token(i) } });
-    assert.equal(Object.prototype.hasOwnProperty.call(await get.json(), 'newSigners'), false);
+    const getBody = await get.json();
+    assert.equal(get.status, 200, 'GET danach');
+    assert.equal(getBody.id, jobId(i), 'GET danach: Job');
+    assert.equal(Object.prototype.hasOwnProperty.call(getBody, 'newSigners'), false, 'GET danach ohne newSigners');
+    const list = await fetch(`${BASE}?network=${fx.network}&accountId=${fx.accountId}`);
+    const listBody = await list.json();
+    assert.equal(list.status, 200, 'Liste');
+    assert.ok(Array.isArray(listBody) && listBody.length > 0, 'Liste nicht leer');
+    const entries = listBody.filter((row) => row?.id === jobId(i));
+    assert.equal(entries.length, 1, 'Liste mit genau diesem Eintrag');
+    assert.equal(listBody.some((row) => Object.prototype.hasOwnProperty.call(row || {}, 'newSigners')), false, 'Liste ohne newSigners');
   });
 });

@@ -3,8 +3,9 @@
 // gueltige Signatur nach dem Merge unter dem Lock zaehlt und im gespeicherten XDR davor nicht zaehlte. Nie gespeichert,
 // nie in GET oder 409. Gemeinsame Fixture test/assets/merge-new-signers.json (Pendant: test/multisigNewSigners.test.js).
 // Je Fall ein eigener Job aus storedSigners; Horizon-Stub fuer GET /accounts/{id} (horizonSigners, thresholds,
-// accountSequence) und POST /transactions (Erfolg mit dem echten Hash, gezaehlt). Zusaetzlich nur PHP: GET nach dem
-// Merge ohne Feld, unlesbares gespeichertes XDR ergibt 200 ohne Feld.
+// accountSequence) und POST /transactions (Erfolg mit dem echten Hash, gezaehlt). Nach den Schritten wie Node: GET 200
+// mit id ohne Feld, Liste 200 mit genau einem Eintrag je Fall ohne Feld (SGG-15). Nur PHP: unlesbares gespeichertes XDR
+// ergibt 200 ohne Feld.
 //
 // Run with: php test/multisigNewSigners.test.php
 
@@ -177,15 +178,23 @@ try {
             elseif ($res['status'] === 200) check("{$n}: kein Submit", $submits() === $submitsBefore);
             check("{$n}: Jobdatei ohne newSigners", !$fileHasNewSigners());
         }
-        // Nur PHP: GET danach ohne Feld.
+        // GET danach ohne Feld; Review SGG-15: Status und Identitaet wie Node, sonst bestuende eine leere Fehlerantwort
+        // die Feldabwesenheit.
         $get = request('GET', BASE_URL . "/{$id}", ['x-job-token: tok-' . $id]);
         check("{$c['name']}: GET danach 200 ohne newSigners", $get['status'] === 200 && !array_key_exists('newSigners', $get['body']));
+        check("{$c['name']}: GET danach id {$id}", ($get['body']['id'] ?? null) === $id);
     }
 
-    // Nur PHP: Liste ohne Feld.
+    // Liste ohne Feld; Review SGG-15: fuer jede Fall-ID genau ein Eintrag (wie Node je Fall).
     $list = request('GET', BASE_URL . '?network=testnet&accountId=' . $fx['accountId']);
     check('Liste: 200 ohne newSigners in allen Eintraegen', $list['status'] === 200 && is_array($list['body']) && $list['body'] !== []
         && array_filter($list['body'], fn($r) => is_array($r) && array_key_exists('newSigners', $r)) === []);
+    $rows = $list['status'] === 200 && is_array($list['body']) ? $list['body'] : [];
+    foreach ($fx['cases'] as $i => $c) {
+        $hits = array_filter($rows, fn($r) => is_array($r) && ($r['id'] ?? null) === "case-{$i}");
+        check("Liste: genau ein Eintrag case-{$i} ({$c['name']})", count($hits) === 1);
+        check("Liste: Eintrag case-{$i} ohne newSigners", count($hits) === 1 && !array_key_exists('newSigners', reset($hits)));
+    }
 
     // Nur PHP: gespeichertes XDR unlesbar. Der Merge faellt auf das eingehende XDR zurueck; ohne lesbaren Vorher-Stand
     // gibt es keine sichere Differenz, das Feld fehlt (Client meldet neutral).

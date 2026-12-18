@@ -167,13 +167,23 @@ if (!process.env.SKM_TEST_HORIZON_ROOT) {
 
 // Optional (R-1): SKM_TEST_HORIZON_ROOT ersetzt GET / (Horizon.Server#root). JSON-Datei, bei jedem Abruf
 // neu gelesen: der Root-Datensatz (z. B. { history_latest_ledger_closed_at }) oder { status: 503 } fuer
-// einen HTTP-Fehler, delayMs (optional) verzoegert die Antwort. SKM_TEST_HORIZON_ROOT_LOG (optional): je Abruf eine Zeile.
+// einen HTTP-Fehler, delayMs (optional) verzoegert die Antwort, releaseFile (optional) haelt sie bis zur Freigabe an.
+// SKM_TEST_HORIZON_ROOT_LOG (optional): je Abruf eine Zeile, beim Eintritt.
 if (process.env.SKM_TEST_HORIZON_ROOT) {
   StellarSdk.Horizon.Server.prototype.root = async function root() {
     if (process.env.SKM_TEST_HORIZON_ROOT_LOG) fs.appendFileSync(process.env.SKM_TEST_HORIZON_ROOT_LOG, 'root\n');
     const spec = JSON.parse(fs.readFileSync(process.env.SKM_TEST_HORIZON_ROOT, 'utf8'));
     // Review SGF-15: delayMs verzoegert die Antwort (Wettlauf waehrend des Ledger-Abrufs).
     if (spec.delayMs) await new Promise((r) => setTimeout(r, spec.delayMs));
+    // Review SGG-16: releaseFile haelt die Antwort an, bis die Datei existiert (Freigabe durch den Test nach der
+    // konkurrierenden Aktion; der Eintritt steht davor im ROOT_LOG). Hoechstens 15 s, dann Fehler statt Antwort.
+    if (spec.releaseFile) {
+      const until = Date.now() + 15000;
+      while (!fs.existsSync(spec.releaseFile)) {
+        if (Date.now() > until) throw new Error('horizon_mock_release_timeout');
+        await new Promise((r) => setTimeout(r, 20));
+      }
+    }
     if (spec.status) throw Object.assign(new Error(`Request failed with status code ${spec.status}`), { response: { status: spec.status } });
     return spec;
   };

@@ -5,11 +5,14 @@
 // einmal mit dem Detail zuerst und einmal mit der Liste zuerst. Antwort und Datei werden direkt nach dem ersten GET
 // geprueft: Marker ledgerCheckedAt, gespeicherter Status, ledgerCheckPending, Anzahl GET /transactions/{hash},
 // liveCheckIncomplete der Liste, nie ein Submit. Dazu Wettlaeufe waehrend des Ledger-Abrufs (Statuswechsel per Merge,
-// Loeschen per Route mit Challenge): die alte Klaerung ueberschreibt nichts. Beide Server mit zwei Workern
-// (PHP_CLI_SERVER_WORKERS), damit Merge bzw. Loeschen echt parallel zum verzoegerten Root-Abruf laufen.
+// Loeschen per Route mit Challenge): die alte Klaerung ueberschreibt nichts. Review SGG-16: keine feste Wartezeit; der
+// Stub haelt GET / an (releaseFile im root.json), der Test wartet auf den Eintritt im root.log, fuehrt Merge bzw.
+// Loeschen aus, prueft das Detail noch offen und gibt erst dann frei. PHP-Server mit zwei Workern, Stub mit vier
+// (PHP_CLI_SERVER_WORKERS), damit Merge bzw. Loeschen echt parallel zum angehaltenen Root-Abruf laufen und der Stub
+// waehrend des Haltens die Kontodaten liefert.
 // Faelle aus test/assets/external-submit.json (firstReadCases, firstReadRaceCases, Erklaerung _firstReadComment).
 // Horizon ist ein lokaler Stub (GET /accounts/{id} mit Rohwert der sequence oder ohne das Feld, GET / mit Ledger-Zeit,
-// unlesbarem Wert, 503 und delayMs, GET /transactions/{hash} 404 und gezaehlt, POST /transactions nur gezaehlt), die
+// unlesbarem Wert, 503, delayMs und releaseFile, GET /transactions/{hash} 404 und gezaehlt, POST /transactions nur gezaehlt), die
 // URL steht nur in der Testkopie von api/stellarNetworks.php. Pendant: test/multisigFirstRead.test.js.
 //
 // Run with: php test/multisigFirstRead.test.php
@@ -162,11 +165,27 @@ if (preg_match('#^/accounts/(G[A-Z2-7]{55})$#', (string)$path, $m) && array_key_
     return;
 }
 if ($path === '/') {
-    // Root-Datensatz, bei jedem Abruf neu gelesen: delayMs verzoegert (Wettlauf), status liefert einen HTTP-Fehler.
+    // Root-Datensatz, bei jedem Abruf neu gelesen: delayMs verzoegert, status liefert einen HTTP-Fehler. Review SGG-16:
+    // releaseFile haelt die Antwort an, bis die Datei existiert (Eintritt steht davor im root.log); hoechstens 15 s,
+    // dann HTTP 500 und eine Zeile in root_timeout.log.
     file_put_contents($side . '/root.log', "root\n", FILE_APPEND);
     $spec = json_decode((string)file_get_contents($side . '/root.json'), true);
     if (!empty($spec['delayMs'])) usleep((int)$spec['delayMs'] * 1000);
-    unset($spec['delayMs']);
+    if (!empty($spec['releaseFile'])) {
+        $until = microtime(true) + 15;
+        while (true) {
+            clearstatcache(true, $spec['releaseFile']);
+            if (file_exists($spec['releaseFile'])) break;
+            if (microtime(true) > $until) {
+                file_put_contents($side . '/root_timeout.log', "timeout\n", FILE_APPEND);
+                http_response_code(500);
+                echo '{}';
+                return;
+            }
+            usleep(20000);
+        }
+    }
+    unset($spec['delayMs'], $spec['releaseFile']);
     if (isset($spec['status'])) { http_response_code((int)$spec['status']); echo '{}'; return; }
     echo json_encode($spec);
     return;
@@ -188,14 +207,15 @@ $env = array_merge(getenv(), [
     'MULTISIG_JOB_LIST_RATE_LIMIT_PATH' => $sideDir . '/job_list_rl.json',
 ]);
 $null = [1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w']];
-$stub = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . STUB_PORT, $sideDir . '/stub.php'], $null, $p1, $sideDir, array_merge(getenv(), ['PHP_CLI_SERVER_WORKERS' => '2']));
+// Vier Worker: einer haelt GET / an, die anderen bedienen Kontodaten fuer Merge bzw. Loeschen (SGG-16).
+$stub = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . STUB_PORT, $sideDir . '/stub.php'], $null, $p1, $sideDir, array_merge(getenv(), ['PHP_CLI_SERVER_WORKERS' => '4']));
 $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:' . TEST_PORT, $apiDir . '/multisig.php'], $null, $p2, $apiDir, $env);
 
 // Frischer Stand fuer einen Fall: nur dieser Job, Kontodaten und Root des Stubs, alles andere leer.
 $fresh = function (array $state) use ($jobsFile, $cacheFile, $sideDir): void {
     file_put_contents($jobsFile, json_encode(['items' => [$state['job']]]));
     @unlink($cacheFile);
-    foreach (['tx.log', 'submit.log', 'root.log', 'challenges.json', 'challenge_rl.json', 'job_rl.json', 'job_list_rl.json'] as $f) @unlink($sideDir . '/' . $f);
+    foreach (['tx.log', 'submit.log', 'root.log', 'root_timeout.log', 'challenges.json', 'challenge_rl.json', 'job_rl.json', 'job_list_rl.json'] as $f) @unlink($sideDir . '/' . $f);
     file_put_contents($sideDir . '/accounts.json', json_encode([$state['owner']->getAccountId() => $state['account']]));
     file_put_contents($sideDir . '/root.json', json_encode($state['root']));
 };
@@ -258,43 +278,63 @@ try {
         $e = $c['expected'];
         $state = $setup($c + ['ledger' => 'ok', 'horizon' => ['notFound' => true]], $id);
         $fresh($state);
+        // Review SGG-16: statt delayMs haelt der Stub GET / bis zur Freigabe an.
+        $root = $state['root'];
+        unset($root['delayMs']);
+        $release = $sideDir . "/release-{$i}";
+        @unlink($release);
+        file_put_contents($sideDir . '/root.json', json_encode($root + ['releaseFile' => $release]));
         check("{$n}: gespeichert vorher {$c['storedStatus']}", ($stored($id)['status'] ?? '') === $c['storedStatus']);
-        // Detail im Hintergrund; sein Ledger-Abruf (GET /) ist um delayMs verzoegert.
         $mh = curl_multi_init();
         $ch = curl_init(BASE_URL . '/' . $id);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['x-job-token: tok-' . $id]);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
-        curl_multi_add_handle($mh, $ch);
-        $startedAt = microtime(true);
-        $waitMs = intdiv((int)$c['delayMs'], 3);
-        do { curl_multi_exec($mh, $running); curl_multi_select($mh, 0.05); } while ((microtime(true) - $startedAt) * 1000 < $waitMs);
-        $rootCallsBefore = count($logLines('root.log'));
-        $during = $c['during'] === 'merge'
-            ? request('POST', BASE_URL . "/{$id}/merge-signed-xdr", ['x-job-token: tok-' . $id], ['signedXdr' => $state['xdr']])
-            : withChallenge($id, $state['owner'], 'delete');
-        do { curl_multi_exec($mh, $running); curl_multi_select($mh, 0.05); } while ($running > 0);
-        $resStatus = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $res = json_decode((string)curl_multi_getcontent($ch), true) ?? [];
-        curl_multi_remove_handle($mh, $ch);
-        curl_multi_close($mh);
-        // Beleg fuer den Wettlauf: Der Ledger-Abruf lief schon, als Merge bzw. Loeschen kam, und endete erst danach.
-        check("{$n}: Merge bzw. Loeschen waehrend des laufenden Ledger-Abrufs", $rootCallsBefore === 1
-            && (microtime(true) - $startedAt) * 1000 >= (int)$c['delayMs']);
-        check("{$n}: Antwort waehrenddessen {$e['duringStatus']}", $during['status'] === $e['duringStatus']);
-        check("{$n}: Detail 200, Antwort ohne Beleg der alten Klaerung",
-            $resStatus === 200 && !empty($res['ledgerCheckedAt']) === $e['responseLedgerChecked']);
+        try {
+            // Detail im Hintergrund; warten, bis sein Ledger-Abruf (GET /) im Stub angekommen ist.
+            curl_setopt($ch, CURLOPT_HTTPHEADER, ['x-job-token: tok-' . $id]);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+            curl_multi_add_handle($mh, $ch);
+            $until = microtime(true) + 10;
+            do {
+                curl_multi_exec($mh, $running);
+                curl_multi_select($mh, 0.02);
+            } while (count($logLines('root.log')) < 1 && microtime(true) < $until);
+            check("{$n}: Ledger-Abruf des Details beginnt (root.log eine Zeile)", count($logLines('root.log')) === 1);
+            $during = $c['during'] === 'merge'
+                ? request('POST', BASE_URL . "/{$id}/merge-signed-xdr", ['x-job-token: tok-' . $id], ['signedXdr' => $state['xdr']])
+                : withChallenge($id, $state['owner'], 'delete');
+            curl_multi_exec($mh, $running);
+            check("{$n}: Merge bzw. Loeschen waehrend des einen laufenden Ledger-Abrufs", count($logLines('root.log')) === 1);
+            check("{$n}: Detail wartet noch auf den Ledger-Abruf", $running > 0 && curl_multi_info_read($mh) === false);
+            check("{$n}: Antwort waehrenddessen {$e['duringStatus']}", $during['status'] === $e['duringStatus']);
+            // Freigabe erst jetzt; danach das Detail zu Ende laufen lassen.
+            file_put_contents($release, '1');
+            do { curl_multi_exec($mh, $running); curl_multi_select($mh, 0.05); } while ($running > 0);
+            $resStatus = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            $res = json_decode((string)curl_multi_getcontent($ch), true);
+            $res = is_array($res) ? $res : [];
+        } finally {
+            file_put_contents($release, '1');
+            curl_multi_remove_handle($mh, $ch);
+            curl_multi_close($mh);
+        }
+        check("{$n}: Stub nicht ins 15-s-Limit gelaufen", count($logLines('root_timeout.log')) === 0);
+        check("{$n}: Detail 200", $resStatus === 200);
+        check("{$n}: Detail id {$id}", ($res['id'] ?? null) === $id);
+        check("{$n}: Detail Status der Antwort {$e['responseStatus']}", ($res['status'] ?? null) === $e['responseStatus']);
+        check("{$n}: Antwort ohne Beleg der alten Klaerung", !empty($res['ledgerCheckedAt']) === $e['responseLedgerChecked']);
         $s = $stored($id);
         if ($e['storedAfter'] === null) {
             check("{$n}: geloescht bleibt geloescht", $s === null);
+            check("{$n}: folgender GET 404", $detail($id)['status'] === 404);
         } else {
             check("{$n}: Stand des Merge bleibt ({$e['storedAfter']})", ($s['status'] ?? null) === $e['storedAfter']);
             check("{$n}: kein Marker der alten Klaerung", !empty($s['ledgerCheckedAt']) === $e['ledgerCheckedAfter']);
             // Naechstes Lesen klaert den neuen Stand.
-            file_put_contents($sideDir . '/root.json', json_encode(['delayMs' => 0] + $state['root']));
+            file_put_contents($sideDir . '/root.json', json_encode($root));
             $next = $detail($id);
             $ns = $stored($id) ?? [];
-            check("{$n}: naechstes Lesen speichert {$e['nextStored']}", $next['status'] === 200 && ($ns['status'] ?? null) === $e['nextStored']);
+            check("{$n}: folgender GET 200 mit id", $next['status'] === 200 && ($next['body']['id'] ?? null) === $id);
+            check("{$n}: naechstes Lesen speichert {$e['nextStored']}", ($ns['status'] ?? null) === $e['nextStored']);
             check("{$n}: naechstes Lesen setzt den Marker", !empty($ns['ledgerCheckedAt']) === $e['nextLedgerChecked']
                 && !empty($next['body']['ledgerCheckedAt']) === $e['nextLedgerChecked']);
         }

@@ -66,6 +66,8 @@ async function start(state) {
     accounts: path.join(dataDir, 'accounts.json'),
     txs: path.join(dataDir, 'txs.json'),
     root: path.join(dataDir, 'root.json'),
+    rootLog: path.join(dataDir, 'root.log'),
+    release: path.join(dataDir, 'release'),
     txLog: path.join(dataDir, 'tx.log'),
     submitLog: path.join(dataDir, 'submit.log'),
   };
@@ -78,7 +80,7 @@ async function start(state) {
     env: {
       ...process.env, PORT: String(PORT), BUG_DB_DIR: dataDir, MULTISIG_DB_PATH: files.db,
       SKM_TEST_HORIZON_ACCOUNTS: files.accounts, SKM_TEST_HORIZON_TXS: files.txs, SKM_TEST_HORIZON_TX_LOG: files.txLog,
-      SKM_TEST_HORIZON_ROOT: files.root, SKM_TEST_SUBMIT_HASH: 'c'.repeat(64), SKM_TEST_SUBMIT_LOG: files.submitLog,
+      SKM_TEST_HORIZON_ROOT: files.root, SKM_TEST_HORIZON_ROOT_LOG: files.rootLog, SKM_TEST_SUBMIT_HASH: 'c'.repeat(64), SKM_TEST_SUBMIT_LOG: files.submitLog,
     },
     stdio: 'ignore',
   });
@@ -147,36 +149,62 @@ for (const [i, c] of fixture.firstReadCases.entries()) {
   }
 }
 
+// Review SGG-16: statt fester Wartezeit haelt der Root-Stub den Ledger-Abruf an (releaseFile). Der Test wartet, bis der
+// Abruf begonnen hat (Zeile im Root-Log), fuehrt dann Merge bzw. Loeschen aus und gibt danach frei. Gleiche Pruefungen
+// wie PHP: Detail 200 mit Identitaet und Antwortstand, Datei, folgender GET 200; eine leere Fehlerantwort scheitert.
+const waitFor = async (check, what, ms = 10000) => {
+  const until = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > until) throw new Error(`Zeitlimit: ${what}`);
+    await new Promise((r) => setTimeout(r, 20));
+  }
+};
+
 for (const [i, c] of fixture.firstReadRaceCases.entries()) {
   test(`SGF-15 Wettlauf: ${c.name}`, async () => {
     const id = `race-${i}`;
     const state = setup({ ...c, ledger: 'ok', horizon: { notFound: true } }, id);
-    const run = await start(state);
+    const { delayMs, ...root } = state.root;
+    const run = await start({ ...state, root });
     try {
-      const pending = detail(id);
-      await new Promise((r) => setTimeout(r, Math.floor(c.delayMs / 3)));
+      fs.writeFileSync(run.files.root, JSON.stringify({ ...root, releaseFile: run.files.release }));
+      let settled = false;
+      const pending = detail(id).finally(() => { settled = true; });
+      await waitFor(() => readLines(run.files.rootLog).length >= 1, 'Ledger-Abruf beginnt');
       const during = c.during === 'merge'
         ? await post(`${BASE}/${id}/merge-signed-xdr`, { signedXdr: state.tx.toXDR() }, { 'x-job-token': `tok-${id}` })
         : await withChallenge(id, state.owner, 'delete');
+      assert.equal(readLines(run.files.rootLog).length, 1, 'Merge bzw. Loeschen waehrend des einen laufenden Ledger-Abrufs');
+      assert.equal(settled, false, 'Detail wartet noch auf den Ledger-Abruf');
       assert.equal(during.status, c.expected.duringStatus, JSON.stringify(during.body));
+      fs.writeFileSync(run.files.release, '1');
       const res = await pending;
       const e = c.expected;
+      assert.equal(res.status, 200, `Detail 200 ${JSON.stringify(res.body)}`);
+      assert.equal(res.body.id, id, 'Detail: Job');
+      assert.equal(res.body.status, e.responseStatus, 'Detail: Status der Antwort');
       assert.equal(Boolean(res.body.ledgerCheckedAt), e.responseLedgerChecked, 'Antwort ohne Beleg der alten Klaerung');
       const s = stored(run, id);
       if (e.storedAfter === null) {
         assert.equal(s, undefined, 'geloescht bleibt geloescht');
+        const next = await detail(id);
+        assert.equal(next.status, 404, 'folgender GET: geloescht');
       } else {
         assert.equal(s.status, e.storedAfter, 'Stand des Merge bleibt');
         assert.equal(Boolean(s.ledgerCheckedAt), e.ledgerCheckedAfter, 'kein Marker der alten Klaerung');
         // Naechstes Lesen klaert den neuen Stand.
-        fs.writeFileSync(run.files.root, JSON.stringify({ ...state.root, delayMs: 0 }));
-        await detail(id);
-        const next = stored(run, id);
-        assert.equal(next.status, e.nextStored);
-        assert.equal(Boolean(next.ledgerCheckedAt), e.nextLedgerChecked);
+        fs.writeFileSync(run.files.root, JSON.stringify(root));
+        const next = await detail(id);
+        assert.equal(next.status, 200, 'folgender GET 200');
+        assert.equal(next.body.id, id, 'folgender GET: Job');
+        assert.equal(Boolean(next.body.ledgerCheckedAt), e.nextLedgerChecked, 'folgender GET: Marker in der Antwort');
+        const after = stored(run, id);
+        assert.equal(after.status, e.nextStored);
+        assert.equal(Boolean(after.ledgerCheckedAt), e.nextLedgerChecked);
       }
       assert.equal(readLines(run.files.submitLog).length, 0, 'nie gesendet');
     } finally {
+      fs.writeFileSync(run.files.release, '1');
       await stop(run);
     }
   });

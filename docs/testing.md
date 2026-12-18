@@ -219,8 +219,11 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   Abfragen, nie gesendet). Fälle: offen unter der Schwelle und fertig mit fremder Quelle, Ledger-Zeit 60 und 61 s nach
   `maxTime`, Ledger-Zeit unlesbar oder 503, Konto-Sequence fehlt, Gegenproben mit verbrauchter Sequence; Wettläufe
   während des Ledger-Abrufs (Merge speichert `expired`, Löschen über die Route) ohne Überschreiben durch die alte
-  Klärung. Der Horizon-Stub kennt dafür `delayMs` auch für GET /. Gegenprobe über gezielte Fehler im Code (Grenze `>=`,
-  ohne Statusvergleich, fehlende Ledger-Zeit als vorbei).
+  Klärung. Der Horizon-Stub kennt dafür `delayMs` auch für GET /; im Wettlauf halten Node-Mock und PHP-Stub den
+  Ledger-Abruf per `releaseFile` an (höchstens 15 s), bis der Test nach Merge bzw. Löschen freigibt (Eintritt im
+  Root-Log, Detail noch offen, Review SGG-16; PHP-Stub mit vier Workern), und prüfen Detail 200 mit Job-ID und
+  `responseStatus`, Datei und folgenden GET. Gegenprobe über gezielte Fehler im Code (Grenze
+  `>=`, ohne Statusvergleich, fehlende Ledger-Zeit als vorbei, leere 503-Antwort im Detail).
   Konto-Sequence in Schreib- und Lesewegen (Review SGG-1, SGG-2): `test/multisigAccountSequence.test.js` und `.php` mit
   `test/assets/account-sequence-routes.json`; zehn Rohwerte (Feld fehlt, null, 101.9, 0101, 0x64, 1e2, bad, Zahl 101,
   101, 100) je mit Anlegen, Merge mit und ohne neue Signatur, Lesen und Löschen über die echten Routen (Status, Datei,
@@ -232,7 +235,10 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   vor dem Aufruf sperrt ausgehendes HTTPS (alle grün, Stand 16.11.2026).
 - Testdaten nach Serverform (Review SGF-14): Der Merge-Mock in `MultisigJobDetail.test.jsx` (`serverMerge`) meldet Erfolg
   mit F-3-Ergebnis (`submittedResult` mit Hash und Ledger) und lässt bei fremder `op.source` den Job `ready_to_submit`
-  ohne Senden (ADR 0013), mit eigenen Kontrolltests. Jobs mit fremder Quelle sind feste Transaktionen (Hash und Signatur
+  ohne Senden (ADR 0013), mit eigenen Kontrolltests. Fremd ist wie in beiden Servern das Basiskonto von Tx-Quelle und
+  `op.source` (M-Adresse zählt als ihr G-Konto), geprüft mit `test/assets/foreign-op-sources.json` (SGG-13). Der
+  SGE-20-Test ist ein reiner UI-Test; dass ein Job mit fremder Quelle nie gesendet wird, belegen Mock-Kontrolltest und
+  `test/multisigForeignOpSource.test.js` und `.php` (SGG-14). Jobs mit fremder Quelle sind feste Transaktionen (Hash und Signatur
   einmal je Datei, SGE-20 läuft über eine Sekundengrenze). Positive Klärungen tragen `resolvedAt` und `ledgerCheckedAt`,
   Zugriffstokens sind kanonische Kodierungen von 32 Testbytes (Node base64url 43 Zeichen, PHP 64 Hex). In
   `SendPaymentPage.test.jsx` merkt sich eine durchlässige Hülle um `MultisigResultDialog` die Props, damit das
