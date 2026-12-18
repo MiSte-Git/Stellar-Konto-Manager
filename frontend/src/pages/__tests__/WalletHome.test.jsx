@@ -74,7 +74,9 @@ describe('WalletHome', () => {
     expect(await screen.findByTestId('wallet-home-xlm')).toHaveTextContent('200');
     expect(screen.getAllByText(/CHF 100/).length).toBeGreaterThan(0);
     // Assets sind standardmaessig eingeklappt und zeigen nur die Anzahl
-    expect(screen.getByTestId('wallet-home-assets-collapsed')).toHaveTextContent('XLM und 1 Token');
+    // XLM bleibt sichtbar (18.12.), die Token stehen nur als Anzahl da
+    expect(screen.getByTestId('wallet-home-xlm-row')).toBeInTheDocument();
+    expect(screen.getByTestId('wallet-home-assets-collapsed')).toHaveTextContent('1 weitere Token');
     expect(screen.queryByText('USDC')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Assets/ }));
     expect(screen.getByText('USDC')).toBeInTheDocument();

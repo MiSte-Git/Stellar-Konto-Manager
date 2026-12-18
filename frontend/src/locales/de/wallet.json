@@ -41,8 +41,15 @@
       "add": "{{name}} als Favorit markieren",
       "remove": "{{name}} nicht mehr als Favorit markieren",
       "listLabel": "Favoriten",
-      "collapsedRest": "XLM und {{count}} weitere Token. Zum Anzeigen aufklappen."
+      "collapsedRest": "{{count}} weitere Token. Zum Anzeigen aufklappen."
     },
+    "swapValue": {
+      "ok": "Tauschwert ≈ {{xlm}} XLM",
+      "loading": "Tauschwert wird geladen …",
+      "noMarket": "Kein Tauschweg zu XLM",
+      "unavailable": "Tauschwert nicht verfügbar"
+    },
+    "tokenNoteSwap": "Tauschwert: was ein Tausch des ganzen Bestands gegen XLM über die Stellar-DEX jetzt ergäbe, ohne Gebühren; bis zum Senden kann er sich ändern. SKM bewertet keine Token und trifft keine Aussage darüber, ob ein Token echt ist.",
     "tokenNote": "Ein Gegenwert wird nur für XLM angezeigt. SKM bewertet keine Token und trifft keine Aussage darüber, ob ein Token echt ist.",
     "notFound": {
       "title": "Konto noch nicht aktiviert",

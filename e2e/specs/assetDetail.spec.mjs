@@ -30,9 +30,9 @@ test('Wallet: Details zu SKMA, dann Handeln mit vorbelegtem Asset', async ({ pag
 
   const assets = page.getByTestId('wallet-home-assets');
   await expect(assets).toBeVisible({ timeout: 30000 });
-  if (await page.getByTestId('wallet-home-assets-collapsed').count()) {
-    await assets.locator('button[aria-controls="wallet-home-asset-list"]').click();
-  }
+  // Eingeklappt stehen nur XLM und Favoriten da (18.12.); zur vollen Liste aufklappen.
+  const assetsToggle = assets.locator('button[aria-controls="wallet-home-asset-list"]');
+  if ((await assetsToggle.getAttribute('aria-expanded')) !== 'true') await assetsToggle.click();
   await page.getByRole('button', { name: 'Details zu SKMA' }).click();
 
   await expect(page).toHaveURL(new RegExp(`/assets/SKMA-${fx.issuer.public}$`));
@@ -55,9 +55,9 @@ test('Wallet: Pool-Anteile mit Gegenwert, Filter nach Code', async ({ page }) =>
   await loadAccount(page, fx.main.public);
   const assets = page.getByTestId('wallet-home-assets');
   await expect(assets).toBeVisible({ timeout: 30000 });
-  if (await page.getByTestId('wallet-home-assets-collapsed').count()) {
-    await assets.locator('button[aria-controls="wallet-home-asset-list"]').click();
-  }
+  // Eingeklappt stehen nur XLM und Favoriten da (18.12.); zur vollen Liste aufklappen.
+  const assetsToggle = assets.locator('button[aria-controls="wallet-home-asset-list"]');
+  if ((await assetsToggle.getAttribute('aria-expanded')) !== 'true') await assetsToggle.click();
   // Eigene Pool-Karte, auch ohne aufgeklappte Assets sichtbar (13.11.)
   await expect(page.getByTestId('wallet-home-pools').getByText('Pool XLM / SKMA')).toBeVisible({ timeout: 30000 });
   // main haelt Pool Shares XLM/SKMA (Fixture): Paar und Gegenwert beider Assets. Der Text steht

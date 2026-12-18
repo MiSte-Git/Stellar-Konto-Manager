@@ -26,6 +26,8 @@ import { poolAssetLabels } from '../components/liquidity/poolAssetLabels.js';
 import { hasNativeLookalike, nativeXlmText } from '../utils/stellar/nativeLookalike.js';
 import { readStoredNetworkId } from '../config/networks.js';
 import { readFavorites, toggleFavorite } from '../utils/wallet/favoriteAssets.js';
+import useTokenSwapValues from '../components/wallet/useTokenSwapValues.js';
+import { swapValueKey } from '../utils/stellar/tokenSwapValue.js';
 
 // Paar eines Pools mit eindeutigen Namen wie in der Pool-Ansicht (Review NL-6)
 function poolPairNames(a, b, t) {
@@ -198,6 +200,25 @@ function DiscoverTeaser({ onOpenRoute }) {
  * Wallet-Startseite: Guthaben, Aktionen und Asset-Liste des geladenen Kontos.
  * @param {{ publicKey?: string, muxedAddress?: string, onAction: (id: string) => void, onOpenRoute?: (path: string) => void }} props
  */
+// Tauschwert eines Tokens (utils/stellar/tokenSwapValue.js): erzielbarer Betrag in XLM ueber die DEX und dessen
+// Gegenwert in der Waehrung der Kopfzeile. Kein Wert bei Bestand 0; ohne Markt oder bei Fehler ein neutraler Hinweis.
+function SwapValueLine({ value, fmt, fiat }) {
+  const { t } = useTranslation(['wallet']);
+  if (value.status === 'none') return null;
+  let text;
+  if (value.status === 'ok') {
+    const money = fiat(Number(value.xlm));
+    text = t('wallet:home.swapValue.ok', { xlm: fmt(value.xlm, { min: 0, max: 7 }) }) + (money ? ` · ≈ ${money}` : '');
+  } else if (value.status === 'loading') {
+    text = t('wallet:home.swapValue.loading');
+  } else if (value.status === 'noMarket') {
+    text = t('wallet:home.swapValue.noMarket');
+  } else {
+    text = t('wallet:home.swapValue.unavailable');
+  }
+  return <div className="text-xs tabular-nums text-gray-600 dark:text-gray-300" data-testid="wallet-home-swap-value">{text}</div>;
+}
+
 // Stern-Knopf je Zeile: Favorit an oder aus. Neutrale Farbe, keine Aussage ueber das Token (AGENTS.md Regel 4).
 function FavoriteToggle({ asset, active, name, onToggle }) {
   const { t } = useTranslation(['wallet']);
@@ -275,6 +296,8 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
   })), [summary, poolValues, homeDomains]);
   const shownAssets = React.useMemo(() => filterAssets.filter((asset) => matchesAssetQuery(asset, assetQuery)), [filterAssets, assetQuery]);
   const favoriteAssets = React.useMemo(() => filterAssets.filter((asset) => favorites.has(asset.key)), [filterAssets, favorites]);
+  // Tauschwert nur fuer sichtbare Token-Zeilen (aufgeklappt: gefilterte Liste, eingeklappt: Favoriten).
+  const swapValues = useTokenSwapValues(network, assetsOpen ? shownAssets : favoriteAssets);
   const anyByDomain = shownAssets.some((asset) => matchesOnlyByHomeDomain(asset, assetQuery));
   const showXlmRow = matchesAssetQuery({ code: 'XLM', issuer: '', isNative: true }, assetQuery);
 
@@ -306,9 +329,52 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
       : shortenAddress(asset.issuer, 6, 6))
     : `${asset.code} (${shortenAddress(asset.issuer, ADDRESS_COMPARE_CHARS, ADDRESS_COMPARE_CHARS)})`);
 
+  // Klick auf eine Zeile oeffnet die Details (Maus); Knoepfe in der Zeile (Stern, Details) behalten ihre Wirkung.
+  // Tastatur und Screenreader nutzen den Details-Knopf (keine verschachtelten Bedienelemente).
+  const rowCls = (clickable) => `flex items-center gap-3 px-5 py-3${clickable ? ' cursor-pointer hover:bg-gray-50 dark:hover:bg-gray-700/40' : ''}`;
+  const rowClick = (open) => (e) => {
+    if (!onOpenRoute || e.target.closest('button, a, input, select, textarea')) return;
+    open();
+  };
+
+  // XLM-Zeile, auch bei eingeklappter Karte sichtbar (Michael 18.12.2026).
+  const renderXlmRow = () => (
+    <li key="native" className={rowCls(!!onOpenRoute)} onClick={rowClick(() => onOpenRoute?.(XLM_DETAIL_SUBPATH))} data-testid="wallet-home-xlm-row">
+      <AssetAvatar label="XLM" native />
+      <div className="min-w-0 flex-1">
+        {/* XLM (nativ), sobald in der Liste ein Token mit einem Code wie XLM steht (Entscheidung 05.12., Review NL-6) */}
+        <div className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="wallet-home-xlm-name">{xlmRowName}</div>
+        <div className="text-xs text-gray-500 dark:text-gray-400">Stellar Lumens</div>
+      </div>
+      <div className="text-right">
+        <div className="text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{fmt(summary.xlmText ?? summary.xlm, { min: 2, max: 7 })}</div>
+        {fiat(summary.xlm) && (
+          <div className="text-xs tabular-nums text-gray-500 dark:text-gray-400">≈ {fiat(summary.xlm)}</div>
+        )}
+      </div>
+      {onOpenRoute && (
+        // XLM-Detailseite mit Kursverlauf in der Waehrung der Kopfzeile (04.12.)
+        <button
+          type="button"
+          onClick={() => onOpenRoute(XLM_DETAIL_SUBPATH)}
+          data-testid="wallet-home-xlm-details"
+          aria-label={t('wallet:home.xlmDetailsAria', 'Details zu XLM (Stellar Lumens)')}
+          className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
+        >
+          {t('wallet:home.assetDetails', 'Details')}
+        </button>
+      )}
+    </li>
+  );
+
   // Eine Zeile der Assets-Karte (volle Liste und Favoriten bei eingeklappter Karte).
   const renderAssetRow = (asset, query) => (
-    <li key={asset.key} className="flex items-center gap-3 px-5 py-3">
+    <li
+      key={asset.key}
+      className={rowCls(!!onOpenRoute)}
+      onClick={rowClick(() => onOpenRoute?.(asset.isPool ? liquidityPoolDetailSubpath(asset.issuer) : assetDetailSubpath(asset.code, asset.issuer)))}
+      data-testid="wallet-home-asset-row"
+    >
       <AssetAvatar label={asset.isPool ? 'LP' : asset.code} />
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-x-2 text-sm font-semibold text-gray-900 dark:text-white">
@@ -334,6 +400,9 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
             ? `${t('wallet:home.pool', 'Pool')} ${shortenAddress(asset.issuer, 6, 6)}`
             : `${t('wallet:home.issuer', 'Herausgeber')} ${shortenAddress(asset.issuer)}`}
         </div>
+        {!asset.isPool && swapValues[swapValueKey(network, asset)] && (
+          <SwapValueLine value={swapValues[swapValueKey(network, asset)]} fmt={fmt} fiat={fiat} />
+        )}
         {matchesOnlyByHomeDomain(asset, query) && (
           <div className="truncate font-mono text-xs text-gray-600 dark:text-gray-300" data-testid="wallet-home-asset-domain">
             {t('common:homeDomainFilter.rowLabel', 'Home-Domain laut Issuer-Konto')}: {asset.homeDomain}
@@ -649,22 +718,21 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
               {t('wallet:home.manageTrustlines', 'Trustlines verwalten')}
             </button>
           </div>
-          {!assetsOpen && favoriteAssets.length > 0 && (
-            // Favoriten bleiben bei eingeklappter Karte sichtbar (Michael 18.12.2026).
+          {!assetsOpen && (
+            // XLM und Favoriten bleiben bei eingeklappter Karte sichtbar (Michael 18.12.2026).
             <ul className="divide-y divide-gray-100 border-b border-gray-100 dark:divide-gray-700/70 dark:border-gray-700/70" data-testid="wallet-home-favorites" aria-label={t('wallet:home.favorite.listLabel')}>
+              {renderXlmRow()}
               {favoriteAssets.map((asset) => renderAssetRow(asset, ''))}
             </ul>
           )}
-          {!assetsOpen && (
+          {!assetsOpen && summary.assets.length - favoriteAssets.length > 0 && (
             <p className="px-5 py-3 text-xs text-gray-600 dark:text-gray-300" data-testid="wallet-home-assets-collapsed">
-              {favoriteAssets.length > 0
-                ? t('wallet:home.favorite.collapsedRest', { count: summary.assets.length - favoriteAssets.length })
-                : t('wallet:home.assetsCollapsed', { count: summary.assets.length, defaultValue: 'XLM und {{count}} Token. Zum Anzeigen aufklappen.' })}
+              {t('wallet:home.favorite.collapsedRest', { count: summary.assets.length - favoriteAssets.length })}
             </p>
           )}
           {!assetsOpen && favoriteAssets.length > 0 && (
             <p className="border-t border-gray-100 bg-gray-50 px-5 py-2.5 text-xs text-gray-500 dark:border-gray-700/70 dark:bg-gray-900/40 dark:text-gray-400">
-              {t('wallet:home.tokenNote', 'Ein Gegenwert wird nur für XLM angezeigt. SKM bewertet keine Token und trifft keine Aussage darüber, ob ein Token echt ist.')}
+              {t('wallet:home.tokenNoteSwap')}
             </p>
           )}
           {assetsOpen && (
@@ -696,34 +764,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
             )}
           </div>
           <ul id="wallet-home-asset-list" className="divide-y divide-gray-100 dark:divide-gray-700/70">
-            {showXlmRow && (
-            <li className="flex items-center gap-3 px-5 py-3">
-              <AssetAvatar label="XLM" native />
-              <div className="min-w-0 flex-1">
-                {/* XLM (nativ), sobald in der Liste ein Token mit einem Code wie XLM steht (Entscheidung 05.12., Review NL-6) */}
-                <div className="text-sm font-semibold text-gray-900 dark:text-white" data-testid="wallet-home-xlm-name">{xlmRowName}</div>
-                <div className="text-xs text-gray-500 dark:text-gray-400">Stellar Lumens</div>
-              </div>
-              <div className="text-right">
-                <div className="text-sm font-semibold tabular-nums text-gray-900 dark:text-white">{fmt(summary.xlmText ?? summary.xlm, { min: 2, max: 7 })}</div>
-                {fiat(summary.xlm) && (
-                  <div className="text-xs tabular-nums text-gray-500 dark:text-gray-400">≈ {fiat(summary.xlm)}</div>
-                )}
-              </div>
-              {onOpenRoute && (
-                // XLM-Detailseite mit Kursverlauf in der Waehrung der Kopfzeile (04.12.)
-                <button
-                  type="button"
-                  onClick={() => onOpenRoute(XLM_DETAIL_SUBPATH)}
-                  data-testid="wallet-home-xlm-details"
-                  aria-label={t('wallet:home.xlmDetailsAria', 'Details zu XLM (Stellar Lumens)')}
-                  className="shrink-0 rounded-md border-0 bg-transparent px-2 py-1 text-xs font-medium text-blue-700 hover:bg-blue-50 hover:text-blue-800 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-300 dark:hover:bg-gray-700 dark:hover:text-blue-200"
-                >
-                  {t('wallet:home.assetDetails', 'Details')}
-                </button>
-              )}
-            </li>
-            )}
+            {showXlmRow && renderXlmRow()}
             {shownAssets.map((asset) => renderAssetRow(asset, assetQuery))}
           </ul>
           {assetQuery.trim() && shownAssets.length === 0 && !showXlmRow && (
@@ -737,7 +778,7 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
             </p>
           )}
           <p className="border-t border-gray-100 bg-gray-50 px-5 py-2.5 text-xs text-gray-500 dark:border-gray-700/70 dark:bg-gray-900/40 dark:text-gray-400">
-            {t('wallet:home.tokenNote', 'Ein Gegenwert wird nur für XLM angezeigt. SKM bewertet keine Token und trifft keine Aussage darüber, ob ein Token echt ist.')}
+            {t('wallet:home.tokenNoteSwap')}
           </p>
           </>
           )}
