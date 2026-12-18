@@ -438,7 +438,8 @@ describe('Sendeschutz (Buendel 4c): Claimable Balances einloesen', () => {
     expect(hasNavigationGuard()).toBe(true);
     release();
     await screen.findByText(/eingelöst\. Transaktion claimhash/);
-    expect(hasNavigationGuard()).toBe(false);
+    // Testfix: der Waechter endet im finally nach dem Ergebnis, unter Last erst nach dem naechsten Render.
+    await waitFor(() => expect(hasNavigationGuard()).toBe(false));
     await new Promise((r) => setTimeout(r, 1500));
     expect(hoisted.submitMock).toHaveBeenCalledTimes(1);
   });
@@ -719,7 +720,8 @@ describe('ClaimableBalancesPanel: Aushaengen mitten im Ablauf', () => {
       const body = JSON.parse(fetchMock.mock.calls[0][1].body);
       finish({ ok: true, json: async () => ({ id: 'job-9', txHash: 'jobhash', txXdrCurrent: body.txXdr }) });
       await screen.findByText('Transaktion für Multisig vorbereitet');
-      expect(hasNavigationGuard()).toBe(false);
+      // Testfix: der Waechter endet im finally nach dem Ergebnis, unter Last erst nach dem naechsten Render.
+      await waitFor(() => expect(hasNavigationGuard()).toBe(false));
     });
 
     it('ausgehaengt waehrend des Bauens: kein Job angelegt', async () => {
