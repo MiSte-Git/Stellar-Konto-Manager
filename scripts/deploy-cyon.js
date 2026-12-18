@@ -20,6 +20,39 @@ const { printFromFile } = require("./print-test-failures");
 const readline = require("readline");
 
 const REMOTE_HOST = "cyon-skm"; // Eintrag in ~/.ssh/config
+// Eine SSH-Verbindung je Ausfuehrung (Passphrase einmal): startSshMaster oeffnet vor dem ersten Zugriff eine
+// Master-Verbindung im Terminal (ssh -fN), alle ssh- und rsync-Aufrufe nutzen sie ueber den Socket. Sie bleibt nach
+// der letzten Nutzung 1 h offen (Entscheidung Michael 18.12.2026), ein weiterer Lauf in dieser Zeit fragt nicht. Die
+// Aufrufe selbst werden nie Master (ControlMaster=no): ein Master aus spawnSync mit Pipes liesse den Aufruf bis zum
+// Ende von ControlPersist haengen. Fehlt der Socket, fragt ssh wie bisher. SKM_SSH_MULTIPLEX=0 schaltet das ab.
+const SSH_CONTROL_PATH = "~/.ssh/skm-cm-%C";
+const SSH_CONTROL_PERSIST = "1h";
+function sshMultiplexEnabled(env = process.env) {
+  return env.SKM_SSH_MULTIPLEX !== "0";
+}
+function sshClientOptions(env = process.env) {
+  return sshMultiplexEnabled(env) ? ["-o", "ControlMaster=no", "-o", `ControlPath=${SSH_CONTROL_PATH}`] : [];
+}
+function sshMasterArgs() {
+  return ["-fN", "-o", "ControlMaster=yes", "-o", `ControlPath=${SSH_CONTROL_PATH}`, "-o", `ControlPersist=${SSH_CONTROL_PERSIST}`, REMOTE_HOST];
+}
+function rsyncSshArgs(env = process.env) {
+  const opts = sshClientOptions(env);
+  return opts.length ? ["-e", ["ssh", ...opts].join(" ")] : [];
+}
+function startSshMaster(env = process.env) {
+  if (!sshMultiplexEnabled(env)) return;
+  const check = spawnSync("ssh", ["-O", "check", ...sshClientOptions(env), REMOTE_HOST], { stdio: "ignore" });
+  if (check.status === 0) {
+    console.log("[deploy] SSH-Verbindung zu " + REMOTE_HOST + " besteht schon");
+    return;
+  }
+  console.log("[deploy] SSH-Verbindung zu " + REMOTE_HOST + " oeffnen (bleibt " + SSH_CONTROL_PERSIST + " offen)");
+  const master = spawnSync("ssh", sshMasterArgs(), { stdio: "inherit" });
+  if (master.error || master.status !== 0) {
+    console.warn("[deploy] SSH-Verbindung nicht geoeffnet, jeder Aufruf fragt einzeln");
+  }
+}
 const REMOTE_DIR = "public_html/SKM/";
 const SITE_URL = "https://skm.steei.de";
 const VITE_BASE = "/";
@@ -197,7 +230,7 @@ function checkApiUpload(root) {
 
 function rsync(root, { source, target, filter, del, dryRun, excludes = [] }) {
   // excludes vor dem Filter: die erste passende Regel gilt (Phase 1 des api-Uploads, SGH-12).
-  const args = ["-rl", "--checksum", "--itemize-changes", ...excludes.map((rule) => `--filter=${rule}`), `--filter=merge ${filter}`];
+  const args = ["-rl", "--checksum", "--itemize-changes", ...rsyncSshArgs(), ...excludes.map((rule) => `--filter=${rule}`), `--filter=merge ${filter}`];
   if (del) args.push("--delete");
   if (dryRun) args.push("--dry-run");
   args.push(source, `${REMOTE_HOST}:${target}`);
@@ -454,7 +487,7 @@ function deployVendor(ops) {
 }
 
 function ssh(command, { allowFailure = false } = {}) {
-  const result = spawnSync("ssh", [REMOTE_HOST, command], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  const result = spawnSync("ssh", [...sshClientOptions(), REMOTE_HOST, command], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   if (result.error) fail(`ssh nicht ausfuehrbar: ${result.error.message}`);
   if (result.status !== 0 && !allowFailure) {
     fail(`ssh ${REMOTE_HOST} beendet mit Code ${result.status}: ${String(result.stderr || "").trim()}`);
@@ -508,7 +541,7 @@ function realVendorOps(root) {
     // --link-dest: unveraenderte Dateien werden aus dem laufenden vendor/ verlinkt statt neu
     // uebertragen; der Dry-Run zeigt so nur echte Aenderungen.
     rsyncVendor({ dryRun }) {
-      const args = ["-a", "--delete", "--checksum", "--itemize-changes", "--link-dest=../vendor/"];
+      const args = ["-a", "--delete", "--checksum", "--itemize-changes", ...rsyncSshArgs(), "--link-dest=../vendor/"];
       if (dryRun) args.push("--dry-run");
       args.push("api/vendor/", `${REMOTE_HOST}:${REMOTE_API_DIR}/vendor_next/`);
       const result = spawnSync("rsync", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
@@ -606,6 +639,8 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
     // i18n-Auto-Sync vor dem Build darf keine uncommitteten Aenderungen erzeugen
     checkGit(root, { dryRun, fetch: false });
 
+    // Eine Passphrase-Abfrage fuer alle folgenden ssh- und rsync-Aufrufe (auch vendor).
+    startSshMaster();
     console.log("\n[deploy] Dry-Run Frontend (frontend/dist/ -> " + REMOTE_DIR + "):");
     const frontendChanges = rsync(root, {
       source: "frontend/dist/",
@@ -696,6 +731,9 @@ module.exports = {
   API_ENTRY_POINTS,
   API_PHASE1_EXCLUDES,
   API_FUNCTION_PROBES,
+  sshClientOptions,
+  sshMasterArgs,
+  rsyncSshArgs,
   checkGit,
   describeHeadMismatch,
   decideVendorAction,
