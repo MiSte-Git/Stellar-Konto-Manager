@@ -8,6 +8,7 @@ import {
   PRICE_CACHE_KEY, PRICE_FETCH_TIMEOUT_MS, PRICE_STALE_MS, readPriceCache, useXlmPrice,
 } from '../useXlmPrice.js';
 import { clearXlmHistoryCache, loadXlmPriceHistory } from '../xlmPriceHistory.js';
+import { toServer } from '../../test/xlmPriceServerFormat.js';
 
 const wrapper = ({ children }) => <I18nextProvider i18n={i18n}>{children}</I18nextProvider>;
 
@@ -29,7 +30,7 @@ describe('gemeinsamer Backoff', () => {
   });
 
   it('Gegenprobe: ohne Fehler des Verlaufs fragt die Kopfzeile', async () => {
-    const tickerFetch = vi.fn(async () => ({ ok: true, json: async () => ({ stellar: { eur: 0.25 } }) }));
+    const tickerFetch = vi.fn(async () => ({ ok: true, json: async () => toServer({ stellar: { eur: 0.25 } }) }));
     vi.stubGlobal('fetch', tickerFetch);
     renderHook(() => useXlmPrice(), { wrapper });
     await waitFor(() => expect(tickerFetch).toHaveBeenCalledTimes(1));
@@ -68,7 +69,7 @@ describe('gemeinsamer Backoff', () => {
   it('XD-27: ein Kurs von gestern erscheint im Backoff nicht als aktuell', async () => {
     const now = Date.now();
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
-      at: now - 24 * 3600000, data: { stellar: { eur: 0.11 } }, failCount: 1, retryAt: now + 60000,
+      at: now - 24 * 3600000, data: toServer({ stellar: { eur: 0.11 } }), failCount: 1, retryAt: now + 60000,
     }));
     const tickerFetch = vi.fn();
     vi.stubGlobal('fetch', tickerFetch);
@@ -81,7 +82,7 @@ describe('gemeinsamer Backoff', () => {
   it('XD-27 Gegenprobe: ein Kurs von vor 3 Minuten bleibt im Backoff stehen, mit Uhrzeit', async () => {
     const now = Date.now();
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
-      at: now - 3 * 60000, data: { stellar: { eur: 0.11 } }, failCount: 1, retryAt: now + 60000,
+      at: now - 3 * 60000, data: toServer({ stellar: { eur: 0.11 } }), failCount: 1, retryAt: now + 60000,
     }));
     vi.stubGlobal('fetch', vi.fn());
     const { result } = renderHook(() => useXlmPrice(), { wrapper });
@@ -95,7 +96,7 @@ describe('gemeinsamer Backoff', () => {
       const now = new Date(2026, 11, 4, 0, 5).getTime();
       vi.setSystemTime(now);
       window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
-        at: now - 10 * 60000, data: { stellar: { eur: 0.11 } }, failCount: 1, retryAt: now + 60000,
+        at: now - 10 * 60000, data: toServer({ stellar: { eur: 0.11 } }), failCount: 1, retryAt: now + 60000,
       }));
       vi.stubGlobal('fetch', vi.fn());
       const { result } = renderHook(() => useXlmPrice(), { wrapper });
@@ -113,7 +114,7 @@ describe('gemeinsamer Backoff', () => {
     const tickerFetch = vi.fn(async () => {
       if (!ok) throw new TypeError('Failed to fetch');
       ok = false;
-      return { ok: true, json: async () => ({ stellar: { eur: 0.25 } }) };
+      return { ok: true, json: async () => toServer({ stellar: { eur: 0.25 } }) };
     });
     vi.stubGlobal('fetch', tickerFetch);
     const hook = renderHook(() => useXlmPrice(), { wrapper });
@@ -122,11 +123,11 @@ describe('gemeinsamer Backoff', () => {
     return { hook, tickerFetch };
   }
 
-  it('XD-34: nach 20 Minuten nur Fehlern zeigt der offene Tab keinen Kurs mehr', async () => {
+  it('XD-34: nach mehr als 20 Minuten nur Fehlern zeigt der offene Tab keinen Kurs mehr (Grenze 18.12.2026)', async () => {
     vi.useFakeTimers();
     try {
       const { hook, tickerFetch } = await openTabThenFailures();
-      await advance(20 * 60000);
+      await advance(21 * 60000);
       expect(tickerFetch.mock.calls.length).toBeGreaterThan(2);
       expect(hook.result.current.value).toBeNull();
       expect(hook.result.current.error).toBe('price.fetchFailed');
@@ -148,7 +149,7 @@ describe('gemeinsamer Backoff', () => {
       expect(hook.result.current.value).toBe(0.25);
       expect(hook.result.current.error).toBe('');
       expect(hook.result.current.updatedLabel).toBe(label);
-      expect(PRICE_STALE_MS).toBe(16 * 60000);
+      expect(PRICE_STALE_MS).toBe(20 * 60000);
     } finally {
       vi.useRealTimers();
     }
@@ -158,7 +159,7 @@ describe('gemeinsamer Backoff', () => {
     vi.useFakeTimers();
     try {
       const tickerFetch = vi.fn(() => new Promise((resolve) => {
-        setTimeout(() => resolve({ ok: true, json: async () => ({ stellar: { eur: 0.25 } }) }), 1500);
+        setTimeout(() => resolve({ ok: true, json: async () => toServer({ stellar: { eur: 0.25 } }) }), 1500);
       }));
       vi.stubGlobal('fetch', tickerFetch);
       renderHook(() => useXlmPrice(), { wrapper });
@@ -172,7 +173,7 @@ describe('gemeinsamer Backoff', () => {
   it('XD-35 Gegenprobe: ein frischer Eintrag eines anderen Tabs fuehrt zu keinem Abruf', async () => {
     const now = Date.now();
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
-      at: now - 18000, fetchedAt: now - 20000, data: { stellar: { eur: 0.3 } },
+      at: now - 18000, fetchedAt: now - 20000, data: toServer({ stellar: { eur: 0.3 } }),
     }));
     const tickerFetch = vi.fn();
     vi.stubGlobal('fetch', tickerFetch);
@@ -182,7 +183,7 @@ describe('gemeinsamer Backoff', () => {
   });
 
   it('XD-40: die Waehrungswahl eines anderen Tabs gilt sofort', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ stellar: { eur: 0.25, chf: 0.23 } }) })));
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => toServer({ stellar: { eur: 0.25, chf: 0.23 } }) })));
     const { result } = renderHook(() => useXlmPrice(), { wrapper });
     await waitFor(() => expect(result.current.value).toBe(0.25));
     act(() => {
@@ -218,7 +219,7 @@ describe('Review XD-46, XD-47: Stand beim Zurueckkehren, unvollstaendige Antwort
     const tickerFetch = vi.fn((url, opts) => {
       if (first) {
         first = false;
-        return Promise.resolve({ ok: true, json: async () => ({ stellar: { eur: 0.25 } }) });
+        return Promise.resolve({ ok: true, json: async () => toServer({ stellar: { eur: 0.25 } }) });
       }
       // Zweiter Abruf haengt, bis das Zeitlimit greift
       return new Promise((_, reject) => {
@@ -263,7 +264,7 @@ describe('Review XD-46, XD-47: Stand beim Zurueckkehren, unvollstaendige Antwort
   });
 
   it('XD-47: eine Antwort ohne Zahl fuer XLM zaehlt als Fehler mit Backoff', async () => {
-    const tickerFetch = vi.fn(async () => ({ ok: true, json: async () => ({ stellar: {}, ripple: {} }) }));
+    const tickerFetch = vi.fn(async () => ({ ok: true, json: async () => toServer({ stellar: {}, ripple: {} }) }));
     vi.stubGlobal('fetch', tickerFetch);
     const { result } = renderHook(() => useXlmPrice(), { wrapper });
     await waitFor(() => expect(result.current.error).toBe('price.fetchFailed'));
@@ -273,7 +274,7 @@ describe('Review XD-46, XD-47: Stand beim Zurueckkehren, unvollstaendige Antwort
   });
 
   it('XD-47 Gegenprobe: Wert nur in einer anderen Waehrung ist kein Fehler, Laden endet ohne Wert', async () => {
-    const tickerFetch = vi.fn(async () => ({ ok: true, json: async () => ({ stellar: { usd: 0.27 }, ripple: {} }) }));
+    const tickerFetch = vi.fn(async () => ({ ok: true, json: async () => toServer({ stellar: { usd: 0.27 }, ripple: {} }) }));
     vi.stubGlobal('fetch', tickerFetch);
     const { result } = renderHook(() => useXlmPrice(), { wrapper });
     // Vor dem ersten Ergebnis gilt Laden (Anfangswert)

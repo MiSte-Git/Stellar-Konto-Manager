@@ -1,0 +1,252 @@
+// XLM-Kurs ueber den SKM-Server (services/xlmPrice.js): gemeinsame Faelle test/assets/xlm-price.json (Pendant
+// test/xlmPrice.test.php) und Verhalten des Dienstes mit nachgebildetem fetch: lazy Abruf, Cache-Zeiten, Backoff je
+// Quelle, Monatsbudget, Stand bei Fehlern, kein Durchreichen fremder Felder, Key nur an CoinGecko.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const http = require('node:http');
+const express = require('express');
+const cases = require('./assets/xlm-price.json');
+const xp = require('../services/xlmPrice.js');
+
+test('Konstanten wie in der Fixture', () => {
+  assert.deepEqual(JSON.parse(JSON.stringify(xp.FIXTURE_CONSTANTS)), cases.constants);
+});
+
+for (const c of cases.coinbaseRates) {
+  test(`Coinbase: ${c.name}`, () => assert.deepEqual(xp.parseCoinbaseRates(c.input, c.coin), c.expect));
+}
+for (const c of cases.coingeckoChange) {
+  test(`CoinGecko Veraenderung: ${c.name}`, () => assert.deepEqual(xp.parseCoingeckoChange(c.input), c.expect));
+}
+for (const c of cases.marketChart) {
+  test(`Verlauf: ${c.name}`, () => {
+    if (c.error) assert.throws(() => xp.parseMarketChart(c.input, c.now, c.spanMs), { message: c.error });
+    else assert.deepEqual(xp.parseMarketChart(c.input, c.now, c.spanMs), c.expect);
+  });
+}
+for (const c of cases.budget) {
+  test(`Budget: ${c.name}`, () => assert.equal(xp.budgetAllows(c.state, c.kind, c.now), c.expect));
+}
+for (const c of cases.backoff) {
+  test(`Backoff nach ${c.failCount} Fehlern`, () => assert.equal(xp.backoffMs(c.failCount), c.expectMs));
+}
+for (const c of cases.requests) {
+  test(`Abfrage: ${c.name}`, () => assert.deepEqual(xp.parseHistoryQuery(c.query), c.expect));
+}
+
+// --- Dienst mit nachgebildetem fetch ---
+
+const COINBASE = {
+  XLM: { data: { currency: 'XLM', rates: { USD: '0.114245', EUR: '0.106891', CHF: '0.0993', GBP: '0.0893', RUB: '9.5' } } },
+  XRP: { data: { currency: 'XRP', rates: { USD: '2.1', EUR: '1.95', CHF: '1.8', GBP: '1.6', RUB: '170' } } },
+};
+const GECKO_CHANGE = { stellar: { eur_24h_change: -3.5, usd_24h_change: -3.1, secret: 'x' }, ripple: { eur_24h_change: 1 } };
+
+function ok(json) {
+  return { ok: true, status: 200, headers: new Map(), text: async () => JSON.stringify(json) };
+}
+
+function setup({ apiKey = 'CG-test', handler } = {}) {
+  let now = Date.UTC(2026, 11, 18, 14, 0, 0);
+  const calls = [];
+  const fetchImpl = async (url, init) => {
+    calls.push({ url, headers: init.headers, redirect: init.redirect });
+    if (handler) return handler(url, init);
+    if (url.startsWith('https://api.coinbase.com/')) return ok(COINBASE[new URL(url).searchParams.get('currency')]);
+    if (url.includes('/simple/price')) return ok(GECKO_CHANGE);
+    if (url.includes('/market_chart')) return ok({ prices: [[now - 3600000, 0.1], [now - 60000, 0.11]] });
+    throw new Error(`unerwartet ${url}`);
+  };
+  const logs = [];
+  const service = xp.createXlmPriceService({ apiKey, fetchImpl, now: () => now, log: (...args) => logs.push(args) });
+  return { service, calls, logs, advance: (ms) => { now += ms; }, now: () => now };
+}
+
+test('Kurs: erster Aufruf holt Coinbase (XLM, XRP) und CoinGecko, Antwort nur mit gelesenen Feldern', async () => {
+  const { service, calls, now } = setup();
+  const r = await service.getPrice();
+  assert.equal(r.status, 200);
+  assert.deepEqual(r.body.rates.xlm, { at: now(), values: { usd: 0.114245, eur: 0.106891, chf: 0.0993, gbp: 0.0893, rub: 9.5 } });
+  assert.equal(r.body.rates.xrp.values.rub, 170);
+  assert.deepEqual(r.body.change.values, { xlm: { eur: -3.5, usd: -3.1 }, xrp: { eur: 1 } });
+  assert.equal(calls.length, 3);
+  assert.ok(calls.every((c) => c.redirect === 'error'));
+});
+
+test('Kurs: Demo-Key geht nur an CoinGecko, nie an Coinbase; ohne Key kein Header', async () => {
+  const a = setup();
+  await a.service.getPrice();
+  for (const c of a.calls) {
+    const isGecko = c.url.startsWith('https://api.coingecko.com/');
+    assert.equal(c.headers['x-cg-demo-api-key'], isGecko ? 'CG-test' : undefined, c.url);
+  }
+  // Gegenprobe ohne Key
+  const b = setup({ apiKey: '' });
+  await b.service.getPrice();
+  assert.ok(b.calls.every((c) => !('x-cg-demo-api-key' in c.headers)));
+});
+
+test('Kurs: innerhalb von 60 s aus dem Cache, danach neu; Veraenderung erst nach 10 min', async () => {
+  const { service, calls, advance } = setup();
+  await service.getPrice();
+  advance(59 * 1000);
+  await service.getPrice();
+  assert.equal(calls.length, 3);
+  advance(1000); // 60 s
+  await service.getPrice();
+  assert.equal(calls.filter((c) => c.url.includes('coinbase')).length, 4);
+  assert.equal(calls.filter((c) => c.url.includes('simple/price')).length, 1);
+  advance(10 * 60 * 1000);
+  await service.getPrice();
+  assert.equal(calls.filter((c) => c.url.includes('simple/price')).length, 2);
+});
+
+test('Kurs: Fehler bei Coinbase liefert den letzten Stand mit seiner Zeit und sperrt 2 min', async () => {
+  let fail = false;
+  const t = setup({
+    handler: async (url) => {
+      if (url.includes('coinbase')) return fail ? { ok: false, status: 429, headers: new Map(), text: async () => '' } : ok(COINBASE[new URL(url).searchParams.get('currency')]);
+      return ok(GECKO_CHANGE);
+    },
+  });
+  const first = await t.service.getPrice();
+  const at = first.body.rates.xlm.at;
+  fail = true;
+  t.advance(61 * 1000);
+  const second = await t.service.getPrice();
+  assert.equal(second.status, 200);
+  assert.equal(second.body.rates.xlm.at, at);
+  const before = t.calls.length;
+  t.advance(60 * 1000); // noch im Backoff (2 min)
+  await t.service.getPrice();
+  assert.equal(t.calls.filter((c) => c.url.includes('coinbase')).length, t.calls.slice(0, before).filter((c) => c.url.includes('coinbase')).length);
+  fail = false;
+  t.advance(61 * 1000); // Backoff vorbei
+  const third = await t.service.getPrice();
+  assert.ok(third.body.rates.xlm.at > at);
+});
+
+test('Kurs: ohne jeden Stand 503 mit Retry-After; unlesbare Antwort zaehlt als Fehler', async () => {
+  const t = setup({ handler: async (url) => (url.includes('coinbase') ? ok({ data: { currency: 'XLM', rates: { USD: '1e5' } } }) : ok(GECKO_CHANGE)) });
+  const r = await t.service.getPrice();
+  assert.equal(r.status, 503);
+  assert.equal(r.body.error, 'price_unavailable');
+  assert.equal(r.retryAfter, 120);
+});
+
+test('Kurs: ein Stand aelter als 24 h wird nicht mehr ausgeliefert', async () => {
+  let fail = false;
+  const t = setup({ handler: async (url) => (fail ? Promise.reject(new Error('net')) : (url.includes('coinbase') ? ok(COINBASE[new URL(url).searchParams.get('currency')]) : ok(GECKO_CHANGE))) });
+  await t.service.getPrice();
+  fail = true;
+  t.advance(24 * 60 * 60 * 1000 - 1000);
+  assert.equal((await t.service.getPrice()).status, 200);
+  t.advance(2000);
+  assert.equal((await t.service.getPrice()).status, 503);
+});
+
+test('Gescheiterte Abrufe stehen im Log mit Quelle und Grund, erfolgreiche nicht', async () => {
+  const t = setup({ handler: async (url) => (url.includes('currency=XRP') ? { ok: false, status: 429, headers: new Map(), text: async () => '' } : (url.includes('coinbase') ? ok(COINBASE.XLM) : ok(GECKO_CHANGE))) });
+  await t.service.getPrice();
+  assert.deepEqual(t.logs, [['xlmPrice.fetch.failed', 'coinbase', 'xrp', 'http 429']]);
+});
+
+test('Kurs: Fehler nur bei XRP sperrt XLM nicht', async () => {
+  const t = setup({ handler: async (url) => (url.includes('currency=XRP') ? Promise.reject(new Error('net')) : (url.includes('coinbase') ? ok(COINBASE.XLM) : ok(GECKO_CHANGE))) });
+  const r = await t.service.getPrice();
+  assert.equal(r.status, 200);
+  assert.equal(r.body.rates.xrp, undefined);
+  t.advance(61 * 1000);
+  await t.service.getPrice();
+  assert.equal(t.calls.filter((c) => c.url.includes('currency=XLM')).length, 2);
+});
+
+test('Kurs: gleichzeitige Anfragen loesen nur einen Abruf aus', async () => {
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const t = setup({ handler: async (url) => { await gate; return url.includes('coinbase') ? ok(COINBASE[new URL(url).searchParams.get('currency')]) : ok(GECKO_CHANGE); } });
+  const first = t.service.getPrice();
+  const second = await t.service.getPrice(); // laeuft schon, kein Stand: 503 sofort
+  assert.equal(second.status, 503);
+  release();
+  assert.equal((await first).status, 200);
+  assert.equal(t.calls.length, 3);
+});
+
+test('Budget: Veraenderung bis 9000, danach letzter Stand; Verlauf nur bis 7200', async () => {
+  const t = setup();
+  t.service._state.budget = { month: '2026-12', count: 7200 };
+  const h = await t.service.getHistory({ currency: 'eur', source: '24h' });
+  assert.equal(h.status, 503);
+  assert.equal(t.calls.filter((c) => c.url.includes('market_chart')).length, 0);
+  await t.service.getPrice();
+  assert.equal(t.calls.filter((c) => c.url.includes('simple/price')).length, 1);
+  assert.equal(t.service._state.budget.count, 7201);
+  t.service._state.budget = { month: '2026-12', count: 9000 };
+  t.advance(11 * 60 * 1000);
+  const r = await t.service.getPrice();
+  assert.equal(t.calls.filter((c) => c.url.includes('simple/price')).length, 1);
+  assert.equal(r.body.change.at, Date.UTC(2026, 11, 18, 14, 0, 0));
+  // Gegenprobe: neuer Monat
+  t.advance(14 * 24 * 60 * 60 * 1000);
+  await t.service.getPrice();
+  assert.equal(t.calls.filter((c) => c.url.includes('simple/price')).length, 2);
+  assert.equal(t.service._state.budget.count, 1);
+});
+
+test('Verlauf: feste URL je Quelle, Cache je Quelle, 400 bei fremder Abfrage ohne Abruf', async () => {
+  const t = setup();
+  const r = await t.service.getHistory({ currency: 'chf', source: 'daily' });
+  assert.equal(r.status, 200);
+  assert.equal(r.body.prices.length, 2);
+  assert.equal(t.calls[0].url, 'https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=chf&days=365&interval=daily');
+  t.advance(5 * 60 * 60 * 1000);
+  await t.service.getHistory({ currency: 'chf', source: 'daily' });
+  assert.equal(t.calls.length, 1);
+  await t.service.getHistory({ currency: 'chf', source: '24h' });
+  assert.equal(t.calls[1].url, 'https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=chf&days=1');
+  const bad = await t.service.getHistory({ currency: 'jpy', source: '24h' });
+  assert.equal(bad.status, 400);
+  assert.equal(t.calls.length, 2);
+});
+
+test('Verlauf: Fehler sperrt CoinGecko fuer Veraenderung und Verlauf gemeinsam', async () => {
+  const t = setup({ handler: async (url) => (url.includes('market_chart') ? { ok: false, status: 429, headers: new Map(), text: async () => '' } : (url.includes('coinbase') ? ok(COINBASE[new URL(url).searchParams.get('currency')]) : ok(GECKO_CHANGE))) });
+  assert.equal((await t.service.getHistory({ currency: 'eur', source: '7d' })).status, 503);
+  await t.service.getPrice();
+  assert.equal(t.calls.filter((c) => c.url.includes('simple/price')).length, 0);
+});
+
+test('fetchJsonLimited: zu grosse Antwort wird abgebrochen', async () => {
+  const big = 'x'.repeat(xp.FIXTURE_CONSTANTS.maxResponseBytes + 1);
+  await assert.rejects(
+    xp.fetchJsonLimited('https://api.coinbase.com/v2/exchange-rates?currency=XLM', { fetchImpl: async () => ({ ok: true, status: 200, headers: new Map(), text: async () => big }) }),
+    { message: 'too_large' },
+  );
+});
+
+test('Router: Cache-Control 30 s bei Erfolg, no-store und Retry-After bei 503, kein Limit je IP', async () => {
+  const t = setup();
+  const app = express();
+  app.use('/api/price', xp.createPriceRouter(express, t.service));
+  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)); });
+  const base = `http://127.0.0.1:${server.address().port}/api/price`;
+  try {
+    const r = await fetch(`${base}/xlm`);
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('cache-control'), 'public, max-age=30');
+    const etag = r.headers.get('etag');
+    assert.ok(etag);
+    // Revalidierung wie durch den HTTP-Cache des Browsers (fetch() mit eigenem If-None-Match schickt no-cache mit)
+    const again = await new Promise((resolve, reject) => {
+      http.get(`${base}/xlm`, { headers: { 'If-None-Match': etag } }, (res) => { res.resume(); resolve(res.statusCode); }).on('error', reject);
+    });
+    assert.equal(again, 304);
+    const bad = await fetch(`${base}/xlm/history?currency=eur&source=30d`);
+    assert.equal(bad.status, 400);
+    assert.equal(bad.headers.get('cache-control'), 'no-store');
+    for (let i = 0; i < 150; i += 1) assert.equal((await fetch(`${base}/xlm`)).status, 200);
+  } finally {
+    server.close();
+  }
+});

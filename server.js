@@ -41,6 +41,7 @@ const { withMultisigJobLock } = require('./services/multisigJobLock.js');
 const { submitErrorResult, submitSuccessResult, withSanitizedSubmitResult } = require('./services/submitResult.js');
 const { expireStalePendingJobs } = require('./services/multisigJobsGuard.js');
 const { sentJobRetention, withDeletableAt } = require('./services/multisigRetention.js');
+const { createXlmPriceService, createPriceRouter } = require('./services/xlmPrice.js');
 const {
   SUBMIT_UNCLEAR_STATUS, SUBMIT_UNCLEAR_MAX_RESOLVES_PER_REQUEST,
   isUnclearSubmitError, isUnclearSubmitSuccess, isSequenceConsumed, isUnclearResolveDue, parseLedgerClosedAt, isLedgerPastMaxTime, unclearOutcome,
@@ -154,6 +155,11 @@ app.use(createCorsMiddleware({
 // Body zaehlt mit. Nur dieser Pfad, nicht die Routen unter /api/multisig/jobs/:id. Der globale Limiter gilt zusaetzlich.
 app.post('/api/multisig/jobs', createJobCreateLimiter());
 app.use(express.json()); // built into Express 4.16+ (finding #16), no separate body-parser dependency needed
+
+// XLM-Kurs ueber den SKM-Server (services/xlmPrice.js, Plan lokal/plan-xlm-kurs-server.md): vor Session und globalem
+// Limiter, damit offene Tabs hinter einer gemeinsamen IP nie gesperrt werden. Die Last fangen Server-Cache und
+// Cache-Control ab, nach aussen gehen hoechstens die Abrufe aus dem Dienst. Demo-Key nur aus der Umgebung.
+app.use('/api/price', createPriceRouter(express, createXlmPriceService({ apiKey: process.env.COINGECKO_DEMO_API_KEY })));
 
 // Uses the default in-memory MemoryStore. server.js is documented (README)
 // as the local/dev backend only - the production variant is the PHP backend

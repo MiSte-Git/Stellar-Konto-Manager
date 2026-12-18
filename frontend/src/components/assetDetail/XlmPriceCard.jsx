@@ -1,5 +1,5 @@
-// Kurs und Kursverlauf von XLM in der Waehrung der Kopfzeile (XLM-Detailseite, 04.12.). Quelle CoinGecko wie die
-// Kopfzeile; die Waehrung folgt der Auswahl dort (XlmPriceContext). Nur Anzeige, keine Bewertung: neutrale Farben,
+// Kurs und Kursverlauf von XLM in der Waehrung der Kopfzeile (XLM-Detailseite, 04.12.). Beides ueber den SKM-Server
+// (Kurs von Coinbase, Verlauf von CoinGecko, 18.12.2026); die Waehrung folgt der Auswahl dort (XlmPriceContext). Nur Anzeige, keine Bewertung: neutrale Farben,
 // keine Kursrichtung in Rot oder Gruen. Eine dauerhafte Statusregion sagt Laden und Fehler an (wie KT-14/KT-19).
 import React, { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -23,7 +23,7 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
   // Alle Datumsformate mit derselben Region wie die Zahlen und die Kopfzeile (App-Sprache mit Browser-Region): sonst
   // steht bei en-GB 12/3/26 neben 15:05 (Review XD-36)
   const dateLocale = fmt.locale;
-  // Zeitpunkt, ab dem CoinGecko wieder gefragt wird. Als externe Quelle abonniert, damit eine Verlaengerung durch die
+  // Zeitpunkt, ab dem die Kursabfrage wieder fragt. Als externe Quelle abonniert, damit eine Verlaengerung durch die
   // Kopfzeile oder einen anderen Tab sofort gilt (Review XD-48). Nach Ablauf neu zeichnen, damit keine vergangene
   // Uhrzeit stehen bleibt (Review XD-40)
   const retryAt = useSyncExternalStore(subscribePriceCache, () => priceRetryAt(), () => 0);
@@ -53,12 +53,14 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
     // Mit Uhrzeit, ab der wieder gefragt wird, statt in einigen Minuten (Review XD-33); ist sie vorbei, ohne Uhrzeit
     // (XD-40)
     reasonText = retryAt
-      ? t('wallet:assetDetail.xlm.price.backoffAt', { time: retryTime, defaultValue: 'CoinGecko hat zuletzt nicht geantwortet, SKM fragt deshalb erst ab etwa {{time}} wieder. Bitte dann aktualisieren.' })
-      : t('wallet:assetDetail.xlm.price.backoffOver', 'CoinGecko hat zuletzt nicht geantwortet. Du kannst den Verlauf jetzt aktualisieren.');
+      ? t('wallet:assetDetail.xlm.price.serverBackoffAt', { time: retryTime, defaultValue: 'Der Kursdienst hat zuletzt nicht geantwortet. SKM fragt deshalb erst ab etwa {{time}} wieder. Bitte dann aktualisieren.' })
+      : t('wallet:assetDetail.xlm.price.serverBackoffOver', 'Der Kursdienst hat zuletzt nicht geantwortet. Du kannst den Verlauf jetzt aktualisieren.');
   } else if (history.rateLimited) {
-    reasonText = t('wallet:assetDetail.xlm.price.rateLimited', 'CoinGecko begrenzt gerade die Anfragen von deiner Verbindung. Bitte in einigen Minuten aktualisieren.');
+    reasonText = t('wallet:assetDetail.xlm.price.serverRateLimited', 'Der Kursdienst begrenzt gerade die Anfragen. Bitte in einigen Minuten aktualisieren.');
+  } else if (history.unavailable) {
+    reasonText = t('wallet:assetDetail.xlm.price.serverUnavailable', 'Der Verlauf ist beim Kursdienst gerade nicht verfügbar. Bitte später aktualisieren.');
   } else {
-    reasonText = t('wallet:assetDetail.xlm.price.failed', 'CoinGecko hat nicht geantwortet, oft wegen der Begrenzung der freien Abfragen. Bitte in einigen Minuten aktualisieren.');
+    reasonText = t('wallet:assetDetail.xlm.price.serverFailed', 'Der Kursdienst hat nicht geantwortet. Bitte in einigen Minuten aktualisieren.');
   }
   // Fehler: nicht verfuegbar mit Grund. Aktualisieren im Backoff mit vorhandenen Daten: nur der Hinweis, die Kurve
   // bleibt (XD-14)
@@ -207,7 +209,7 @@ export default function XlmPriceCard({ network = 'PUBLIC' }) {
       ) : null}
 
       <p className="mt-3 text-xs text-gray-500 dark:text-gray-400">
-        {t('wallet:assetDetail.xlm.price.disclaimer', 'Kurse von CoinGecko (Durchschnitt über viele Handelsplätze), keine Bewertung.')}
+        {t('wallet:assetDetail.xlm.price.disclaimerSources', 'Kurs von Coinbase, Änderung 24 h und Verlauf von CoinGecko (Durchschnitt über viele Handelsplätze), keine Bewertung.')}
         {history.loadedAt && <> <span data-testid="xlm-price-stand">{t('wallet:assetDetail.xlm.price.historyUpdated', { time: standFormat(history.loadedAt), defaultValue: 'Verlauf Stand {{time}}.' })}</span></>}
       </p>
     </section>

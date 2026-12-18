@@ -1,17 +1,18 @@
-// XLM-Kurs (und XRP-Vergleichskurs in derselben Waehrung) von CoinGecko
-// (Abruf hoechstens jede Minute) inkl. 24h-Veraenderung.
-// Wird von der Titelleiste genutzt und ist damit auf allen Seiten verfuegbar.
-//
-// CoinGecko begrenzt die freie API je IP. Eine 429-Antwort kommt ohne
-// Access-Control-Allow-Origin, der Browser meldet dann einen CORS-Fehler
-// (Failed to fetch). Deshalb:
+// XLM-Kurs (und XRP-Vergleichskurs in derselben Waehrung) inkl. 24h-Veraenderung, ueber den SKM-Server
+// (GET /api/price/xlm, services/xlmPrice.js bzw. api/price.php; Plan lokal/plan-xlm-kurs-server.md, 18.12.2026).
+// Der Browser fragt nie einen Kursanbieter direkt: Der Server holt den Kurs bei Coinbase, die Veraenderung bei
+// CoinGecko, und liefert beides mit Stand (at). Abruf hoechstens jede Minute.
+// Wird von der Titelleiste genutzt und ist damit auf allen Seiten verfuegbar. Weiterhin:
 // - Ergebnis im localStorage teilen, damit mehrere Tabs nur einmal abrufen,
 // - in verborgenen Tabs nicht abrufen (beim Sichtbarwerden nachholen),
-// - nach Fehlern Abstand verdoppeln (bis 15 Minuten), auch tabuebergreifend.
+// - nach Fehlern der eigenen API Abstand verdoppeln (bis 15 Minuten), auch tabuebergreifend.
+// Alter des Kurses: bis 2 Minuten aktuell, danach mit Uhrzeit (Kurs von HH:MM, auch bei Gegenwerten), ab 20 Minuten
+// nicht mehr als Kurs gezeigt (Entscheidung Michael 18.12.).
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { numberLocale } from './amountFormat.js';
+import { apiUrl } from './apiBase.js';
 
 export const XLM_PRICE_PAIRS = [
   { key: 'EUR', label: '€/XLM', currency: 'eur', symbol: '€' },
@@ -21,18 +22,22 @@ export const XLM_PRICE_PAIRS = [
   { key: 'RUB', label: '₽/XLM', currency: 'rub', symbol: '₽' },
 ];
 
-// CoinGecko-IDs: XLM ist der Hauptkurs, XRP wird zum Vergleich mitgeladen.
-const COIN_IDS = { xlm: 'stellar', xrp: 'ripple' };
+// XLM ist der Hauptkurs, XRP wird zum Vergleich mitgeladen (Schluessel der Server-Antwort).
+const COINS = ['xlm', 'xrp'];
 
 const PAIR_STORAGE_KEY = 'SKM_XLM_PRICE_PAIR';
 export const PRICE_CACHE_KEY = 'SKM_XLM_PRICE_CACHE';
 export const REFRESH_MS = 60000;
 export const MAX_BACKOFF_MS = 15 * 60000;
-// Zeitlimit je Abruf bei CoinGecko, Kopfzeile und XLM-Verlauf gleich (Review XD-2, XD-24)
+// Zeitlimit je Abruf bei der eigenen API, Kopfzeile und XLM-Verlauf gleich (Review XD-2, XD-24)
 export const PRICE_FETCH_TIMEOUT_MS = 15 * 1000;
-// Aeltester Stand, der noch als Kurs gezeigt wird: laengster Backoff plus ein Takt. Gilt fuer Daten aus dem Speicher
+// Bis zu diesem Alter gilt der Kurs als aktuell, danach steht die Uhrzeit dabei (Entscheidung Michael 18.12.).
+export const PRICE_FRESH_MS = 2 * 60000;
+// Aeltester Stand, der noch als Kurs gezeigt wird (Entscheidung Michael 18.12.). Gilt fuer Daten aus dem Speicher
 // (XD-27) und fuer den Stand, den ein offener Tab schon zeigt (Review XD-34).
-export const PRICE_STALE_MS = MAX_BACKOFF_MS + REFRESH_MS;
+export const PRICE_STALE_MS = 20 * 60000;
+// Die 24h-Veraenderung kommt mit eigenem Stand (CoinGecko, Server-Cache 10 min); aelter als 1 h wird sie nicht gezeigt.
+export const PRICE_CHANGE_MAX_AGE_MS = 60 * 60000;
 
 // Spiegel im Speicher des Moduls (Review XD-25): ist localStorage gesperrt (Websitedaten blockiert, manche
 // Privat-Modi), haelt der Backoff wenigstens innerhalb des Tabs, denn Kopfzeile und Verlauf teilen dieses Modul.
@@ -105,14 +110,29 @@ export function subscribePriceCache(onChange) {
   };
 }
 
-/** Hat die Antwort fuer XLM in mindestens einer Waehrung der Kopfzeile eine Zahl? Sonst gilt sie als Fehler (XD-47). */
+/**
+ * Hat die Antwort des Servers fuer XLM einen Stand und in mindestens einer Waehrung der Kopfzeile eine Zahl > 0?
+ * Sonst gilt sie als Fehler (XD-47).
+ */
 export function priceDataUsable(data) {
-  const raw = data?.[COIN_IDS.xlm];
-  if (!raw || typeof raw !== 'object') return false;
+  const xlm = data?.rates?.xlm;
+  if (!xlm || typeof xlm !== 'object' || !Number.isFinite(xlm.at) || xlm.at <= 0) return false;
+  const values = xlm.values;
+  if (!values || typeof values !== 'object') return false;
   return XLM_PRICE_PAIRS.some((pair) => {
-    const v = raw[pair.currency];
-    return typeof v === 'number' && Number.isFinite(v);
+    const v = values[pair.currency];
+    return typeof v === 'number' && Number.isFinite(v) && v > 0;
   });
+}
+
+/**
+ * Stand einer Server-Angabe auf der Uhr des Geraets: ein Zeitpunkt in der Zukunft (Uhr des Geraets geht nach) gilt als
+ * jetzt, sonst stuende ein frischer Kurs als nicht verfuegbar da.
+ */
+export function serverStand(at, now) {
+  const t = Number(at);
+  if (!Number.isFinite(t) || t <= 0) return 0;
+  return Math.min(t, now);
 }
 
 /** Wartezeit nach n Fehlern in Folge: 2, 4, 8 ... Minuten, hoechstens 15. */
@@ -188,7 +208,7 @@ export function priceRetryAt(now = Date.now()) {
   return activeRetryAt(readPriceCache(), now);
 }
 
-/** Steht CoinGecko gerade im gemeinsamen Backoff? */
+/** Steht die Kursabfrage gerade im gemeinsamen Backoff? */
 export function priceBackoffActive(now = Date.now()) {
   return activeRetryAt(readPriceCache(), now) > 0;
 }
@@ -227,7 +247,7 @@ function buildQuote(rawValue, rawChange, pair, locale) {
 }
 
 export function useXlmPrice() {
-  const { i18n } = useTranslation();
+  const { t, i18n } = useTranslation(['common']);
   const [selectedPair, setSelectedPairState] = useState(readStoredPair);
   // { xlm: { eur: 0.25, ... }, xrp: { ... } }
   const [priceMap, setPriceMap] = useState({});
@@ -237,6 +257,8 @@ export function useXlmPrice() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState(null);
+  // Uhr fuer das Alter des Kurses (aktuell, Kurs von HH:MM, nicht verfuegbar), jede Minute neu
+  const [clockNow, setClockNow] = useState(() => Date.now());
   const loadedRef = useRef(false);
   // Stand des angezeigten Kurses als Ref, denn fetchPrices liest ihn im Intervall (Review XD-34)
   const shownAtRef = useRef(0);
@@ -263,15 +285,24 @@ export function useXlmPrice() {
     const applyData = (data, at) => {
       const nextPrice = {};
       const nextChange = {};
-      Object.entries(COIN_IDS).forEach(([coin, id]) => {
-        const raw = data?.[id] || {};
+      const now = Date.now();
+      // Veraenderung nur mit eigenem, nicht zu altem Stand; XRP nur, solange sein Stand als Kurs gilt
+      const changeAt = serverStand(data?.change?.at, now);
+      const changeOk = changeAt > 0 && now - changeAt <= PRICE_CHANGE_MAX_AGE_MS;
+      COINS.forEach((coin) => {
+        const entry = data?.rates?.[coin];
+        const coinAt = serverStand(entry?.at, now);
+        const coinOk = coin === 'xlm' || priceStandUsable(coinAt, now);
         nextPrice[coin] = {};
         nextChange[coin] = {};
         XLM_PRICE_PAIRS.forEach((pair) => {
-          nextPrice[coin][pair.currency] = raw?.[pair.currency];
-          nextChange[coin][pair.currency] = raw?.[`${pair.currency}_24h_change`];
+          const v = coinOk ? entry?.values?.[pair.currency] : undefined;
+          nextPrice[coin][pair.currency] = typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : undefined;
+          const c = changeOk ? data?.change?.values?.[coin]?.[pair.currency] : undefined;
+          nextChange[coin][pair.currency] = typeof c === 'number' && Number.isFinite(c) ? c : undefined;
         });
       });
+      setClockNow(now);
       setPriceMap(nextPrice);
       setChangeMap(nextChange);
       loadedRef.current = true;
@@ -298,7 +329,9 @@ export function useXlmPrice() {
     const fetchPrices = async () => {
       if (inFlight || isDocumentHidden()) return;
       const now = Date.now();
-      const cache = readPriceCache();
+      const stored = readPriceCache();
+      // Daten im frueheren Format (CoinGecko direkt, vor dem 18.12.2026) oder unbrauchbare Daten gelten als fehlend
+      const cache = priceDataUsable(stored.data) ? stored : { ...stored, data: undefined };
       const decision = priceFetchDecision(cache, now);
       if (decision === 'cache') {
         if (cache.data) applyData(cache.data, cache.at || now);
@@ -324,28 +357,31 @@ export function useXlmPrice() {
         setError('');
       }
       try {
-        const currencies = XLM_PRICE_PAIRS.map((pair) => pair.currency).join(',');
         // Zeitlimit wie im XLM-Verlauf (Review XD-24): eine haengende Anfrage gibt inFlight sonst nie frei. Ein
         // Zeitlimit zaehlt als Fehler, das Aushaengen nicht.
         reqController = new AbortController();
         controller.signal.addEventListener('abort', abortRequest, { once: true });
         timer = setTimeout(() => { timedOut = true; reqController.abort(); }, PRICE_FETCH_TIMEOUT_MS);
-        const res = await fetch(
-          `https://api.coingecko.com/api/v3/simple/price?ids=${Object.values(COIN_IDS).join(',')}&vs_currencies=${currencies}&include_24hr_change=true`,
-          { signal: reqController.signal }
-        );
+        const res = await fetch(apiUrl('price/xlm'), { signal: reqController.signal, headers: { Accept: 'application/json' } });
         if (!res.ok) throw new Error('price.fetchFailed');
         const data = await res.json();
         if (!isActive) return;
         // Antwort ohne Zahl fuer XLM (leer, Teilantwort, Proxy): Fehler mit Backoff statt dauerhaft Laedt (XD-47)
         if (!priceDataUsable(data)) throw new Error('price.fetchFailed');
-        const at = Date.now();
+        // Stand ist der des Servers (Abruf bei Coinbase), nicht der Empfang hier
+        const at = serverStand(data.rates.xlm.at, Date.now());
         // Kursdaten immer speichern, den Backoff nur aufheben, wenn kein spaeterer Fehler vermerkt ist (XD-13)
         notePriceSuccess(startedAt, { at, fetchedAt: startedAt, data });
+        // Der Server liefert bei eigenen Fehlern den letzten Stand; ist der zu alt, gilt er nicht als Kurs. Das ist
+        // kein Fehler der Abfrage hier (kein Backoff), die Daten werden fuer andere Tabs trotzdem gespeichert.
+        if (!priceStandUsable(at, Date.now())) {
+          noteUnavailable('price.fetchFailed', Date.now());
+          return;
+        }
         applyData(data, at);
       } catch (err) {
         if (!isActive || (err?.name === 'AbortError' && !timedOut)) return;
-        // Fehler (meist 429 ohne CORS-Header) fuer alle Tabs vermerken.
+        // Fehler der eigenen API (Netz, 503 ohne Stand, unlesbare Antwort) fuer alle Tabs vermerken.
         notePriceFailure();
         noteUnavailable(String(err?.message || 'price.fetchFailed'), Date.now());
       } finally {
@@ -355,9 +391,9 @@ export function useXlmPrice() {
         if (isActive) setLoading(false);
       }
     };
-    const onVisible = () => { if (!isDocumentHidden()) fetchPrices(); };
+    const onVisible = () => { if (!isDocumentHidden()) { setClockNow(Date.now()); fetchPrices(); } };
     fetchPrices();
-    const id = setInterval(fetchPrices, REFRESH_MS);
+    const id = setInterval(() => { setClockNow(Date.now()); fetchPrices(); }, REFRESH_MS);
     if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVisible);
     return () => {
       isActive = false;
@@ -392,6 +428,12 @@ export function useXlmPrice() {
     return new Intl.DateTimeFormat(locale, opts).format(updatedAt);
   }, [locale, updatedAt]);
 
+  // Alter des gezeigten Kurses: bis 2 Minuten aktuell, danach Kurs von HH:MM (auch bei Gegenwerten)
+  const stale = !!updatedAt && clockNow - updatedAt.getTime() > PRICE_FRESH_MS;
+  const staleNote = stale && updatedLabel
+    ? t('common:xlmPrice.staleAt', { time: updatedLabel, defaultValue: 'Kurs von {{time}}' })
+    : '';
+
   return {
     pairs: XLM_PRICE_PAIRS,
     selectedPair: pair.key,
@@ -405,6 +447,8 @@ export function useXlmPrice() {
     changeDisplay: xlm.changeDisplay,
     trend: xlm.trend,
     updatedLabel,
+    stale,
+    staleNote,
     // XRP in derselben Waehrung wie der gewaehlte XLM-Kurs.
     xrp,
   };

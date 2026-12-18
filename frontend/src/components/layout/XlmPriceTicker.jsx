@@ -42,7 +42,7 @@ function Quote({ label, loading, quote, compact }) {
 }
 
 /**
- * Kompakte Kursanzeige (CoinGecko): XLM plus ein zweites Feld mit XRP in
+ * Kompakte Kursanzeige (ueber den SKM-Server: Kurs von Coinbase, 24h-Veraenderung von CoinGecko): XLM plus ein zweites Feld mit XRP in
  * derselben Waehrung. Die Waehrung waehlt man ueber PriceCurrencyMenu.
  * Die Daten kommen aus useXlmPrice (einmal in AppLayout aufgerufen).
  * compact: schmale Darstellung fuer die Kursleiste unter der Titelleiste.
@@ -51,9 +51,9 @@ function Quote({ label, loading, quote, compact }) {
 export default function XlmPriceTicker({ price, className = '', compact = false }) {
   const { t } = useTranslation(['common']);
   if (!price) return null;
-  const { loading, error, priceDisplay, changeDisplay, trend, updatedLabel, xrp } = price;
+  const { loading, error, priceDisplay, changeDisplay, trend, updatedLabel, xrp, staleNote } = price;
 
-  const source = t('common:xlmPrice.source', 'Quelle: CoinGecko');
+  const source = t('common:xlmPrice.sourceServer', 'Kurs: Coinbase, Änderung 24 h: CoinGecko');
   const tooltip = error
     ? `${t('common:xlmPrice.unavailable', 'Kurs nicht verfügbar')} · ${source}`
     : updatedLabel
@@ -65,7 +65,7 @@ export default function XlmPriceTicker({ price, className = '', compact = false 
     <div
       data-testid="xlm-price-ticker"
       title={tooltip}
-      className={`inline-flex items-center ${compact ? 'gap-3' : 'gap-2'} ${className}`}
+      className={`inline-flex items-center ${compact ? 'flex-wrap gap-x-3 gap-y-0.5' : 'gap-2'} ${className}`}
     >
       <div className={box}>
         <Quote label="XLM" loading={loading} quote={{ priceDisplay, changeDisplay, trend }} compact={compact} />
@@ -74,6 +74,18 @@ export default function XlmPriceTicker({ price, className = '', compact = false 
         <div data-testid="xrp-price-ticker" className={box}>
           <Quote label="XRP" loading={loading} quote={xrp} compact={compact} />
         </div>
+      )}
+      {/* Aelter als 2 Minuten: Uhrzeit sichtbar, nicht nur im Tooltip (Entscheidung Michael 18.12.). In der schmalen
+          Leiste nur die Uhrzeit, der volle Text steht im Tooltip und fuer Screenreader (Michael 18.12., Handy). */}
+      {!loading && !error && staleNote && (
+        compact ? (
+          <span data-testid="xlm-price-stale" title={staleNote} className="whitespace-nowrap text-[11px] tabular-nums text-amber-700 dark:text-amber-300">
+            <span aria-hidden="true">{updatedLabel}</span>
+            <span className="sr-only">{staleNote}</span>
+          </span>
+        ) : (
+          <span data-testid="xlm-price-stale" className="whitespace-nowrap text-[11px] text-amber-700 dark:text-amber-300">{staleNote}</span>
+        )
       )}
     </div>
   );

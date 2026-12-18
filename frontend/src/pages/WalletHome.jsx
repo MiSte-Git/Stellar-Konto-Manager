@@ -298,7 +298,9 @@ export default function WalletHome({ publicKey, muxedAddress, onAction, onOpenRo
     if (network === 'TESTNET' || !price || price.value == null || xlmAmount == null) return null;
     try {
       const f = new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      return `${price.symbol}${f.format(xlmAmount * price.value)}`;
+      // Aelter als 2 Minuten: mit Uhrzeit des Kurses statt ausgeblendet (Entscheidung Michael 18.12.)
+      const note = price.staleNote ? ` (${price.staleNote})` : '';
+      return `${price.symbol}${f.format(xlmAmount * price.value)}${note}`;
     } catch {
       return null;
     }

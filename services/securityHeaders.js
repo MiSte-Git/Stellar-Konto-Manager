@@ -27,7 +27,8 @@ const BASE_CONNECT_SRC = Object.freeze([
   'https://horizon.stellar.org',
   'https://horizon-testnet.stellar.org',
   'https://friendbot.stellar.org', // testnet activation (story, scam simulator, multisig create)
-  'https://api.coingecko.com', // XLM price display (useXlmPrice.js) and XLM price history (xlmPriceHistory.js)
+  // XLM-Kurs und Verlauf kommen seit 18.12.2026 ueber die eigene API (/api/price, services/xlmPrice.js), kein Kursanbieter
+  // mehr direkt aus dem Browser.
 ]);
 // Wer hier einen Host ergaenzt oder Server-Abrufe an neue Dienste einfuehrt, prueft die Datenschutz-Abschnitte
 // Direkte Abfragen aus Ihrem Browser und Abfragen durch den Server dieser Anwendung

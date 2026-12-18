@@ -122,7 +122,7 @@ function XlmDetail({ publicKey, network, onBack }) {
     const available = stroopsText(availableXlmStroops(account));
     // Wert nur im Mainnet: XLM im Testnet hat keinen Wert
     const value = network !== 'TESTNET' && price?.value != null && Number.isFinite(Number(native.balance))
-      ? `${price.symbol}${new Intl.NumberFormat(numLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(native.balance) * price.value)}`
+      ? `${price.symbol}${new Intl.NumberFormat(numLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(native.balance) * price.value)}${price.staleNote ? ` (${price.staleNote})` : ''}`
       : null;
     accountBody = (
       // Reihenfolge wie auf der Token-Seite: Saldo, Verfuegbar, dann die Posten, die es mindern bzw. binden (Review
@@ -222,7 +222,7 @@ function TokenDetail({ publicKey = '', network = 'PUBLIC', onBack, onTrade, onMa
   const netLabel = network === 'TESTNET' ? 'Testnet' : 'Mainnet';
   // Gegenwert nur im Mainnet (wie XLM-Detail), Text wie in der Assets-Liste.
   const swapFiat = (xlm) => (network !== 'TESTNET' && price?.value != null && Number.isFinite(xlm)
-    ? `${price.symbol}${new Intl.NumberFormat(numLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(xlm * price.value)}`
+    ? `${price.symbol}${new Intl.NumberFormat(numLocale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(xlm * price.value)}${price.staleNote ? ` (${price.staleNote})` : ''}`
     : null);
   const swapText = balance && swapRows.length
     ? swapValueText(t, swapValues[swapValueKey(network, swapRows[0])], { fmt, fiat: swapFiat, short: true })

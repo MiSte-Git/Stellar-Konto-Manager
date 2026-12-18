@@ -11,6 +11,7 @@ import { notePriceFailure, PRICE_CACHE_KEY, readPriceCache, useXlmPrice } from '
 import { renderToStaticMarkup } from 'react-dom/server';
 import { numberLocale } from '../../utils/amountFormat.js';
 import { tooltipPosition } from '../../components/assetDetail/chartTooltip.js';
+import { toServer } from '../../test/xlmPriceServerFormat.js';
 
 const PK = 'GATHPDLDMA5UAHHUUBFAQNW7B3573IUMEGPZGXMT25CNUPY4BOYFAV7F';
 const ISSUER = 'GD5KJP276E7CZT43PAI5KAEXCUDZMFFMV4X5AGFKBR7Q7IAZZ5BXZVKM';
@@ -45,7 +46,7 @@ const account = () => ({
   ],
 });
 
-// CoinGecko je URL: Antwort oder Funktion
+// Kurs-API des SKM-Servers (/api/price/...) je URL: Antwort oder Funktion (seit 18.12.2026 statt CoinGecko direkt)
 let coingecko;
 const chart = (price = 0.25) => {
   const now = Date.now();
@@ -54,7 +55,7 @@ const chart = (price = 0.25) => {
 function stubFetch() {
   const fn = vi.fn(async (url) => {
     const u = String(url);
-    if (u.startsWith('https://api.coingecko.com/')) return coingecko(u);
+    if (u.includes('/api/price/')) return coingecko(u);
     return { ok: true, json: async () => ({}) };
   });
   vi.stubGlobal('fetch', fn);
@@ -109,12 +110,13 @@ describe('XLM-Detailseite', () => {
     expect(await screen.findByTestId('asset-chart')).toBeInTheDocument();
     expect(screen.getByTestId('xlm-chart-title')).toHaveTextContent('EUR je 1 XLM');
     expect(screen.getByTestId('xlm-price-current')).toHaveTextContent('€0,2500');
-    const cgCalls = () => fetchFn.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('coingecko'));
-    expect(cgCalls()).toEqual(['https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=eur&days=7']);
+    const cgCalls = () => fetchFn.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('/api/price/'));
+    expect(cgCalls()).toHaveLength(1);
+    expect(cgCalls()[0]).toMatch(/\/api\/price\/xlm\/history\?currency=eur&source=7d$/);
     view.rerenderWith(priceCtx({ selectedPair: 'USD', symbol: '$' }));
     await waitFor(() => expect(screen.getByTestId('xlm-chart-title')).toHaveTextContent('USD je 1 XLM'));
     await waitFor(() => expect(cgCalls()).toHaveLength(2));
-    expect(cgCalls()[1]).toContain('vs_currency=usd');
+    expect(cgCalls()[1]).toContain('currency=usd&source=7d');
     // Kein Volumen in XLM beim Kurs in einer Waehrung
     fireEvent.keyDown(screen.getByTestId('asset-chart'), { key: 'End' });
     expect(screen.getByTestId('asset-chart-tooltip')).not.toHaveTextContent(/Volumen/);
@@ -122,7 +124,7 @@ describe('XLM-Detailseite', () => {
 
   it('Zeitraum: ab 30 Tagen Tageswerte; spaete Antwort eines alten Zeitraums erscheint nicht', async () => {
     let releaseWeek;
-    coingecko = (u) => (u.includes('days=7')
+    coingecko = (u) => (u.includes('source=7d')
       ? new Promise((resolve) => { releaseWeek = () => resolve(ok(chart(9))); })
       : Promise.resolve(ok(chart(0.25))));
     const fetchFn = stubFetch();
@@ -130,7 +132,7 @@ describe('XLM-Detailseite', () => {
     await waitFor(() => expect(releaseWeek).toBeTypeOf('function'));
     fireEvent.click(screen.getByRole('button', { name: '1 Jahr' }));
     await screen.findByTestId('asset-chart');
-    expect(fetchFn.mock.calls.map((c) => String(c[0])).some((u) => u.includes('days=365&interval=daily'))).toBe(true);
+    expect(fetchFn.mock.calls.map((c) => String(c[0])).some((u) => u.includes('source=daily'))).toBe(true);
     await act(async () => { releaseWeek(); });
     fireEvent.keyDown(screen.getByTestId('asset-chart'), { key: 'End' });
     expect(screen.getByTestId('asset-chart-tooltip')).not.toHaveTextContent(/9[.,]01/);
@@ -149,8 +151,8 @@ describe('XLM-Detailseite', () => {
     expect(region).toHaveAttribute('role', 'status');
     expect(document.querySelector('[aria-busy="true"]')).toBeNull();
     expect(await screen.findByTestId('xlm-chart-error')).toHaveTextContent('Kursverlauf für diesen Zeitraum nicht verfügbar.');
-    expect(screen.getByTestId('xlm-chart-error')).toHaveTextContent('oft wegen der Begrenzung');
-    await waitFor(() => expect(region).toHaveTextContent('oft wegen der Begrenzung'));
+    expect(screen.getByTestId('xlm-chart-error')).toHaveTextContent('Der Kursdienst hat nicht geantwortet');
+    await waitFor(() => expect(region).toHaveTextContent('Der Kursdienst hat nicht geantwortet'));
     expect(screen.getByTestId('xlm-price-status')).toBe(region);
     expect(screen.queryByRole('alert')).toBeNull();
     // Der Fehler zaehlt in den gemeinsamen Backoff der Kopfzeile (Review XD-1)
@@ -160,21 +162,35 @@ describe('XLM-Detailseite', () => {
     act(() => { btn.focus(); });
     fireEvent.click(btn);
     await waitFor(() => expect(screen.getByTestId('xlm-chart-error')).toHaveTextContent(/fragt deshalb erst ab etwa \d{1,2}:\d{2} wieder/));
-    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('coingecko'))).toHaveLength(1);
+    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('/api/price/'))).toHaveLength(1);
     // Backoff vorbei
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({ failCount: 1, retryAt: 1 }));
     fireEvent.click(btn);
     await waitFor(() => expect(screen.queryByTestId('xlm-chart-error')).toBeNull());
     await screen.findByTestId('asset-chart');
     expect(document.activeElement).toBe(btn);
-    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('coingecko'))).toHaveLength(2);
+    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('/api/price/'))).toHaveLength(2);
   });
 
   it('lesbares 429: Hinweis auf die Begrenzung', async () => {
     coingecko = async () => ({ ok: false, status: 429, json: async () => ({}) });
     stubFetch();
     renderXlm();
-    expect(await screen.findByTestId('xlm-chart-error')).toHaveTextContent('CoinGecko begrenzt gerade die Anfragen');
+    expect(await screen.findByTestId('xlm-chart-error')).toHaveTextContent('Der Kursdienst begrenzt gerade die Anfragen');
+  });
+
+  it('Kurs aelter als 2 Minuten: der Wert traegt die Uhrzeit des Kurses (18.12.2026)', async () => {
+    stubFetch();
+    renderXlm({ ctx: priceCtx({ stale: true, staleNote: 'Kurs von 14:00' }) });
+    expect(await screen.findByTestId('xlm-detail-value')).toHaveTextContent(/€25[.,]00 \(Kurs von 14:00\)/);
+  });
+
+  it('Gegenprobe: aktueller Kurs ohne Uhrzeit beim Wert', async () => {
+    stubFetch();
+    renderXlm();
+    const v = await screen.findByTestId('xlm-detail-value');
+    expect(v).toHaveTextContent(/€25[.,]00/);
+    expect(v).not.toHaveTextContent('Kurs von');
   });
 
   it('Testnet: Hinweis zum Mainnet-Kurs, kein Wert in Waehrung', async () => {
@@ -291,7 +307,7 @@ describe('XLM-Detailseite', () => {
     expect(screen.queryByTestId('xlm-chart-error')).toBeNull();
     await waitFor(() => expect(screen.getByTestId('xlm-price-status')).toHaveTextContent('fragt deshalb erst'));
     expect(screen.getByTestId('xlm-price').textContent).toContain(standBefore);
-    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('coingecko'))).toHaveLength(1);
+    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('/api/price/'))).toHaveLength(1);
   });
 
   it('XD-19: Begriffe passend zu CoinGecko: Kurs statt Schlusskurs, ein Wert statt Handelszeitraum', async () => {
@@ -523,7 +539,7 @@ describe('XLM-Detailseite', () => {
     expect(await screen.findByTestId('xlm-price-backoff')).toHaveTextContent(/erst ab etwa \d{1,2}:\d{2}/);
     await waitFor(() => expect(screen.getByTestId('xlm-price-backoff')).toHaveTextContent('Du kannst den Verlauf jetzt aktualisieren.'), { timeout: 4000 });
     expect(screen.getByTestId('xlm-price-backoff')).not.toHaveTextContent(/\d{1,2}:\d{2}/);
-    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('coingecko'))).toHaveLength(1);
+    expect(fetchFn.mock.calls.filter((c) => String(c[0]).includes('/api/price/'))).toHaveLength(1);
   });
 
   it('XD-40: Kontozeilen in derselben Reihenfolge wie auf der Token-Seite (Saldo, Verfuegbar, dann die Posten)', async () => {
@@ -562,9 +578,9 @@ describe('XLM-Detailseite', () => {
     let releasePrice;
     const priceGate = new Promise((r) => { releasePrice = r; });
     coingecko = async (u) => {
-      if (u.includes('/simple/price')) {
+      if (/\/api\/price\/xlm$/.test(u)) {
         await priceGate;
-        return ok({ stellar: { eur: 0.25, eur_24h_change: 1.2 }, ripple: { eur: 2 } });
+        return ok(toServer({ stellar: { eur: 0.25, eur_24h_change: 1.2 }, ripple: { eur: 2 } }));
       }
       return { ok: false, status: 429, json: async () => ({}) };
     };
@@ -586,9 +602,9 @@ describe('XLM-Detailseite', () => {
     expect(screen.getByTestId('xlm-price-current-at')).toHaveTextContent(/\d{1,2}:\d{2}/);
     expect(screen.getByTestId('xlm-detail-value')).toHaveTextContent(/€25[.,]00/);
     expect(readPriceCache().failCount).toBe(1);
-    const cgCalls = fetchFn.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('coingecko'));
-    expect(cgCalls.filter((u) => u.includes('/simple/price'))).toHaveLength(1);
-    expect(cgCalls.filter((u) => u.includes('market_chart'))).toHaveLength(1);
+    const cgCalls = fetchFn.mock.calls.map((c) => String(c[0])).filter((u) => u.includes('/api/price/'));
+    expect(cgCalls.filter((u) => /\/api\/price\/xlm$/.test(u))).toHaveLength(1);
+    expect(cgCalls.filter((u) => u.includes('/history'))).toHaveLength(1);
   });
 
   function renderReal() {
@@ -603,16 +619,16 @@ describe('XLM-Detailseite', () => {
   }
 
   it('XD-47: Antwort ohne Wert fuer die gewaehlte Waehrung zeigt nicht verfuegbar statt dauerhaft Laedt', async () => {
-    coingecko = async (u) => (u.includes('/simple/price') ? ok({ stellar: { usd: 0.27 }, ripple: {} }) : ok(chart()));
+    coingecko = async (u) => (/\/api\/price\/xlm$/.test(u) ? ok(toServer({ stellar: { usd: 0.27 }, ripple: {} })) : ok(chart()));
     const fetchFn = stubFetch();
     renderReal();
-    await waitFor(() => expect(fetchFn.mock.calls.some((c) => String(c[0]).includes('/simple/price'))).toBe(true));
+    await waitFor(() => expect(fetchFn.mock.calls.some((c) => /\/api\/price\/xlm$/.test(String(c[0])))).toBe(true));
     await waitFor(() => expect(screen.getByTestId('xlm-price-current')).toHaveTextContent('Aktuellnicht verfügbar'));
     expect(screen.getByTestId('xlm-price-current')).not.toHaveTextContent('Lädt');
   });
 
   it('XD-47 Gegenprobe: solange die Kopfzeile fragt, steht Laedt', async () => {
-    coingecko = (u) => (u.includes('/simple/price') ? new Promise(() => {}) : ok(chart()));
+    coingecko = (u) => (/\/api\/price\/xlm$/.test(u) ? new Promise(() => {}) : ok(chart()));
     stubFetch();
     renderReal();
     await screen.findByTestId('asset-chart');

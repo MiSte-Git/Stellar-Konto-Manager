@@ -47,7 +47,6 @@ test('frontend CSP contains exactly the expected directives', () => {
     'https://horizon.stellar.org',
     'https://horizon-testnet.stellar.org',
     'https://friendbot.stellar.org',
-    'https://api.coingecko.com',
   ]);
 });
 

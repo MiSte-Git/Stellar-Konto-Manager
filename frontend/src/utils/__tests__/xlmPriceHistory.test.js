@@ -4,7 +4,7 @@ import {
   XLM_HISTORY_CACHE_MS, XLM_HISTORY_TIMEOUT_MS,
 } from '../xlmPriceHistory.js';
 import {
-  MAX_BACKOFF_MS, notePriceFailure, PRICE_CACHE_KEY, priceBackoffActive, priceFetchDecision, readPriceCache, REFRESH_MS,
+  MAX_BACKOFF_MS, notePriceFailure, PRICE_CACHE_KEY, PRICE_STALE_MS, priceBackoffActive, priceFetchDecision, readPriceCache, REFRESH_MS,
 } from '../useXlmPrice.js';
 
 const DAY = 24 * 3600 * 1000;
@@ -25,12 +25,13 @@ beforeEach(() => {
 });
 
 describe('xlmMarketChartUrl', () => {
-  it('nur Waehrungen der Kopfzeile und eigene Zeitraeume; 30 Tage bis 1 Jahr aus den Tageswerten fuer 1 Jahr', () => {
-    expect(xlmMarketChartUrl('EUR', '7d')).toBe('https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=eur&days=7');
-    expect(xlmMarketChartUrl('chf', '24h')).toBe('https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=chf&days=1');
+  it('nur Waehrungen der Kopfzeile und eigene Zeitraeume; 30 Tage bis 1 Jahr aus den Tageswerten fuer 1 Jahr; nur die eigene API', () => {
+    expect(xlmMarketChartUrl('EUR', '7d')).toMatch(/\/api\/price\/xlm\/history\?currency=eur&source=7d$/);
+    expect(xlmMarketChartUrl('chf', '24h')).toMatch(/\/api\/price\/xlm\/history\?currency=chf&source=24h$/);
     for (const r of ['30d', '90d', '180d', '365d']) {
-      expect(xlmMarketChartUrl('USD', r)).toBe('https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=usd&days=365&interval=daily');
+      expect(xlmMarketChartUrl('USD', r)).toMatch(/\/api\/price\/xlm\/history\?currency=usd&source=daily$/);
     }
+    expect(xlmMarketChartUrl('EUR', '7d')).not.toContain('coingecko');
     expect(xlmMarketChartUrl('JPY', '7d')).toBeNull();
     expect(xlmMarketChartUrl('eur&x=1', '7d')).toBeNull();
     expect(xlmMarketChartUrl('EUR', '2y')).toBeNull();
@@ -297,11 +298,39 @@ describe('loadXlmPriceHistory', () => {
     }
   });
 
-  it('XD-27: im Backoff gelten nur Daten, die hoechstens so alt sind wie der laengste Backoff plus ein Takt', () => {
+  it('XD-27: im Backoff gelten nur Daten, die hoechstens 20 Minuten alt sind (Grenze 18.12.2026)', () => {
     const now = Date.now();
     const retryAt = now + 60000;
     expect(priceFetchDecision({ retryAt, data: {}, at: now - 24 * 3600000 }, now)).toBe('wait');
     expect(priceFetchDecision({ retryAt, data: {}, at: now - 3 * 60000 }, now)).toBe('cache');
-    expect(priceFetchDecision({ retryAt, data: {}, at: now - MAX_BACKOFF_MS - REFRESH_MS - 1 }, now)).toBe('wait');
+    expect(priceFetchDecision({ retryAt, data: {}, at: now - PRICE_STALE_MS - 1 }, now)).toBe('wait');
+    expect(priceFetchDecision({ retryAt, data: {}, at: now - PRICE_STALE_MS }, now)).toBe('cache');
+  });
+});
+
+describe('Verlauf ueber den SKM-Server (18.12.2026)', () => {
+  beforeEach(() => { clearXlmHistoryCache(); window.localStorage.clear(); });
+
+  it('Stand ist der des Servers; der Cache richtet sich nach dem Abruf hier', async () => {
+    const now = Date.now();
+    const serverAt = now - 20 * 60000;
+    const fetchImpl = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ok: true, at: serverAt, prices: [[now - 3600000, 0.1], [now - 60000, 0.11]] }) }));
+    const first = await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now, fetchImpl });
+    expect(first.at).toBe(serverAt);
+    // Server-Stand 20 Minuten alt, Abruf hier eben: aus dem Cache, keine zweite Abfrage
+    await loadXlmPriceHistory({ currency: 'EUR', range: '24h', now: now + 60000, fetchImpl });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('503 des Servers (Verlauf nicht verfuegbar) zaehlt nicht in den gemeinsamen Backoff', async () => {
+    const fetchImpl = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({ ok: false }) }));
+    await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', fetchImpl })).rejects.toMatchObject({ status: 503, unavailable: true });
+    expect(priceBackoffActive()).toBe(false);
+  });
+
+  it('Gegenprobe: 500 des Servers zaehlt in den Backoff', async () => {
+    const fetchImpl = vi.fn(async () => ({ ok: false, status: 500, json: async () => ({}) }));
+    await expect(loadXlmPriceHistory({ currency: 'EUR', range: '7d', fetchImpl })).rejects.toMatchObject({ status: 500 });
+    expect(priceBackoffActive()).toBe(true);
   });
 });

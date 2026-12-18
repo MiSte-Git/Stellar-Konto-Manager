@@ -34,10 +34,10 @@ const account = () => ({
   ],
 });
 
-function renderHome(props = {}) {
+function renderHome(props = {}, price = {}) {
   return render(
     <I18nextProvider i18n={i18n}>
-      <XlmPriceContext.Provider value={{ value: 0.5, symbol: 'CHF ', locale: 'de-CH' }}>
+      <XlmPriceContext.Provider value={{ value: 0.5, symbol: 'CHF ', locale: 'de-CH', ...price }}>
         <WalletHome publicKey={PK} onAction={() => {}} onOpenRoute={() => {}} {...props} />
       </XlmPriceContext.Provider>
     </I18nextProvider>
@@ -156,6 +156,22 @@ describe('WalletHome: Favoriten', () => {
     expect(onOpenRoute).toHaveBeenCalledTimes(2);
     expect(onOpenRoute.mock.calls[0][0]).toMatch(/XLM/);
     expect(onOpenRoute.mock.calls[1][0]).toContain('USDC');
+  });
+
+  it('Kurs aelter als 2 Minuten: Gegenwert von XLM und Tauschwert mit Uhrzeit des Kurses (18.12.2026)', async () => {
+    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify({ [`PUBLIC:${PK}`]: [`USDC:${OTHER}`] }));
+    swapCall.mockImplementation(async () => ({ records: [{ destination_amount: '27.9' }] }));
+    renderHome({}, { stale: true, staleNote: 'Kurs von 14:00' });
+    await waitFor(() => expect(within(collapsedList()).getByTestId('wallet-home-swap-value')).toHaveTextContent('CHF 13,95 (Kurs von 14:00)'));
+    expect(within(screen.getByTestId('wallet-home-xlm-row')).getByText(/CHF 100,00 \(Kurs von 14:00\)/)).toBeInTheDocument();
+  });
+
+  it('Gegenprobe: aktueller Kurs ohne Uhrzeit', async () => {
+    window.localStorage.setItem(FAVORITES_KEY, JSON.stringify({ [`PUBLIC:${PK}`]: [`USDC:${OTHER}`] }));
+    swapCall.mockImplementation(async () => ({ records: [{ destination_amount: '27.9' }] }));
+    renderHome();
+    await waitFor(() => expect(within(collapsedList()).getByTestId('wallet-home-swap-value')).toHaveTextContent('CHF 13,95'));
+    expect(within(collapsedList()).getByTestId('wallet-home-swap-value')).not.toHaveTextContent('Kurs von');
   });
 
   it('Testnet: Tauschwert ohne Gegenwert, auch XLM ohne Gegenwert', async () => {

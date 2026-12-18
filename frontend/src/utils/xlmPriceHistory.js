@@ -1,15 +1,16 @@
 // Kursverlauf von XLM in der Waehrung der Kopfzeile (EUR, USD, CHF, GBP, RUB) fuer die XLM-Detailseite (04.12.).
-// Quelle CoinGecko /coins/stellar/market_chart, wie der Kurs in der Kopfzeile (useXlmPrice.js) direkt aus dem Browser
-// (CSP connect-src erlaubt api.coingecko.com schon). Nur oeffentliche Kursdaten, keine Kontodaten in der Anfrage.
-//
-// Die freie API ist je IP eng begrenzt; eine 429-Antwort kommt ohne CORS-Header, der Browser meldet dann nur
-// Failed to fetch. Deshalb (Review XD-1, XD-2):
+// Seit 18.12.2026 ueber den SKM-Server (GET /api/price/xlm/history?currency=..&source=.., services/xlmPrice.js bzw.
+// api/price.php): Der Server holt CoinGecko /coins/stellar/market_chart mit eigenem Cache und Budget, der Browser
+// fragt nie CoinGecko selbst. Nur oeffentliche Kursdaten, keine Kontodaten in der Anfrage. Weiterhin:
 // - alle Zeitraeume mit Tageswerten aus einer Abfrage fuer 1 Jahr, zugeschnitten (3 Abfragen je Waehrung statt 6),
 // - Ergebnis je Waehrung und Quelle 5 Minuten im Speicher, gleiche laufende Anfragen werden geteilt,
-// - gemeinsamer Backoff mit der Kopfzeile (SKM_XLM_PRICE_CACHE): steht er, wird nicht abgefragt; ein Fehler hier
-//   verlaengert ihn, ein Erfolg hebt ihn auf,
+// - gemeinsamer Backoff mit der Kopfzeile (SKM_XLM_PRICE_CACHE), beide fragen dieselbe API: steht er, wird nicht
+//   abgefragt; ein Netz- oder Serverfehler hier verlaengert ihn, ein Erfolg hebt ihn auf. Ein 503 des Servers (Verlauf
+//   gerade nicht verfuegbar, etwa Budget oder Backoff bei CoinGecko) zaehlt nicht: der Kurs der Kopfzeile ist davon
+//   unabhaengig,
 // - Zeitlimit 15 s je Abfrage, Fehler werden nicht gespeichert (Aktualisieren fragt neu).
-import { notePriceFailure, notePriceSuccess, PRICE_FETCH_TIMEOUT_MS, priceBackoffActive, XLM_PRICE_PAIRS } from './useXlmPrice.js';
+import { notePriceFailure, notePriceSuccess, PRICE_FETCH_TIMEOUT_MS, priceBackoffActive, serverStand, XLM_PRICE_PAIRS } from './useXlmPrice.js';
+import { apiUrl } from './apiBase.js';
 
 export const XLM_HISTORY_CACHE_MS = 5 * 60 * 1000;
 export const XLM_HISTORY_TIMEOUT_MS = PRICE_FETCH_TIMEOUT_MS;
@@ -27,9 +28,9 @@ export const XLM_HISTORY_RANGES = Object.freeze({
   '365d': { source: 'daily', spanMs: 365 * DAY_MS, daily: true },
 });
 const SOURCES = Object.freeze({
-  '24h': { days: 1, spanMs: DAY_MS, interval: null },
-  '7d': { days: 7, spanMs: 7 * DAY_MS, interval: null },
-  daily: { days: 365, spanMs: 365 * DAY_MS, interval: 'daily' },
+  '24h': { spanMs: DAY_MS },
+  '7d': { spanMs: 7 * DAY_MS },
+  daily: { spanMs: 365 * DAY_MS },
 });
 
 // Obergrenze der Punkte, die angenommen werden (366 Tageswerte, 288 Fuenf-Minuten-Werte, Reserve fuer Randwerte).
@@ -55,10 +56,8 @@ export function historyCurrency(key) {
 export function xlmMarketChartUrl(currency, range) {
   const cur = historyCurrency(currency);
   if (!cur || !isXlmHistoryRange(range)) return null;
-  const src = SOURCES[XLM_HISTORY_RANGES[range].source];
-  const params = new URLSearchParams({ vs_currency: cur, days: String(src.days) });
-  if (src.interval) params.set('interval', src.interval);
-  return `https://api.coingecko.com/api/v3/coins/stellar/market_chart?${params.toString()}`;
+  const params = new URLSearchParams({ currency: cur, source: XLM_HISTORY_RANGES[range].source });
+  return apiUrl(`price/xlm/history?${params.toString()}`);
 }
 
 /**
@@ -104,9 +103,10 @@ async function fetchSource(url, now, spanMs, doFetch) {
   try {
     // Ein Abbruch trifft alle Aufrufer der geteilten Anfrage; das ist bei einem Zeitlimit gewollt (XD-2).
     const res = await doFetch(url, { headers: { Accept: 'application/json' }, signal: controller?.signal });
-    if (!res?.ok) throw Object.assign(new Error('xlmHistory.http'), { status: res?.status });
+    if (!res?.ok) throw Object.assign(new Error('xlmHistory.http'), { status: res?.status, unavailable: res?.status === 503 });
     const json = await res.json();
-    return parseMarketChart(json, now, spanMs);
+    // Stand ist der des Servers (Abruf bei CoinGecko); fehlt er, der Empfang hier
+    return { series: parseMarketChart(json, now, spanMs), at: serverStand(json?.at, Date.now()) || now };
   } catch (err) {
     if (err?.name === 'AbortError') throw Object.assign(new Error('xlmHistory.timeout'), { timeout: true });
     throw err;
@@ -131,7 +131,9 @@ export async function loadXlmPriceHistory({ currency, range, now = Date.now(), f
   if (!force && hit) {
     if (hit.promise) return cut(await hit.promise);
     // Ein Stand in der Zukunft (vorgestellte Uhr) gilt als abgelaufen (Review XD-23)
-    if (hit.at <= now && now - hit.at < XLM_HISTORY_CACHE_MS) return cut(hit);
+    // Frische nach dem Abruf hier, nicht nach dem Stand des Servers (der kann laenger zurueckliegen)
+    const fetchedAt = hit.fetchedAt ?? hit.at;
+    if (fetchedAt <= now && now - fetchedAt < XLM_HISTORY_CACHE_MS) return cut(hit);
   }
   if (priceBackoffActive(now)) {
     // Aktualisieren im Backoff: vorhandene Daten bleiben sichtbar, mit Hinweis, statt die Kurve zu loeschen (XD-14)
@@ -141,7 +143,7 @@ export async function loadXlmPriceHistory({ currency, range, now = Date.now(), f
   const doFetch = fetchImpl || (typeof fetch === 'function' ? fetch : null);
   if (!doFetch) throw new Error('xlmHistory.noFetch');
   const startedAt = Date.now();
-  const promise = fetchSource(url, now, SOURCES[source].spanMs, doFetch).then((series) => ({ series, at: now }));
+  const promise = fetchSource(url, now, SOURCES[source].spanMs, doFetch).then((r) => ({ ...r, fetchedAt: now }));
   cache.set(key, { promise });
   try {
     const entry = await promise;
@@ -150,8 +152,9 @@ export async function loadXlmPriceHistory({ currency, range, now = Date.now(), f
     return cut(entry);
   } catch (err) {
     if (cache.get(key)?.promise === promise) cache.delete(key);
-    // Netzfehler, Zeitlimit und HTTP-Fehler zaehlen in den gemeinsamen Backoff; eine unlesbare Antwort nicht
-    if (!/^xlmHistory\.(invalid|empty)$/.test(String(err?.message || ''))) notePriceFailure(Date.now());
+    // Netzfehler, Zeitlimit und HTTP-Fehler zaehlen in den gemeinsamen Backoff; eine unlesbare Antwort und ein 503
+    // (Verlauf beim Server gerade nicht verfuegbar) nicht
+    if (!err?.unavailable && !/^xlmHistory\.(invalid|empty)$/.test(String(err?.message || ''))) notePriceFailure(Date.now());
     throw err;
   }
 }

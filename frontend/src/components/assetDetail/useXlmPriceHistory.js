@@ -56,8 +56,10 @@ export default function useXlmPriceHistory({ currency, enabled = true }) {
     loading: current && state.loading,
     series: current ? state.series : null,
     error: current && state.error,
-    // 429 kommt meist ohne CORS-Header als Netzfehler (status null); nur ein lesbares 429 ist sicher eine Begrenzung
+    // 429 des SKM-Servers: Begrenzung; 503: Verlauf beim Server gerade nicht verfuegbar (Budget oder Backoff bei
+    // CoinGecko), zaehlt nicht in den gemeinsamen Backoff
     rateLimited: current && state.error && state.status === 429,
+    unavailable: current && state.error && state.status === 503,
     // Gemeinsamer Backoff mit der Kopfzeile: nicht gefragt (Review XD-1), mit oder ohne vorhandene Daten (XD-14)
     backoff: current && state.backoff,
     loadedAt: current ? state.loadedAt : null,

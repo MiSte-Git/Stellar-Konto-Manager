@@ -1,0 +1,450 @@
+{
+  "comment": "Gemeinsame Faelle fuer services/xlmPrice.js und api/price.php (XLM-Kurs ueber den SKM-Server, Plan lokal/plan-xlm-kurs-server.md). now in ms seit 1970.",
+  "constants": {
+    "currencies": [
+      "usd",
+      "eur",
+      "chf",
+      "gbp",
+      "rub"
+    ],
+    "ratesTtlMs": 60000,
+    "changeTtlMs": 600000,
+    "historyTtlMs": {
+      "24h": 1800000,
+      "7d": 3600000,
+      "daily": 21600000
+    },
+    "maxServedAgeMs": 86400000,
+    "budgetChangeLimit": 9000,
+    "budgetHistoryLimit": 7200,
+    "maxBackoffMs": 900000,
+    "fetchTimeoutMs": 10000,
+    "maxResponseBytes": 524288,
+    "maxPoints": 1000
+  },
+  "coinbaseRates": [
+    {
+      "name": "alle fuenf Waehrungen, lange Nachkommastellen, fremde Waehrungen fallen weg",
+      "coin": "xlm",
+      "input": {
+        "data": {
+          "currency": "XLM",
+          "rates": {
+            "USD": "0.114245",
+            "EUR": "0.106891",
+            "CHF": "0.0993177863816666628585",
+            "GBP": "0.089323472292741172227",
+            "RUB": "9.5021915807150003770085",
+            "JPY": "17.1"
+          }
+        }
+      },
+      "expect": {
+        "usd": 0.114245,
+        "eur": 0.106891,
+        "chf": 0.09931778638166666,
+        "gbp": 0.08932347229274117,
+        "rub": 9.502191580715001
+      }
+    },
+    {
+      "name": "fehlende und ungueltige Werte fallen einzeln weg",
+      "coin": "xrp",
+      "input": {
+        "data": {
+          "currency": "XRP",
+          "rates": {
+            "USD": "2.1",
+            "EUR": "1e-3",
+            "CHF": "-1",
+            "GBP": " 1.5",
+            "RUB": 3
+          }
+        }
+      },
+      "expect": {
+        "usd": 2.1
+      }
+    },
+    {
+      "name": "Null, fuehrende Nullen, Punkt am Ende, leer und NaN gelten nicht",
+      "coin": "xlm",
+      "input": {
+        "data": {
+          "currency": "XLM",
+          "rates": {
+            "USD": "0",
+            "EUR": "00.5",
+            "CHF": "1.",
+            "GBP": "",
+            "RUB": "NaN"
+          }
+        }
+      },
+      "expect": null
+    },
+    {
+      "name": "falsche Waehrung in der Antwort",
+      "coin": "xlm",
+      "input": {
+        "data": {
+          "currency": "XRP",
+          "rates": {
+            "USD": "2.1"
+          }
+        }
+      },
+      "expect": null
+    },
+    {
+      "name": "rates kein Objekt",
+      "coin": "xlm",
+      "input": {
+        "data": {
+          "currency": "XLM",
+          "rates": [
+            "0.1"
+          ]
+        }
+      },
+      "expect": null
+    },
+    {
+      "name": "zu viele Stellen vor dem Komma",
+      "coin": "xlm",
+      "input": {
+        "data": {
+          "currency": "XLM",
+          "rates": {
+            "USD": "1234567890123",
+            "EUR": "0.1"
+          }
+        }
+      },
+      "expect": {
+        "eur": 0.1
+      }
+    },
+    {
+      "name": "leere Antwort",
+      "coin": "xlm",
+      "input": {},
+      "expect": null
+    }
+  ],
+  "coingeckoChange": [
+    {
+      "name": "beide Coins, alle Waehrungen, Kurse werden ignoriert",
+      "input": {
+        "stellar": {
+          "eur": 0.1,
+          "eur_24h_change": -3.5,
+          "usd_24h_change": 1.25,
+          "chf_24h_change": 0,
+          "gbp_24h_change": -0.5,
+          "rub_24h_change": 2
+        },
+        "ripple": {
+          "eur_24h_change": 4
+        }
+      },
+      "expect": {
+        "xlm": {
+          "eur": -3.5,
+          "usd": 1.25,
+          "chf": 0,
+          "gbp": -0.5,
+          "rub": 2
+        },
+        "xrp": {
+          "eur": 4
+        }
+      }
+    },
+    {
+      "name": "Strings, null und unplausible Werte fallen weg",
+      "input": {
+        "stellar": {
+          "eur_24h_change": "1.5",
+          "usd_24h_change": null,
+          "chf_24h_change": -100,
+          "gbp_24h_change": 100001,
+          "rub_24h_change": 99999
+        }
+      },
+      "expect": {
+        "xlm": {
+          "rub": 99999
+        }
+      }
+    },
+    {
+      "name": "ohne XLM ungueltig, auch wenn XRP da ist",
+      "input": {
+        "ripple": {
+          "eur_24h_change": 1
+        }
+      },
+      "expect": null
+    },
+    {
+      "name": "leere Antwort",
+      "input": [],
+      "expect": null
+    }
+  ],
+  "marketChart": [
+    {
+      "name": "Fenster am neuesten Punkt (Zeitraum plus ein Tag), doppelte Zeit zaehlt einmal (letzter Wert), nur JSON-Zahlen, Preis > 0",
+      "now": 1797600000000,
+      "spanMs": 86400000,
+      "input": {
+        "prices": [
+          [
+            1797400000000,
+            0.09
+          ],
+          [
+            1797500000000,
+            0.1
+          ],
+          [
+            1797500000000,
+            0.11
+          ],
+          [
+            1797550000000,
+            0
+          ],
+          [
+            1797560000000,
+            -1
+          ],
+          [
+            "x",
+            0.1
+          ],
+          [
+            1797570000000,
+            "0.12"
+          ],
+          [
+            1797580000000,
+            0.12
+          ],
+          [
+            1797600000000,
+            0.13
+          ],
+          "kaputt"
+        ]
+      },
+      "expect": [
+        [
+          1797500000000,
+          0.11
+        ],
+        [
+          1797580000000,
+          0.12
+        ],
+        [
+          1797600000000,
+          0.13
+        ]
+      ]
+    },
+    {
+      "name": "Punkte mehr als einen Tag in der Zukunft fallen weg, aelter als Fenster plus ein Tag auch",
+      "now": 1797600000000,
+      "spanMs": 86400000,
+      "input": {
+        "prices": [
+          [
+            1797000000000,
+            0.08
+          ],
+          [
+            1797600000000,
+            0.1
+          ],
+          [
+            1797700000000,
+            0.2
+          ]
+        ]
+      },
+      "expect": [
+        [
+          1797600000000,
+          0.1
+        ]
+      ]
+    },
+    {
+      "name": "prices fehlt",
+      "now": 1797600000000,
+      "spanMs": 86400000,
+      "input": {
+        "foo": []
+      },
+      "error": "invalid"
+    },
+    {
+      "name": "keine brauchbare Zeile",
+      "now": 1797600000000,
+      "spanMs": 86400000,
+      "input": {
+        "prices": [
+          [
+            1797600000000,
+            0
+          ]
+        ]
+      },
+      "error": "empty"
+    }
+  ],
+  "budget": [
+    {
+      "name": "neuer Monat setzt den Zaehler zurueck",
+      "state": {
+        "month": "2026-11",
+        "count": 9000
+      },
+      "now": 1797600000000,
+      "kind": "change",
+      "expect": true
+    },
+    {
+      "name": "Veraenderung bis 9000",
+      "state": {
+        "month": "2026-12",
+        "count": 8999
+      },
+      "now": 1797600000000,
+      "kind": "change",
+      "expect": true
+    },
+    {
+      "name": "Veraenderung bei 9000 gesperrt",
+      "state": {
+        "month": "2026-12",
+        "count": 9000
+      },
+      "now": 1797600000000,
+      "kind": "change",
+      "expect": false
+    },
+    {
+      "name": "Verlauf ab 80 Prozent gesperrt",
+      "state": {
+        "month": "2026-12",
+        "count": 7200
+      },
+      "now": 1797600000000,
+      "kind": "history",
+      "expect": false
+    },
+    {
+      "name": "Verlauf darunter erlaubt",
+      "state": {
+        "month": "2026-12",
+        "count": 7199
+      },
+      "now": 1797600000000,
+      "kind": "history",
+      "expect": true
+    },
+    {
+      "name": "kaputter Zustand gilt als leer",
+      "state": {
+        "month": 5,
+        "count": "x"
+      },
+      "now": 1797600000000,
+      "kind": "history",
+      "expect": true
+    }
+  ],
+  "backoff": [
+    {
+      "failCount": 1,
+      "expectMs": 120000
+    },
+    {
+      "failCount": 2,
+      "expectMs": 240000
+    },
+    {
+      "failCount": 3,
+      "expectMs": 480000
+    },
+    {
+      "failCount": 4,
+      "expectMs": 900000
+    },
+    {
+      "failCount": 9,
+      "expectMs": 900000
+    },
+    {
+      "failCount": 0,
+      "expectMs": 120000
+    }
+  ],
+  "requests": [
+    {
+      "name": "Verlauf: gueltig",
+      "query": {
+        "currency": "eur",
+        "source": "24h"
+      },
+      "expect": {
+        "currency": "eur",
+        "source": "24h"
+      }
+    },
+    {
+      "name": "Verlauf: Grossschreibung gilt nicht",
+      "query": {
+        "currency": "EUR",
+        "source": "24h"
+      },
+      "expect": null
+    },
+    {
+      "name": "Verlauf: unbekannte Quelle",
+      "query": {
+        "currency": "eur",
+        "source": "30d"
+      },
+      "expect": null
+    },
+    {
+      "name": "Verlauf: Prototyp-Schluessel",
+      "query": {
+        "currency": "constructor",
+        "source": "daily"
+      },
+      "expect": null
+    },
+    {
+      "name": "Verlauf: fehlt",
+      "query": {},
+      "expect": null
+    },
+    {
+      "name": "Verlauf: mehrfach angegeben",
+      "query": {
+        "currency": [
+          "eur",
+          "usd"
+        ],
+        "source": "7d"
+      },
+      "expect": null
+    }
+  ]
+}

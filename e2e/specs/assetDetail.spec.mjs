@@ -116,18 +116,20 @@ test('Kaputter Asset-Link zeigt einen Hinweis', async ({ page }) => {
 });
 
 // Review XD-31: Auf schmalen Bildschirmen (360 px) brechen die Zeitraum-Knoepfe um, statt ueber die Karte zu ragen.
-// XLM-Seite und Token-Seite; dazu die ganze Seite ohne waagerechtes Scrollen (Kopfzeile kompakt, 04.12.). CoinGecko ist nachgebildet, Horizon kommt echt vom Testnet.
+// XLM-Seite und Token-Seite; dazu die ganze Seite ohne waagerechtes Scrollen (Kopfzeile kompakt, 04.12.). Die Kurs-API von SKM (/api/price) ist nachgebildet, Horizon kommt echt vom Testnet.
 test('Schmaler Bildschirm: Zeitraum-Knoepfe, Tooltip und Signierstatus passen auf XLM- und Token-Seite', async ({ page }) => {
   const fx = readFixtures();
   await page.setViewportSize({ width: 360, height: 740 });
   await mockAssetBackend(page, fx);
   const json = (body) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
   const now = Date.now();
-  await page.route('https://api.coingecko.com/api/v3/coins/stellar/market_chart*', (route) => route.fulfill(json({
-    prices: [[now - 2 * 86400000, 0.24], [now - 86400000, 0.25], [now, 0.26]],
+  await page.route('**/api/price/xlm/history*', (route) => route.fulfill(json({
+    ok: true, at: now, prices: [[now - 2 * 86400000, 0.24], [now - 86400000, 0.25], [now, 0.26]],
   })));
-  await page.route('https://api.coingecko.com/api/v3/simple/price*', (route) => route.fulfill(json({
-    stellar: { eur: 0.26, eur_24h_change: 1 }, ripple: { eur: 2, eur_24h_change: 1 },
+  await page.route('**/api/price/xlm', (route) => route.fulfill(json({
+    ok: true,
+    rates: { xlm: { at: now, values: { eur: 0.26 } }, xrp: { at: now, values: { eur: 2 } } },
+    change: { at: now, values: { xlm: { eur: 1 }, xrp: { eur: 1 } } },
   })));
   await openApp(page);
   await loadAccount(page, fx.main.public);

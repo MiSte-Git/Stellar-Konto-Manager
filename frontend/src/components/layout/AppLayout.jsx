@@ -89,7 +89,7 @@ export default function AppLayout({ children }) {
       {/* Kursleiste fuer Handy/Tablet; ab lg stehen die Kurse in der Titelleiste (dort gibt es die feste Seitenleiste). */}
       <div
         data-testid="price-bar"
-        className="flex h-10 items-center gap-3 border-b border-gray-200 bg-white px-3 sm:px-4 lg:hidden dark:border-gray-800 dark:bg-gray-950"
+        className="flex min-h-10 items-center gap-3 py-1 border-b border-gray-200 bg-white px-3 sm:px-4 lg:hidden dark:border-gray-800 dark:bg-gray-950"
       >
         <XlmPriceTicker price={price} compact className="min-w-0" />
         <PriceCurrencyMenu price={price} compact className="ml-auto shrink-0" />

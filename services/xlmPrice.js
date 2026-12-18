@@ -1,0 +1,404 @@
+// XLM-Kurs ueber den SKM-Server (Plan lokal/plan-xlm-kurs-server.md, Entscheidung Michael 18.12.2026, Review XD-29).
+// Der Browser fragt nur noch SKM; der Server holt
+// - den aktuellen Kurs von XLM und XRP bei Coinbase (/v2/exchange-rates, ohne Schluessel, Cache 60 s),
+// - die 24h-Veraenderung bei CoinGecko (simple/price, Demo-Key, Cache 10 min),
+// - den Verlauf von XLM bei CoinGecko (market_chart je Waehrung und Quelle, nur auf Anfrage, lange Cache-Zeiten).
+// Abgerufen wird lazy: Ist ein Stand abgelaufen, holt ihn die naechste Anfrage, gleichzeitige Anfragen bekommen den
+// letzten Stand (laeuft schon ein Abruf und gibt es noch keinen Stand: 503). Feste URLs ohne Nutzereingabe, Zeitlimit
+// 10 s, Antwort hoechstens 512 KB, keine Weiterleitungen. Antworten werden streng gelesen und nie roh durchgereicht.
+// CoinGecko hat ein hartes Monatsbudget (9'000 Abrufe, Verlauf nur bis 80 %), beide Quellen einen eigenen Backoff.
+// Pendant: api/price.php, gemeinsame Faelle test/assets/xlm-price.json. Nur Node-Dev: Zustand im Speicher je Prozess.
+
+const FIXTURE_CONSTANTS = Object.freeze({
+  currencies: Object.freeze(['usd', 'eur', 'chf', 'gbp', 'rub']),
+  ratesTtlMs: 60 * 1000,
+  changeTtlMs: 10 * 60 * 1000,
+  historyTtlMs: Object.freeze({ '24h': 30 * 60 * 1000, '7d': 60 * 60 * 1000, daily: 6 * 60 * 60 * 1000 }),
+  maxServedAgeMs: 24 * 60 * 60 * 1000,
+  budgetChangeLimit: 9000,
+  budgetHistoryLimit: 7200,
+  maxBackoffMs: 15 * 60 * 1000,
+  fetchTimeoutMs: 10 * 1000,
+  maxResponseBytes: 512 * 1024,
+  maxPoints: 1000,
+});
+
+const CURRENCIES = FIXTURE_CONSTANTS.currencies;
+const COINS = Object.freeze({ xlm: { coinbase: 'XLM', gecko: 'stellar' }, xrp: { coinbase: 'XRP', gecko: 'ripple' } });
+const DAY_MS = 24 * 60 * 60 * 1000;
+const HISTORY_SOURCES = Object.freeze({
+  '24h': Object.freeze({ days: '1', interval: null, spanMs: DAY_MS }),
+  '7d': Object.freeze({ days: '7', interval: null, spanMs: 7 * DAY_MS }),
+  daily: Object.freeze({ days: '365', interval: 'daily', spanMs: 365 * DAY_MS }),
+});
+const BACKOFF_BASE_MS = 60 * 1000;
+// Dezimalzahl wie Coinbase sie liefert: keine fuehrenden Nullen, kein Exponent, kein Vorzeichen, hoechstens 12 Stellen
+// vor dem Komma.
+const DECIMAL_RE = /^(0|[1-9][0-9]{0,11})(\.[0-9]{1,40})?$/;
+const CHANGE_MIN_EXCLUSIVE = -100;
+const CHANGE_MAX = 100000;
+
+function isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
+}
+
+/** Kurse aus /v2/exchange-rates?currency=XLM: { usd, eur, ... } nur mit gueltigen Werten > 0, sonst null. */
+function parseCoinbaseRates(json, coin) {
+  const expected = COINS[coin]?.coinbase;
+  if (!expected || !isPlainObject(json) || !isPlainObject(json.data)) return null;
+  if (json.data.currency !== expected || !isPlainObject(json.data.rates)) return null;
+  const out = {};
+  for (const cur of CURRENCIES) {
+    const raw = Object.hasOwn(json.data.rates, cur.toUpperCase()) ? json.data.rates[cur.toUpperCase()] : undefined;
+    if (typeof raw !== 'string' || !DECIMAL_RE.test(raw)) continue;
+    const value = Number(raw);
+    if (Number.isFinite(value) && value > 0) out[cur] = value;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** 24h-Veraenderung aus simple/price: { xlm: {...}, xrp: {...} }; ohne einen Wert fuer XLM null. */
+function parseCoingeckoChange(json) {
+  if (!isPlainObject(json)) return null;
+  const out = {};
+  for (const [coin, ids] of Object.entries(COINS)) {
+    const raw = Object.hasOwn(json, ids.gecko) ? json[ids.gecko] : null;
+    if (!isPlainObject(raw)) continue;
+    const values = {};
+    for (const cur of CURRENCIES) {
+      const key = `${cur}_24h_change`;
+      const v = Object.hasOwn(raw, key) ? raw[key] : undefined;
+      if (typeof v === 'number' && Number.isFinite(v) && v > CHANGE_MIN_EXCLUSIVE && v <= CHANGE_MAX) values[cur] = v;
+    }
+    if (Object.keys(values).length) out[coin] = values;
+  }
+  return out.xlm ? out : null;
+}
+
+/**
+ * Verlauf aus market_chart: [[ms, preis], ...] aufsteigend, je Zeit ein Wert (der letzte), nur JSON-Zahlen, Preis > 0,
+ * hoechstens einen Tag in der Zukunft, Fenster ab dem neuesten Punkt minus Zeitraum minus ein Tag, hoechstens 1000.
+ * Wirft Error('invalid') ohne prices-Liste und Error('empty') ohne brauchbare Zeile.
+ */
+function parseMarketChart(json, now, spanMs) {
+  const prices = isPlainObject(json) ? json.prices : null;
+  if (!Array.isArray(prices)) throw new Error('invalid');
+  const byTime = new Map();
+  for (const row of prices.slice(-FIXTURE_CONSTANTS.maxPoints * 2)) {
+    if (!Array.isArray(row)) continue;
+    const [t, p] = row;
+    if (typeof t !== 'number' || typeof p !== 'number') continue;
+    if (!Number.isFinite(t) || t <= 0 || !Number.isFinite(p) || p <= 0) continue;
+    if (t > now + DAY_MS) continue;
+    byTime.set(t, p);
+  }
+  if (!byTime.size) throw new Error('empty');
+  const maxT = Math.max(...byTime.keys());
+  return [...byTime.entries()]
+    .filter(([t]) => t >= maxT - spanMs - DAY_MS)
+    .sort((a, b) => a[0] - b[0])
+    .slice(-FIXTURE_CONSTANTS.maxPoints);
+}
+
+function monthKey(now) {
+  const d = new Date(now);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Zaehler des laufenden Monats (UTC); ein anderer Monat oder kaputter Zustand gilt als 0. */
+function budgetCount(state, now) {
+  if (!isPlainObject(state) || state.month !== monthKey(now)) return 0;
+  const n = state.count;
+  return Number.isInteger(n) && n >= 0 ? n : 0;
+}
+
+/** Darf CoinGecko fuer diese Art noch gefragt werden? change bis 9'000, history bis 7'200 im Monat. */
+function budgetAllows(state, kind, now) {
+  const limit = kind === 'change' ? FIXTURE_CONSTANTS.budgetChangeLimit : FIXTURE_CONSTANTS.budgetHistoryLimit;
+  return budgetCount(state, now) < limit;
+}
+
+function budgetSpend(state, now) {
+  return { month: monthKey(now), count: budgetCount(state, now) + 1 };
+}
+
+/** Wartezeit nach n Fehlern in Folge: 2, 4, 8 ... Minuten, hoechstens 15 (wie bisher im Browser). */
+function backoffMs(failCount) {
+  const n = Math.max(1, Number.isInteger(failCount) ? failCount : 1);
+  return Math.min(BACKOFF_BASE_MS * 2 ** n, FIXTURE_CONSTANTS.maxBackoffMs);
+}
+
+/** Gueltige Sperre bis retryAt oder 0; eine Sperre weiter als der laengste Backoff in der Zukunft gilt nicht. */
+function activeRetryAt(state, now) {
+  const r = Number(state?.retryAt) || 0;
+  if (!r || now >= r || r - now > FIXTURE_CONSTANTS.maxBackoffMs) return 0;
+  return r;
+}
+
+/** Abfrage des Verlaufs: { currency, source } nur aus den festen Listen, sonst null. */
+function parseHistoryQuery(query) {
+  const q = isPlainObject(query) ? query : {};
+  const currency = Object.hasOwn(q, 'currency') ? q.currency : null;
+  const source = Object.hasOwn(q, 'source') ? q.source : null;
+  if (typeof currency !== 'string' || typeof source !== 'string') return null;
+  if (!CURRENCIES.includes(currency) || !Object.hasOwn(HISTORY_SOURCES, source)) return null;
+  return { currency, source };
+}
+
+function coinbaseUrl(coin) {
+  return `https://api.coinbase.com/v2/exchange-rates?currency=${COINS[coin].coinbase}`;
+}
+
+function coingeckoChangeUrl() {
+  const ids = Object.values(COINS).map((c) => c.gecko).join(',');
+  return `https://api.coingecko.com/api/v3/simple/price?ids=${ids}&vs_currencies=${CURRENCIES.join(',')}&include_24hr_change=true`;
+}
+
+function coingeckoHistoryUrl(currency, source) {
+  const src = HISTORY_SOURCES[source];
+  const params = new URLSearchParams({ vs_currency: currency, days: src.days });
+  if (src.interval) params.set('interval', src.interval);
+  return `https://api.coingecko.com/api/v3/coins/stellar/market_chart?${params.toString()}`;
+}
+
+/** Holt JSON mit Zeitlimit, ohne Weiterleitung und mit Groessengrenze; wirft bei jedem Fehler. */
+async function fetchJsonLimited(url, { headers = {}, fetchImpl = fetch, timeoutMs = FIXTURE_CONSTANTS.fetchTimeoutMs } = {}) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetchImpl(url, {
+      headers: { Accept: 'application/json', ...headers },
+      redirect: 'error',
+      signal: controller.signal,
+    });
+    if (!res || !res.ok) throw Object.assign(new Error('http'), { status: res?.status });
+    const declared = Number(res.headers?.get?.('content-length'));
+    if (Number.isFinite(declared) && declared > FIXTURE_CONSTANTS.maxResponseBytes) throw new Error('too_large');
+    let text = '';
+    if (res.body && typeof res.body.getReader === 'function') {
+      const reader = res.body.getReader();
+      const chunks = [];
+      let size = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > FIXTURE_CONSTANTS.maxResponseBytes) {
+          try { await reader.cancel(); } catch { /* noop */ }
+          throw new Error('too_large');
+        }
+        chunks.push(value);
+      }
+      text = Buffer.concat(chunks.map((c) => Buffer.from(c))).toString('utf8');
+    } else {
+      text = await res.text();
+      if (Buffer.byteLength(text, 'utf8') > FIXTURE_CONSTANTS.maxResponseBytes) throw new Error('too_large');
+    }
+    return JSON.parse(text);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Zustand und Abrufe eines Prozesses. options: { apiKey, fetchImpl, now } (now und fetchImpl fuer Tests).
+ * Alle Methoden werfen nicht; Fehler landen im Backoff und als fehlender Stand.
+ */
+function createXlmPriceService(options = {}) {
+  const apiKey = typeof options.apiKey === 'string' ? options.apiKey.trim() : '';
+  const fetchImpl = options.fetchImpl || fetch;
+  const clock = options.now || (() => Date.now());
+  // Gescheiterte Abrufe ins Log (Quelle, Grund, HTTP-Status), ohne Angaben zu Anfragen von Nutzern
+  const log = typeof options.log === 'function' ? options.log : (...args) => console.warn(...args);
+  const reasonOf = (err) => (err?.status ? `http ${err.status}` : String(err?.message || err || 'unknown').slice(0, 80));
+  const state = {
+    rates: { xlm: null, xrp: null }, // { at, values }
+    change: null, // { at, values: { xlm, xrp } }
+    history: new Map(), // key currency|source -> { at, prices }
+    budget: { month: '', count: 0 },
+    backoff: { coinbase: { failCount: 0, retryAt: 0 }, coingecko: { failCount: 0, retryAt: 0 } },
+  };
+  const inFlight = new Map();
+
+  const geckoHeaders = () => (apiKey ? { 'x-cg-demo-api-key': apiKey } : {});
+
+  const noteFailure = (source) => {
+    const b = state.backoff[source];
+    b.failCount += 1;
+    b.retryAt = clock() + backoffMs(b.failCount);
+  };
+  const noteSuccess = (source) => {
+    state.backoff[source] = { failCount: 0, retryAt: 0 };
+  };
+  const inBackoff = (source) => activeRetryAt(state.backoff[source], clock()) > 0;
+
+  // Ein Abruf je Schluessel; wer ihn nicht ausloest, wartet nicht darauf.
+  const once = (key, run) => {
+    if (inFlight.has(key)) return null;
+    const p = (async () => {
+      try { await run(); } catch { /* im Backoff vermerkt */ } finally { inFlight.delete(key); }
+    })();
+    inFlight.set(key, p);
+    return p;
+  };
+
+  const refreshRates = () => once('rates', async () => {
+    const results = await Promise.allSettled(Object.keys(COINS).map(async (coin) => {
+      try {
+        const json = await fetchJsonLimited(coinbaseUrl(coin), { fetchImpl });
+        const values = parseCoinbaseRates(json, coin);
+        if (!values) throw new Error('invalid');
+        return { coin, values };
+      } catch (err) {
+        throw Object.assign(err instanceof Error ? err : new Error(String(err)), { coin });
+      }
+    }));
+    const at = clock();
+    let anyOk = false;
+    let anyFail = false;
+    for (const r of results) {
+      if (r.status === 'fulfilled') {
+        state.rates[r.value.coin] = { at, values: r.value.values };
+        anyOk = true;
+      } else {
+        anyFail = true;
+        log('xlmPrice.fetch.failed', 'coinbase', r.reason?.coin || '', reasonOf(r.reason));
+      }
+    }
+    // XLM entscheidet ueber den Backoff; ein Fehler nur bei XRP sperrt XLM nicht
+    if (results[0].status === 'fulfilled') noteSuccess('coinbase');
+    else noteFailure('coinbase');
+    if (!anyOk && anyFail) throw new Error('rates_failed');
+  });
+
+  const spend = () => { state.budget = budgetSpend(state.budget, clock()); };
+
+  const refreshChange = () => once('change', async () => {
+    spend();
+    try {
+      const json = await fetchJsonLimited(coingeckoChangeUrl(), { fetchImpl, headers: geckoHeaders() });
+      const values = parseCoingeckoChange(json);
+      if (!values) throw new Error('invalid');
+      state.change = { at: clock(), values };
+      noteSuccess('coingecko');
+    } catch (err) {
+      log('xlmPrice.fetch.failed', 'coingecko', 'change', reasonOf(err));
+      noteFailure('coingecko');
+      throw err;
+    }
+  });
+
+  const refreshHistory = (currency, source) => once(`history|${currency}|${source}`, async () => {
+    spend();
+    try {
+      const json = await fetchJsonLimited(coingeckoHistoryUrl(currency, source), { fetchImpl, headers: geckoHeaders() });
+      const prices = parseMarketChart(json, clock(), HISTORY_SOURCES[source].spanMs);
+      state.history.set(`${currency}|${source}`, { at: clock(), prices });
+      noteSuccess('coingecko');
+    } catch (err) {
+      // Eine unlesbare oder leere Antwort ist kein Begrenzungsfehler; sie zaehlt trotzdem in den Backoff, damit
+      // eine kaputte Quelle nicht jede Minute das Budget verbraucht.
+      log('xlmPrice.fetch.failed', 'coingecko', `history ${currency} ${source}`, reasonOf(err));
+      noteFailure('coingecko');
+      throw err;
+    }
+  });
+
+  const usable = (entry) => {
+    if (!entry) return null;
+    const now = clock();
+    if (entry.at > now || now - entry.at > FIXTURE_CONSTANTS.maxServedAgeMs) return null;
+    return entry;
+  };
+  const stale = (entry, ttl) => !entry || clock() - entry.at >= ttl || entry.at > clock();
+
+  /** Antwort fuer GET /api/price/xlm: { status, body, retryAfter? } */
+  async function getPrice() {
+    const waits = [];
+    if (stale(state.rates.xlm, FIXTURE_CONSTANTS.ratesTtlMs) && !inBackoff('coinbase')) {
+      const p = refreshRates();
+      if (p) waits.push(p);
+    }
+    if (stale(state.change, FIXTURE_CONSTANTS.changeTtlMs) && !inBackoff('coingecko')
+      && budgetAllows(state.budget, 'change', clock())) {
+      const p = refreshChange();
+      if (p) waits.push(p);
+    }
+    await Promise.all(waits);
+    const xlm = usable(state.rates.xlm);
+    if (!xlm) return { status: 503, body: { ok: false, error: 'price_unavailable' }, retryAfter: retryAfterSeconds('coinbase') };
+    const xrp = usable(state.rates.xrp);
+    const change = usable(state.change);
+    return {
+      status: 200,
+      body: {
+        ok: true,
+        rates: { xlm: { at: xlm.at, values: xlm.values }, ...(xrp ? { xrp: { at: xrp.at, values: xrp.values } } : {}) },
+        change: change ? { at: change.at, values: change.values } : null,
+      },
+    };
+  }
+
+  /** Antwort fuer GET /api/price/xlm/history */
+  async function getHistory(query) {
+    const req = parseHistoryQuery(query);
+    if (!req) return { status: 400, body: { ok: false, error: 'invalid_request' } };
+    const key = `${req.currency}|${req.source}`;
+    const entry = state.history.get(key);
+    if (stale(entry, FIXTURE_CONSTANTS.historyTtlMs[req.source]) && !inBackoff('coingecko')
+      && budgetAllows(state.budget, 'history', clock())) {
+      const p = refreshHistory(req.currency, req.source);
+      if (p) await p;
+    }
+    const hit = usable(state.history.get(key));
+    if (!hit) return { status: 503, body: { ok: false, error: 'history_unavailable' }, retryAfter: retryAfterSeconds('coingecko') };
+    return { status: 200, body: { ok: true, at: hit.at, prices: hit.prices } };
+  }
+
+  function retryAfterSeconds(source) {
+    const r = activeRetryAt(state.backoff[source], clock());
+    return r ? Math.max(1, Math.ceil((r - clock()) / 1000)) : 5;
+  }
+
+  return { getPrice, getHistory, _state: state };
+}
+
+/** Express-Router: GET /api/price/xlm und GET /api/price/xlm/history, ohne Rate-Limit je IP. */
+function createPriceRouter(express, service) {
+  const router = express.Router();
+  const send = (res, result, maxAge) => {
+    if (result.status === 200) {
+      res.set('Cache-Control', `public, max-age=${maxAge}`);
+    } else {
+      res.set('Cache-Control', 'no-store');
+      if (result.retryAfter) res.set('Retry-After', String(result.retryAfter));
+    }
+    res.status(result.status).json(result.body);
+  };
+  router.get('/xlm', async (req, res) => {
+    send(res, await service.getPrice(), 30);
+  });
+  router.get('/xlm/history', async (req, res) => {
+    send(res, await service.getHistory(req.query), 300);
+  });
+  return router;
+}
+
+module.exports = {
+  FIXTURE_CONSTANTS,
+  HISTORY_SOURCES,
+  parseCoinbaseRates,
+  parseCoingeckoChange,
+  parseMarketChart,
+  parseHistoryQuery,
+  budgetAllows,
+  budgetSpend,
+  backoffMs,
+  activeRetryAt,
+  coinbaseUrl,
+  coingeckoChangeUrl,
+  coingeckoHistoryUrl,
+  fetchJsonLimited,
+  createXlmPriceService,
+  createPriceRouter,
+};

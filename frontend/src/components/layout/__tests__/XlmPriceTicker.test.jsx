@@ -12,6 +12,7 @@ import {
   REFRESH_MS,
   MAX_BACKOFF_MS,
 } from '../../../utils/useXlmPrice.js';
+import { toServer } from '../../../test/xlmPriceServerFormat.js';
 
 function Harness() {
   const price = useXlmPrice();
@@ -30,7 +31,7 @@ describe('XlmPriceTicker', () => {
     window.localStorage.clear();
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
-      json: async () => ({
+      json: async () => toServer({
         stellar: { eur: 0.25, eur_24h_change: 1.5, chf: 0.23, chf_24h_change: -2 },
         ripple: { eur: 0.5, eur_24h_change: 0.01, chf: 0.47, chf_24h_change: 3 },
       }),
@@ -49,8 +50,8 @@ describe('XlmPriceTicker', () => {
     );
     expect(await screen.findByText(/▲/)).toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
-    expect(String(globalThis.fetch.mock.calls[0][0])).toContain('api.coingecko.com');
-    expect(String(globalThis.fetch.mock.calls[0][0])).toContain('ripple');
+    // Nur die eigene API, nie ein Kursanbieter direkt (18.12.2026)
+    expect(String(globalThis.fetch.mock.calls[0][0])).toMatch(/\/api\/price\/xlm$/);
     const xrpBox = screen.getByTestId('xrp-price-ticker');
     expect(xrpBox).toHaveTextContent('XRP');
     expect(xrpBox).toHaveTextContent('€');
@@ -90,7 +91,7 @@ describe('XlmPriceTicker', () => {
   it('nutzt einen frischen Cache aus einem anderen Tab ohne Abruf', async () => {
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
       at: Date.now(),
-      data: { stellar: { eur: 0.3, eur_24h_change: 2 }, ripple: { eur: 0.6, eur_24h_change: -1 } },
+      data: toServer({ stellar: { eur: 0.3, eur_24h_change: 2 }, ripple: { eur: 0.6, eur_24h_change: -1 } }),
       failCount: 0,
       retryAt: 0,
     }));
@@ -106,7 +107,7 @@ describe('XlmPriceTicker', () => {
   it('ruft bei veraltetem Cache neu ab und schreibt den Cache', async () => {
     window.localStorage.setItem(PRICE_CACHE_KEY, JSON.stringify({
       at: Date.now() - REFRESH_MS * 2,
-      data: { stellar: { eur: 0.3 } },
+      data: toServer({ stellar: { eur: 0.3 } }),
     }));
     render(
       <I18nextProvider i18n={i18n}>
@@ -116,7 +117,7 @@ describe('XlmPriceTicker', () => {
     expect(await screen.findByText(/▲/)).toBeInTheDocument();
     expect(globalThis.fetch).toHaveBeenCalledTimes(1);
     const cache = JSON.parse(window.localStorage.getItem(PRICE_CACHE_KEY));
-    expect(cache.data.stellar.eur).toBe(0.25);
+    expect(cache.data.rates.xlm.values.eur).toBe(0.25);
     expect(cache.failCount).toBe(0);
   });
 
