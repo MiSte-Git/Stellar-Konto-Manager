@@ -164,6 +164,9 @@ try {
             $body = $res['body'];
             check("{$n}: HTTP {$step['status']}", $res['status'] === $step['status']);
             if ($step['newSigners'] === 'absent') {
+                // Review SGH-9: auch die Fehlerantwort selbst pruefen, sonst bestuende ein leeres Objekt. Wie Node.
+                if (isset($step['error'])) check("{$n}: Fehlercode {$step['error']}", ($body['error'] ?? null) === $step['error']);
+                if (isset($step['jobStatus'])) check("{$n}: Job in der Antwort {$step['jobStatus']}", ($body['job']['status'] ?? null) === $step['jobStatus']);
                 check("{$n}: newSigners fehlt", !array_key_exists('newSigners', $body)
                     && !array_key_exists('newSigners', is_array($body['job'] ?? null) ? $body['job'] : []));
             } else {
@@ -172,7 +175,7 @@ try {
                     is_array($got) && array_is_list($got) && count($got) === count(array_unique($got))
                     && $sorted($got) === $asKeys($step['newSigners']));
             }
-            if (isset($step['jobStatus'])) check("{$n}: Status {$step['jobStatus']}", ($body['status'] ?? '') === $step['jobStatus']);
+            if (isset($step['jobStatus']) && $step['newSigners'] !== 'absent') check("{$n}: Status {$step['jobStatus']}", ($body['status'] ?? '') === $step['jobStatus']);
             if (isset($step['collected'])) check("{$n}: collected als Menge", $collectedOf($body) === $asKeys($step['collected']));
             if (isset($step['submits'])) check("{$n}: {$step['submits']} Submit(s)", $submits() - $submitsBefore === $step['submits']);
             elseif ($res['status'] === 200) check("{$n}: kein Submit", $submits() === $submitsBefore);

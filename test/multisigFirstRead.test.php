@@ -306,6 +306,10 @@ try {
             check("{$n}: Merge bzw. Loeschen waehrend des einen laufenden Ledger-Abrufs", count($logLines('root.log')) === 1);
             check("{$n}: Detail wartet noch auf den Ledger-Abruf", $running > 0 && curl_multi_info_read($mh) === false);
             check("{$n}: Antwort waehrenddessen {$e['duringStatus']}", $during['status'] === $e['duringStatus']);
+            // Review SGH-10: auch den Inhalt der Antwort der parallelen Aktion pruefen (Teilmenge duringBody), wie Node.
+            foreach ($e['duringBody'] as $k => $v) {
+                check("{$n}: Antwort waehrenddessen {$k} " . json_encode($v), array_key_exists($k, $during['body']) && $during['body'][$k] === $v);
+            }
             // Freigabe erst jetzt; danach das Detail zu Ende laufen lassen.
             file_put_contents($release, '1');
             do { curl_multi_exec($mh, $running); curl_multi_select($mh, 0.05); } while ($running > 0);
@@ -334,6 +338,7 @@ try {
             $next = $detail($id);
             $ns = $stored($id) ?? [];
             check("{$n}: folgender GET 200 mit id", $next['status'] === 200 && ($next['body']['id'] ?? null) === $id);
+            check("{$n}: folgender GET Status {$e['nextStored']}", ($next['body']['status'] ?? null) === $e['nextStored']);
             check("{$n}: naechstes Lesen speichert {$e['nextStored']}", ($ns['status'] ?? null) === $e['nextStored']);
             check("{$n}: naechstes Lesen setzt den Marker", !empty($ns['ledgerCheckedAt']) === $e['nextLedgerChecked']
                 && !empty($next['body']['ledgerCheckedAt']) === $e['nextLedgerChecked']);

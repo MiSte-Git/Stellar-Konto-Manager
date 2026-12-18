@@ -86,6 +86,9 @@ fx.cases.forEach((c, i) => {
       const at = `Schritt ${n + 1} (${step.import})`;
       assert.equal(res.status, step.status, at);
       if (step.newSigners === 'absent') {
+        // Review SGH-9: auch die Fehlerantwort selbst pruefen, sonst bestuende ein leeres Objekt.
+        if (step.error) assert.equal(res.body.error, step.error, `${at}: Fehlercode`);
+        if (step.jobStatus) assert.equal(res.body.job?.status, step.jobStatus, `${at}: Job in der Antwort`);
         assert.equal(Object.prototype.hasOwnProperty.call(res.body, 'newSigners'), false, at);
         if (res.body.job) assert.equal(Object.prototype.hasOwnProperty.call(res.body.job, 'newSigners'), false, at);
       } else {

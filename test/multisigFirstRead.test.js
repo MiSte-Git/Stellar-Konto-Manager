@@ -128,6 +128,8 @@ for (const [i, c] of fixture.firstReadCases.entries()) {
         assert.equal(res.status, 200);
         const row = res.body;
         assert.ok(row, 'Job in der Antwort');
+        // Review SGH-11: Identitaet wie PHP (auch beim Detail).
+        assert.equal(row.id, id, 'Job in der Antwort: ID');
         const e = c.expected;
         // Antwort
         assert.equal(row.status, e.status, 'Status in der Antwort');
@@ -177,6 +179,8 @@ for (const [i, c] of fixture.firstReadRaceCases.entries()) {
       assert.equal(readLines(run.files.rootLog).length, 1, 'Merge bzw. Loeschen waehrend des einen laufenden Ledger-Abrufs');
       assert.equal(settled, false, 'Detail wartet noch auf den Ledger-Abruf');
       assert.equal(during.status, c.expected.duringStatus, JSON.stringify(during.body));
+      // Review SGH-10: auch den Inhalt der Antwort der parallelen Aktion pruefen.
+      for (const [k, v] of Object.entries(c.expected.duringBody)) assert.deepEqual(during.body[k], v, `Antwort waehrenddessen: ${k}`);
       fs.writeFileSync(run.files.release, '1');
       const res = await pending;
       const e = c.expected;
@@ -197,6 +201,7 @@ for (const [i, c] of fixture.firstReadRaceCases.entries()) {
         const next = await detail(id);
         assert.equal(next.status, 200, 'folgender GET 200');
         assert.equal(next.body.id, id, 'folgender GET: Job');
+        assert.equal(next.body.status, e.nextStored, 'folgender GET: Status');
         assert.equal(Boolean(next.body.ledgerCheckedAt), e.nextLedgerChecked, 'folgender GET: Marker in der Antwort');
         const after = stored(run, id);
         assert.equal(after.status, e.nextStored);

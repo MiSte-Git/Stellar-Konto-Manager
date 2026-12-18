@@ -1,5 +1,5 @@
 {
-  "_comment": "SGF-7: newSigners in der 200-Antwort von merge-signed-xdr. Je Fall startet der Job frisch aus storedSigners (gespeichertes XDR mit diesen Signaturen), dann folgen die Importe der Reihe nach. newSigners: Keys, deren gueltige Signatur nach dem Merge unter dem Lock zaehlt und im gespeicherten XDR davor fehlte; Vergleich als Menge. Feld nur in 200-Antworten, nie in der Datei, nie in GET oder 409. Secrets nur fuer Tests, ohne Guthaben. Tx und A, B aus duplicate-signer-signatures.json, C und F aus Seeds 0x43 bzw. 0x46. Gelesen von test/multisigNewSigners.test.js und test/multisigNewSigners.test.php. Faelle mit tx foreign nutzen txForeign (txXdr, txHashHex, signedXdr) statt der Werte oben.",
+  "_comment": "SGF-7: newSigners in der 200-Antwort von merge-signed-xdr. Je Fall startet der Job frisch aus storedSigners (gespeichertes XDR mit diesen Signaturen), dann folgen die Importe der Reihe nach. newSigners: Keys, deren gueltige Signatur nach dem Merge unter dem Lock zaehlt und im gespeicherten XDR davor fehlte; Vergleich als Menge. Feld nur in 200-Antworten, nie in der Datei, nie in GET oder 409. Secrets nur fuer Tests, ohne Guthaben. Tx und A, B aus duplicate-signer-signatures.json, C und F aus Seeds 0x43 bzw. 0x46. Gelesen von test/multisigNewSigners.test.js und test/multisigNewSigners.test.php. Faelle mit tx foreign nutzen txForeign (txXdr, txHashHex, signedXdr) statt der Werte oben. Review SGH-9: bei 409 nennen error den Fehlercode und jobStatus den Status des mitgelieferten Jobs (job.status).",
   "network": "testnet",
   "txXdr": "AAAAAgAAAAANdVB1TggApdI37vWCYDV2a5s+WhWGipQKsomVh4jjsAAAAGQAAAAAAAAAZQAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAQAAAAD3ix2ps9+z+jo+VMQ+eTidLwTWvMtimE8ovW+ReYp1DQAAAAAAAAAAAJiWgAAAAAAAAAAA",
   "txHashHex": "c6c280b15ad8b139b3d1a29c1f4fb99cd6ae0efb3c02ad0c32a0d17008d1ec8a",
@@ -193,6 +193,9 @@
         {
           "import": "B",
           "status": 409,
+          "error": "submitted_success",
+          "jobStatus": "submitted_success",
+          "submits": 0,
           "newSigners": "absent"
         }
       ]
