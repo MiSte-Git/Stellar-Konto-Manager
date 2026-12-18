@@ -212,7 +212,7 @@ const API_HTACCESS_REQUIRED_RULES = [
   "RewriteRule ^(vendor|vendor_old|vendor_next)(/|$) - [F,L]",
   "RewriteRule ^composer\\.(json|lock)$ - [F,L,NC]",
   // Review SGH-13: nur Einstiege direkt aufrufbar.
-  "RewriteRule ^(?!(admin|bugreport|federation|health|multisig|trade)\\.php$)[^/]+\\.php$ - [F,L,NC]",
+  "RewriteRule ^(?!(admin|bugreport|federation|health|multisig|price|trade)\\.php$)[^/]+\\.php$ - [F,L,NC]",
 ];
 
 function checkApiUpload(root) {
@@ -394,7 +394,7 @@ const API_FUNCTION_PROBES = [
 
 // Review SGH-12: Einstiege der api; beim Upload kommen zuerst alle uebrigen Dateien (Helfer), dann diese. Ein neuer
 // Einstieg trifft so nie auf alte Helfer. Gleiche Liste wie die Sperre interner Helfer in api/.htaccess (SGH-13).
-const API_ENTRY_POINTS = ["admin.php", "bugreport.php", "federation.php", "health.php", "multisig.php", "trade.php"];
+const API_ENTRY_POINTS = ["admin.php", "bugreport.php", "federation.php", "health.php", "multisig.php", "price.php", "trade.php"];
 const API_PHASE1_EXCLUDES = [...API_ENTRY_POINTS.map((f) => `- /${f}`), "- /trade/", "- /.htaccess"];
 
 // --- vendor/ ---------------------------------------------------------------------------------
@@ -486,6 +486,58 @@ function deployVendor(ops) {
   return { prepare, apply };
 }
 
+// api/_config.php geht nie mit dem Deploy (Secrets, scripts/deploy/api.rsync-filter). Damit eine fehlende Datei oder ein
+// fehlender Eintrag auf einem neu eingerichteten Server nicht erst im Betrieb auffaellt, prueft der Deploy vor jedem
+// Upload, welche Eintraege gesetzt sind. Ausgegeben werden nur Namen, nie Werte (18.12.2026).
+const CONFIG_REQUIRED_KEYS = ["DB_DSN", "DB_USER", "DB_PASS", "BUGTRACKER_ADMIN_SECRET"];
+const CONFIG_OPTIONAL_KEYS = ["COINGECKO_DEMO_API_KEY"];
+
+/** PHP-Code fuer die Pruefung, im Verzeichnis api/ auszufuehren. Gibt eine Zeile SKM_CONFIG ... aus. */
+function configCheckPhp() {
+  const list = (keys) => `[${keys.map((k) => `"${k}"`).join(",")}]`;
+  return (
+    `$f = "_config.php"; if (!is_file($f)) { echo "SKM_CONFIG missing_file"; exit(0); } ` +
+    `$c = @include $f; if (!is_array($c)) { echo "SKM_CONFIG invalid"; exit(0); } ` +
+    `$miss = function ($keys) use ($c) { return array_values(array_filter($keys, function ($k) use ($c) { ` +
+    `return !isset($c[$k]) || !is_string($c[$k]) || trim($c[$k]) === ""; })); }; ` +
+    `echo "SKM_CONFIG ok required=" . implode(",", $miss(${list(CONFIG_REQUIRED_KEYS)})) . ` +
+    `" optional=" . implode(",", $miss(${list(CONFIG_OPTIONAL_KEYS)}));`
+  );
+}
+
+/**
+ * Liest die Ausgabe der Pruefung: { status, missingRequired, missingOptional }. status: ok, missing_file, invalid oder
+ * unknown (keine lesbare Zeile, z. B. PHP-Fehler).
+ */
+function parseConfigCheck(stdout) {
+  const line = String(stdout || "").split(/\r?\n/).map((l) => l.trim()).find((l) => l.startsWith("SKM_CONFIG "));
+  if (!line) return { status: "unknown", missingRequired: [], missingOptional: [] };
+  if (line === "SKM_CONFIG missing_file") return { status: "missing_file", missingRequired: [], missingOptional: [] };
+  if (line === "SKM_CONFIG invalid") return { status: "invalid", missingRequired: [], missingOptional: [] };
+  const m = /^SKM_CONFIG ok required=([A-Z0-9_,]*) optional=([A-Z0-9_,]*)$/.exec(line);
+  if (!m) return { status: "unknown", missingRequired: [], missingOptional: [] };
+  const split = (v) => (v ? v.split(",").filter(Boolean) : []);
+  return { status: "ok", missingRequired: split(m[1]), missingOptional: split(m[2]) };
+}
+
+/**
+ * Entscheidung aus dem Ergebnis: { abort, warnings, log }. Fehlt die Datei, ist sie unlesbar oder fehlt ein Pflicht-
+ * eintrag, bricht der Deploy vor dem Upload ab. Fehlt nur ein optionaler Eintrag, gibt es eine Warnung.
+ */
+function decideConfigCheck(result) {
+  const hint = "api/_config.php auf dem Server anlegen bzw. ergaenzen (README, Abschnitt Deploy und Env-Konfiguration).";
+  if (result.status === "missing_file") return { abort: `api/_config.php fehlt auf dem Server. ${hint}`, warnings: [], log: "missing" };
+  if (result.status === "invalid") return { abort: `api/_config.php auf dem Server liefert kein Array. ${hint}`, warnings: [], log: "invalid" };
+  if (result.status !== "ok") return { abort: "Pruefung von api/_config.php auf dem Server nicht lesbar (PHP-CLI?).", warnings: [], log: "unknown" };
+  if (result.missingRequired.length) {
+    return { abort: `api/_config.php auf dem Server: Eintrag fehlt oder leer: ${result.missingRequired.join(", ")}. ${hint}`, warnings: [], log: "incomplete" };
+  }
+  const warnings = result.missingOptional.map((k) => (k === "COINGECKO_DEMO_API_KEY"
+    ? "COINGECKO_DEMO_API_KEY fehlt in api/_config.php auf dem Server: 24h-Veraenderung und Kursverlauf fragen CoinGecko ohne Schluessel (eher 429)."
+    : `${k} fehlt in api/_config.php auf dem Server.`));
+  return { abort: null, warnings, log: result.missingOptional.length ? `missing:${result.missingOptional.join("+")}` : "ok" };
+}
+
 function ssh(command, { allowFailure = false } = {}) {
   const result = spawnSync("ssh", [...sshClientOptions(), REMOTE_HOST, command], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
   if (result.error) fail(`ssh nicht ausfuehrbar: ${result.error.message}`);
@@ -511,6 +563,7 @@ const remoteCommands = {
     `cd ${REMOTE_API_DIR} && rm -rf vendor_next && mv vendor vendor_next && ` +
     `if [ -d vendor_old ]; then mv vendor_old vendor; fi`,
   cleanupOld: () => `cd ${REMOTE_API_DIR} && rm -rf vendor_old`,
+  configCheck: () => `cd ${REMOTE_API_DIR} && ${REMOTE_PHP} -r '${configCheckPhp()}'`,
   check: () => {
     const checks = VENDOR_REQUIRED_CLASSES.map((c) => `class_exists("${c.replace(/\\/g, "\\\\")}")`).join(" && ");
     const code = `require "vendor/autoload.php"; $ok = ${checks}; echo $ok ? "SKM_VENDOR_OK" : "SKM_VENDOR_MISSING"; exit($ok ? 0 : 1);`;
@@ -583,12 +636,16 @@ function localTimestamp(date = new Date()) {
 function writeLog(root, entry) {
   const line =
     `${localTimestamp()}  target=prod  commit=${entry.commit.slice(0, 7)}  ` +
-    `frontend=${entry.frontend}  e2e=${entry.e2e}  vendor=${entry.vendor}  api=${entry.api}\n`;
+    `frontend=${entry.frontend}  e2e=${entry.e2e}  vendor=${entry.vendor}  api=${entry.api}  config=${entry.config || "unchecked"}\n`;
   fs.appendFileSync(path.join(root, LOG_FILE), line);
   console.log(`[deploy] Log: ${line.trim()}`);
 }
 
-function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = realVendorOps(root) }) {
+function realConfigCheck() {
+  return parseConfigCheck(ssh(remoteCommands.configCheck(), { allowFailure: true }).stdout);
+}
+
+function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = realVendorOps(root), configCheck = realConfigCheck }) {
   const distDir = path.join(frontendDir, "dist");
   const vendor = deployVendor(vendorOps);
   let commit = null;
@@ -652,6 +709,12 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
     if (frontendChanges.length === 0) console.log("(keine Unterschiede)");
 
     checkApiUpload(root);
+    // api/_config.php auf dem Server: Pflichteintraege vor jedem Upload, auch im Dry-Run (neu eingerichteter Server)
+    console.log("\n[deploy] api/_config.php auf dem Server pruefen (nur Namen der Eintraege):");
+    const configDecision = decideConfigCheck(configCheck());
+    if (configDecision.abort) fail(configDecision.abort);
+    for (const w of configDecision.warnings) console.warn(`[deploy] WARNUNG: ${w}`);
+    if (!configDecision.warnings.length) console.log("(alle Eintraege gesetzt)");
     console.log("\n[deploy] Dry-Run api (api/ -> " + REMOTE_DIR + "api/):");
     const apiChanges = rsync(root, {
       source: "api/",
@@ -684,6 +747,7 @@ function createDeploy({ root, frontendDir, run, npmCmd, dryRun, vendorOps = real
       frontend: "skipped",
       vendor: vendorPlan.action === "skip" ? vendorLogValue("unchanged", vendorPlan.localHash) : vendorLogValue("skipped", vendorPlan.localHash),
       api: apiChanges.length === 0 ? "unchanged" : "skipped",
+      config: configDecision.log,
     };
     const results = [];
 
@@ -740,4 +804,9 @@ module.exports = {
   deployVendor,
   remoteCommands,
   vendorLogValue,
+  configCheckPhp,
+  parseConfigCheck,
+  decideConfigCheck,
+  CONFIG_REQUIRED_KEYS,
+  CONFIG_OPTIONAL_KEYS,
 };

@@ -1,0 +1,560 @@
+<?php
+// XLM-Kurs ueber den SKM-Server (api/xlmPrice.php, api/price.php): gemeinsame Faelle test/assets/xlm-price.json (Pendant
+// test/xlmPrice.test.js) inklusive Konstanten, Verhalten des Dienstes mit nachgebildetem Abruf (lazy Abruf,
+// Cache-Zeiten, Backoff je Quelle, XRP-Fehler sperrt XLM nicht, Monatsbudget inkl. neuer Monat, Hoechstalter, Key nur an
+// CoinGecko, gesperrter Lock liefert den letzten Stand ohne Abruf, 400 ohne Abruf, Log) und ein Routentest ueber den
+// eingebauten PHP-Server (400, 503, Cache-Control, ETag/304, 150 Anfragen ohne 429). Der Routentest ruft nie nach
+// aussen: alle Staende liegen vorab in den Dateien, beide Quellen stehen im Backoff.
+//
+// Run with: php test/xlmPrice.test.php
+
+declare(strict_types=1);
+
+require_once __DIR__ . '/../api/xlmPrice.php';
+
+ini_set('serialize_precision', '-1');
+
+$passed = 0;
+$failed = 0;
+
+function check(string $description, bool $condition): void {
+    global $passed, $failed;
+    if ($condition) {
+        $passed++;
+        echo "\xE2\x9C\x94 {$description}\n";
+    } else {
+        $failed++;
+        echo "\xE2\x9C\x98 {$description}\n";
+    }
+}
+
+/** Vergleichsform: Objekte und assoziative Arrays nach Schluessel sortiert, Zahlen als float (1 gleich 1.0). */
+function norm(mixed $v): mixed {
+    if ($v instanceof stdClass) $v = get_object_vars($v);
+    if (is_array($v)) {
+        $out = array_map('norm', $v);
+        if (!array_is_list($v)) ksort($out, SORT_STRING);
+        return $out;
+    }
+    if (is_int($v) || is_float($v)) return ['#n', (float)$v];
+    return $v;
+}
+
+function same(mixed $a, mixed $b): bool {
+    return norm($a) === norm($b);
+}
+
+$fixtureRaw = (string)file_get_contents(__DIR__ . '/assets/xlm-price.json');
+$fx = json_decode($fixtureRaw, false);       // Objekte wie JSON.parse (fuer die Parser)
+$fxa = json_decode($fixtureRaw, true);       // assoziativ (Budget, Abfragen, Konstanten)
+
+// --- Gemeinsame Faelle ---
+
+check('Konstanten wie in der Fixture', same(skm_price_fixture_constants(), $fxa['constants']));
+
+foreach ($fx->coinbaseRates as $c) {
+    check("Coinbase: {$c->name}", same(skm_price_parse_coinbase_rates($c->input, $c->coin), $c->expect));
+}
+foreach ($fx->coingeckoChange as $c) {
+    check("CoinGecko Veraenderung: {$c->name}", same(skm_price_parse_coingecko_change($c->input), $c->expect));
+}
+foreach ($fx->marketChart as $c) {
+    if (isset($c->error)) {
+        $msg = null;
+        try { skm_price_parse_market_chart($c->input, $c->now, $c->spanMs); } catch (RuntimeException $e) { $msg = $e->getMessage(); }
+        check("Verlauf: {$c->name} (Fehler {$c->error})", $msg === $c->error);
+    } else {
+        check("Verlauf: {$c->name}", same(skm_price_parse_market_chart($c->input, $c->now, $c->spanMs), $c->expect));
+    }
+}
+foreach ($fxa['budget'] as $c) {
+    check("Budget: {$c['name']}", skm_price_budget_allows($c['state'], $c['kind'], $c['now']) === $c['expect']);
+}
+foreach ($fxa['backoff'] as $c) {
+    check("Backoff nach {$c['failCount']} Fehlern", skm_price_backoff_ms($c['failCount']) === $c['expectMs']);
+}
+foreach ($fxa['requests'] as $c) {
+    check("Abfrage: {$c['name']}", same(skm_price_parse_history_query($c['query']), $c['expect']));
+}
+
+// --- PHP-eigene Randfaelle beim Lesen ---
+
+check('Coinbase: Zeilenumbruch nach der Zahl gilt nicht (D-Modifier)',
+    skm_price_parse_coinbase_rates(json_decode('{"data":{"currency":"XLM","rates":{"USD":"0.5\n","EUR":"0.4"}}}'), 'xlm') === ['eur' => 0.4]);
+check('Coinbase: ganzzahliger String bleibt int (170 statt 170.0 in der Antwort)',
+    skm_price_parse_coinbase_rates(json_decode('{"data":{"currency":"XRP","rates":{"RUB":"170"}}}'), 'xrp') === ['rub' => 170]);
+check('Coinbase: JSON-Zahl statt String gilt nicht (is_int/is_float sind keine Strings)',
+    skm_price_parse_coinbase_rates(json_decode('{"data":{"currency":"XLM","rates":{"USD":0.5}}}'), 'xlm') === null);
+check('Veraenderung: Zahl als String gilt nicht, JSON-Zahl ja',
+    skm_price_parse_coingecko_change(json_decode('{"stellar":{"usd_24h_change":"2","eur_24h_change":2}}')) === ['xlm' => ['eur' => 2]]);
+$chart = skm_price_parse_market_chart(json_decode('{"prices":[[1797600000000,0.1],["1797600000001",0.2],[1797600000002.0,3.0]]}'), 1797600000000, 86400000);
+check('Verlauf: Zeitstempel als JSON-Ganzzahl bleibt int, als String faellt er weg, 3.0 wird 3',
+    $chart === [[1797600000000, 0.1], [1797600000002, 3]]);
+$big = skm_price_parse_market_chart(json_decode('{"prices":[[1797600000000,123456789012345678901234567890]]}'), 1797600000000, 86400000);
+check('Verlauf: zu grosse Ganzzahl wird float wie Number in Node (kein JSON_BIGINT_AS_STRING)', is_float($big[0][1]) && $big[0][1] > 1e29);
+check('Abfrage roh: currency=eur&source=24h gueltig',
+    skm_price_parse_history_query(skm_price_query_from_string('currency=eur&source=24h')) === ['currency' => 'eur', 'source' => '24h']);
+check('Abfrage roh: currency doppelt ist eine Liste und ungueltig (nicht der letzte Wert wie in $_GET)',
+    skm_price_query_from_string('currency=eur&currency=usd&source=7d')['currency'] === ['eur', 'usd']
+    && skm_price_parse_history_query(skm_price_query_from_string('currency=eur&currency=usd&source=7d')) === null);
+check('Abfrage roh: currency[]=eur ist ungueltig',
+    skm_price_parse_history_query(skm_price_query_from_string('currency%5B%5D=eur&source=24h')) === null);
+check('URLs fest', skm_price_coinbase_url('xrp') === 'https://api.coinbase.com/v2/exchange-rates?currency=XRP'
+    && skm_price_coingecko_change_url() === 'https://api.coingecko.com/api/v3/simple/price?ids=stellar,ripple&vs_currencies=usd,eur,chf,gbp,rub&include_24hr_change=true'
+    && skm_price_coingecko_history_url('eur', '7d') === 'https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=eur&days=7');
+check('Header: Key nur an api.coingecko.com, nie an Coinbase oder einen aehnlichen Host',
+    skm_price_request_headers('https://api.coingecko.com/api/v3/x', 'K') === ['Accept: application/json', 'x-cg-demo-api-key: K']
+    && skm_price_request_headers('https://api.coinbase.com/v2/x', 'K') === ['Accept: application/json']
+    && skm_price_request_headers('https://api.coingecko.com.evil.test/x', 'K') === ['Accept: application/json']
+    && skm_price_request_headers('https://api.coingecko.com/x', '') === ['Accept: application/json']);
+$blocked = null;
+try { skm_price_curl_fetch('http://api.coinbase.com/v2/exchange-rates?currency=XLM', []); } catch (RuntimeException $e) { $blocked = $e->getMessage(); }
+$blocked2 = null;
+try { skm_price_curl_fetch('https://example.com/', []); } catch (RuntimeException $e) { $blocked2 = $e->getMessage(); }
+check('curl-Abruf: nur https und nur die festen Hosts (ohne Netz abgewiesen)', $blocked === 'blocked_url' && $blocked2 === 'blocked_url');
+$wBody = '';
+$wLarge = false;
+$writer = skm_price_curl_writer($wBody, $wLarge);
+$okSize = $writer(null, str_repeat('a', SKM_PRICE_MAX_RESPONSE_BYTES - 1)) === SKM_PRICE_MAX_RESPONSE_BYTES - 1 && $writer(null, 'b') === 1;
+check('curl-Abruf: genau 512 KB werden angenommen', $okSize && !$wLarge && strlen($wBody) === SKM_PRICE_MAX_RESPONSE_BYTES);
+check('curl-Abruf: ein Byte mehr bricht ab (Rueckgabe 0, too_large)', $writer(null, 'c') === 0 && $wLarge && strlen($wBody) === SKM_PRICE_MAX_RESPONSE_BYTES);
+$opts = skm_price_curl_options('https://api.coinbase.com/x', ['Accept: application/json'], $writer);
+check('curl-Abruf: keine Weiterleitung, nur https, Zeitlimit 10 s, Schreib-Begrenzer gesetzt',
+    $opts[CURLOPT_FOLLOWLOCATION] === false && $opts[CURLOPT_PROTOCOLS] === CURLPROTO_HTTPS
+    && $opts[CURLOPT_REDIR_PROTOCOLS] === CURLPROTO_HTTPS && $opts[CURLOPT_TIMEOUT_MS] === 10000
+    && $opts[CURLOPT_CONNECTTIMEOUT_MS] === 10000 && $opts[CURLOPT_WRITEFUNCTION] === $writer
+    && in_array('Accept: application/json', $opts[CURLOPT_HTTPHEADER], true));
+
+// ETag und Frische (304)
+$tag = skm_price_etag('{"ok":true}');
+check('ETag schwach, gleicher Body gleiches ETag, anderer Body anderes',
+    str_starts_with($tag, 'W/"') && $tag === skm_price_etag('{"ok":true}') && $tag !== skm_price_etag('{"ok":false}'));
+check('304: passendes If-None-Match, auch stark, in einer Liste oder mit -gzip von mod_deflate',
+    skm_price_request_fresh($tag, $tag, null)
+    && skm_price_request_fresh($tag, substr($tag, 2), null)
+    && skm_price_request_fresh($tag, '"x", ' . $tag, null)
+    && skm_price_request_fresh($tag, substr($tag, 0, -1) . '-gzip"', null)
+    && skm_price_request_fresh($tag, '*', null));
+check('kein 304: anderes ETag, leer, oder Cache-Control: no-cache in der Anfrage',
+    !skm_price_request_fresh($tag, '"anders"', null) && !skm_price_request_fresh($tag, null, null)
+    && !skm_price_request_fresh($tag, '', null) && !skm_price_request_fresh($tag, $tag, 'no-cache')
+    && !skm_price_request_fresh($tag, $tag, 'max-age=0, no-cache'));
+
+// --- Dienst mit nachgebildetem Abruf ---
+
+const COINBASE = [
+    'XLM' => ['data' => ['currency' => 'XLM', 'rates' => ['USD' => '0.114245', 'EUR' => '0.106891', 'CHF' => '0.0993', 'GBP' => '0.0893', 'RUB' => '9.5']]],
+    'XRP' => ['data' => ['currency' => 'XRP', 'rates' => ['USD' => '2.1', 'EUR' => '1.95', 'CHF' => '1.8', 'GBP' => '1.6', 'RUB' => '170']]],
+];
+const GECKO_CHANGE = ['stellar' => ['eur_24h_change' => -3.5, 'usd_24h_change' => -3.1, 'secret' => 'x'], 'ripple' => ['eur_24h_change' => 1]];
+const START_MS = 1797602400000; // 18.12.2026 14:00 UTC
+
+function okJson(mixed $json): array {
+    return ['status' => 200, 'body' => json_encode($json)];
+}
+
+function coinOf(string $url): string {
+    parse_str((string)parse_url($url, PHP_URL_QUERY), $q);
+    return (string)($q['currency'] ?? '');
+}
+
+final class Env {
+    public int $now = START_MS;
+    public array $calls = [];
+    public array $logs = [];
+    public string $dir;
+    public array $paths;
+    public array $ctx;
+    /** @var ?Closure */
+    public $handler;
+
+    public function __construct(string $apiKey = 'CG-test', ?Closure $handler = null) {
+        $this->dir = sys_get_temp_dir() . '/skm-xlm-price-' . bin2hex(random_bytes(5));
+        mkdir($this->dir, 0775, true);
+        $this->handler = $handler;
+        $this->paths = [
+            'rates' => $this->dir . '/rates.json', 'change' => $this->dir . '/change.json', 'history' => $this->dir . '/history.json',
+            'budget' => $this->dir . '/budget.json', 'backoff' => $this->dir . '/backoff.json',
+        ];
+        $this->ctx = skm_price_context([
+            'paths' => $this->paths,
+            'apiKey' => $apiKey,
+            'now' => fn(): int => $this->now,
+            'log' => function (string ...$parts): void { $this->logs[] = $parts; },
+            'fetch' => function (string $url, array $headers): array {
+                $this->calls[] = ['url' => $url, 'headers' => $headers];
+                if ($this->handler) return ($this->handler)($url, $headers, $this);
+                return defaultResponse($url, $this->now);
+            },
+        ]);
+    }
+
+    public function advance(int $ms): void { $this->now += $ms; }
+    public function count(string $needle): int { return count(array_filter($this->calls, fn($c) => str_contains($c['url'], $needle))); }
+    public function readJson(string $kind): ?array { return skm_price_read_file($this->paths[$kind]); }
+    public function writeJson(string $kind, array $data): void { file_put_contents($this->paths[$kind], json_encode($data)); }
+    public function cleanup(): void {
+        foreach (glob($this->dir . '/{,.}*', GLOB_BRACE) ?: [] as $f) if (is_file($f)) unlink($f);
+        @rmdir($this->dir);
+    }
+}
+
+function defaultResponse(string $url, int $now): array {
+    if (str_starts_with($url, 'https://api.coinbase.com/')) return okJson(COINBASE[coinOf($url)]);
+    if (str_contains($url, '/simple/price')) return okJson(GECKO_CHANGE);
+    if (str_contains($url, '/market_chart')) return okJson(['prices' => [[$now - 3600000, 0.1], [$now - 60000, 0.11]]]);
+    throw new RuntimeException("unerwartet {$url}");
+}
+
+$envs = [];
+function env(string $apiKey = 'CG-test', ?Closure $handler = null): Env {
+    global $envs;
+    return $envs[] = new Env($apiKey, $handler);
+}
+
+try {
+    // Erster Aufruf
+    $t = env();
+    $r = skm_price_get($t->ctx);
+    check('Kurs: erster Aufruf 200', $r['status'] === 200);
+    check('Kurs: XLM mit Stand und nur gelesenen Werten',
+        same($r['body']['rates']['xlm'], ['at' => START_MS, 'values' => ['usd' => 0.114245, 'eur' => 0.106891, 'chf' => 0.0993, 'gbp' => 0.0893, 'rub' => 9.5]]));
+    check('Kurs: XRP rub 170', ($r['body']['rates']['xrp']['values']['rub'] ?? null) === 170);
+    check('Kurs: Veraenderung ohne fremde Felder', same($r['body']['change']['values'], ['xlm' => ['eur' => -3.5, 'usd' => -3.1], 'xrp' => ['eur' => 1]]));
+    check('Kurs: genau 3 Abrufe (Coinbase XLM, XRP, CoinGecko)', count($t->calls) === 3);
+    check('Kurs: Antwort genau ok, rates, change', array_keys($r['body']) === ['ok', 'rates', 'change'] && $r['body']['ok'] === true);
+    check('Kurs: Budget zaehlt den Abruf der Veraenderung', $t->readJson('budget') === ['month' => '2026-12', 'count' => 1]);
+    check('Kurs: erfolgreiche Abrufe stehen nicht im Log', $t->logs === []);
+
+    // Key nur an CoinGecko
+    $keyOk = true;
+    foreach ($t->calls as $c) {
+        $isGecko = str_starts_with($c['url'], 'https://api.coingecko.com/');
+        $has = in_array('x-cg-demo-api-key: CG-test', $c['headers'], true);
+        if ($has !== $isGecko) $keyOk = false;
+        foreach ($c['headers'] as $h) if (!$isGecko && stripos($h, 'x-cg-demo-api-key') === 0) $keyOk = false;
+    }
+    check('Kurs: Demo-Key geht nur an CoinGecko, nie an Coinbase', $keyOk);
+    $b = env('');
+    skm_price_get($b->ctx);
+    $noKey = count($b->calls) === 3;
+    foreach ($b->calls as $c) foreach ($c['headers'] as $h) if (stripos($h, 'x-cg-demo-api-key') === 0) $noKey = false;
+    check('Kurs: ohne Key kein Header (Gegenprobe)', $noKey);
+
+    // Cache-Zeiten
+    $t = env();
+    skm_price_get($t->ctx);
+    $t->advance(59 * 1000);
+    skm_price_get($t->ctx);
+    check('Kurs: innerhalb von 60 s aus dem Cache', count($t->calls) === 3);
+    $t->advance(1000);
+    skm_price_get($t->ctx);
+    check('Kurs: nach 60 s neu bei Coinbase', $t->count('coinbase') === 4);
+    check('Kurs: Veraenderung noch aus dem Cache', $t->count('simple/price') === 1);
+    $t->advance(10 * 60 * 1000);
+    skm_price_get($t->ctx);
+    check('Kurs: Veraenderung nach 10 min neu', $t->count('simple/price') === 2);
+
+    // Fehler bei Coinbase: letzter Stand, Backoff 2 min
+    $fail = false;
+    $t = env('CG-test', function (string $url, array $h, Env $e) use (&$fail): array {
+        if (str_contains($url, 'coinbase')) return $fail ? ['status' => 429, 'body' => ''] : okJson(COINBASE[coinOf($url)]);
+        return okJson(GECKO_CHANGE);
+    });
+    $first = skm_price_get($t->ctx);
+    $at = $first['body']['rates']['xlm']['at'];
+    $fail = true;
+    $t->advance(61 * 1000);
+    $second = skm_price_get($t->ctx);
+    check('Coinbase-Fehler: 200 mit dem letzten Stand und seiner Zeit', $second['status'] === 200 && $second['body']['rates']['xlm']['at'] === $at);
+    $before = $t->count('coinbase');
+    $t->advance(60 * 1000);
+    skm_price_get($t->ctx);
+    check('Coinbase-Fehler: im Backoff (2 min) kein Abruf', $t->count('coinbase') === $before);
+    check('Coinbase-Fehler: Backoff in der Datei (failCount 1, 2 min)',
+        ($t->readJson('backoff')['coinbase'] ?? null) === ['failCount' => 1, 'retryAt' => START_MS + 61000 + 120000]);
+    $fail = false;
+    $t->advance(61 * 1000);
+    $third = skm_price_get($t->ctx);
+    check('Coinbase-Fehler: nach dem Backoff neuer Stand', $third['body']['rates']['xlm']['at'] > $at);
+    check('Coinbase-Fehler: Erfolg setzt den Backoff zurueck', ($t->readJson('backoff')['coinbase'] ?? null) === ['failCount' => 0, 'retryAt' => 0]);
+
+    // Ohne jeden Stand: 503 mit Retry-After, unlesbare Antwort zaehlt als Fehler
+    $t = env('CG-test', fn(string $url) => str_contains($url, 'coinbase') ? okJson(['data' => ['currency' => 'XLM', 'rates' => ['USD' => '1e5']]]) : okJson(GECKO_CHANGE));
+    $r = skm_price_get($t->ctx);
+    check('Ohne Stand: 503 price_unavailable', $r['status'] === 503 && $r['body'] === ['ok' => false, 'error' => 'price_unavailable']);
+    check('Ohne Stand: Retry-After 120 (Backoff nach unlesbarer Antwort)', ($r['retryAfter'] ?? null) === 120);
+    check('Ohne Stand: keine Kursdatei geschrieben', !is_file($t->paths['rates']));
+
+    // Hoechstalter 24 h
+    $fail = false;
+    $t = env('CG-test', function (string $url) use (&$fail): array {
+        if ($fail) throw new RuntimeException('net');
+        return defaultResponse($url, START_MS);
+    });
+    skm_price_get($t->ctx);
+    $fail = true;
+    $t->advance(24 * 60 * 60 * 1000 - 1000);
+    check('Hoechstalter: knapp 24 h alt wird noch ausgeliefert', skm_price_get($t->ctx)['status'] === 200);
+    $t->advance(2000);
+    check('Hoechstalter: aelter als 24 h 503', skm_price_get($t->ctx)['status'] === 503);
+
+    // Log
+    $t = env('CG-test', fn(string $url) => str_contains($url, 'currency=XRP') ? ['status' => 429, 'body' => ''] : defaultResponse($url, START_MS));
+    skm_price_get($t->ctx);
+    check('Log: gescheiterter Abruf mit Quelle, Coin und Grund, erfolgreiche nicht', $t->logs === [['xlmPrice.fetch.failed', 'coinbase', 'xrp', 'http 429']]);
+
+    // XRP-Fehler sperrt XLM nicht
+    $t = env('CG-test', function (string $url): array {
+        if (str_contains($url, 'currency=XRP')) throw new RuntimeException('net');
+        return defaultResponse($url, START_MS);
+    });
+    $r = skm_price_get($t->ctx);
+    check('XRP-Fehler: 200 ohne xrp', $r['status'] === 200 && !isset($r['body']['rates']['xrp']));
+    check('XRP-Fehler: kein Backoff fuer Coinbase', skm_price_read_backoff($t->ctx, 'coinbase')['retryAt'] === 0);
+    $t->advance(61 * 1000);
+    skm_price_get($t->ctx);
+    check('XRP-Fehler: XLM nach 60 s wieder abgerufen', $t->count('currency=XLM') === 2);
+
+    // Gesperrter Lock: letzter Stand ohne Abruf
+    $t = env();
+    $first = skm_price_get($t->ctx);
+    $t->advance(61 * 1000);
+    $lock = fopen($t->paths['rates'] . '.fetch.lock', 'c');
+    flock($lock, LOCK_EX);
+    $before = $t->count('coinbase');
+    $r = skm_price_get($t->ctx);
+    check('Lock gesperrt: kein Abruf bei Coinbase', $t->count('coinbase') === $before);
+    check('Lock gesperrt: sofort der letzte Stand', $r['status'] === 200 && $r['body']['rates']['xlm']['at'] === $first['body']['rates']['xlm']['at']);
+    flock($lock, LOCK_UN);
+    fclose($lock);
+    skm_price_get($t->ctx);
+    check('Lock frei: Abruf wieder moeglich', $t->count('coinbase') === $before + 2);
+    $t = env();
+    $lock = fopen($t->paths['rates'] . '.fetch.lock', 'c');
+    flock($lock, LOCK_EX);
+    $r = skm_price_get($t->ctx);
+    check('Lock gesperrt ohne Stand: 503 sofort, kein Abruf bei Coinbase', $r['status'] === 503 && $t->count('coinbase') === 0);
+    flock($lock, LOCK_UN);
+    fclose($lock);
+    $t = env();
+    skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    $t->advance(31 * 60 * 1000);
+    $lock = fopen($t->paths['history'] . '.eur.24h.fetch.lock', 'c');
+    flock($lock, LOCK_EX);
+    $r = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    check('Lock gesperrt (Verlauf): letzter Stand ohne Abruf', $r['status'] === 200 && $r['body']['at'] === START_MS && $t->count('market_chart') === 1);
+    flock($lock, LOCK_UN);
+    fclose($lock);
+
+    // Budget
+    $t = env();
+    $t->writeJson('budget', ['month' => '2026-12', 'count' => 7200]);
+    $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '24h']);
+    check('Budget: Verlauf ab 7200 gesperrt (503, kein Abruf)', $h['status'] === 503 && $h['body']['error'] === 'history_unavailable' && $t->count('market_chart') === 0);
+    skm_price_get($t->ctx);
+    check('Budget: Veraenderung bei 7200 noch abgerufen', $t->count('simple/price') === 1);
+    check('Budget: Zaehler 7201', ($t->readJson('budget')['count'] ?? null) === 7201);
+    $t->writeJson('budget', ['month' => '2026-12', 'count' => 9000]);
+    $t->advance(11 * 60 * 1000);
+    $r = skm_price_get($t->ctx);
+    check('Budget: bei 9000 keine Veraenderung mehr', $t->count('simple/price') === 1);
+    check('Budget: letzter Stand der Veraenderung mit seiner Zeit', ($r['body']['change']['at'] ?? null) === START_MS);
+    $t->advance(14 * 24 * 60 * 60 * 1000); // 1.1.2027
+    skm_price_get($t->ctx);
+    check('Budget: neuer Monat ruft wieder ab', $t->count('simple/price') === 2);
+    check('Budget: neuer Monat zaehlt ab 1', $t->readJson('budget') === ['month' => '2027-01', 'count' => 1]);
+    $seen = null;
+    $t = env('CG-test', function (string $url, array $h, Env $e) use (&$seen): array {
+        if (str_contains($url, 'simple/price')) $seen = $e->readJson('budget');
+        return defaultResponse($url, $e->now);
+    });
+    skm_price_get($t->ctx);
+    check('Budget: Zaehler steht vor dem Abruf schon in der Datei', $seen === ['month' => '2026-12', 'count' => 1]);
+    $t = env('CG-test', fn(string $url) => str_contains($url, 'simple/price') ? ['status' => 500, 'body' => ''] : defaultResponse($url, START_MS));
+    skm_price_get($t->ctx);
+    check('Budget: gescheiterter Abruf zaehlt auch', ($t->readJson('budget')['count'] ?? null) === 1);
+
+    // Verlauf
+    $t = env();
+    $r = skm_price_get_history($t->ctx, ['currency' => 'chf', 'source' => 'daily']);
+    check('Verlauf: 200 mit 2 Punkten', $r['status'] === 200 && count($r['body']['prices']) === 2 && array_keys($r['body']) === ['ok', 'at', 'prices']);
+    check('Verlauf: feste URL fuer daily', $t->calls[0]['url'] === 'https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=chf&days=365&interval=daily');
+    check('Verlauf: Key an CoinGecko', in_array('x-cg-demo-api-key: CG-test', $t->calls[0]['headers'], true));
+    $t->advance(5 * 60 * 60 * 1000);
+    skm_price_get_history($t->ctx, ['currency' => 'chf', 'source' => 'daily']);
+    check('Verlauf: daily 5 h aus dem Cache', count($t->calls) === 1);
+    skm_price_get_history($t->ctx, ['currency' => 'chf', 'source' => '24h']);
+    check('Verlauf: andere Quelle eigener Abruf', ($t->calls[1]['url'] ?? '') === 'https://api.coingecko.com/api/v3/coins/stellar/market_chart?vs_currency=chf&days=1');
+    $bad = skm_price_get_history($t->ctx, ['currency' => 'jpy', 'source' => '24h']);
+    check('Verlauf: fremde Abfrage 400 invalid_request ohne Retry-After', $bad === ['status' => 400, 'body' => ['ok' => false, 'error' => 'invalid_request']]);
+    $bad2 = skm_price_get_history($t->ctx, ['currency' => ['eur', 'usd'], 'source' => '24h']);
+    check('Verlauf: 400 ohne Abruf', $bad2['status'] === 400 && count($t->calls) === 2);
+    check('Verlauf: beide Quellen in einer Datei', array_keys($t->readJson('history') ?? []) === ['chf|daily', 'chf|24h']);
+
+    // Fehler beim Verlauf sperrt CoinGecko gemeinsam
+    $t = env('CG-test', fn(string $url) => str_contains($url, 'market_chart') ? ['status' => 429, 'body' => ''] : defaultResponse($url, START_MS));
+    $h = skm_price_get_history($t->ctx, ['currency' => 'eur', 'source' => '7d']);
+    check('Verlauf-Fehler: 503 mit Retry-After 120', $h['status'] === 503 && ($h['retryAfter'] ?? null) === 120);
+    skm_price_get($t->ctx);
+    check('Verlauf-Fehler: Veraenderung danach im Backoff, kein Abruf', $t->count('simple/price') === 0);
+    check('Verlauf-Fehler: Coinbase nicht betroffen', $t->count('coinbase') === 2);
+    check('Verlauf-Fehler: Log mit Waehrung und Quelle', $t->logs === [['xlmPrice.fetch.failed', 'coingecko', 'history eur 7d', 'http 429']]);
+
+    // Zu grosse Antwort
+    $t = env('CG-test', fn(string $url) => str_contains($url, 'coinbase') ? ['status' => 200, 'body' => str_repeat(' ', SKM_PRICE_MAX_RESPONSE_BYTES + 1)] : defaultResponse($url, START_MS));
+    $r = skm_price_get($t->ctx);
+    check('Zu grosse Antwort: kein Stand, Grund too_large im Log',
+        $r['status'] === 503 && in_array(['xlmPrice.fetch.failed', 'coinbase', 'xlm', 'too_large'], $t->logs, true));
+
+    // Kaputte Zustandsdateien gelten wie kein Stand (fail closed), Sperre zu weit in der Zukunft gilt nicht
+    $t = env();
+    $t->writeJson('backoff', ['coinbase' => ['failCount' => 1, 'retryAt' => START_MS + 60 * 60 * 1000]]);
+    skm_price_get($t->ctx);
+    check('Backoff weiter als 15 min in der Zukunft gilt nicht', $t->count('coinbase') === 2);
+    $t = env();
+    $t->writeJson('backoff', ['coinbase' => ['failCount' => 1, 'retryAt' => START_MS + 60000], 'coingecko' => ['failCount' => 1, 'retryAt' => START_MS + 60000]]);
+    $t->writeJson('rates', ['xlm' => ['at' => START_MS, 'values' => ['usd' => '0.1', 'eur' => -1]]]);
+    $r = skm_price_get($t->ctx);
+    check('Kaputte Kursdatei (String, negativ): 503 statt Teilwert', $r['status'] === 503 && count($t->calls) === 0);
+    file_put_contents($t->paths['rates'], '{kaputt');
+    check('Unlesbare Kursdatei: 503', skm_price_get($t->ctx)['status'] === 503);
+    $t->writeJson('rates', ['xlm' => ['at' => START_MS + 1000, 'values' => ['usd' => 0.1]]]);
+    check('Stand in der Zukunft wird nicht ausgeliefert', skm_price_get($t->ctx)['status'] === 503);
+} finally {
+    foreach ($envs as $e) $e->cleanup();
+}
+
+// --- Route ueber den eingebauten PHP-Server ---
+
+const TEST_PORT = 3914;
+const BASE = 'http://127.0.0.1:' . TEST_PORT . '/api/price';
+
+function send(string $method, string $url, array $headers = []): array {
+    $ch = curl_init($url);
+    $resHeaders = [];
+    curl_setopt_array($ch, [
+        CURLOPT_CUSTOMREQUEST => $method,
+        CURLOPT_NOBODY => $method === 'HEAD',
+        CURLOPT_HTTPHEADER => $headers,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_TIMEOUT => 30,
+        CURLOPT_HEADERFUNCTION => function ($ch, string $line) use (&$resHeaders): int {
+            $p = strpos($line, ':');
+            if ($p !== false) $resHeaders[strtolower(trim(substr($line, 0, $p)))] = trim(substr($line, $p + 1));
+            return strlen($line);
+        },
+    ]);
+    $raw = (string)curl_exec($ch);
+    return ['status' => (int)curl_getinfo($ch, CURLINFO_HTTP_CODE), 'raw' => $raw, 'body' => json_decode($raw, true), 'headers' => $resHeaders];
+}
+
+$apiDir = sys_get_temp_dir() . '/skm-price-route-' . bin2hex(random_bytes(4));
+mkdir($apiDir . '/data', 0775, true);
+foreach (glob(__DIR__ . '/../api/*.php') as $file) {
+    if (basename($file) !== '_config.php') copy($file, $apiDir . '/' . basename($file));
+}
+file_put_contents($apiDir . '/_config.php', "<?php\nreturn ['COINGECKO_DEMO_API_KEY' => 'CG-route'];\n");
+file_put_contents($apiDir . '/router.php', <<<'PHP'
+<?php
+$path = parse_url($_SERVER['REQUEST_URI'] ?? '/', PHP_URL_PATH) ?? '/';
+if (preg_match('#^/api/price($|/)#', $path)) { require __DIR__ . '/price.php'; return true; }
+http_response_code(404);
+echo '{}';
+return true;
+PHP);
+$nowMs = (int)floor(microtime(true) * 1000);
+$data = $apiDir . '/data';
+// Beide Quellen im Backoff (14 min): der Server ruft in diesem Test nie nach aussen.
+file_put_contents($data . '/xlm_price_backoff.json', json_encode([
+    'coinbase' => ['failCount' => 3, 'retryAt' => $nowMs + 14 * 60 * 1000],
+    'coingecko' => ['failCount' => 3, 'retryAt' => $nowMs + 14 * 60 * 1000],
+]));
+file_put_contents($data . '/xlm_price_rates.json', json_encode([
+    'xlm' => ['at' => $nowMs, 'values' => ['usd' => 0.114245, 'eur' => 0.106891]],
+    'xrp' => ['at' => $nowMs, 'values' => ['usd' => 2.1, 'rub' => 170]],
+]));
+file_put_contents($data . '/xlm_price_history.json', json_encode([
+    'eur|7d' => ['at' => $nowMs, 'prices' => [[$nowMs - 3600000, 0.1], [$nowMs - 60000, 0.11]]],
+]));
+
+$server = proc_open(
+    [PHP_BINARY, '-S', '127.0.0.1:' . TEST_PORT, $apiDir . '/router.php'],
+    [1 => ['file', '/dev/null', 'w'], 2 => ['file', $apiDir . '/server.log', 'w']],
+    $pipes,
+    $apiDir,
+    array_merge(getenv(), [
+        'XLM_PRICE_RATES_PATH' => $data . '/xlm_price_rates.json',
+        'XLM_PRICE_CHANGE_PATH' => $data . '/xlm_price_change.json',
+        'XLM_PRICE_HISTORY_PATH' => $data . '/xlm_price_history.json',
+        'XLM_PRICE_BUDGET_PATH' => $data . '/xlm_price_budget.json',
+        'XLM_PRICE_BACKOFF_PATH' => $data . '/xlm_price_backoff.json',
+    ])
+);
+
+try {
+    $ready = false;
+    for ($i = 0; $i < 100 && !$ready; $i++) {
+        $socket = @fsockopen('127.0.0.1', TEST_PORT);
+        if ($socket) { fclose($socket); $ready = true; } else { usleep(100000); }
+    }
+    check('sanity: PHP-Server laeuft', $ready);
+
+    $r = send('GET', BASE . '/xlm');
+    check('Route: GET /api/price/xlm 200', $r['status'] === 200);
+    check('Route: Body mit Kurs, XRP und change null', ($r['body']['rates']['xlm']['values']['usd'] ?? null) === 0.114245
+        && ($r['body']['rates']['xrp']['values']['rub'] ?? null) === 170 && array_key_exists('change', $r['body']) && $r['body']['change'] === null);
+    check('Route: Cache-Control public, max-age=30', ($r['headers']['cache-control'] ?? '') === 'public, max-age=30');
+    check('Route: Security-Header (CSP) und JSON', str_contains($r['headers']['content-security-policy'] ?? '', "default-src 'none'")
+        && str_starts_with($r['headers']['content-type'] ?? '', 'application/json'));
+    $etag = $r['headers']['etag'] ?? '';
+    check('Route: ETag gesetzt', $etag !== '' && $etag === skm_price_etag($r['raw']));
+    $again = send('GET', BASE . '/xlm', ['If-None-Match: ' . $etag]);
+    check('Route: If-None-Match mit passendem ETag 304 ohne Body', $again['status'] === 304 && $again['raw'] === '');
+    check('Route: If-None-Match mit fremdem ETag 200', send('GET', BASE . '/xlm', ['If-None-Match: W/"x"'])['status'] === 200);
+    check('Route: If-None-Match mit Cache-Control: no-cache 200', send('GET', BASE . '/xlm', ['If-None-Match: ' . $etag, 'Cache-Control: no-cache'])['status'] === 200);
+    $head = send('HEAD', BASE . '/xlm');
+    check('Route: HEAD 200 ohne Body', $head['status'] === 200 && $head['raw'] === '');
+    $post = send('POST', BASE . '/xlm');
+    check('Route: POST 404 no-store', $post['status'] === 404 && ($post['headers']['cache-control'] ?? '') === 'no-store');
+    check('Route: unbekannter Pfad 404', send('GET', BASE . '/btc')['status'] === 404);
+    check('Route: fremde Origin 403', send('GET', BASE . '/xlm', ['Origin: https://evil.example'])['status'] === 403);
+
+    $bad = send('GET', BASE . '/xlm/history?currency=eur&source=30d');
+    check('Route: Verlauf mit fremder Quelle 400 invalid_request', $bad['status'] === 400 && $bad['body'] === ['ok' => false, 'error' => 'invalid_request']);
+    check('Route: 400 no-store ohne Retry-After und ohne ETag', ($bad['headers']['cache-control'] ?? '') === 'no-store' && !isset($bad['headers']['retry-after']) && !isset($bad['headers']['etag']));
+    check('Route: Verlauf mit doppelter Waehrung 400', send('GET', BASE . '/xlm/history?currency=eur&currency=eur&source=7d')['status'] === 400);
+    $hist = send('GET', BASE . '/xlm/history?currency=eur&source=7d');
+    check('Route: Verlauf 200 mit Cache-Control public, max-age=300', $hist['status'] === 200 && ($hist['headers']['cache-control'] ?? '') === 'public, max-age=300'
+        && count($hist['body']['prices'] ?? []) === 2 && isset($hist['headers']['etag']));
+    $miss = send('GET', BASE . '/xlm/history?currency=usd&source=24h');
+    $retry = (int)($miss['headers']['retry-after'] ?? 0);
+    check('Route: Verlauf ohne Stand 503 history_unavailable', $miss['status'] === 503 && $miss['body'] === ['ok' => false, 'error' => 'history_unavailable']);
+    check('Route: 503 no-store mit Retry-After aus dem Backoff', ($miss['headers']['cache-control'] ?? '') === 'no-store' && $retry > 800 && $retry <= 840);
+
+    $all200 = true;
+    for ($i = 0; $i < 150; $i++) {
+        if (send('GET', BASE . '/xlm')['status'] !== 200) $all200 = false;
+    }
+    check('Route: 150 Anfragen hintereinander alle 200, kein 429 (kein Limit je IP)', $all200);
+
+    unlink($data . '/xlm_price_rates.json');
+    $none = send('GET', BASE . '/xlm');
+    check('Route: ohne Kurs 503 price_unavailable mit Retry-After, no-store',
+        $none['status'] === 503 && ($none['body']['error'] ?? '') === 'price_unavailable'
+        && (int)($none['headers']['retry-after'] ?? 0) > 0 && ($none['headers']['cache-control'] ?? '') === 'no-store');
+    check('Route: kein Abruf nach aussen (Budget unberuehrt, keine Veraenderung geschrieben)',
+        !is_file($data . '/xlm_price_budget.json') && !is_file($data . '/xlm_price_change.json'));
+    $log = (string)@file_get_contents($apiDir . '/server.log');
+    check('Route: keine PHP-Warnungen im Server-Log', !preg_match('/(Warning|Notice|Deprecated|Fatal)/', $log));
+} finally {
+    proc_terminate($server);
+    proc_close($server);
+    foreach (glob($apiDir . '/{,.}*/{,.}*', GLOB_BRACE) ?: [] as $f) if (is_file($f)) @unlink($f);
+    foreach (glob($apiDir . '/{,.}*', GLOB_BRACE) ?: [] as $f) if (is_file($f)) @unlink($f);
+    @rmdir($apiDir . '/data');
+    @rmdir($apiDir);
+}
+
+echo "\n{$passed} passed, {$failed} failed\n";
+exit($failed === 0 ? 0 : 1);

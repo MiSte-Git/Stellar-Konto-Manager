@@ -28,7 +28,7 @@ test('F-14: die api/.htaccess und der api-Filter im Repo bestehen die Pruefung',
 
 test('F-14: fehlt eine Sperre in der .htaccess, bricht das Deploy ab', () => {
   const lines = htaccess.split('\n');
-  for (const marker of ['vendor|vendor_old|vendor_next', 'composer\\.(json|lock)', 'admin|bugreport|federation|health|multisig|trade']) {
+  for (const marker of ['vendor|vendor_old|vendor_next', 'composer\\.(json|lock)', 'admin|bugreport|federation|health|multisig|price|trade']) {
     const without = lines.filter((l) => !l.includes(marker)).join('\n');
     assert.notEqual(without, htaccess, `sanity: ${marker} steht in der .htaccess`);
     const dir = fakeRoot(without, filter);
