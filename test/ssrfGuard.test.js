@@ -269,16 +269,62 @@ test('Node 24 Naeherung UTS 46 Gegenprobe: Unterstrich ohne STD3 bleibt erlaubt 
   assert.equal(guard.isValidPunycodeLabel('xn--_x-wka'), true);
 });
 
+// SGG-11: Faelle mit nodeAlternatives (Bidi) entscheidet die Abbildung der Laufzeit: unter Node 22 werden sie gefragt,
+// Node 24 (ada 4) lehnt den Unicode-Host der Fixture selbst ab, und der Guard folgt ihr (fail-closed wie PHP). Massstab
+// ist domainToASCII des Unicode-Hosts der Fixture, nicht des xn--Labels (das prueft Node 24 nicht).
 test('Node 24 Gegenprobe: gueltiges Punycode aus der Fixture wird unveraendert gefragt', () => {
-  const labels = new Set();
+  const { domainToASCII } = require('url');
+  const labels = new Map();
   for (const c of dnsFixture.names) {
     const q = (c.node ?? c.expected)?.query;
-    if (q) q.split('.').filter((l) => l.startsWith('xn--')).forEach((l) => labels.add(l));
+    if (!q) continue;
+    for (const l of q.split('.').filter((x) => x.startsWith('xn--'))) {
+      if (c.nodeAlternatives) labels.set(l, c.host);
+      else if (!labels.has(l)) labels.set(l, null);
+    }
   }
-  assert.ok(labels.size >= 10, `${labels.size} Labels`);
-  for (const l of labels) {
-    assert.equal(guard.isValidPunycodeLabel(l), true, l);
-    assert.equal(guard.queryNameFor(`${l}.example`), `${l}.example`, l);
+  assert.ok([...labels.values()].filter((h) => h === null).length >= 10, 'genug Labels ohne Abhaengigkeit von der Laufzeit');
+  for (const [l, host] of labels) {
+    const expected = host === null || domainToASCII(host).split('.').includes(l);
+    assert.equal(guard.isValidPunycodeLabel(l), expected, `${l} ${host ?? ''}`);
+    assert.equal(guard.queryNameFor(`${l}.example`), expected ? `${l}.example` : null, l);
+  }
+});
+
+// SGG-11: Der Inhalt wird gegen die UTS-46-Abbildung der Laufzeit geprueft (domainToASCII), nicht mehr gegen NFKC und
+// Kleinschreibung. Jedes Label, das die Laufzeit selbst fuer ein Cherokee-Zeichen erzeugt (allein, mit a davor und
+// danach), wird gefragt; vorher verwarf der Guard die grossen Cherokee-Zeichen. Gegenprobe: das Punycode des kleinen
+// Zeichens bleibt ungueltig, weil die Abbildung den Inhalt veraendert.
+test('SGG-11: alle Cherokee-Labels der Laufzeit werden gefragt, beide Schreibweisen', () => {
+  const { domainToASCII } = require('url');
+  let checked = 0;
+  for (const [from, to] of [[0x13a0, 0x13ff], [0xab70, 0xabbf]]) {
+    for (let cp = from; cp <= to; cp += 1) {
+      const ch = String.fromCodePoint(cp);
+      if (/\p{Cn}/u.test(ch)) continue;
+      for (const text of [ch, `a${ch}`, `${ch}a`]) {
+        const ascii = domainToASCII(`${text}.example`);
+        if (!ascii) continue;
+        checked += 1;
+        assert.equal(guard.queryNameFor(ascii), ascii, `${text} U+${cp.toString(16)}`);
+      }
+    }
+  }
+  assert.ok(checked >= 400, `${checked} Labels`);
+  assert.equal(guard.isValidPunycodeLabel('xn--58d'), true);
+  assert.equal(guard.isValidPunycodeLabel('xn--kz9a'), false, 'kleines Cherokee als Punycode ist nicht kanonisch');
+});
+
+test('SGG-11: Abbildung der Laufzeit entscheidet, Kombinationszeichen am Anfang und Trenner bleiben gesperrt', () => {
+  const punycodeOf = (text) => {
+    const cps = [...text].map((c) => c.codePointAt(0));
+    return `xn--${guard._punyEncodeForTest(cps)}`;
+  };
+  for (const text of ['\u0301', '\u0301a', 'a\u3002b', 'a.\u00fc', 'A\u00fc', '\u00c4']) {
+    assert.equal(guard.isValidPunycodeLabel(punycodeOf(text)), false, JSON.stringify(text));
+  }
+  for (const text of ['\u00fc', 'a\u00fc', '\u13a0', '\u0915\u094d\u200d']) {
+    assert.equal(guard.isValidPunycodeLabel(punycodeOf(text)), true, JSON.stringify(text));
   }
 });
 

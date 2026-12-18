@@ -11,6 +11,7 @@
 // seltenen Formen nicht. Das Dokumentationsnetz 2001:db8::/32 bleibt wie die IPv4-Dokunetze erlaubt.
 const dns = require('dns');
 const net = require('net');
+const { domainToASCII } = require('url');
 const undici = require('undici');
 
 const { Agent } = undici;
@@ -230,29 +231,31 @@ function punyEncode(cps) {
   }
   return out;
 }
-// Naeherung an UTS 46 fuer den dekodierten Inhalt (Michael 17.12.2026, Entscheidung B): Node 24 prueft ihn nicht
-// mehr, und ohne ICU-Zugriff ist volles UTS 46 nicht moeglich. Abgelehnt wird, was UTS 46 sicher nicht als gueltiges
-// Label zulaesst: nicht zugeordnete, Steuer-, Format- (ausser ZWNJ, ZWJ), Surrogat-, private und Leerzeichen; ein Kombinationszeichen am
-// Anfang; Inhalt, den die UTS-46-Abbildung veraendern wuerde (nicht NFC, nicht stabil unter NFKC und Kleinschreibung);
-// ASCII ausser a-z, 0-9, _ und - (ohne STD3 wie PHP). Bidi- und Joiner-Regeln (CheckBidi, CheckJoiners) prueft Node nicht. Rest siehe
-// docs/SECURITY.md (DF-6).
+// Pruefung des dekodierten Inhalts (Michael 17.12.2026, Entscheidung B; Abbildung SGG-11): Node 24 prueft xn--Labels im
+// URL-Parser nicht mehr, und ohne ICU-Zugriff ist volles UTS 46 nicht moeglich. Abgelehnt wird, was UTS 46 sicher
+// nicht als gueltiges Label zulaesst: nicht zugeordnete, Steuer-, Format- (ausser ZWNJ, ZWJ), Surrogat-, private und
+// Leerzeichen; ein Kombinationszeichen am Anfang; ASCII ausser a-z, 0-9, _ und - (ohne STD3 wie PHP); Inhalt, den die
+// UTS-46-Abbildung der Laufzeit veraendert (domainToASCII des Inhalts muss genau das Label ergeben). Vorher eine eigene
+// Naeherung (NFC, NFKC und Kleinschreibung), die gueltige Labels verwarf, z. B. Cherokee (U+13A0 bleibt gross,
+// Review SGG-11). Bidi- und Joiner-Regeln (CheckBidi, CheckJoiners) prueft Node nicht. Rest siehe docs/SECURITY.md (DF-6).
 // eslint-disable-next-line no-misleading-character-class
 const UTS46_DISALLOWED = /[\p{Cn}\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Z}]/u;
-function isPlausibleIdnaLabel(text) {
+function isPlausibleIdnaLabel(text, label) {
   // ZWNJ und ZWJ (U+200C, U+200D) sind Formatzeichen, nach CheckJoiners aber im Kontext erlaubt (z. B. nach Virama).
   if (!text || UTS46_DISALLOWED.test(text.replace(/[\u200c\u200d]/g, '')) || /^\p{M}/u.test(text)) return false;
   if (/[\x00-\x7f]/.test(text.replace(/[a-z0-9_-]/g, ''))) return false;
-  return text.normalize('NFC') === text && text.normalize('NFKC').toLowerCase() === text;
+  // Ein Punkt oder Trenner im Inhalt (auch U+3002 nach Abbildung) ergibt mehrere Labels und damit keinen Treffer.
+  return domainToASCII(text) === label;
 }
 
 // Gueltiges xn--Label: dekodierbar, mindestens ein Zeichen ausserhalb ASCII, die Kodierung ergibt genau das Label, und
-// der Inhalt besteht die Naeherung an UTS 46.
+// der Inhalt besteht die Pruefung oben. label kommt kleingeschrieben aus queryNameFor.
 function isValidPunycodeLabel(label) {
   const body = label.slice(4);
   if (!body) return false;
   const cps = punyDecode(body);
   if (!cps || !cps.some((c) => c >= 0x80) || punyEncode(cps) !== body) return false;
-  return isPlausibleIdnaLabel(String.fromCodePoint(...cps));
+  return isPlausibleIdnaLabel(String.fromCodePoint(...cps), label);
 }
 
 // Name, der gefragt wird, gleiche Regel wie skm_dns_query_name: Kleinbuchstaben, genau ein abschliessender Punkt
@@ -441,6 +444,8 @@ module.exports = {
   dnsOutcome,
   queryNameFor,
   isValidPunycodeLabel,
+  // Nur fuer Tests (SGG-11): Punycode-Kodierung nach RFC 3492, gleiche Funktion wie im Guard.
+  _punyEncodeForTest: punyEncode,
   resolveFamilies,
   ipToBytes,
   isBlockedAddress,

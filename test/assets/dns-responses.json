@@ -1014,6 +1014,42 @@
       "idn": true
     },
     {
+      "host": "Ꭰ.example",
+      "expected": {
+        "query": "xn--58d.example"
+      },
+      "comment": "Cherokee gross (U+13A0) ist die kanonische Form; Node prueft gegen die Abbildung der Laufzeit (SGG-11)",
+      "idn": true
+    },
+    {
+      "host": "ꭰ.example",
+      "expected": {
+        "query": "xn--58d.example"
+      },
+      "comment": "Cherokee klein (U+AB70) wird zu U+13A0 (SGG-11)",
+      "idn": true
+    },
+    {
+      "host": "xn--58d.example",
+      "expected": {
+        "query": "xn--58d.example"
+      },
+      "comment": "kanonisches ASCII-Label des Cherokee-Falls, unveraendert (SGG-11)",
+      "idn": true
+    },
+    {
+      "host": "xn--kz9a.example",
+      "expected": "unresolved",
+      "comment": "Punycode des kleinen Cherokee-Zeichens: die Abbildung veraendert den Inhalt, nicht kanonisch (SGG-11)",
+      "idn": true
+    },
+    {
+      "host": "xn--lsa.example",
+      "expected": "unresolved",
+      "comment": "Kombinationszeichen U+0301 am Anfang des Labels (SGG-11, Kontrolle)",
+      "idn": true
+    },
+    {
       "host": "a．com＠b.com",
       "expected": "unresolved",
       "comment": "Vollbreiten-@ wird zu @: verbotenes Zeichen nach Umwandlung",

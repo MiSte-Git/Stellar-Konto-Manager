@@ -87,6 +87,8 @@ dass jede Spec in dieser Tabelle steht und jede genannte Datei existiert.
   ASCII-URL sieht und über den Pin verbindet (kein zweiter Lookup), Weiterleitungen über `CURLINFO_REDIRECT_URL`,
   TLS mit eigenem Zertifikat für den ASCII-Host (curl und Stream, Gegenprobe mit falschem Namen,
   `test/helpers/tlsEchoServer.php`) und fail-closed ohne intl (`-d disable_functions=idn_to_ascii`).
+  Node prüft den Inhalt von `xn--`-Labels gegen die Abbildung der Laufzeit; `test/ssrfGuard.test.js` deckt alle
+  Cherokee-Labels der Laufzeit in beiden Schreibweisen ab (Review SGG-11).
 - Challenges eines Signers ersetzen oder verbrauchen (Sabotage durch Dritte): gemeinsame Fälle in
   `test/assets/challenge-cases.json`, geprüft auf Store-Ebene in `test/challengeStore.test.js` und `.php` und über
   HTTP in `test/challengeCases.test.js` und `.php` (Token, Ablehnen, Löschen; mehrere offene Challenges je Signer,
