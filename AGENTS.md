@@ -109,6 +109,13 @@ ausdrücklich diese Fragen. Ist eine nicht zutreffend, steht das mit einem Satz 
 5. **Texte und Rollen:** Wer liest welchen Text in welcher Rolle (Ersteller, Signer, Signer eines anderen Kontos,
    Opfer eines Angreifers, der den Job angelegt hat)? Kann ein Text zu einer gefährlichen Handlung verleiten?
 
+**Reviews:** Änderungen an Schlüsseln, Signieren, Sendeschutz, Multisig-Jobs, Abrufen durch den Server sowie an
+Deploy und CI bekommen vor dem Deploy ein Code-Review mit ChatGPT (Codex), neutral formuliert als Review auf
+Korrektheit, Zustandsführung, Parität und Testqualität (Vorlage [docs/review-briefing.md](docs/review-briefing.md)).
+Nur ohne ChatGPT-Kontingent ein eigenes Modell (Opus, Fable für die riskantesten). Wer umsetzt, reviewt nicht selbst:
+Fixes von Claude prüft ChatGPT, Fixes von ChatGPT prüft Claude. Deployt wird erst, wenn die letzte Runde keinen hohen
+oder mittleren Befund hat.
+
 Befunde aus Prüfungen und Reviews werden direkt danach behoben, unabhängig von der Schwere, auch Hinweise. Offen
 bleibt nur, was eine Rückfrage braucht, oder was ausdrücklich als Restrisiko entschieden und in `docs/SECURITY.md`
 eingetragen ist. Nichts wandert ungefragt in einen Rückstau.
